@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -429,6 +430,10 @@ struct MaterialInfo final {
     float alpha = 1.0F;                  // base polygon alpha, 0..31 scaled to 0..1
     std::uint32_t poly_attr = 0U;        // POLYGON_ATTR (record +0x0C)
     std::uint32_t tex_image_param = 0U;  // TEXIMAGE_PARAM (record +0x14)
+    std::uint32_t diff_amb = 0x7FFFU;    // DIF_AMB (record +0x04): diffuse in bits 0..14, 15 sets the vertex colour
+    bool texture_srt_set = false;        // flag bit 0: the texture matrix's SRT follows the record
+    khdays::assets::TextureSrt texture_srt;
+    std::array<std::uint16_t, 2> texture_size{0U, 0U};  // origWidth, origHeight (record +0x20)
 };
 
 // Each material's name, base polygon alpha and bound TEX0 texture (UVs in texels, normalized at
@@ -455,6 +460,36 @@ std::vector<MaterialInfo> read_materials(const ByteVector& mdl0, const std::size
         // NNSG3dResMatData: itemTag, size, diffAmb, specEmi, polyAttr,
         // polyAttrMask, then texImageParam
         materials[i].tex_image_param = read_u32(mdl0, record + 0x14U, "material texImageParam");
+        materials[i].diff_amb = read_u32(mdl0, record + 0x04U, "material diffAmb");
+        // flag (+0x1E), origWidth/origHeight (+0x20), then when flag bit 0 is set the texture matrix's
+        // scale (bit 1 clear), sine/cosine (bit 2 clear) and translation (bit 3 clear) after the
+        // record's 0x2C bytes (NNSi_G3dFuncSbc_MAT)
+        const auto flag = read_u16(mdl0, record + 0x1EU, "material flag");
+        materials[i].texture_size = {read_u16(mdl0, record + 0x20U, "material width"),
+                                     read_u16(mdl0, record + 0x22U, "material height")};
+        if ((flag & 1U) != 0U) {
+            auto& srt = materials[i].texture_srt;
+            auto at = record + 0x2CU;
+            const auto fx32 = [&](const std::size_t offset) {
+                return fix_1_x_12(static_cast<std::int32_t>(read_u32(mdl0, offset, "material texture matrix")));
+            };
+            const auto fx16 = [&](const std::size_t offset) {
+                return fix_1_x_12(sign_extend(read_u16(mdl0, offset, "material texture matrix"), 16U));
+            };
+            if ((flag & 2U) == 0U) {
+                srt.scale = {fx32(at), fx32(at + 4U)};
+                at += 8U;
+            }
+            if ((flag & 4U) == 0U) {
+                srt.sin = fx16(at);
+                srt.cos = fx16(at + 2U);
+                at += 4U;
+            }
+            if ((flag & 8U) == 0U) {
+                srt.translation = {fx32(at), fx32(at + 4U)};
+            }
+            materials[i].texture_srt_set = true;
+        }
     }
 
     // The materials block starts with two u16 pairing offsets. The texture
@@ -506,12 +541,14 @@ enum class OpKind {
     ScaleDown,
     BindMaterial,
     Draw,
-    ScaleBy,  // a piece's MTX_SCALE: the current matrix scaled by `scale`
+    ScaleBy,    // a piece's MTX_SCALE: the current matrix scaled by `scale`
+    Node,       // SBC NODE: the node `index` shown when `parent` is 1 (no matrix)
+    Billboard,  // SBC BB (`index` 1) or BBY (2): the current matrix turned to face the camera
 };
 
 struct RenderOp final {
     OpKind kind;
-    std::uint8_t index = 0U;  // stack_pos / object / material / piece
+    std::uint8_t index = 0U;  // stack_pos / object / material / piece / node / billboard kind
     std::vector<SkinTerm> terms;
     std::uint8_t parent = 0U;                      // MulObject: the node's parent (NODEDESC)
     std::array<float, 3> scale{1.0F, 1.0F, 1.0F};  // ScaleBy
@@ -536,9 +573,13 @@ std::size_t sbc_param_bytes(const std::uint8_t opcode) {
     case 0x02:
     case 0x0C:
     case 0x0D:
+    case 0x27:
+    case 0x28:
     case 0x47:
     case 0x48: return 2U;
-    case 0x06: return 3U;
+    case 0x06:
+    case 0x67:
+    case 0x68: return 3U;
     case 0x26:
     case 0x46: return 4U;
     case 0x66: return 5U;
@@ -581,9 +622,33 @@ std::vector<RenderOp> parse_render_commands(const ByteVector& mdl0, const std::s
         cursor += params_len;
 
         switch (opcode) {
-        case 0x00:  // NOP
-        case 0x02:  // visibility / unknown
+        case 0x00: break;  // NOP
+        case 0x02: {       // NODE: node, shown (NNSi_G3dFuncSbc_NODE)
+            RenderOp op{OpKind::Node, mdl0[params], {}};
+            op.parent = static_cast<std::uint8_t>(mdl0[params + 1U] != 0U ? 1U : 0U);
+            ops.push_back(std::move(op));
             break;
+        }
+        case 0x07:
+        case 0x08:
+        case 0x27:
+        case 0x28:
+        case 0x47:
+        case 0x48:
+        case 0x67:
+        case 0x68: {
+            // BB / BBY: node, then with 0x40 the matrix restored from the stack first (the last
+            // parameter), with 0x20 the result stored after (the second); NNSi_G3dFuncSbc_BB, _BBY
+            const auto option = static_cast<std::uint8_t>(opcode & 0x60U);
+            if ((option & 0x40U) != 0U) {
+                ops.push_back({OpKind::LoadMatrix, mdl0[params + (option == 0x60U ? 2U : 1U)], {}});
+            }
+            ops.push_back({OpKind::Billboard, static_cast<std::uint8_t>((opcode & 0x1FU) == 0x07U ? 1U : 2U), {}});
+            if ((option & 0x20U) != 0U) {
+                ops.push_back({OpKind::StoreMatrix, mdl0[params + 1U], {}});
+            }
+            break;
+        }
         case 0x03: ops.push_back({OpKind::LoadMatrix, mdl0[params], {}}); break;
         case 0x04:
         case 0x24:
@@ -746,6 +811,8 @@ struct Builder final {
     std::array<int, 32> stack{};  // palette index per stack slot, -1 = unset
 
     int current_material = -1;
+    int current_node = -1;  // the last SBC NODE's node, and whether it showed it
+    bool current_node_visible = true;
 
     // The matrix program as run: the render commands, each piece's display
     // list's MTX_RESTORE and MTX_SCALE where they come. Replayed with other
@@ -823,6 +890,14 @@ struct Builder final {
                 break;
             case OpKind::BindMaterial: current_material = static_cast<int>(op.index); break;
             case OpKind::Draw: draw_piece(op.index); break;
+            case OpKind::Node:
+                current_node = static_cast<int>(op.index);
+                current_node_visible = op.parent != 0U;
+                break;
+            case OpKind::Billboard:
+                // its own entry, as built: compute_palette turns it to a camera
+                current_matrix = add_matrix(palette[current_matrix], palette_bones[current_matrix]);
+                break;
             }
         }
     }
@@ -845,7 +920,16 @@ struct Builder final {
             mesh.repeat = {(material.tex_image_param >> 16U & 1U) != 0U, (material.tex_image_param >> 17U & 1U) != 0U};
             mesh.mirror = {(material.tex_image_param >> 18U & 1U) != 0U, (material.tex_image_param >> 19U & 1U) != 0U};
             mesh.double_sided = (material.poly_attr & 0xC0U) == 0xC0U;
+            mesh.material_diffuse = static_cast<std::uint16_t>(material.diff_amb & 0x7FFFU);
+            mesh.texture_srt_set = material.texture_srt_set;
+            mesh.texture_srt = material.texture_srt;
+            mesh.texture_size = material.texture_size;
         }
+        mesh.node = current_node;
+        mesh.node_visible = current_node_visible;
+        // DIF_AMB bit 15: the material's diffuse is the vertex colour until a COLOR
+        bool material_colour = current_material >= 0 && static_cast<std::size_t>(current_material) < materials.size() &&
+                               (materials[static_cast<std::size_t>(current_material)].diff_amb & 0x8000U) != 0U;
 
         std::array<float, 3> position{0.0F, 0.0F, 0.0F};
         std::array<float, 3> normal{0.0F, 0.0F, 0.0F};
@@ -862,6 +946,9 @@ struct Builder final {
             vertex.color = color;
             vertex.normal = normal;
             vertex.joints[0] = current_matrix;  // one bone, weight 1 (DS)
+            if (material_colour) {
+                ++mesh.material_colour_vertices;
+            }
             const auto index = static_cast<std::uint32_t>(mesh.vertices.size());
             mesh.vertices.push_back(vertex);
             group.vertices.push_back(index);
@@ -919,6 +1006,7 @@ struct Builder final {
                         return static_cast<std::uint8_t>((c << 3U) | (c >> 2U));
                     };
                     color = {expand(value), expand(value >> 5U), expand(value >> 10U), 255U};
+                    material_colour = false;
                     break;
                 }
                 case 0x21: {  // NORMAL (three 1.0.9 components)
@@ -999,12 +1087,74 @@ struct Builder final {
     }
 };
 
+// An affine matrix's inverse (column-major; its last row 0 0 0 1).
+Matrix matrix_affine_inverse(const Matrix& m) {
+    const float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
+    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if (std::fabs(det) < 1e-12F) {
+        return matrix_identity();
+    }
+    const float k = 1.0F / det;
+    Matrix r = matrix_identity();
+    r[0] = (e * i - f * h) * k;
+    r[4] = (c * h - b * i) * k;
+    r[8] = (b * f - c * e) * k;
+    r[1] = (f * g - d * i) * k;
+    r[5] = (a * i - c * g) * k;
+    r[9] = (c * d - a * f) * k;
+    r[2] = (d * h - e * g) * k;
+    r[6] = (b * g - a * h) * k;
+    r[10] = (a * e - b * d) * k;
+    for (std::size_t row = 0U; row < 3U; ++row) {
+        r[12U + row] = -(r[row] * m[12] + r[4U + row] * m[13] + r[8U + row] * m[14]);
+    }
+    return r;
+}
+
+// A billboard's matrix facing `camera` (NNSi_G3dFuncSbc_BB, _BBY): in the camera's space it keeps its
+// translation and each axis' length; BB's axes are the camera's, BBY keeps its own Y axis (normalised)
+// and turns about it, Z made from it (or Y from Z when Y has no Y or Z part).
+Matrix billboard_matrix(const Matrix& camera, const Matrix& m, const bool y_only) {
+    const Matrix v = matrix_multiply(camera, m);
+    const auto axis = [&](const std::size_t c) {
+        return std::array<float, 3>{v[c * 4U], v[c * 4U + 1U], v[c * 4U + 2U]};
+    };
+    const auto length = [](const std::array<float, 3>& x) {
+        return std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+    };
+    const auto unit = [&](const std::array<float, 3>& x) {
+        const float l = length(x);
+        return l > 0.0F ? std::array<float, 3>{x[0] / l, x[1] / l, x[2] / l} : x;
+    };
+    std::array<std::array<float, 3>, 3> r{{{1.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}}};
+    if (y_only) {
+        const auto y = axis(1U);
+        if (y[1] != 0.0F || y[2] != 0.0F) {
+            r[1] = unit(y);
+            r[2] = {0.0F, -r[1][2], r[1][1]};
+        } else {
+            r[2] = unit(axis(2U));
+            r[1] = {0.0F, r[2][2], -r[2][1]};
+        }
+    }
+    Matrix out = matrix_identity();
+    for (std::size_t c = 0U; c < 3U; ++c) {
+        const float l = length(axis(c));
+        for (std::size_t row = 0U; row < 3U; ++row) {
+            out[c * 4U + row] = r[c][row] * l;
+        }
+        out[12U + c] = v[12U + c];
+    }
+    return matrix_multiply(matrix_affine_inverse(camera), out);
+}
+
 // Rebuild the matrix palette by replaying the render program's matrix ops with
 // the given bone matrices. Draw/BindMaterial ops add nothing to the palette, so
 // this reproduces exactly the palette (and index assignment) built during decode
 // while allowing animated bone matrices to be substituted.
 std::vector<Matrix> build_palette(const std::vector<RenderOp>& ops, const std::vector<Matrix>& objects,
-                                  const std::vector<Matrix>& inv_binds, const float up_scale, const float down_scale) {
+                                  const std::vector<Matrix>& inv_binds, const float up_scale, const float down_scale,
+                                  const Matrix* camera) {
     std::vector<Matrix> palette{matrix_identity()};
     std::uint32_t current = 0U;
     std::array<int, 32> stack{};
@@ -1051,8 +1201,13 @@ std::vector<Matrix> build_palette(const std::vector<RenderOp>& ops, const std::v
         case OpKind::ScaleBy:
             current = add(matrix_multiply(palette[current], matrix_scale(op.scale[0], op.scale[1], op.scale[2])));
             break;
+        case OpKind::Billboard:
+            current =
+                add(camera != nullptr ? billboard_matrix(*camera, palette[current], op.index == 2U) : palette[current]);
+            break;
         case OpKind::BindMaterial:
-        case OpKind::Draw: break;
+        case OpKind::Draw:
+        case OpKind::Node: break;
         }
     }
     return palette;
@@ -1103,7 +1258,9 @@ std::vector<Matrix> build_bone_world(const std::vector<RenderOp>& ops, const std
             break;
         case OpKind::Skin:
         case OpKind::BindMaterial:
-        case OpKind::Draw: break;
+        case OpKind::Draw:
+        case OpKind::Node:
+        case OpKind::Billboard: break;  // (a billboard's matrix is drawn, not a bone's)
         }
     }
     return bone_world;
@@ -1121,8 +1278,10 @@ struct SkinningProgram final {
 };
 
 std::vector<std::array<float, 16>> compute_palette(const SkinningProgram& program,
-                                                   const std::vector<std::array<float, 16>>& object_matrices) {
-    return build_palette(program.render_ops, object_matrices, program.inv_binds, program.up_scale, program.down_scale);
+                                                   const std::vector<std::array<float, 16>>& object_matrices,
+                                                   const std::array<float, 16>* camera) {
+    return build_palette(program.render_ops, object_matrices, program.inv_binds, program.up_scale, program.down_scale,
+                         camera);
 }
 
 std::vector<std::array<float, 16>>
@@ -1171,6 +1330,7 @@ NeutralModel decode_model_from_bytes(const ByteVector& file, const std::size_t m
     NeutralModel result;
     result.name = model_dictionary.names[model_index];
     result.header_vertex_count = read_u16(mdl0, model_offset + 0x24U, "vertex count");
+    result.texture_matrix_mode = static_cast<int>(mdl0[model_offset + 0x16U]);  // NNSG3dResMdlInfo texMtxMode
 
     std::vector<std::string> object_names;
     const auto objects = read_objects(mdl0, model_offset + 0x40U, object_names);

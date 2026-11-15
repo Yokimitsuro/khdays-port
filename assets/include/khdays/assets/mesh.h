@@ -35,6 +35,15 @@ struct NeutralVertex final {
     std::array<float, 4> weights{1.0F, 0.0F, 0.0F, 0.0F};
 };
 
+// A material's texture scale, rotation (sine, cosine) and translation, as the DS's texture matrix takes
+// them (NNSG3dMatAnmResult); texture_matrix() in material_animation.h makes the matrix.
+struct TextureSrt final {
+    std::array<float, 2> scale{1.0F, 1.0F};
+    float sin = 0.0F;
+    float cos = 1.0F;
+    std::array<float, 2> translation{0.0F, 0.0F};
+};
+
 // One decoded mesh: a flat vertex list plus triangle indices. Vertices are not
 // deduplicated; each GPU vertex command appends exactly one entry.
 struct NeutralMesh final {
@@ -62,6 +71,20 @@ struct NeutralMesh final {
     // repeated mirrored (TEXIMAGE_PARAM), else clamped to the edge.
     std::array<bool, 2> repeat{true, true};
     std::array<bool, 2> mirror{false, false};
+    // A DS model's: the node whose SBC NODE command came last before its draw (-1: none) and whether that
+    // command shows it, when no visibility animation says (NNSi_G3dFuncSbc_NODE).
+    int node = -1;
+    bool node_visible = true;
+    // A DS model's material colour (DIF_AMB's diffuse, RGB555), the colour of its first
+    // `material_colour_vertices` vertices: those before the display list's first COLOR (bit 15 makes it
+    // the vertex colour). Their `color` stays white; a material animation changes this colour.
+    std::uint16_t material_diffuse = 0x7FFFU;
+    std::size_t material_colour_vertices = 0;
+    // A DS model's material texture matrix (its flag bit 0; NNSi_G3dFuncSbc_MAT), made in a texture of
+    // `texture_size` texels by the model's texture_matrix_mode.
+    bool texture_srt_set = false;
+    TextureSrt texture_srt;
+    std::array<std::uint16_t, 2> texture_size{0U, 0U};
     // An imported room's moving textures (its glTF's extras): texture coordinates (texels) added each
     // game frame, and textures shown in turn (name, game frames), from texture_frames_loop_from again
     // after the last when looping. `sky`: drawn around the camera, behind everything.
@@ -109,13 +132,20 @@ struct NeutralModel final {
 
     // Vertex count reported by the MDL0 model header, for cross-checking.
     std::uint16_t header_vertex_count = 0;
+
+    // How a DS model's texture matrices are made (model info texMtxMode): 0 Maya, 2 3ds Max; the game
+    // has no others (data_0204251c).
+    int texture_matrix_mode = 0;
 };
 
 // Recompute the matrix palette from a set of bone (object) matrices, e.g. from
 // an animation. The result lines up index-for-index with NeutralModel::palette,
-// so NeutralVertex::joints stays valid.
+// so NeutralVertex::joints stays valid. `camera`, a view matrix (column-major),
+// turns the model's billboards to face it (NNSi_G3dFuncSbc_BB, _BBY); without
+// one they keep the matrix they were built with.
 std::vector<std::array<float, 16>> compute_palette(const SkinningProgram& program,
-                                                   const std::vector<std::array<float, 16>>& object_matrices);
+                                                   const std::vector<std::array<float, 16>>& object_matrices,
+                                                   const std::array<float, 16>* camera = nullptr);
 
 // Compute each bone (object)'s world matrix by replaying the model's render
 // program with the given bone matrices. The result is aligned index-for-index

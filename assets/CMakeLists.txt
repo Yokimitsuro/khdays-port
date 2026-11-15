@@ -104,6 +104,7 @@ add_library(
         src/ddd_map.cpp
         src/kh1_map.cpp
         src/recom_map.cpp
+        src/material_animation.cpp
         src/mesh.cpp
         src/message.cpp
 )

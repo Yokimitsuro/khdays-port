@@ -17,6 +17,7 @@
 #include "core/rooms/room_export.h"
 #include "core/mods/settings.h"
 #include "core/rooms/worlds.h"
+#include "../game_meshes.h"
 #include "../preview3d.h"
 
 #include "khdays/vfs/filesystem.h"
@@ -226,16 +227,16 @@ fs::path nitrofs() {
     return khdays::vfs::data_root() / "nitrofs";
 }
 
-const Texture* texture(const GameModel& g, const std::string& name) {
-    const std::string key = g.label + "|" + name;
+const Texture* texture(const GameModel& g, const std::string& name, const std::string& palette) {
+    const std::string key = g.label + "|" + name + "@" + palette;
     const auto found = m.textures.find(key);
     if (found != m.textures.end())
         return found->second.rgba.empty() ? nullptr : &found->second;
     Texture t;
-    const auto file = g.textures.find(name);
-    if (file != g.textures.end()) {
+    const fs::path file = game_texture_file(g, name, palette);
+    if (!file.empty()) {
         const char* error = nullptr;
-        std::uint8_t* px = khdays_png_read(u8(file->second).c_str(), &t.width, &t.height, &error);
+        std::uint8_t* px = khdays_png_read(u8(file).c_str(), &t.width, &t.height, &error);
         if (px != nullptr) {
             t.rgba.assign(px, px + static_cast<std::size_t>(t.width) * static_cast<std::size_t>(t.height) * 4u);
             khdays_png_free(px);
@@ -572,41 +573,14 @@ void draw_room(App& app, ImVec2 size) {
                 kept = kept || (member == rm.member && use == ObjectUse::keep);
             if (!kept)
                 continue;
-            for (const auto& mesh : rm.game.model.meshes) {
-                if (mesh.material_alpha <= 0.0f)
-                    continue;  // the DS draws nothing of it
-                const Texture* t = mesh.texture_name.empty() ? nullptr : texture(rm.game, mesh.texture_name);
-                PreviewImage image;
-                if (t != nullptr)
-                    image = {t->rgba.data(), t->width, t->height, mesh.repeat, mesh.mirror};
-                const float tw = t != nullptr ? static_cast<float>(t->width) : 1.0f;
-                const float th = t != nullptr ? static_cast<float>(t->height) : 1.0f;
-                auto vertex = [&](const assets::NeutralVertex& v) {
-                    PreviewVertex o;
-                    std::array<float, 3> pos{0, 0, 0}, nrm{0, 0, 0};
-                    for (int k = 0; k < 4; ++k) {
-                        const float wgt = v.weights[static_cast<std::size_t>(k)];
-                        const std::uint32_t jt = v.joints[static_cast<std::size_t>(k)];
-                        if (wgt <= 0.0f || jt >= rm.palette.size())
-                            continue;
-                        const auto q = mat_point(rm.palette[jt], v.position);
-                        const auto n = mat_vec(rm.palette[jt], v.normal);
-                        for (std::size_t c = 0; c < 3; ++c)
-                            pos[c] += wgt * q[c], nrm[c] += wgt * n[c];
-                    }
-                    o.position = pos;
-                    o.normal = nrm;
-                    o.uv = {v.texcoord[0] / tw, v.texcoord[1] / th};
-                    // the vertex colour the room is lit with, its material's alpha
-                    o.colour = {v.color[0] / 255.0f, v.color[1] / 255.0f, v.color[2] / 255.0f,
-                                v.color[3] / 255.0f * mesh.material_alpha};
-                    return o;
-                };
-                for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-                    p.triangle(vertex(mesh.vertices[mesh.indices[i]]), vertex(mesh.vertices[mesh.indices[i + 1]]),
-                               vertex(mesh.vertices[mesh.indices[i + 2]]), image, !mesh.double_sided, {1, 1, 1});
-                }
-            }
+            // at rest: the vertex colour the room is lit with, its materials' colour and alpha
+            draw_game_meshes(
+                p, rm.game, rm.palette, game_looks(rm.game, {}, 0.0f),
+                [&rm](const std::string& name, const std::string& palette) {
+                    const Texture* t = texture(rm.game, name, palette);
+                    return t != nullptr ? PreviewImage{t->rgba.data(), t->width, t->height} : PreviewImage{};
+                },
+                [](std::array<float, 3>&, std::array<float, 3>&) {}, true);
         }
         if (yours) {
             // the modder's, placed: as the port draws it (its vertex colours, its textures), moving by itself

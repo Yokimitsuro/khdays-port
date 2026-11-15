@@ -37,7 +37,8 @@ KAPH; the UI packs D2KP. Both: the magic, a zero word, eight section offsets
 many block sizes; the blocks start on 0x20 bytes, zeros between them, the file
 ending on 0x20 bytes (checked over the game's 313 KAPH). By the game's
 convention a model archive has its NSBMD in section 7 and its NSBCA in section
-0 (1-6 the material, texture and visibility animations). A D2KP's sections hold
+0, then its BVA0 in 1, BMA0 in 2, BTP0 in 3 and BTA0 in 4 (every one of the
+game's, counted over all its files; "Material animations" below). A D2KP's sections hold
 NCLR, NCGR, NSCR, NCER and NANR resources, classified by their own magic.
 
 ### LZ
@@ -198,6 +199,73 @@ are, and its translation, rotation and scale curves. A J0AC's tables and curve
 data are not inside it: the game's BCA0s share them between their animations,
 after the J0ACs, at offsets from each J0AC. The game loops or stops an animation
 at the frame count its clip gives (for example `Ov259_ModelAnimTick`).
+
+## Material animations (BVA0, BMA0, BTA0, BTP0)
+
+Read from the game's G3D (NitroSystem, in the decompilation's `libs/nns`) and
+reimplemented in `assets/src/material_animation.cpp`; the studio draws a model
+with them (docs/STUDIO.md, "Previews"). Verified on the game's effects
+(`ba/ch/ro/w_.p2#160`, `ba/ch/ax/w_.p2#162`): an effect is mostly these.
+
+- **Binding.** `ModelAnimSet_Bind` binds every animation of a KAPH's members 0-4
+  to the model by index; `Anim_BlendToTrack` and `BindAnimTrack` pick each
+  member's by index. An effect's members name theirs alike (`ro_w00600_hit00`,
+  `_hit01` in each), so the studio plays those of the shown name together.
+  Materials are found by name (`AnmObj_InitMatTable`), nodes by number
+  (`NNSi_G3dAnmObjInitNsBva`). The pack may be another file than the model's:
+  magic's models (`ba/ma/fi.p.z`) take theirs from `ba/ma/<magic><level>_mo.p.z`
+  (`gOv022BaMaMoPackPathFmt`; f0-f2 all for `ef_fire_0`), a Limit's model
+  (`ba/ch/<code>/li_e0.p.z`) from `li_ea0.p.z` (`gOv030RoxasLiEa0PackPath`). Every
+  such pack checked against its model: its materials, node count and pattern
+  textures are the model's (`s2_mo` also names a `number12` the model lacks).
+- **Files.** Each is a Nitro file (BOM 0xFEFF, its blocks' offsets from +0x10),
+  a block (`VIS0`, `MAT0`, `SRT0`, `PAT0`) whose dictionary gives each
+  animation's offset from the block. A frame is sampled whole (`FX_Whole`).
+- **BVA0** (`V\0AV`, `NNSG3dResVisAnm`): frames, nodes, then one bit per node per
+  frame, bit `frame * nodes + node` from bit 0 (`NNSi_G3dAnmCalcNsBva`). It
+  overrides the SBC NODE command's own flag (`NNSi_G3dFuncSbc_NODE`).
+- **BMA0** (`M\0AM`, `NNSG3dResMatCAnm`): frames, then per material five words:
+  diffuse, ambient, specular, emission (RGB555) and polygon alpha (0-31)
+  (`NNSi_G3dAnmCalcNsBma`). A word with 0x20000000 holds its constant in its low
+  half; else its low half is the values' offset from the animation (16 bits a
+  colour, 8 an alpha), bits 16-28 the last stepped frame, 0x40000000 / 0x80000000
+  a value every second / fourth frame up to it (`func_01ff9fd4`,
+  `GetMatColAnmuAlphaValue_`): between two the middle, at a quarter three parts
+  of the nearer to one; every frame after it. Colours are mixed red and blue
+  together, green apart.
+- **BTA0** (`M\0AT`, `NNSG3dResTexSRTAnm`): frames, a flag, a texture matrix mode
+  the game does not read, then per material five pairs of words: scale S, scale T,
+  rotation, translation S, translation T (`NNSi_G3dAnmCalcNsBta`). The first word
+  is the track's flags (0x20000000 constant, the same steps, 0x10000000 16-bit
+  values, the low half the last stepped frame), the second its constant or
+  values' offset; a rotation is a sine and a cosine of 16 bits each
+  (`GetTexSRTAnmVectorVal_`, `GetTexSRTAnmSinCosVal_`).
+- **BTP0** (`M\0PT`, `NNSG3dResTexPatAnm`): frames, texture and palette counts and
+  their names' offsets (16-byte names), then per material its key count, a flag,
+  the keys per frame (fx16) and the keys' offset; a key is a frame, a texture and
+  a palette (255: the material's own). A frame's key is found from the keys per
+  frame, then back and on (`NNSi_G3dGetTexPatAnmFV`).
+
+What the model itself carries for them (`assets/src/mesh.cpp`):
+
+- **The material's texture matrix** (`NNSG3dResMatData`): flag (+0x1E) bit 0
+  set, the scale (bit 1 clear), sine and cosine (bit 2 clear) and translation
+  (bit 3 clear) follow the record's 0x2C bytes (`NNSi_G3dFuncSbc_MAT`); +0x20 the
+  texture's size it is made in. A BTA0 replaces it. The model's texMtxMode (info
+  +2) says how it is made; the game has only 0, Maya (`texmtxCalc_flag_`), and
+  2, 3ds Max (`texmtxCalc_flag__2`; `data_0204251c` has nothing for 1 and 3).
+  Effects use it with mirrored repeat: scale 2, translation -1/4 draws a quarter
+  circle texture as the whole circle. 2986 of the game's models use mode 2.
+- **Node visibility**: SBC NODE (0x02: node, shown). A shape is drawn only on a
+  shown node with a material of some alpha (`NNSi_G3dFuncSbc_SHP` draws when the
+  render flags `& 0x303` are 1); most effect materials are alpha 0 until their
+  BMA0 fades them in.
+- **Billboards**: SBC BB (0x07) and BBY (0x08), 0x40 restoring the matrix from
+  the stack first, 0x20 storing it after (`NNSi_G3dFuncSbc_BB`, `_BBY`): in the
+  camera's space the matrix keeps its translation and its axes' lengths and
+  faces the camera; BBY keeps its own Y axis and turns about it.
+- **The material colour**: DIF_AMB's diffuse with bit 15 (set on every material
+  of the game) is the vertex colour until a display list's first COLOR.
 
 ## KH2's PAX (the prize effect)
 

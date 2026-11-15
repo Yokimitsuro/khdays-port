@@ -89,6 +89,7 @@ add_library(khdays-studio-port STATIC
     "${ROOT}/assets/src/fbx.cpp"
     "${ROOT}/assets/src/mesh.cpp"               # the game's models
     "${ROOT}/assets/src/animation.cpp"          # and their animations
+    "${ROOT}/assets/src/material_animation.cpp" # their materials', nodes' and textures' animations
     "${ROOT}/assets/src/message.cpp"            # lz_decompress
     "${ROOT}/assets/src/font.cpp"               # the game's font: which characters it draws
     "${ROOT}/assets/src/graphics2d.cpp"         # 2D: palettes, tile sheets, screens
@@ -153,6 +154,7 @@ add_library(khdays-studio-core STATIC
     core/files/containers.cpp
     core/files/md5.cpp
     core/files/file_write.cpp
+    core/models/game_looks.cpp
     core/models/game_model.cpp
     core/missions/command_meanings.cpp
     core/missions/command_names.cpp
@@ -235,6 +237,7 @@ add_executable(khdays-studio
     app/views/room_adder.cpp
     app/views/room_music_view.cpp
     app/views/model_view.cpp
+    app/game_meshes.cpp
     app/model_shot.cpp
     app/preview3d.cpp
     app/save_dialog.cpp
@@ -259,6 +262,7 @@ add_executable(khdays-studio-tests
     tests/test_foundation.cpp
     tests/test_bones.cpp
     tests/test_anim.cpp
+    tests/test_looks.cpp
     tests/test_sheets.cpp
     tests/test_missions.cpp
     tests/test_worlds.cpp

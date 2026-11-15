@@ -474,6 +474,19 @@ samples (nearest, each axis repeated, mirrored or clamped as the material says),
 times the vertex colour, a light from the viewer's side on vertices with a
 normal, translucent ones blended after the rest.
 
+A game model is drawn as the game's G3D draws it at the frame shown
+(`studio/core/models/game_looks.h`, `studio/app/game_meshes.h`, shared by the
+Models, Characters, Rooms and Missions views): its nodes shown or hidden, its
+materials' colour and alpha (alpha 0: not drawn), texture and texture matrix,
+its billboards facing the preview's camera, with the visibility, material,
+pattern and texture SRT animations of its own file named as the animation shown
+(docs/FORMATS.md, "Material animations"); those of another file come with the
+joint animations it gives the model (a magic's `_mo` pack, a Limit's `li_ea0`),
+which count as made for it when its material animations of their name move this
+model's materials alone (an effect's joints move far from how they are built).
+An effect with no joint animation lists and plays these by themselves. The
+rooms' objects are drawn at rest.
+
 ## The mods' console
 
 Console (beside Themes) shows the running game's mods' log (`saves/logs/mods.log` of the port's
