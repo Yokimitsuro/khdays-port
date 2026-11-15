@@ -74,6 +74,30 @@ int khdays_models_draw_posed(const char *path, const float place[16], const floa
 /* That model's size at rest (its own units): its lowest and highest corners. Whether it can be read. */
 int khdays_models_placed_bounds(const char *path, float low[3], float high[3]);
 
+/* A point on a joint of the mod's model last drawn for the game's model `model` (its name, <file>/mdl/<model>):
+ * `along` times the joint's own length (a KH2 bone's, the file's) along its x, plus `offset` (metres, the joint's
+ * axes), where that draw placed the joint, in the world (`at`); `frame_of_joint` the joint's own frame there (its
+ * rest frame, metres, to the world), `camera` the world to the view and `projection` the view to the clip space
+ * (column-major) at that draw, `metre` how long one metre became in the world (whichever way), `frame` the
+ * game's frame of that draw (game_link.h). 0 when no such model has been drawn since it was first asked for (the
+ * first ask starts watching it), or it has no joint of that name. KH2's effects on a weapon (kh2_effects.cpp) follow
+ * its bones with it. */
+int khdays_models_joint_point(const char *model, const char *joint, float along, const float offset[3], float at[3],
+                              float frame_of_joint[16], float camera[16], float projection[16], float *metre,
+                              unsigned *frame);
+
+/* The blade of a KH2 keyblade held by the body a weapon model named `model` (<file>/mdl/<model>) goes with (its game
+ * file's or folder's, model_parts.h holder_for): the body's `weapon_motions` bone as it holds its weapon now
+ * (HeldWeapon::blade), whatever weapon the game draws there, in the world as khdays_models_joint_point gives a joint.
+ * KH2's keyblade appearing on a keyblade with no KH2 model (kh2_effects.cpp). 0: no such body has held one. */
+int khdays_models_held_blade(const char *model, float blade[16], float camera[16], float projection[16], float *metre,
+                             unsigned *frame);
+
+/* The mod's model drawn for the game's model `model` (<file>/mdl/<model>) in a flash from now: wholly the colour `rgb`
+ * (red in the low byte) at first, its own colour coming back over `frames` of KH2's frames (60 a second), as KH2's
+ * object fog (YS::OBJ::set_fog: a weapon appearing, YS::WEAPON::appear). */
+void khdays_models_flash(const char *model, unsigned rgb, float frames);
+
 /* The field's dialogue, for KH2 faces (motions.txt's `face` lines): Ov002_SceneApplyPanelRequest shows a
  * panel with `portrait` (its pReq[5], -1 none; Ov002_SceneClosePanelStep: -1, the panel gone), and the
  * crawl typed a letter (text.c). */

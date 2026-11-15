@@ -1350,6 +1350,138 @@ and `def_hb.p`).
 A new file a setting names is added to `SOURCES` and `MODELS` in the tool
 (`installer/tests/kh2_models_test.py` fails until it is), and to `hd_inputs.txt` by tracing.
 
+## KH2 effects
+
+A Days effect model can be drawn as one of KH2's effects (PAX, docs/FORMATS.md, "KH2's effects"), played by the
+port's own player (`assets/kh2_effect.h`, the same as the Dark Corridors'). Beside the model, as a mod's
+`graphics/<file>/mdl/<model>.kh2fx.txt` (`port/runtime/mods/kh2_effects_fit.h`):
+
+```text
+switch kh2_models          # optional: drawn while that setting is on (a hud_settings.h key)
+pax kh2fx/W_EX010.a.us     # the KH2 file, from the mods' root: a PAX, or a BAR whose entry of type 0x12 is one
+scale 1                    # optional: times KH2's size (its centimetres as Days's metres, x 0.01)
+ro_w00600_hit00 1          # while the model plays this animation, KH2's element 1 in its place
+ro_w00600_hit01 2
+ro_w14600_hit00 1 kh2fx/W_EX010_20.a.us   # an animation's element of its own PAX (one model, two keyblades' hits)
+otherwise ba/ch/ro/w_.p2#*/mdl/ro_w?????   # the game's other weapons (`*` any characters, `?` one) [<pax> [<element>]]
+```
+
+An element is an entry of the PAX's directory (`read_effect_elements`): an effect block and its emitter. The
+pictures it cuts come from the file and from KH2's resident ones, `kh2fx/texcommon.dpd` (the KH2 Prizes mod's copy
+in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<n>.dds` and `kh2fx/texcommon/`.
+
+The port (`port/runtime/mods/kh2_effects.cpp`, sharing `kh2_fx_play.cpp` with the corridors) takes the model's
+draw when it plays an animation its settings name (its joints', or a texture pattern's by name), leaves its shapes
+out and draws the effect at its place at 60 ticks a second of the game's frames: KH2's centimetres x 0.01 times
+the model's own scale and the camera's, its axes the camera's as the model's billboards are (`NNSi_G3dFuncSbc_BB`;
+the effect's front toward the viewer, KH2's up the screen's up). A new animation, or the same started again (its
+frame going back), starts a new effect; the last, and one whose model is no longer drawn, plays out where its
+model was. `KHDAYS_TRACE_KH2FX=1` logs each start.
+
+In the HD pack, `EFFECTS` in `tools/hd/kh2_models.py` copies each effect file as the collection holds it into the
+mod's `kh2fx/`, with its HD pages. The Kingdom Key's hits: `ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit` plays
+`ro_w00600_hit00` and `_hit01` (15 frames; `#173` is `ro_w13600_hit`, another keyblade's hit, left to the game),
+drawn as `obj/W_EX010.a.us`'s elements 1 and 2. That PAX's five elements (the maintainer's 0, 1, 2, 3
+and 10, read as the directory's 0 to 4) play block 0's emitter and block 1's four; 1 and 2 last 30 ticks, the
+game's 15 frames, their sparks within 60-140 cm and their ring 230 cm across, as large as Days's hit (2-4 of its
+model's units) at x 0.01. Their pictures are texcommon's pages 0x2a00 and 0x2c60; the file's own page 0x3000 is
+its HD `-0.dds`. Not yet compared with KH2 on screen; the maintainer judges it in game.
+A hit on a wall or the ground, `ba/ef/haziki.p.z/mdl/ef_bghit00` playing `ef_bghit00` (its `ef_bghit_firl` left to
+the game), is that PAX's element 3: the one KH2's `YS::ATTACK::hit_bg` starts by category (2 for a wall, 256 for the
+other kind, and the attack's own bit above 32; element 3's record has 0x102 and bits 32-33). KH2 turns it by the
+wall's normal (`VectorToAngle`); here it faces the camera as the hits do.
+
+**Each keyblade's own.** `weapon <model> [<pax> [<element>]]` gives a weapon its own PAX and element (`none`: the
+game's effect with it). Roxas's other KH2 keyblades keep `W_EX010`'s order (0 appearing, 1 and 2 the hits, 3 the wall
+hit by its category 0x102, 4 the trail, id 10): `W_EX010_10` (ro_w13600; the trail's points 0.95 and 3.57 of bone 2)
+and `W_EX010_P0` (ro_w9999a; its appearing turned -90 degrees about x and 90 about y, the trail's points 1.11 and
+4.23, turned -1.065 about y); `W_EX010_W0` (ro_w15600) has four, no appearing (KH2 starts none): 0 and 1 the hits, 2
+the wall hit, 3 the trail (flags 0x10a09: its colour the object's too, not drawn here). Their files: `_10` and `_P0`
+in kh2_sixth, `_W0` in kh2_first. Days's: each keyblade's hit (`w_.p2#173 ro_w13600_hit` playing the Kingdom Key's
+animation names, `#174 ro_w15600_hit`, `#168 ro_w9999a_hit`) and trail (`#61`, `#62`, `#66`) its own file, the
+appearing (`ef_kba00`) and the wall hit (`ef_bghit00`) one for all, named per weapon: the appearing goes with the
+first KH2 keyblade drawn (a waiting effect made that weapon's), the wall hit with the one drawn last this second.
+The two-keyblade Roxas (`r2`) holds `ro_w13600` (`W_EX010_10`, left hand, `w_.p2#0`) and `ro_w14600`
+(`W_EX010_20`, right hand, `#80`, kh2_sixth; its elements in `W_EX010`'s order). Its hit model (`#160`) holds both
+keyblades' animations, each drawn from its keyblade's file: `ro_w13600_hit00`/`01` `W_EX010_10`'s 1 and 2,
+`ro_w14600_hit00`/`01` `W_EX010_20`'s (an animation line's own PAX). Its wall hit is `W_EX010_20`'s element 3 with
+either keyblade; it has no appearing (its keyblades always out). Its trail model (`#40 bf_w00_trace`) holds both
+keyblades' trails, each its own shape and material: `tra_a` (picture `ri_w14600_tra`, the dark blue one) and
+`tra_b` (`ro_w13600_tra`, the bright one), drawn under nodes `tra_a00`-`03` and `tra_b00`-`03`. Each `weapon` line
+names its shape last (`weapon <model> <pax> <element> <shape>`), and each keyblade's KH2 trail runs while the game
+sends its shape: the shape the SHP command sends is told by its display list (NNSG3dResShpData's ofsDL, the list
+NNSi_G3dFuncSbcSHP passes on; the nodes' descriptions all come before the shapes, so the node is no guide). A
+shape whose keyblade has no KH2 model drawn stays the game's.
+
+**Riku and Mickey.** Their KH2 keyblades take their KH2 files' effects (all in kh2_sixth), each trail and hit model
+its own settings: Riku's Way to the Dawn (`ba/ch/ri/w_.p2#1 ri_w01600`, `W_EH000`: 0 appearing, 1 and 2 the hits, 3
+the trail, no wall hit) with its trail `#41 ri_w01600_trace` and hits `#161 ri_w01600_hit`; his `#2 ri_w14600`
+(`W_EX010_20`) with `#42 ri_w00_trace` (its picture `ri_w14600_tra`) and `#162 ro_w14600_hit` (playing
+`ro_w00600_hit00`/`01`); Mickey's `ba/ch/mi/w_.p2#0 mi_w00600` (`W_EX200`: 0 and 1 the hits, 2 the wall hit, 3 the
+trail, no appearing) with `#40 mi_w00_trace` and `#160 mi_w00600_hit`, and `#1 mi_w01600` (`W_EX010_30`, `W_EX010`'s
+order) with `#41 mi_w01600_trace` and `#161 mi_w01600_hit`. The wall hit: W_EX010's with Way to the Dawn, each other
+keyblade's own. Riku's `#0 ri_w00600` has no KH2 model: its trail and hits stay the game's. Only Roxas has an
+appearing (the others start with their weapons out).
+
+**Keyblades with no KH2 model.** Roxas's other keyblades (`ba/ch/ro/w_.p2` entries 0-27, each `ro_w` and five
+characters; their trails `_trace` and hits `_hit` longer), the game's or a mod's not made from KH2, take `W_EX010`'s
+appearing (element 0), their trails and hits staying the game's: an `otherwise <pattern>` line in the appearing's
+settings. The port notes each game model drawn whose name matches a settings' pattern (every model's draw passes
+`khdays_kh2_effects_begin`), and a matching one drawn later than any `weapon` model of the settings makes the effect
+that line's. The appearing is bound (flag 1) to the blade the hand would hold a KH2 keyblade's by: the holder's
+`weapon_motions` bone as it holds the weapon now (`HeldWeapon::blade`, models.cpp `hold`; the body by the effect's
+folder, as a `held` weapon model finds its body: `khdays_models_held_blade`), the element's own turn on it as on a KH2
+keyblade's bone 2, so it lies along the keyblade as the port attaches it (no white flash: no KH2 model). The appearing
+starts a few frames before the game draws its keyblade: it waits (up to 15 frames) for one of the `weapon`
+keyblades, and a matching game keyblade drawn meanwhile turns it into `otherwise`'s, started then. Only Roxas has an
+appearing. The wall hit's settings say `otherwise *`: with none of their keyblades drawn in the last second, any
+character's wall hit is `W_EX010`'s element 3 (`*` alone matches whatever is drawn, no draw noted for it).
+
+**An element bound to the weapon.** With `weapon <model>` lines, an element whose record binds it to a bone (flag 1)
+is drawn on that bone of the mod's model drawn for one of them, placed as `ryj::PAX::MANAGER::bind` places it every
+frame (no flag 2): the bone's matrix after the element's own turn (`kn::FMatrix::rotateXYZ`, x then y then z) and
+translate, its axes made unit and sized by the record's scale, in KH2's centimetres (the weapon's scale: its bone's
+frame's volume's cube root, a turn not changing it; taken when the effect lands on the weapon, and a trail's at its
+first ticks, then held -- a trail's history keeps KH2's world centimetres as `pppRyjDrawDrawShipolyBone_0` does, and
+another unit later would move every sample about the world's origin: the trail flew off in a backflip, where the
+weapon's frame is scaled between the hand's and the game's, `attached_frame`); its view
+KH2's (the game's turned half a turn about x) and in centimetres too, the step down to the game's units in the
+projection (`weapon_camera`, kh2_effects_fit.h): what an effect lays out in its view -- a sprite facing the screen,
+its particles' sizes, a depth's shift -- keeps KH2's size (with the step in the view they came out in the game's
+units, a 70 cm sprite 70 of them across). The keyblade
+appearing, `ba/ch/ro/w_d00.p.z/mdl/ef_kba00` playing `ef_kba00`, is `W_EX010`'s element 0: bound to bone 2, turned
+a quarter about z, flags 0x441. It is drawn as each 3D list closes, once the list's draws are in (the weapon may be
+drawn after the effect); taken while the `weapon` model's mod model was drawn lately or a mod has one. The game starts
+`ef_kba00` before it draws the keyblade (seen: 3 frames), while KH2's is bound to the weapon from its start: so it
+waits, neither ticked nor drawn, up to 15 of the game's frames for the weapon and starts when it is first drawn; with
+no such weapon by then (another keyblade) the game's own effect is drawn for the rest of that animation. With
+flag 0x400 KH2 deletes it when its weapon is gone (`MANAGER::bind_effect_off`): so here, the moment the weapon is
+unseen for two frames. With it KH2's `YS::WEAPON::appear` turns the weapon white (but for object 114): `set_fog(255,
+255, 255, 0, 0)` then `(.., 1, 16)`, the object fog's share from 0 to 1 over 16 of its frames (`YS::FADE`); the VU1
+model's fog is that share x 255 at every vertex (`kn::DrawParam::setPacket`, object fog: gradient 0, intercept
+`fog[3]`), the GS's fog mixing each pixel as (F x its colour + (255 - F) x white) >> 8. Here the element of id 0
+first on its weapon starts it (`khdays_models_flash`): the mod weapon's polygons carry it (gfx/g3d.h
+`KHDAYS_G3D_MOD_FLASH`, F and the colour in their `pltt`) and `polygon_color` (shaders/g3d_polygon.hlsli, both 3D
+renderers) mixes them so.
+
+**A weapon's swing trail.** A trail model's settings say `trail <element>` and one or more `weapon <model>`
+(`ba/ch/ro/w_.p2#40/mdl/ro_w00_trace`: `trail 4`, `weapon ba/ch/ro/w_.p2#0/mdl/ro_w00600`). KH2 starts its trail
+from the weapon (`YS::WEAPON::locus`): the element of id 10 bound to the weapon while the weapon shows and its
+motion's attribute 0x800 is on, closed (`ryj::EFFECT::loop_end`) when it goes off and played out still bound; each
+frame the game gives it two points on the weapon's bones (`ryj::PAX::MANAGER::get_obj_data`: the element record's
+BonePos, docs/FORMATS.md "KH2's effects"), which `pppRyjDrawShipolyBone` bends its ribbon along. `W_EX010`'s is
+element 4 (id 10), both points on bone 2, 0.65 and 3.7 of its 21.1 cm along its -x: the blade from 13.7 to 78 cm.
+The port (`kh2_effects.cpp`) does not read KH2's attribute: while a mod's model is drawn for one of the `weapon`
+models (seen within the last two frames: the trail and the weapon are drawn in either order), the game's trail
+model is left out and KH2's runs while the game's would show -- a shape of it sent, which the game skips while its
+node is hidden or its material clear (`NNSi_G3dFuncSbc_MAT`: alpha 0 skips the shapes), so it is off through the
+game's clear start and from its fade on. Each 3D list's close runs it: the points are the mod weapon's joints
+`kh2_<bone>` (`khdays_models_joint_point`, models.cpp: the joint's rest frame through the draw's skin, into the
+world), given every KH2 tick between the last frame's and this one's (the game poses the weapon once a frame, KH2
+every tick: interpolated, an approximation), in the world in KH2's centimetres (the weapon's scale), drawn through
+the weapon draw's space and projection. Without a mod's weapon for it the game's trail is drawn, and a trail model
+without settings is never touched.
+
 ## Not yet
 
 - 4-bit textures (PSMT4) and other formats: reported and drawn white.

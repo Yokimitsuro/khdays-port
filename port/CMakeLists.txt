@@ -464,6 +464,10 @@ add_executable(khdays-kh2-corridor-test tests/kh2_corridor_test.cpp)
 target_link_libraries(khdays-kh2-corridor-test PRIVATE khdays-kh2-sequence)
 target_compile_options(khdays-kh2-corridor-test PRIVATE /W4 /std:c++20 /EHsc)
 add_test(NAME khdays-kh2-corridor COMMAND khdays-kh2-corridor-test)
+add_executable(khdays-kh2-effects-test tests/kh2_effects_test.cpp)
+target_link_libraries(khdays-kh2-effects-test PRIVATE khdays-kh2-sequence)
+target_compile_options(khdays-kh2-effects-test PRIVATE /W4 /std:c++20 /EHsc)
+add_test(NAME khdays-kh2-effects COMMAND khdays-kh2-effects-test)
 add_executable(khdays-kh2-effect-dump tools/kh2_effect_dump.cpp)
 target_link_libraries(khdays-kh2-effect-dump PRIVATE khdays-kh2-sequence)
 target_compile_options(khdays-kh2-effect-dump PRIVATE /W4 /std:c++20 /EHsc)
@@ -749,6 +753,8 @@ add_executable(khdays-native
     runtime/kh2_enemies/shell/texts.cpp       # ... KH2's texts in the game's language
     runtime/kh2_enemies/shell/mission.cpp     # ... KH2's missions
     runtime/kh2_enemies/shell_days.c    # ... the Days enemy standing in, read and moved
+    runtime/mods/kh2_effects.cpp        # Days's effect models as KH2's effects (.kh2fx.txt)
+    runtime/mods/kh2_fx_play.cpp        # what the two share: KH2 effect files, pages and drawing
     runtime/mods/model_load.cpp         # ... a mod's model loaded and fitted to the game's skeleton
     runtime/mods/model_bones.cpp        # ... its <model>.bones.txt
     runtime/mods/model_kh2_motions.cpp  # ... a KH2 model's own motions

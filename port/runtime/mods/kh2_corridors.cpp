@@ -31,23 +31,23 @@ extern "C" {
 #include "textures.h"
 }
 #include "kh2_corridor_fit.h"
-#include "kh2_fx_draw.h"
+#include "kh2_fx_play.h"
 #include "model_parts.h" // read_playing: the animations a render object plays
 #include "names.h"
 
 namespace {
 
 namespace kh2 = khdays::assets::kh2;
+namespace fx = khdays::kh2_fx;
 using khdays::kh2_corridor::kClosingClip;
 using khdays::kh2_corridor::kDaysOvalTop;
 using khdays::kh2_corridor::Matrix;
 
 // The files the KH2 Prizes mod copies from the player's KH2 (tools/mods/kh2_prizes.py): the dark corridor is
 // event/effect/tt_event_904.pax's first effect (its block 0, emitter 0: the same block is in the other scenes that
-// show it); texcommon.dpd holds the pictures KH2 keeps resident, which its shapes cut. Their HD pictures: one a
-// page, in the order of the pages (the pictures' tbp, ascending), as kh2fx/<file's stem>/-<n>.dds.
+// show it), with the pictures KH2 keeps resident (kh2fx/texcommon.dpd, kh2_fx_play.h) and their HD pictures.
 constexpr const char *kEffect = "kh2fx/tt_event_904.pax";
-constexpr const char *kCommon = "kh2fx/texcommon.dpd";
+constexpr const char *kLog = "kh2 corridors";
 
 // How many of the game's frames the oval's closing clip has left; -1 when it does not play it.
 float closing_left(const void *render_obj)
@@ -59,11 +59,6 @@ float closing_left(const void *render_obj)
         if (p.name == kClosingClip)
             return std::max(0.0F, p.frames - p.frame);
     return -1.0F;
-}
-
-unsigned ticks_per_frame() // KH2 runs 60 times a second; the game's frames are 1, 2 or 3 V-blanks (game_link.h)
-{
-    return static_cast<unsigned>(std::max(1L, std::lround(khdays_link_frame_seconds() * 60.0)));
 }
 
 int trace_level()
@@ -82,29 +77,13 @@ bool tracing()
 
 // --------------------------------------------------------------------------------------------- the effect's files
 struct Effect final {
+    std::unique_ptr<fx::Effects> files;
     std::shared_ptr<const kh2::EffectBlock> block;
-    kh2::EffectBlock common;
-    // the effect's pages and the resident ones', their HD pictures kh2fx/<stem>/-<n>.dds
-    khdays::kh2_fx::Pages pages{"kh2fx/tt_event_904"};
     std::uint32_t close_ticks = 0; // how long KH2's corridor takes to close once told (its run measured at load)
 };
 
 std::unique_ptr<Effect> effect;
 bool effect_tried = false;
-
-std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why)
-{
-    char path[512];
-    if (!khdays_mods_find(relative, path, static_cast<int>(sizeof(path)))) {
-        why = std::string("no mod has ") + relative;
-        return {};
-    }
-    std::ifstream in(path, std::ios::binary);
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (bytes.empty())
-        why = std::string(path) + " cannot be read";
-    return bytes;
-}
 
 bool load()
 {
@@ -112,27 +91,22 @@ bool load()
         return effect != nullptr;
     effect_tried = true;
     std::string why;
-    const auto bytes = read_mod_file(kEffect, why);
-    const auto common = bytes.empty() ? std::vector<std::uint8_t>{} : read_mod_file(kCommon, why);
-    if (bytes.empty() || common.empty()) {
+    auto files = fx::Effects::load(kEffect, kLog, why);
+    if (files == nullptr) {
         khdays_log("kh2 corridors: %s; Days's ovals drawn as they are", why.c_str());
         return false;
     }
     try {
         auto e = std::make_unique<Effect>();
-        auto blocks = kh2::read_effect(bytes.data(), bytes.size());
-        e->block = std::make_shared<const kh2::EffectBlock>(std::move(blocks.front()));
-        e->common = kh2::read_effect_block(common.data(), common.size(), 0);
+        e->block = files->blocks().front();
         kh2::EffectInstance probe(e->block, 0, 0); // its commands all known, or it says which is not
-        e->pages.add({e->block.get()}, "kh2fx/tt_event_904");
-        e->pages.add({&e->common}, "kh2fx/texcommon");
-        e->pages.tracing = tracing();
         e->close_ticks = khdays::kh2_corridor::closing_ticks(e->block);
+        e->files = std::move(files);
         effect = std::move(e);
         khdays_log("kh2 corridors: KH2's dark corridor read (%zu layers, %zu models, %zu pictures; it closes in %u "
                    "ticks)",
                    effect->block->emitters.front().layers.size(), effect->block->models.size(),
-                   effect->pages.pictures(), effect->close_ticks);
+                   effect->block->pictures.size(), effect->close_ticks);
         return true;
     } catch (const std::exception &e) {
         khdays_log("kh2 corridors: %s cannot be played (%s); Days's ovals drawn as they are", kEffect, e.what());
@@ -140,96 +114,25 @@ bool load()
     }
 }
 
-// ------------------------------------------------------------------------------------------------- the matrices
-Matrix multiply(const Matrix &a, const Matrix &b) // a, then b
-{
-    Matrix m{};
-    for (int r = 0; r < 4; ++r)
-        for (int c = 0; c < 4; ++c) {
-            float sum = 0.0F;
-            for (int k = 0; k < 4; ++k)
-                sum += a[static_cast<std::size_t>(r * 4 + k)] * b[static_cast<std::size_t>(k * 4 + c)];
-            m[static_cast<std::size_t>(r * 4 + c)] = sum;
-        }
-    return m;
-}
-
-Matrix inverse_affine(const Matrix &m) // a 3x3 and a translation (the last row)
-{
-    const auto at = [&](int r, int c) { return m[static_cast<std::size_t>(r * 4 + c)]; };
-    const float det = at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) -
-                      at(0, 1) * (at(1, 0) * at(2, 2) - at(1, 2) * at(2, 0)) +
-                      at(0, 2) * (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0));
-    Matrix out{};
-    if (std::fabs(det) < 1e-12F) {
-        out[0] = out[5] = out[10] = out[15] = 1.0F;
-        return out;
-    }
-    const float d = 1.0F / det;
-    out[0] = (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) * d;
-    out[1] = (at(0, 2) * at(2, 1) - at(0, 1) * at(2, 2)) * d;
-    out[2] = (at(0, 1) * at(1, 2) - at(0, 2) * at(1, 1)) * d;
-    out[4] = (at(1, 2) * at(2, 0) - at(1, 0) * at(2, 2)) * d;
-    out[5] = (at(0, 0) * at(2, 2) - at(0, 2) * at(2, 0)) * d;
-    out[6] = (at(0, 2) * at(1, 0) - at(0, 0) * at(1, 2)) * d;
-    out[8] = (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0)) * d;
-    out[9] = (at(0, 1) * at(2, 0) - at(0, 0) * at(2, 1)) * d;
-    out[10] = (at(0, 0) * at(1, 1) - at(0, 1) * at(1, 0)) * d;
-    for (int c = 0; c < 3; ++c)
-        out[static_cast<std::size_t>(12 + c)] =
-            -(at(3, 0) * out[static_cast<std::size_t>(c)] + at(3, 1) * out[static_cast<std::size_t>(4 + c)] +
-              at(3, 2) * out[static_cast<std::size_t>(8 + c)]);
-    out[15] = 1.0F;
-    return out;
-}
-
-bool near_identity(const Matrix &m)
-{
-    for (int i = 0; i < 16; ++i)
-        if (std::fabs(m[static_cast<std::size_t>(i)] - (i % 5 == 0 ? 1.0F : 0.0F)) > 1e-4F)
-            return false;
-    return true;
-}
-
-// Where a corridor is drawn: the oval's model to the view, and the view to the clip space.
-struct Place final {
-    Matrix view{}, projection{};
-};
-
-// The matrices as a model's draw starts: after the 3D engine's Flush the position matrix is the camera times the
-// model's place and the projection the projection's; after FlushP the position is the identity and the camera and
-// the place are folded into the projection (g3d.h khdays_g3d_base), taken out again here.
-Place place_now()
-{
-    float position[16], vector[16], projection[16], base[16], camera[16];
-    khdays_g3d_matrices(position, vector, projection);
-    Place p;
-    std::copy(position, position + 16, p.view.begin());
-    std::copy(projection, projection + 16, p.projection.begin());
-    if (khdays_g3d_base(base) == 2 && khdays_g3d_camera(camera) && near_identity(p.view)) {
-        Matrix b, c;
-        std::copy(base, base + 16, b.begin());
-        std::copy(camera, camera + 16, c.begin());
-        p.view = multiply(b, c);
-        p.projection = multiply(inverse_affine(p.view), p.projection);
-    }
-    return p;
-}
+using fx::inverse_affine;
+using fx::multiply;
+using fx::Place;
+using fx::place_now;
+using fx::ticks_per_frame;
 
 // ------------------------------------------------------------------------------------------------- the corridors
 struct Corridor final {
     explicit Corridor(std::uint32_t seed) : fx(effect->block, 0, seed) {}
     kh2::EffectInstance fx;
     std::string name;
-    Place place;                 // the oval's last
-    Matrix world{};              // the oval's model to the world, for its closing (the camera may move)
-    bool in_world = false;       // `world` known (a camera flushed)
+    Place place;                        // the oval's last
+    Matrix world{};                     // the oval's model to the world, for its closing (the camera may move)
+    bool in_world = false;              // `world` known (a camera flushed)
     std::vector<kh2::EffectDraw> draws; // its last tick's
-    unsigned frame = 0;          // the game's frame of its last tick
-    bool started = false;
-    unsigned generation = 0;     // the 3D list it was last drawn in
-    bool closing = false;        // told to close (its oval's closing clip, or the oval gone)
-    float scale = 0.0F;          // the oval's own (traces)
+    fx::Clock clock;                    // the game's frame of its last tick
+    unsigned generation = 0;            // the 3D list it was last drawn in
+    bool closing = false;               // told to close (its oval's closing clip, or the oval gone)
+    float scale = 0.0F;                 // the oval's own (traces)
 };
 
 Corridor *drawing = nullptr; // the corridor whose oval's draw is under way (its nodes traced)
@@ -237,30 +140,6 @@ std::unordered_map<const void *, std::unique_ptr<Corridor>> open; // by the oval
 std::vector<std::unique_ptr<Corridor>> closing;                   // their ovals gone: drawn where they were
 unsigned generation = 1;                                          // the 3D list being built
 std::uint32_t seeds = 0;
-
-// KH2 runs an effect 60 times a second: as many times as the game's frames since the last, each its 1, 2 or 3
-// V-blanks (game_link.h). None in the same frame (drawn twice, or the game paused): its last draws again.
-void advance(Corridor &c, const kh2::EffectCamera &camera)
-{
-    const unsigned now = khdays_link_frame();
-    const unsigned per_frame = ticks_per_frame();
-    unsigned ticks = 1;
-    if (c.started)
-        ticks = now >= c.frame ? (now - c.frame) * per_frame : per_frame; // the count started again: one frame
-    c.started = true;
-    c.frame = now;
-    for (unsigned i = 0; i < ticks; ++i) {
-        const bool last = i + 1 == ticks;
-        if (last)
-            c.draws.clear();
-        c.fx.tick(camera, last ? &c.draws : nullptr);
-    }
-}
-
-void submit(const Corridor &c, float units)
-{
-    khdays::kh2_fx::submit(c.draws, units, effect->pages);
-}
 
 void draw_at(Corridor &c, Place p)
 {
@@ -284,10 +163,10 @@ void draw_at(Corridor &c, Place p)
         khdays_log("kh2 corridors: %s at frame %u: camera units %.6g view+projection%s", c.name.c_str(),
                    khdays_link_frame(), static_cast<double>(units), m.c_str());
     }
-    advance(c, camera);
+    fx::advance(c.fx, c.clock, camera, c.draws);
     if (c.fx.done())
         c.draws.clear(); // closed before its oval's end: nothing (the oval stays left out)
-    submit(c, units);
+    fx::submit(*effect->files, 0, c.draws, units, tracing());
 }
 
 // The 3D list closes: the corridors whose oval it did not draw close, drawn where it was under the camera now.
@@ -381,11 +260,7 @@ extern "C" int khdays_kh2_corridors_begin(const void *resource, const void *rend
     if (it == open.end()) {
         if (left >= 0.0F || !khdays_hud_setting(KHDAYS_OPT_CORRIDORS) || !load())
             return 0; // Days's own (one already closing when the setting came on stays Days's)
-        static bool hooked = false;
-        if (!hooked) {
-            khdays_g3d_add_swap_hook(list_closing);
-            hooked = true;
-        }
+        fx::on_list_closing(list_closing);
         auto c = std::make_unique<Corridor>(++seeds);
         c->name = name;
         it = open.emplace(object, std::move(c)).first;

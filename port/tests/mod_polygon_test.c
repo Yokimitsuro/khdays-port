@@ -55,6 +55,34 @@ static void sequence_hud_bounds(void)
     }
 }
 
+/* A mod's polygons sent in a flash carry it (KHDAYS_G3D_MOD_FLASH, F and the colour in pltt); after it, or with all
+ * of the pixel shown (F 255), none. */
+static void mod_flash(void)
+{
+    const KhdaysG3dClipVertex tri[3] = {at(-0.5f, -0.5f, 2), at(0.5f, -0.5f, 2), at(0, 0.5f, 2)};
+    khdays_g3d_reset();
+    khdays_g3d_mod_flash(0xffffff40u); /* white, a quarter of the pixel shown */
+    khdays_g3d_mod_polygon(tri, 3, BOTH_SIDES, 0, 7, 0, 0);
+    khdays_g3d_mod_flash(0xffffffffu); /* all of it shown: no flash */
+    khdays_g3d_mod_polygon(tri, 3, BOTH_SIDES, 0, 7, 0, 0);
+    khdays_g3d_mod_flash(0);
+    khdays_g3d_mod_polygon(tri, 3, BOTH_SIDES, 0, 7, 0, 0);
+    {
+        const uint32_t swap = 0;
+        khdays_g3d_command(0x50, &swap);
+        khdays_g3d_vblank();
+    }
+    {
+        const KhdaysG3dList *l = khdays_g3d_shown();
+        CHECK(l->npolys == 3);
+        if (l->npolys == 3) {
+            CHECK((l->polys[0].flags & KHDAYS_G3D_MOD_FLASH) && l->polys[0].pltt == 0xffffff40u);
+            CHECK(!(l->polys[1].flags & KHDAYS_G3D_MOD_FLASH) && l->polys[1].pltt == 0);
+            CHECK(!(l->polys[2].flags & KHDAYS_G3D_MOD_FLASH) && l->polys[2].pltt == 0);
+        }
+    }
+}
+
 static void native_triangle(unsigned alpha, unsigned id)
 {
     const uint32_t attr = (alpha << 16) | (id << 24) | 0xc0u, begin = 0;
@@ -224,6 +252,7 @@ static void tinted(void)
 
 int main(void)
 {
+    mod_flash();
     khdays_g3d_reset();
     /* 0: a sky's triangle from in front of the camera to behind it (KH2's dome around the room): set
      * behind before the cut, its cut corner came out at the near plane and hid the room */

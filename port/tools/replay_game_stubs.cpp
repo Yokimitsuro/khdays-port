@@ -151,6 +151,14 @@ extern "C" int khdays_kh2_corridors_begin(const void *, const void *)
 extern "C" void khdays_kh2_corridors_node(unsigned) {}
 extern "C" void khdays_kh2_corridors_shape(void) {}
 
+// no KH2 effects in place of the game's offline either
+extern "C" int khdays_kh2_effects_begin(const void *, const void *)
+{
+    return 0;
+}
+extern "C" int khdays_kh2_effects_shape(const void *) { return 1; }
+extern "C" void khdays_kh2_effects_trace_draw(const void *, int) {}
+
 extern "C" int khdays_host_graphics_flags(void) // the default settings (host.h)
 {
     return 0;
@@ -296,6 +304,7 @@ void khdays_g3d_light(const KhdaysG3dMaterial *, const float[3], float rgb[3])
 }
 
 void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *, int, uint32_t, uint32_t, int32_t, int, int) {}
+void khdays_g3d_mod_flash(uint32_t) {}
 void khdays_g3d_clip_polygon(const KhdaysG3dClipVertex *) {}
 void khdays_g3d_set_clip_owner(int) {}
 

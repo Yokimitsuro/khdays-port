@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools d2ab74e0231e631917bbf6722203b50df14b195b6aecd8b935935989052cc432
+# tools 214fc69b357ab28f51010eb1219aacce810a193e08b8b24dc4782a7af20bfc6a
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -188,8 +188,10 @@ kh2_first msg/us/fontinfo.bar
 kh2_first obj/F_TT580.mdlx
 kh2_first obj/P_EX110.mdlx
 kh2_first obj/P_EX110.mset
+kh2_first obj/W_EX010.a.us
 kh2_first obj/W_EX010.mdlx
 kh2_first obj/W_EX010_RX.mset
+kh2_first obj/W_EX010_W0.a.us
 kh2_first obj/W_EX010_W0.mdlx
 kh2_first radar.tm2
 kh2_sixth obj/P_EH000.mdlx
@@ -200,11 +202,16 @@ kh2_sixth obj/P_EX030.mdlx
 kh2_sixth obj/P_EX030.mset
 kh2_sixth obj/P_EX200.mdlx
 kh2_sixth obj/P_EX200.mset
+kh2_sixth obj/W_EH000.a.us
 kh2_sixth obj/W_EH000.mdlx
 kh2_sixth obj/W_EH000.mset
+kh2_sixth obj/W_EX010_10.a.us
 kh2_sixth obj/W_EX010_10.mdlx
+kh2_sixth obj/W_EX010_20.a.us
 kh2_sixth obj/W_EX010_20.mdlx
+kh2_sixth obj/W_EX010_30.a.us
 kh2_sixth obj/W_EX010_30.mdlx
+kh2_sixth obj/W_EX010_P0.a.us
 kh2_sixth obj/W_EX010_P0.mdlx
 kh2_sixth obj/W_EX020.mdlx
 kh2_sixth obj/W_EX020.mset
@@ -212,6 +219,7 @@ kh2_sixth obj/W_EX020_B0.mdlx
 kh2_sixth obj/W_EX030.mdlx
 kh2_sixth obj/W_EX030.mset
 kh2_sixth obj/W_EX030_B0.mdlx
+kh2_sixth obj/W_EX200.a.us
 kh2_sixth obj/W_EX200.mdlx
 kh2_sixth obj/W_EX200.mset
 kh3d_first font/en/bin/helpfont.bcfnt

@@ -12,6 +12,8 @@ static const uint G3D_EFFECT = 0x1000000u;
 static const uint G3D_EFFECT_DEPTH_WRITE = 0x2000000u;
 static const uint G3D_EFFECT_DEPTH_ONLY = 0x4000000u;
 static const uint G3D_EFFECT_NO_DEPTH_TEST = 0x8000000u;
+// gfx/g3d.h KHDAYS_G3D_MOD_FLASH: a mod's model in a colour's flash, F and the colour in its pltt
+static const uint G3D_MOD_FLASH = 0x10000000u;
 
 // The texels polygon `p` maps: its vertices' coordinates bound what any of
 // its pixels reads (an interpolation stays between them). x, y the first
@@ -254,6 +256,15 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
             a = ((at6 + 1) * (av6 + 1) - 1) / 64;
         }
         a >>= 1;  // back to 5 bits
+    }
+    // a mod's model in a colour's flash: the PS2 GS's fog, (F x the colour + (255 - F) x the fog's) >> 8
+    if (((uint)p.flags & G3D_MOD_FLASH) != 0u) {
+        const int f = (int)(p.pltt & 255u);
+        const int fr = (int)((p.pltt >> 8) & 255u) * cmax / 255, fg = (int)((p.pltt >> 16) & 255u) * cmax / 255,
+                  fb = (int)(p.pltt >> 24) * cmax / 255;
+        r = (r * f + fr * (255 - f)) >> 8;
+        gg = (gg * f + fg * (255 - f)) >> 8;
+        b = (b * f + fb * (255 - f)) >> 8;
     }
     return int4(r, gg, b, a);
 }

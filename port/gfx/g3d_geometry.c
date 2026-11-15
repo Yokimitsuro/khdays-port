@@ -133,6 +133,7 @@ static struct {
     float tint[3];
     uint64_t effect_key;       /* the next KH2 effect triangle's identity, 0 none (khdays_g3d_set_effect_key) */
     uint32_t effect_index;
+    uint32_t mod_flash;        /* mod polygons sent are in a flash (khdays_g3d_mod_flash), 0 none */
     uintptr_t draw;            /* the model draw the polygons come from (khdays_g3d_draw_begin) */
     uint32_t occurrence, draw_ordinal;
     /* the polygons outside model draws, numbered per material (stream_key):
@@ -1135,6 +1136,8 @@ static void mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint
 void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint32_t tex, int32_t replacement,
                             int translucent_, int sky)
 {
+    /* a mod polygon's pltt is free (its picture a replacement, or none): a flash's there */
+    const int flags = g.mod_flash != 0 ? KHDAYS_G3D_MOD_FLASH : 0;
     if (g.tinted && !g.hud && n >= 3 && n <= 4) {
         KhdaysG3dClipVertex t[4];
         for (int i = 0; i < n; ++i) {
@@ -1143,10 +1146,15 @@ void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, 
             t[i].g = t[i].g * g.tint[1] > 63.0f ? 63.0f : t[i].g * g.tint[1];
             t[i].b = t[i].b * g.tint[2] > 63.0f ? 63.0f : t[i].b * g.tint[2];
         }
-        mod_polygon(t, n, attr, tex, 0, replacement, translucent_, sky, 0);
+        mod_polygon(t, n, attr, tex, g.mod_flash, replacement, translucent_, sky, flags);
         return;
     }
-    mod_polygon(v, n, attr, tex, 0, replacement, translucent_, sky, 0);
+    mod_polygon(v, n, attr, tex, g.mod_flash, replacement, translucent_, sky, flags);
+}
+
+void khdays_g3d_mod_flash(uint32_t flash)
+{
+    g.mod_flash = (flash & 0xffu) == 0xffu ? 0u : flash; /* all of the pixel shown: no flash */
 }
 
 int khdays_g3d_mod_cull_sides(float *kx, float *ky)

@@ -83,6 +83,20 @@ SOURCES = {
 }
 # Each Days model replaced: its place in the mod, its name there, the KH2 model it is (its HD pictures in a folder
 # of that name beside it, where import_mdlx reads them) and the other files its motions.txt names.
+# KH2's effect files (docs/KH2_MODELS.md, "KH2 effects"): each copied as the collection holds it into the mod's kh2fx/,
+# its HD pages into kh2fx/<its name up to the first dot>/, where a model's .kh2fx.txt names it (obj/W_EX010.a.us: a
+# BAR whose PAX, entry type 0x12, holds the Kingdom Key's hits; KH2's resident pictures, kh2fx/texcommon.dpd, come
+# with the KH2 Prizes mod).
+EFFECTS = {
+    "W_EX010.a.us": FIRST,
+    "W_EX010_10.a.us": SIXTH,
+    "W_EX010_20.a.us": SIXTH,
+    "W_EX010_30.a.us": SIXTH,
+    "W_EX010_P0.a.us": SIXTH,
+    "W_EX010_W0.a.us": FIRST,
+    "W_EH000.a.us": SIXTH,
+    "W_EX200.a.us": SIXTH,
+}
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")
 RIKU_FILES = ("P_EH000.mset", "P_EH000.mdlx", "W_EH000.mset", "W_EH000.mdlx")
@@ -240,6 +254,11 @@ def make(first: Path, fifth: Path, sixth: Path, mod: Path) -> None:
         for picture in found:
             put(picture, place / model / picture.name)
         put(PRESETS, place / PRESETS.name)
+    for name, archive in EFFECTS.items():
+        put(archives[archive] / "original" / "obj" / name, mod / "kh2fx" / name)
+        pages = archives[archive] / "remastered" / "obj" / name
+        for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
+            put(page, mod / "kh2fx" / name.split(".")[0] / page.name)
     for source in sorted((SETTINGS / "graphics").rglob("*")):
         if source.is_file():
             put(source, mod / source.relative_to(SETTINGS))

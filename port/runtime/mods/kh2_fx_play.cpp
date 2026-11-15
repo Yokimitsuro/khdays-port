@@ -1,0 +1,306 @@
+// What the port's KH2 effects share (kh2_fx_play.h).
+#include "kh2_fx_play.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <fstream>
+#include <iterator>
+
+#include "khdays/assets/dds.h"
+#include "khdays/assets/kh2_bar.h"
+#include "kh2_effects_fit.h"
+
+extern "C" {
+#include "../../gfx/g3d.h"
+#include "../core/rom.h"
+#include "../core/session_log.h"
+#include "../core/window.h"
+#include "../scripts/game_link.h"
+#include "textures.h"
+}
+
+namespace khdays::kh2_fx {
+
+namespace {
+
+constexpr const char *kCommon = "kh2fx/texcommon.dpd"; // KH2's effect/texcommon.dpd: the pictures it keeps resident
+constexpr std::uint32_t kPaxEntry = 0x12;              // a BAR's PAX (obj/<weapon>.a.us)
+
+// `relative`'s HD pages' folder: kh2fx/<its name up to the first dot>
+std::string stem_of(const std::string &relative)
+{
+    const auto slash = relative.find_last_of('/');
+    const auto dot = relative.find('.', slash == std::string::npos ? 0 : slash + 1);
+    return dot == std::string::npos ? relative : relative.substr(0, dot);
+}
+
+std::vector<void (*)()> &closing_hooks()
+{
+    static std::vector<void (*)()> hooks;
+    return hooks;
+}
+
+void list_closing()
+{
+    for (auto hook : closing_hooks())
+        hook();
+}
+
+} // namespace
+
+Matrix multiply(const Matrix &a, const Matrix &b)
+{
+    Matrix m{};
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) {
+            float sum = 0.0F;
+            for (int k = 0; k < 4; ++k)
+                sum += a[static_cast<std::size_t>(r * 4 + k)] * b[static_cast<std::size_t>(k * 4 + c)];
+            m[static_cast<std::size_t>(r * 4 + c)] = sum;
+        }
+    return m;
+}
+
+Matrix inverse_affine(const Matrix &m)
+{
+    const auto at = [&](int r, int c) { return m[static_cast<std::size_t>(r * 4 + c)]; };
+    const float det = at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) -
+                      at(0, 1) * (at(1, 0) * at(2, 2) - at(1, 2) * at(2, 0)) +
+                      at(0, 2) * (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0));
+    Matrix out{};
+    if (std::fabs(det) < 1e-12F) {
+        out[0] = out[5] = out[10] = out[15] = 1.0F;
+        return out;
+    }
+    const float d = 1.0F / det;
+    out[0] = (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) * d;
+    out[1] = (at(0, 2) * at(2, 1) - at(0, 1) * at(2, 2)) * d;
+    out[2] = (at(0, 1) * at(1, 2) - at(0, 2) * at(1, 1)) * d;
+    out[4] = (at(1, 2) * at(2, 0) - at(1, 0) * at(2, 2)) * d;
+    out[5] = (at(0, 0) * at(2, 2) - at(0, 2) * at(2, 0)) * d;
+    out[6] = (at(0, 2) * at(1, 0) - at(0, 0) * at(1, 2)) * d;
+    out[8] = (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0)) * d;
+    out[9] = (at(0, 1) * at(2, 0) - at(0, 0) * at(2, 1)) * d;
+    out[10] = (at(0, 0) * at(1, 1) - at(0, 1) * at(1, 0)) * d;
+    for (int c = 0; c < 3; ++c)
+        out[static_cast<std::size_t>(12 + c)] =
+            -(at(3, 0) * out[static_cast<std::size_t>(c)] + at(3, 1) * out[static_cast<std::size_t>(4 + c)] +
+              at(3, 2) * out[static_cast<std::size_t>(8 + c)]);
+    out[15] = 1.0F;
+    return out;
+}
+
+bool near_identity(const Matrix &m)
+{
+    for (int i = 0; i < 16; ++i)
+        if (std::fabs(m[static_cast<std::size_t>(i)] - (i % 5 == 0 ? 1.0F : 0.0F)) > 1e-4F)
+            return false;
+    return true;
+}
+
+Place place_now()
+{
+    float position[16], vector[16], projection[16], base[16], camera[16];
+    khdays_g3d_matrices(position, vector, projection);
+    Place p;
+    std::copy(position, position + 16, p.view.begin());
+    std::copy(projection, projection + 16, p.projection.begin());
+    if (khdays_g3d_base(base) == 2 && khdays_g3d_camera(camera) && near_identity(p.view)) {
+        Matrix b, c;
+        std::copy(base, base + 16, b.begin());
+        std::copy(camera, camera + 16, c.begin());
+        p.view = multiply(b, c);
+        p.projection = multiply(inverse_affine(p.view), p.projection);
+    }
+    return p;
+}
+
+unsigned ticks_per_frame()
+{
+    return static_cast<unsigned>(std::max(1L, std::lround(khdays_link_frame_seconds() * 60.0)));
+}
+
+std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why)
+{
+    char path[512];
+    if (!khdays_mods_find(relative, path, static_cast<int>(sizeof(path)))) {
+        why = std::string("no mod has ") + relative;
+        return {};
+    }
+    std::ifstream in(path, std::ios::binary);
+    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (bytes.empty())
+        why = std::string(path) + " cannot be read";
+    return bytes;
+}
+
+std::unique_ptr<Effects> Effects::load(const std::string &relative, const char *log, std::string &why)
+{
+    const auto bytes = read_mod_file(relative.c_str(), why);
+    const auto common = bytes.empty() ? std::vector<std::uint8_t>{} : read_mod_file(kCommon, why);
+    if (bytes.empty() || common.empty())
+        return nullptr;
+    try {
+        auto e = std::unique_ptr<Effects>(new Effects());
+        e->relative_ = relative;
+        e->stem_ = stem_of(relative);
+        e->log_ = log;
+        const std::uint8_t *pax = bytes.data();
+        std::size_t size = bytes.size();
+        if (kh2::is_bar(pax, size)) {
+            const auto entries = kh2::bar_entries(pax, size);
+            const auto it = std::find_if(entries.begin(), entries.end(),
+                                         [](const kh2::BarEntry &b) { return b.type == kPaxEntry; });
+            if (it == entries.end()) {
+                why = relative + " has no PAX (a BAR entry of type 0x12): give the KH2 file that holds the effect";
+                return nullptr;
+            }
+            pax = bytes.data() + it->offset;
+            size = it->size;
+        }
+        for (auto &b : kh2::read_effect(pax, size))
+            e->blocks_.push_back(std::make_shared<const kh2::EffectBlock>(std::move(b)));
+        try {
+            e->elements_ = kh2::read_effect_elements(pax, size);
+        } catch (const std::exception &x) {
+            // its blocks still play by number (the corridor's first); an element named is said missing
+            khdays_log("%s: %s's elements cannot be read (%s)", log, relative.c_str(), x.what());
+        }
+        e->common_ = kh2::read_effect_block(common.data(), common.size(), 0);
+        return e;
+    } catch (const std::exception &x) {
+        why = relative + " cannot be played (" + x.what() + ")";
+        return nullptr;
+    }
+}
+
+int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace)
+{
+    const auto key = std::make_pair(block, std::make_pair(tex0, hd));
+    if (const auto it = pages_.find(key); it != pages_.end())
+        return it->second;
+    const int tbp = static_cast<int>(tex0 & 0x3fffu), cbp = static_cast<int>((tex0 >> 37) & 0x3fffu);
+    const int width = 1 << ((tex0 >> 26) & 15u), height = 1 << ((tex0 >> 30) & 15u);
+    const kh2::EffectBlock &b = *blocks_.at(block);
+    // the HD pages (khdays::kh2_effects::hd_numbers): the file's block's, then the resident ones, numbered apart
+    std::vector<std::pair<khdays::kh2_effects::HdNumber, std::string>> hd_pages;
+    std::vector<const std::vector<kh2::EffectPicture> *> file;
+    for (const auto &each : blocks_)
+        file.push_back(&each->pictures);
+    for (const auto &h : khdays::kh2_effects::hd_numbers(file, block))
+        hd_pages.emplace_back(h, stem_ + "/-" + std::to_string(h.number) + ".dds");
+    for (const auto &h : khdays::kh2_effects::hd_numbers({&common_.pictures}, 0))
+        hd_pages.emplace_back(h, stem_of(kCommon) + "/-" + std::to_string(h.number) + ".dds");
+    char name[160];
+    std::snprintf(name, sizeof(name), "%s%s@%llx%s", stem_.c_str(),
+                  block == 0 ? "" : ("#" + std::to_string(block)).c_str(), static_cast<unsigned long long>(tex0),
+                  hd ? "/hd" : "");
+    int id = -1;
+    // a page of more than one HD picture: the last, which KH2 sends over the others (its pictures in their order);
+    // an HD picture of several pictures each in its own palette: any of theirs
+    const std::string *chosen = nullptr;
+    for (const auto &[h, relative] : hd_pages)
+        if (hd && khdays::kh2_effects::hd_shows(h, static_cast<unsigned>(tbp), static_cast<unsigned>(cbp)))
+            chosen = &relative;
+    char path[512];
+    if (chosen != nullptr && khdays_mods_find(chosen->c_str(), path, static_cast<int>(sizeof(path)))) {
+        try {
+            auto t = khdays::assets::read_dds(path);
+            // the same view, larger: its fractions name the same places
+            if (static_cast<long long>(t.width) * height == static_cast<long long>(t.height) * width) {
+                texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(t.rgba)));
+                id = khdays_textures_add(name, t.width, t.height, texels_.back()->data());
+            } else
+                khdays_log("%s: %s is %d x %d, not the shape of its page's %d x %d view: the original drawn",
+                           log_.c_str(), path, t.width, t.height, width, height);
+        } catch (const std::exception &e) {
+            khdays_log("%s: %s cannot be read (%s): the original drawn", log_.c_str(), path, e.what());
+        }
+    }
+    const bool hd_made = id >= 0;
+    if (id < 0) {
+        std::vector<const kh2::EffectPicture *> pictures;
+        for (const auto &p : b.pictures)
+            pictures.push_back(&p);
+        for (const auto &p : common_.pictures)
+            pictures.push_back(&p);
+        kh2::EffectPage p = kh2::effect_page(pictures, tex0);
+        texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(p.rgba)));
+        id = khdays_textures_add(name, p.width, p.height, texels_.back()->data());
+    }
+    if (trace)
+        khdays_log("%s: page %04x (palette %04x, %d x %d) %s", log_.c_str(), tbp, cbp, width, height,
+                   hd_made ? "from its HD picture"
+                   : hd    ? "original (no HD picture of this view)"
+                           : "original");
+    pages_.emplace(key, id);
+    return id;
+}
+
+void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
+             std::vector<kh2::EffectDraw> &draws)
+{
+    const unsigned now = khdays_link_frame();
+    const unsigned per_frame = ticks_per_frame();
+    unsigned ticks = 1;
+    if (clock.started)
+        ticks = now >= clock.frame ? (now - clock.frame) * per_frame : per_frame; // the count started again: one frame
+    clock.started = true;
+    clock.frame = now;
+    for (unsigned i = 0; i < ticks; ++i) {
+        const bool last = i + 1 == ticks;
+        if (last)
+            draws.clear();
+        fx.tick(camera, last ? &draws : nullptr);
+    }
+}
+
+void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDraw> &draws, float units, bool trace)
+{
+    const bool hd = khdays_textures_hd() != 0;
+    for (const kh2::EffectDraw &d : draws) {
+        if (d.screen) // the screen behind as its picture: not drawn by the port yet
+            continue;
+        const int id = d.tex0 != 0 ? effects.page(block, d.tex0, hd, trace) : -1;
+        if (d.tex0 != 0 && id < 0)
+            continue; // its picture not made: not drawn as bare colour
+        const uint32_t flags = (d.depth_write ? KHDAYS_G3D_EFFECT_DEPTH_WRITE : 0u) |
+                               (d.depth_only ? KHDAYS_G3D_EFFECT_DEPTH_ONLY : 0u) |
+                               (d.depth_test ? 0u : KHDAYS_G3D_EFFECT_NO_DEPTH_TEST);
+        for (std::size_t t = 0; t + 2 < d.triangles.size(); t += 3) {
+            KhdaysG3dClipVertex tri[3];
+            for (std::size_t k = 0; k < 3; ++k) {
+                const kh2::EffectVertex &e = d.triangles[t + k];
+                KhdaysG3dClipVertex &o = tri[k];
+                o.x = e.x * units; // the effect camera's clip space back to Days's
+                o.y = e.y * units;
+                o.z = e.z * units;
+                o.w = e.w * units;
+                o.r = e.r * 63.0F;
+                o.g = e.g * 63.0F;
+                o.b = e.b * 63.0F;
+                o.a = e.a;
+                o.s = e.u * 16384.0F; // the page as a mod model's 1024 x 1024 texture
+                o.t = e.v * 16384.0F;
+            }
+            // its identity from tick to tick: the pictures between two game frames place it between
+            const std::size_t n = t / 3;
+            khdays_g3d_set_effect_key(d.key, std::uint32_t(n < d.triangle_keys.size() ? d.triangle_keys[n] : n));
+            khdays_g3d_effect_polygon(tri, 3, id, d.alpha, flags);
+        }
+    }
+}
+
+void on_list_closing(void (*hook)())
+{
+    auto &hooks = closing_hooks();
+    if (std::find(hooks.begin(), hooks.end(), hook) != hooks.end())
+        return;
+    if (hooks.empty())
+        khdays_g3d_add_swap_hook(list_closing);
+    hooks.push_back(hook);
+}
+
+} // namespace khdays::kh2_fx

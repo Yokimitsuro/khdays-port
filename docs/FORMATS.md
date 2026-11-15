@@ -297,10 +297,19 @@ Dark Corridor (docs/RUNTIME_MAP.md, "The Dark Corridors") -- our own reading of 
 `KINGDOM HEARTS II FINAL MIX.exe`, whose loader and effect interpreter it follows. The prize effect above is the
 same layout's first effect, read only as far as its pictures and shapes.
 
-- **The file**: `PAX_`, at +0xC where its element table ends: a directory `{0x82, 0, 0, n}`, `n` entries of 32 bytes
-  (the elements placing an effect in a scene: `{u32 its effect's offset from the directory, u32 its emitter, u32 its
-  number, ...}`, the rest 0 in the enemies' read), then a list -- a count and offsets from the directory -- of
-  effects.
+- **The file**: `PAX_`, at +4 its element table's end, at +8 its count, at +0xC the directory: the element table
+  from +0x10, 80 bytes an element (KH2's `ryj::PAX::ELEM`, which `ryj::PAX::start` searches by id): +0 the
+  directory's element, +2 its id, +4 group, +5 fade-out frames, +6 the bone it is bound to, +8 a u64 category, +0x10
+  flags (1 bound to its object; 0x10000 two points from bones, below), +0x14 a start wait, +0x18 a sound (-1 none),
+  +0x1c translate, +0x28 rotate, +0x34 scale (three floats each), and BonePos at +0x40: bones A and B (u16), RatioA
+  and RatioB (floats), Adjust (+0x4c). With flag 0x10000 the game gives the effect two points each frame
+  (`ryj::PAX::MANAGER::get_obj_data`, `YS::OBJ::get_bone_pos`): point 1 on bone A at RatioA times the bone's length
+  (the model's bone record +0x1c) along its x, point 2 likewise on B, each moved with Adjust by translate (A) and
+  rotate (B) turned as its bone; `MANAGER::bind` places the effect on the bound bone's matrix. A directory
+  `{0x82, 0, 0, n}`, `n` entries of 32 bytes (+0 its block's offset from the directory, as the list gives it, +4 the
+  emitter, +8 its number, the rest 0 in the enemies' read; read by `read_effect_elements` with the element's record), then a list -- a count and offsets from the
+  directory -- of effects. A weapon's (`obj/W_EX010.a.us`) is a BAR's entry of type 0x12; its element 4, id 10, is
+  the swing trail `YS::WEAPON::locus` starts.
   An effect is a block `{0x96}` and five lists, each a count and offsets from the block: emitters, pictures, shapes,
   models and vertex lists (`{u32 id, u32 model, u32 count, u16 vertex numbers}`). `effect/texcommon.dpd` is a bare
   block of pictures alone: those KH2 keeps resident, which the effects' shapes may cut. KINGDOM HEARTS's `.dpx`
@@ -349,10 +358,21 @@ same layout's first effect, read only as far as its pictures and shapes.
   effect's (psm 0x13, 8 bits; 0x14, 4 bits, the low nibble first, 16 palette entries), or its colours themselves
   (psm 0, PSMCT32: w x h RGBA; two of KH2's PAX have them); a draw names a page by its TEX0 (tbp, width, height,
   format, palette): its view of the pictures placed on the pages from that tbp (128 x 64 for the indexed ones, 64 x
-  32 for the direct ones). The remaster's HD pictures are `remastered/<file>/-<n>.dds`, one a page, block by block:
-  each block's pages in the order of its pictures' tbps, the count going on from one block to the next (Cerberus's
-  seven blocks: 3 + 1 + 5 + 3 + 2 + 4 + 0 pages, -0 to -17). A file's blocks put their own pictures at the same tbps
-  (Cerberus's all at 0x3000, 0x3040 ...): a block's draws see its own pictures alone (and the resident ones).
+  32 for the direct ones). The remaster's HD pictures are `remastered/<file>/-<n>.dds`, numbered on through the
+  file's blocks; a block's pictures by their tbps ascending, those on one page one HD picture, except that a picture
+  over a place another of that page already covers starts another (W_EX010_P0 sends two pictures to its tbp 0x3020;
+  each has its own), and KH2 shows the last of a page's (seen in W_EX010, its _10, _P0 and _W0, tt_event_904 and
+  texcommon, their pictures' sizes against the HD ones; `hd_numbers` in port/runtime/mods/kh2_effects_fit.h;
+  `khdays-kh2-effect-dump --hd <file.pax>` prints a file's numbering and HD count to check against its `-<n>.dds`).
+  An HD picture of a page of several pictures has each in its own palette (texcommon's tbp 0x2c60: the 0x2e04
+  picture at its left, the 0x2e18 one at its right; seen in its `-4.dds`), so a view of that page through any of its
+  pictures' palettes is that HD picture (`hd_shows`). `khdays-kh2-effect-dump --hd-pages <file.pax> <texcommon.dpd>
+  <hd dir> <texcommon hd dir>` plays every emitter and looks each view it draws up so, saying any the port would draw
+  from its original picture (no HD picture, or one not of the view's shape).
+  A file's blocks put their own pictures at the same tbps (Cerberus's all at 0x3000, 0x3040 ...): a block's draws
+  see its own pictures alone (and the resident ones). The KH2 enemies number their HD pictures with
+  `kh2_fx_draw`'s `Pages` (block by block, a page an HD picture: Cerberus's seven blocks 3 + 1 + 5 + 3 + 2 + 4 + 0,
+  -0 to -17), the `.kh2fx.txt` effects and the corridor with `hd_numbers` (`kh2_fx_play`'s `Effects`).
 
 ### KH2's effect commands
 
@@ -373,25 +393,25 @@ its frame. The handlers named are KINGDOM HEARTS II FINAL MIX's (the PC executab
 | 0x31 | `pppVtMime` | The object's vertices a blend of two models, t moving with its rate; drawn and spawned at in the model's place |
 | 0x54, 0x55 | `pppSMatrix`, `pppKeMatSN` | A shared matrix; a turn by how much angles changed since the last tick |
 | 0x57-0x5c, 0xd8, 0xe6-0xeb | `pppMatrixXYZ`, `XZY`, `YZX`, `YXZ`, `ZXY`, `ZYX`, `pppMatrixLoop`, `pppMatrixLoopXYZ`... | The object's matrix from place, angles and scale; the letters the order the turns apply (row vectors) |
-| 0x5d, 0x5e, 0x60, 0x63 | `pppMatrixLoc`, `pppMatrixScl`, `pppRyjMatrixNoRot`, `pppRyjMatrixWorldXYZ` | No turn; the scale on the diagonal; the view's turn undone (facing the camera); kept where the world was at the birth |
+| 0x5d, 0x5e, 0x60, 0x63 | `pppMatrixLoc`, `pppMatrixScl`, `pppRyjMatrixNoRot`, `pppRyjMatrixWorldXYZ` | No turn; the scale on the diagonal; the view's turn undone (facing the camera), sized by slot 2 (PS3 `pppRyjMatrixNoRot_0`); kept where the world was at the birth |
 | 0x69, 0x6a | `pppParMatrix`, `pppKeParMatR` | Placed through the parent's matrix; turned by its unit rows too |
 | 0x70-0x75, 0xd9 | `pppDrawMatrix`, `Front`, `NoRot`, `Wood`, `pppKeDMat`, `pppKeDMatFr`, `pppDrawMatrixLoop` | The matrix drawn with: through world, view and projection; facing the view; no view turn; upright; kept in a slot |
 | 0x78, 0x79, 0x7b | `pppRyjDrawMatrixWorld`, `Front`, `Wood` | The same at the world's place and size at the birth |
-| 0x7c, 0x7d | `pppKeZCrct`, `pppKeZCrctShp` | Depth order corrections (KH2's sorting alone) |
+| 0x7c, 0x7d | `pppKeZCrct`, `pppKeZCrctShp` | The depth a draw is tested and sorted at, not where it is drawn: a matrix in a slot (`{u32, Pos xyz, Scl xyz, u8 PosMd}`). `ZCrct`: the object's matrix, rows x Scl, moved by Pos in its own space (PosMd 0), the view's (1), the world's (2, Pos x the world's size) or the upright view's (3), then . P; `ZCrctShp`: `pppDrawMatrixFront`'s with its place x Scl, moved likewise (0-2). A draw whose record's zCrct byte is set (`Mdl3` +0xc and `MdlSemi3` +0xe from slot 2; `MdlTs3` +0x24, `MdlLoopZ` +0x26, `ShapeX` +0xe, `ShpTailX` +0x20, `Tail2X` +0x25, `Tail3X` +0x52 from slot 3) takes each corner's depth from it: z = its z x (the drawn w / its w) (PS3 `ApplyZMatrix`, 0x5a6030; the buckets too). `pppRyjMegaBirth`'s own `bZcrct` (+0xe) does the same with each sprite's view matrix, `ZcrctPos` (+0x10) added to its place. The weapons' hits (`W_EX010`, Pos z -30 / -80 in view space) are tested 30-80 cm nearer the camera than drawn, so a target does not hide them |
 | 0x7e, 0x80, 0x81 | `pppKeThTp`, `pppKeThSft`, `pppKeTh` | Lightning. `pppKeThTp` a point another layer's bolt grows toward (its place's x, y, z; w left 0, so a bolt ends once within its reach), its key the near radius (pulled harder inside), the reach, the pull's strength and a next point; `pppKeThSft` rates added each tick to a bolt's size, speed, reach, pull and colours. `pppKeTh` (FUN_1404be900) starts a bolt from a ThRes's free record at its object's place along its `pppKeDrct`'s way (through the object's matrix, made unit) toward the point (its key's layer and slot; -1 KH2's zero point), and each key sets its length, size, how wide its tail is, its core's part, brightness and its rate, how much of the last way is kept, speed, pull, the random turn's most (u16 x pi x pi / 180), the most branches and their mask, the blend, and four flags. Each tick (FUN_1404dd8e0) the bolt is walked again from its oldest point: each segment's way pulled toward the point, turned by a random angle about x, y or z, blended with what the point had; new points fade by the rate and may branch into the pool's spare records; once grown it lets its tail go. Drawn (FUN_1404dd100) as a ribbon facing the screen: a fan from the first point, ten-vertex strips between, a fan to the last; the core's colour in the middle, the edges' at the size and at the core's part of it, each with a rate a point; the size in KH2's screen pixels (512 x 416, focal length 256 / tan 0.75), given back in the projection's units here |
 | 0x83, 0x85-0x8b, 0xda, 0xdb | `pppDrawMdl`, `MdlTs`, `Mdl2`, `MdlSemi2`, `MdlTs2`, `Mdl3`, `MdlSemi3`, `MdlTs3`, `MdlLoop`, `MdlLoopZ` | A model through the object's matrix and colour; each its depth rules (8 written, 0x80 not, 4 two record bytes: the depth alone / always), the Ts and Loop ones their UV scroll (in texels: handed on x 65536 as an int and shifted by the page's size, 2^TW x 16, into the UVs' 1/4096 of the page; taken as whole pages it ran a page width too fast and the worlds' titles strobed), the Semi ones and LoopZ the record's blend |
-| 0x8d, 0x8e | `pppDrawShape`, `pppDrawShapeX` | A shape's frames through the matrix |
+| 0x8d, 0x8e | `pppDrawShape`, `pppDrawShapeX` | A shape's frames through the matrix: time, frame and the frame before at the slot; each tick waits for the frame before's wait (and takes its loop flag) and draws that one, a tick behind (PS3 `pppDrawShapeX_0`, `pppDrawDrawShapeX_0`; the tails wait for their frame's own) |
 | 0x91, 0xa0, 0xee | `pppKeMdlDtt`, `pppKeShpDtt`, `pppSnoMdlDttNorm` | The screen behind drawn again through a model or a sprite, moved by a strength (along the normals for the last): given as draws of the screen, the movement not worked out; the port does not draw them yet |
-| 0x98-0x9d | `pppKeShpTail`, `TailX`, `Tail2`, `Tail2X`, `Tail3`, `Tail3X` | Sprites along the object's last places (a ring of 31 or 28), spaced by a length shrinking with their size, coloured head to tail; the 3 ones each sprite's frame, size and turn from a 16-bit LCG |
+| 0x98-0x9d | `pppKeShpTail`, `TailX`, `Tail2`, `Tail2X`, `Tail3`, `Tail3X` | Sprites along the object's last places (a ring of 31 or 28), spaced by a length shrinking with their size, coloured head to tail; the 3 ones each sprite's frame, size and turn from a 16-bit LCG. A shape draw's record byte `ztest` 1 (`DrawShape` +0xd, `ShapeX` +0x10, the tails +0x20, +0x23, +0x25, +0x28, +0x52, +0x55; `RyjMegaBirth` +0xcd) draws it without the depth test (TEST 0x3000d: `SHAPE_HEADER::send`, OSHAPE_IN flag 0x10); shapes never write the depth |
 | 0xac, 0xae, 0xb1, 0xb2, 0xec | `pppPointAp`, `pppVertexAp`, `ApLc`, `ApAt`, `ApLcLoop` | Children born every wait: at its point; at a list's vertices through its matrix, as in the model, or tied to a vertex number |
 | 0xb4, 0xb5, 0xb7, 0xb8 | `pppKeBornRnd2`, `3`, `5`, `6` | Children born at a list's vertices, walked or picked by `rand()`, on a chance (2, 3) or every wait (5, 6): with their unit way out (sized: 2, 5), or facing out along it (6) |
 | 0xbc-0xc1, 0xdd, 0xdf-0xe1 | `pppKeLnsLpSft`, `LnsLp`, `LnsArnd`, `LnsClm`, `LnsCrn`, `LnsFls` and the T ones | A lens flare: a line from the source to the screen's middle and how bright, elements around the source, as columns along the line, a streak, a flash; the T ones keep their key's values (the maps' suns). LpT's test of how much of the source is seen is not made |
 | 0xc8 | `pppRyjDrawShipolyBone` | A weapon's swing trail from the game's two points (base, tip): a history bent into the model's quads by a natural cubic spline |
-| 0xc9, 0xcb, 0xd0, 0xe5 | `pppRyjMegaBirth`, `Prize`, `Model`, `ModelFilter` | Particle pools: sprites; prizes (a crowd at the game's points: each point's kind picks one of ten entries, a shape, colour and size, its alpha, size / 255 and frame in the point's bytes, the frame moved on); models; and models in a ball round the camera (a map's falling leaves or dust: born in the ball, brought back on its far side when they leave it, shown while the camera is within a distance of the effect, faded near the camera and at the ball's edge) |
+| 0xc9, 0xcb, 0xd0, 0xe5 | `pppRyjMegaBirth`, `Prize`, `Model`, `ModelFilter` | Particle pools: sprites (a particle's way out: the record's direction turned by random angles about z, then y, then x, `Axa::Vu0::RotMatrix`, x and y left 0 in modes 2 and 3; its sprite turned, then sized along the screen's axes; its frame a tick behind as `pppDrawShapeX`'s, PARTICLE_DATA +0x24; its alpha `(int)(alpha + jitter - fade)`, 0..127); prizes (a crowd at the game's points: each point's kind picks one of ten entries, a shape, colour and size, its alpha, size / 255 and frame in the point's bytes, the frame moved on); models; and models in a ball round the camera (a map's falling leaves or dust: born in the ball, brought back on its far side when they leave it, shown while the camera is within a distance of the effect, faded near the camera and at the ball's edge) |
 | 0xca | `pppRyjMngFlag` | The instance's bytes: its state for the game, frozen, its place following the camera |
 | 0xed | `pppSnoScaleAll` | Three sizes and one for all, each with rates; their products |
 | 0xef, 0xf0, 0xf2 | `pppRyjMegaBirthUserCtrl`, `2`, `3` | Sprites at the game's points (frame, turn, size and alpha in each point's bytes); 2 and 3 at the game's matrices (KH2's list at 0x140b60270, the gummi ships' game's and Xemnas's: `EffectInstance::set_matrices`): 2 its model through each matrix and its shape at each one's place, 3 a line of its shape along each matrix's z (the PS3 build's `RyjMegaBirthUserCtrDrawShapeLine`: the record's +0x14 sprites over its +0x10 length, the length over the count apart, from half the length behind the place; each the record's +0xc x 0.1 x the matrix's size byte); a matrix's last float 1.0 drawn plain, else its bytes an alpha, a frame (moved on), a size x 10 |
-| 0xf1 | `pppEiDrawShipoly` | A ribbon along the object's last places (two edges a place, or one and edges across the screen): width, drift and a pull that move, a natural cubic spline, thinner and faded to the tail, pieces along and across with UV ranges and scroll |
+| 0xf1 | `pppEiDrawShipoly` | A ribbon along the object's last places (two edges a place, or one and edges across the screen): width, drift and a pull that move, a natural cubic spline, thinner and faded to the tail, pieces along and across with UV ranges and scroll; its width the record's (+0xc) times slot 1's float and the parent's scale (PS3 `pppEiDrawDrawShipoly_0`), its pull (+0xc slot) moving only with the record's +0x1c and +0x9 set |
 
 The game gives some effects points (KH2's list at 0x140b60268): `EffectInstance::set_points`; and matrices (0x140b60270): `EffectInstance::set_matrices`. Each effect keeps its own (the PS3 build's `ryj::EFFECT::set_reference_pos`, put in the list by `pppSetReferencePos` before it is moved on and drawn); an object's element whose flags have 0x10000 gives its effect two, on two of the object's bones (docs/KH2_ENEMIES.md, "Effects": a weapon's base and tip).
 

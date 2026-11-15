@@ -32,6 +32,13 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
             pictures.mkdir(parents=True)
             for n in range(2):
                 (pictures / f"-{n}.dds").write_bytes(f"{name} {n}".encode())
+    for name, archive in models.EFFECTS.items():
+        target = places[archive] / "original" / "obj" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(name.encode())
+        pages = places[archive] / "remastered" / "obj" / name
+        pages.mkdir(parents=True)
+        (pages / "-0.dds").write_bytes(f"{name} 0".encode())
     return first, fifth, sixth
 
 
@@ -60,6 +67,11 @@ class Models(unittest.TestCase):
             self.assertEqual((place / "P_EX110.mset").read_bytes(), b"P_EX110.mset")
             self.assertEqual((mod / "graphics/ba/ch/ro/w_.p2#0/mdl/ro_w00600/-0.dds").read_bytes(), b"W_EX010.mdlx 0")
             self.assertEqual((mod / "graphics/ba/ch/r2/def_h.p.z/mdl/roxas_bf_h.mdlx").read_bytes(), b"B_EX390.mdlx")
+            # KH2's effect files into kh2fx/, their HD pages under their stem, named by the effect models' settings
+            self.assertEqual((mod / "kh2fx/W_EX010.a.us").read_bytes(), b"W_EX010.a.us")
+            self.assertEqual((mod / "kh2fx/W_EX010/-0.dds").read_bytes(), b"W_EX010.a.us 0")
+            hits = (mod / "graphics/ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit.kh2fx.txt").read_text(encoding="utf-8")
+            self.assertIn("pax kh2fx/W_EX010.a.us", hits)
             for source in (models.SETTINGS / "graphics").rglob("*"):
                 if source.is_file():
                     target = mod / source.relative_to(models.SETTINGS)

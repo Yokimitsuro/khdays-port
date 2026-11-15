@@ -320,6 +320,59 @@ std::vector<EffectBlock> read_effect(const std::uint8_t *data, std::size_t size)
     return out;
 }
 
+std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::size_t size)
+{
+    const Reader r{data, size};
+    r.need(0, 16);
+    std::size_t d = 0;
+    if (std::memcmp(data, "PAX_", 4) == 0)
+        d = r.u32(0xc);
+    if (r.u32(d) != 0x82)
+        fail("no 0x82 directory");
+    const std::size_t count = r.u32(d + 0xc);
+    std::size_t next;
+    const auto blocks = r.list(d + 0x10 + 32 * count, next);
+    std::vector<EffectElement> out;
+    for (std::size_t i = 0; i < count; ++i) {
+        // an element: its block's offset from the directory (as the effect list gives it), then its emitter
+        const std::size_t at = d + 0x10 + 32 * i;
+        const auto block = std::find(blocks.begin(), blocks.end(), r.u32(at));
+        if (block == blocks.end())
+            fail("element " + std::to_string(i) + " names no effect block");
+        EffectElement e;
+        e.block = std::size_t(block - blocks.begin());
+        e.emitter = r.u32(at + 4);
+        out.push_back(e);
+    }
+    // KH2's records (PAX_ +8 their count, from +0x10, 80 bytes each; ryj::PAX::ELEM): No +0 (the directory's
+    // element), Id +2, BoneId +6, Flag +0x10, Translate +0x1c, Rotate +0x28, Scale +0x34, BonePos A +0x40, B +0x42, RatioA +0x44,
+    // RatioB +0x48, Adjust +0x4c
+    if (std::memcmp(data, "PAX_", 4) == 0) {
+        const std::size_t records = r.u32(8);
+        r.need(0x10, records * 80);
+        for (std::size_t i = 0; i < records; ++i) {
+            const std::size_t at = 0x10 + 80 * i;
+            const std::size_t no = r.u16(at);
+            if (no >= out.size())
+                continue;
+            EffectElement &e = out[no];
+            e.has_record = true;
+            e.id = r.u16(at + 2);
+            e.bone = r.u16(at + 6);
+            e.flags = r.u32(at + 0x10);
+            for (std::size_t j = 0; j < 3; ++j) {
+                e.translate[j] = r.f32(at + 0x1c + 4 * j);
+                e.rotate[j] = r.f32(at + 0x28 + 4 * j);
+                e.scale[j] = r.f32(at + 0x34 + 4 * j);
+            }
+            e.point_bone = {r.u16(at + 0x40), r.u16(at + 0x42)};
+            e.point_ratio = {r.f32(at + 0x44), r.f32(at + 0x48)};
+            e.point_adjust = r.u8(at + 0x4c) != 0;
+        }
+    }
+    return out;
+}
+
 EffectPage effect_page(const std::vector<const EffectPicture *> &pictures, std::uint64_t tex0)
 {
     const int tbp = int(tex0 & 0x3fff), tbw = int((tex0 >> 14) & 63);
@@ -752,6 +805,8 @@ struct EffectInstance::State {
     std::uint8_t game_state = 0, frozen = 0, follow = 0;
     std::vector<EffectPoint> points; // the game's (set_points)
     std::vector<EffectGameMatrix> matrices; // the game's (set_matrices)
+    std::array<float, 4> instance_colour{1, 1, 1, 1}; // set_colour (PS3 pppMngSt::parCol)
+    bool event_depth = false; // set_event_depth: bZcrct sprites as under KH2's event patch
 
     float rand01() // FUN_1404dc710: 24 random bits x 2^-24
     {
@@ -1075,9 +1130,9 @@ struct EffectInstance::State {
             if (hit(o, k))
                 for (int j = 0; j < 4; ++j)
                     o.seth(s(0), j, o.h(s(0), j) + k.s16(4 + 2 * std::size_t(j)));
-            for (int j = 0; j < 4; ++j) {
-                const float v = std::min(32767.0F, float(std::uint16_t(o.h(s(0), j))));
-                *o.at(s(0) + 8 + j, 1) = std::uint8_t(int(v * (1.0F / 128.0F)));
+            for (int j = 0; j < 4; ++j) { // PS3 pppColor_0: x pppMngSt::parCol (set_colour)
+                const float v = std::min(32767.0F, float(std::uint16_t(o.h(s(0), j))) * instance_colour[std::size_t(j)]);
+                *o.at(s(0) + 8 + j, 1) = std::uint8_t(std::int64_t(v * (1.0F / 128.0F)));
             }
             break;
         }
@@ -1128,9 +1183,10 @@ struct EffectInstance::State {
                 o.local[std::size_t(12 + j)] = o.f(s(0), j);
             break;
         }
-        case 0x60: { // pppRyjMatrixNoRot (FUN_1404c50e0): the view turned back (facing the camera), sized, placed
+        case 0x60: { // pppRyjMatrixNoRot (FUN_1404c50e0): the view turned back (facing the camera), sized (slot 2:
+                     // PS3 pppRyjMatrixNoRot_0's ctbl +8), placed
             M4 m = rigid_inverse(view);
-            scale_rows(m, {o.f(s(1), 0), o.f(s(1), 1), o.f(s(1), 2)});
+            scale_rows(m, {o.f(s(2), 0), o.f(s(2), 1), o.f(s(2), 2)});
             for (int j = 0; j < 3; ++j)
                 m[std::size_t(12 + j)] = o.f(s(0), j);
             o.local = m;
@@ -1326,7 +1382,13 @@ struct EffectInstance::State {
             o.draw = m;
             break;
         }
-        case 0x54: case 0x7c: case 0x7d: break; // a shared vector; the depth order's corrections (sorting only)
+        case 0x7c: case 0x7d: { // pppKeZCrct, pppKeZCrctShp: the matrix a draw takes its depth from (depth_matrix)
+            const M4 m = c.code == 0x7c ? zcrct_matrix(o, k) : zcrct_shape_matrix(o, k);
+            for (int j = 0; j < 16; ++j)
+                o.setf(s(0), j, m[std::size_t(j)]);
+            break;
+        }
+        case 0x54: break; // a shared vector
         case 0xae: vertex_ap(o, c, k); break;
         case 0x85: case 0x88: case 0x8b: { // pppDrawMdlTs3's scroll (FUN_1404c8da0; Ts's, Ts2's FUN_1404c8530): u, v
             float u = o.f(s(2), 0), du = o.f(s(2), 1), ddu = o.f(s(2), 2), v = o.f(s(2), 3), dv = o.f(s(2), 4),
@@ -1372,7 +1434,7 @@ struct EffectInstance::State {
             }
             break;
         }
-        case 0x8d: case 0x8e: shape_step(o, k, c.slots[0]); break;
+        case 0x8d: case 0x8e: shape_step(o, k, c.slots[0], true); break;
         case 0x98: case 0x99: case 0x9a: case 0x9b: case 0x9c: case 0x9d: tail_step(o, c, k); break;
         case 0x1b: grav_target_step(o, c, k); break;
         case 0x22: grav_step(o, c, k); break;
@@ -1738,16 +1800,19 @@ struct EffectInstance::State {
     // ---------------------------------------------------------------------------------- shapes
     // pppDrawShapeX (FUN_1404c9b30; the tails' FUN_1404cc750 ... the same at their +2): the time, the frame, the
     // frame drawn
-    void shape_step(Obj &o, const Key &k, std::int32_t s)
+    // a shape's time (+0), frame (+2) and the frame before (+4), drawn: the tails' (PS3 pppKeShpTailX_0) wait for
+    // the frame's own wait; pppDrawShape(X)'s (`lagged`, PS3 pppDrawShape_0, pppDrawShapeX_0) for the wait and loop
+    // flag of the frame before, and draw that one (+4): a tick behind
+    void shape_step(Obj &o, const Key &k, std::int32_t s, bool lagged = false)
     {
         const std::int32_t shape = k.s32(4);
         if (shape == 0xffff || !live(o))
             return;
         const auto &frames = block->shapes.at(std::size_t(shape)).frames;
         std::uint16_t t = rd<std::uint16_t>(o.at(s, 2)), fr = rd<std::uint16_t>(o.at(s + 2, 2));
-        const std::uint16_t prev = fr;
+        const std::uint16_t prev = fr, timed = lagged ? rd<std::uint16_t>(o.at(s + 4, 2)) : fr;
         t = std::uint16_t(t + k.u16(8));
-        const auto &f = frames.at(std::min<std::size_t>(prev, frames.size() - 1));
+        const auto &f = frames.at(std::min<std::size_t>(timed, frames.size() - 1));
         if (f.wait <= t) {
             t = std::uint16_t(t - f.wait);
             ++fr;
@@ -1935,6 +2000,8 @@ struct EffectInstance::State {
         const std::size_t flag = tail_world_flag(c.code);
         const M4 &to_view = k.b(flag) != 0 ? view : wv;
         const int frame = rd<std::uint16_t>(o.at(s + 6, 2));
+        M4 depth; // the X ones' zCrct: every sprite's depth from the object's pppKeZCrct (PS3 pppKeShpTailXDraw_0)
+        const bool corrected = depth_matrix(o, c, k, depth), always = shape_always(c, k);
         std::array<float, 4> colour = head;
         float sprite_size = size;
         const bool first = x || k.b(0x22) != 0;
@@ -1958,7 +2025,7 @@ struct EffectInstance::State {
                       draw_shape(shape, frame, mul(m, proj),
                                  {byte_of(colour[0]) / 128.0F, byte_of(colour[1]) / 128.0F,
                                   byte_of(colour[2]) / 128.0F, byte_of(colour[3]) / 128.0F},
-                                 *out);
+                                 *out, corrected ? &depth : nullptr, always);
                   });
     }
 
@@ -1999,6 +2066,8 @@ struct EffectInstance::State {
             const std::uint32_t wait = std::max<std::uint32_t>(1, shape.frames.front().wait);
             const std::uint32_t frames = std::uint32_t(shape.frames.size());
             const bool first = k.b(0x1d) != 0;
+            M4 depth;
+            const bool corrected = depth_matrix(o, c, k, depth), always = shape_always(c, k);
             bool placed = false;
             tail_walk(o, s + 0x30, 28, *o.at(s + 0x1fa, 1), sprites, first, length, d_length,
                       [&](const std::array<float, 4> &pos) {
@@ -2030,7 +2099,7 @@ struct EffectInstance::State {
                           draw_shape(shape, frame, mul(m, proj),
                                      {byte_of(colour[0]) / 128.0F, byte_of(colour[1]) / 128.0F,
                                       byte_of(colour[2]) / 128.0F, byte_of(colour[3]) / 128.0F},
-                                     *out);
+                                     *out, corrected ? &depth : nullptr, always);
                       });
         }
         if (live(o))
@@ -2451,8 +2520,9 @@ struct EffectInstance::State {
 
     // ---------------------------------------------------------------------------------- the ribbon
     // pppEiDrawShipoly (FUN_1404b9c00, FUN_1404b9260, FUN_1404b8380): a ribbon along the object's last places. Its
-    // fourth slot keeps: +0 the ring's cursor, +4 its size (4 to 128), +6 how many it holds, +0xc the width with
-    // its rate and the rate's (+0x10, +0x14), +0x18 a v the reset takes back, +0x24 / +0x28 the UV scroll, +0x30
+    // fourth slot keeps: +0 the ring's cursor, +4 its size (4 to 128), +6 how many it holds, +0xc the centrifugal
+    // force with its rate and the rate's (+0x10, +0x14; the width is the record's x the object's scale, slot 1),
+    // +0x18 a v the reset takes back, +0x24 / +0x28 the UV scroll, +0x30
     // the object's matrix as last taken, +0x70 a drift with its rate and the rate's (+0x80, +0x90), +0xa0 a point
     // the places are pulled to with its rate and the rate's (+0xb0, +0xc0) and the pull (+0xd0, +0xd4, +0xd8).
     // Record: +9 0 two edges a place (+-0.5 x the width across the object's y), 1 or 2 the place alone and edges
@@ -2571,7 +2641,9 @@ struct EffectInstance::State {
                 v[3] = w;
             }
         }
-        { // the width
+        // the centrifugal force with its rate and the rate's (PS3 pppEiDrawShipoly_0: only with Centrifugal +0x1c and
+        // Type +0x9 both set)
+        if (k.b(0x1c) != 0 && k.b(0x9) != 0) {
             const float rr = o.f(s + 0x14, 0), r = rr + o.f(s + 0x10, 0), w = r + o.f(s + 0xc, 0);
             o.setf(s + 0x10, 0, r);
             o.setf(s + 0xc, 0, w);
@@ -2726,7 +2798,9 @@ struct EffectInstance::State {
                         mid[std::size_t(q)][3] = length3(minus(mid[std::size_t(q)], mid[std::size_t(q) + 1]));
                     mid[std::size_t(pieces)][3] = 0;
                 }
-                const float half = k.f32(0xc) * o.f(s + 0xc, 0) * world_scale[0];
+                // the width x the object's scale (slot 1's first float, pppScale's x) x the world's (PS3
+                // pppEiDrawDrawShipoly_0: Width * *(pobj + slot 1 + 0xa0) * ppvParScl)
+                const float half = k.f32(0xc) * o.f(c.slots[1], 0) * world_scale[0];
                 std::array<float, 4> last{};
                 for (int q = 0; q <= pieces; ++q) {
                     std::array<float, 4> d{};
@@ -4625,9 +4699,11 @@ struct EffectInstance::State {
             }
             Particle &p = *slot;
             particle_step(o, k, p, alpha);
+            // the wait and loop flag of the frame drawn the tick before, which is drawn (PS3 pppRyjMegaBirth_0:
+            // PARTICLE_DATA +0x24; pppRyjDrawMegaBirth_0 draws it): a tick behind
+            const auto &f = frames.at(std::size_t(std::clamp(p.prev, 0, int(frames.size()) - 1)));
             p.prev = p.frame;
             p.t += k.u16(8);
-            const auto &f = frames.at(std::size_t(std::min<int>(p.prev, int(frames.size()) - 1)));
             if (f.wait <= p.t) {
                 p.t -= f.wait;
                 ++p.frame;
@@ -4639,6 +4715,110 @@ struct EffectInstance::State {
         }
         if (born > 0)
             o.pool_count = 0;
+    }
+
+    // pppKeZCrct (PS3 pppKeZCrctDraw_0): the object's matrix, its rows x the record's Scl (+0x10), moved by its Pos
+    // (+4) where PosMd (+0x1c) says -- 0 in its own space, 1 the view's, 2 the world's (Pos x the world's size, then
+    // the view), 3 the upright view's (placed at the world's place) -- then . P
+    M4 zcrct_matrix(const Obj &o, const Key &k) const
+    {
+        M4 m = o.local;
+        scale_rows(m, {k.f32(0x10), k.f32(0x14), k.f32(0x18)});
+        const auto move = [&](M4 &a, const std::array<float, 3> &by) {
+            for (int j = 0; j < 3; ++j)
+                a[std::size_t(12 + j)] += k.f32(4 + 4 * std::size_t(j)) * by[std::size_t(j)];
+        };
+        switch (k.b(0x1c)) {
+        case 0: move(m, {1, 1, 1}); m = mul(m, wv); break;
+        case 1: m = mul(m, wv); move(m, {1, 1, 1}); break;
+        case 2: m = mul(m, world); move(m, world_scale); m = mul(m, view); break;
+        case 3: {
+            M4 u = upright;
+            for (int j = 0; j < 3; ++j)
+                u[std::size_t(12 + j)] = wv[std::size_t(12 + j)];
+            m = mul(m, u);
+            move(m, {1, 1, 1});
+            break;
+        }
+        default: break;
+        }
+        return mul(m, proj);
+    }
+
+    // pppKeZCrctShp (PS3 pppKeZCrctShpDraw_0): pppDrawMatrixFront's matrix (rows x the world's size, no view turn)
+    // whose place is the object's x Scl (+0x10), moved by Pos (+4) as PosMd (+0x1c) says (0-2 as pppKeZCrct's;
+    // KH2 leaves the place unset for others: the view's place here), then . P
+    M4 zcrct_shape_matrix(const Obj &o, const Key &k) const
+    {
+        M4 m = o.local;
+        scale_rows(m, world_scale);
+        std::array<float, 4> p{o.local[12] * k.f32(0x10), o.local[13] * k.f32(0x14), o.local[14] * k.f32(0x18),
+                               o.local[15]};
+        const auto move = [&](std::array<float, 4> &a, const std::array<float, 3> &by) {
+            for (int j = 0; j < 3; ++j)
+                a[std::size_t(j)] += k.f32(4 + 4 * std::size_t(j)) * by[std::size_t(j)];
+        };
+        switch (k.b(0x1c)) {
+        case 0: move(p, {1, 1, 1}); p = transformed(p, wv); break;
+        case 1: p = transformed(p, wv); move(p, {1, 1, 1}); break;
+        case 2: p = transformed(p, world); move(p, world_scale); p = transformed(p, view); break;
+        default: p = transformed(p, wv); break;
+        }
+        for (int j = 0; j < 4; ++j)
+            m[std::size_t(12 + j)] = p[std::size_t(j)];
+        return mul(m, proj);
+    }
+
+    // the matrix a draw takes its depth from when its record's zCrct byte is set: a pppKeZCrct's, kept in one of
+    // the draw's slots (PS3 pppDrawMdl3_0 and the others: OMD_IN.lwmat, OSHAPE_IN.packet)
+    bool depth_matrix(Obj &o, const EffectCommand &c, const Key &k, M4 &out) const
+    {
+        std::size_t at = 0, slot = 3;
+        switch (c.code) {
+        case 0x89: at = 0xc; slot = 2; break;  // pppDrawMdl3
+        case 0x8a: at = 0xe; slot = 2; break;  // pppDrawMdlSemi3
+        case 0x8b: at = 0x24; break;           // pppDrawMdlTs3
+        case 0xdb: at = 0x26; break;           // pppDrawMdlLoopZ
+        case 0x8e: at = 0xe; break;            // pppDrawShapeX
+        case 0x99: at = 0x20; break;           // pppKeShpTailX
+        case 0x9b: at = 0x25; break;           // pppKeShpTail2X
+        case 0x9d: at = 0x52; break;           // pppKeShpTail3X
+        default: return false;
+        }
+        if (k.b(at) == 0)
+            return false;
+        for (int j = 0; j < 16; ++j)
+            out[std::size_t(j)] = o.f(c.slots[slot], j);
+        return true;
+    }
+
+    // a shape draw whose record's ztest byte is 1: drawn without the depth test (PS3 pppDrawDrawShape_0 and the
+    // others set OSHAPE_IN flag 0x10; SHAPE_HEADER::send then sets TEST 0x3000d)
+    static bool shape_always(const EffectCommand &c, const Key &k)
+    {
+        std::size_t at = 0;
+        switch (c.code) {
+        case 0x8d: at = 0xd; break;  // pppDrawShape
+        case 0x8e: at = 0x10; break; // pppDrawShapeX
+        case 0x98: at = 0x20; break; // pppKeShpTail
+        case 0x99: at = 0x23; break; // pppKeShpTailX
+        case 0x9a: at = 0x25; break; // pppKeShpTail2
+        case 0x9b: at = 0x28; break; // pppKeShpTail2X
+        case 0x9c: at = 0x52; break; // pppKeShpTail3
+        case 0x9d: at = 0x55; break; // pppKeShpTail3X
+        case 0xc9: at = 0xcd; break; // pppRyjMegaBirth's bZtest
+        default: return false;
+        }
+        return k.b(at) == 1;
+    }
+
+    // KH2's depth correction (PS3 ApplyZMatrix, 0x5a6030): a corner drawn through one matrix takes its depth from
+    // another, z = that z x (the drawn w / that w), so its z / w is the other's; with that w 0 it is left as it was
+    static void correct_depth(std::array<float, 4> &clip, const std::array<float, 4> &corner, const M4 &depth)
+    {
+        const auto z = transformed(corner, depth);
+        if (z[3] != 0)
+            clip[2] = z[2] * (clip[3] / z[3]);
     }
 
     M4 slot_matrix(const Key &k) const // FUN_1404bc3b0: odd kinds the world's scale alone, else the world
@@ -4668,9 +4848,16 @@ struct EffectInstance::State {
             for (auto &a : ang)
                 a = ((rand01() * (spread + spread) - spread) * pi) / 180.0F;
             if (kind == 2 || kind == 3)
-                ang[0] = 0;
-            const auto to = [](float r) { return std::int32_t(r / (2 * pi) * 65536.0F); };
-            const M4 m = mul(mul(rot_x(to(ang[0])), rot_y(to(ang[1]))), rot_z(to(ang[2])));
+                ang[0] = ang[1] = 0;
+            // PS3 birth (0x5c93d8): Axa::Vu0::RotMatrix by the float angles, turning about z, then y, then x
+            // (Axa::RotMatrix 0x1b9f8: Rx . Ry . Rz . m in Axa's order; the axes' signs as sceVu0RotMatrix's)
+            const float sx = std::sin(ang[0]), cx = std::cos(ang[0]), sy = std::sin(ang[1]), cy = std::cos(ang[1]),
+                        sz = std::sin(ang[2]), cz = std::cos(ang[2]);
+            M4 rx = identity(), ry = identity(), rz = identity();
+            rx[5] = cx, rx[6] = sx, rx[9] = -sx, rx[10] = cx;
+            ry[0] = cy, ry[2] = -sy, ry[8] = sy, ry[10] = cy;
+            rz[0] = cz, rz[1] = sz, rz[4] = -sz, rz[5] = cz;
+            const M4 m = mul(mul(rz, ry), rx);
             const auto d = transformed({base[0], base[1], base[2], 0}, m);
             std::array<float, 3> v{d[0] * axes[0], d[1] * axes[1], d[2] * axes[2]};
             const float n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -4688,13 +4875,21 @@ struct EffectInstance::State {
             }
         };
         if (kind < 4 || kind > 9) {
-            if (radius != 0)
+            if (radius != 0) { // along its way: one draw for all three axes (PS3 birth: the way scaled by it)
+                const float out = radius * pick();
                 for (int j = 0; j < 3; ++j)
-                    p.pos[std::size_t(j)] = p.dir[std::size_t(j)] * radius * pick();
+                    p.pos[std::size_t(j)] = p.dir[std::size_t(j)] * out;
+            }
         } else if (kind < 6) {
-            if (radius != 0)
+            // a box (PS3 birth 0x5c93d8: each axis the radius x the distribution's draw, less half the radius; the
+            // default distribution a plain draw, the first one draw left out once for all three axes)
+            if (radius != 0) {
+                if (dist == 1)
+                    rand01();
                 for (int j = 0; j < 3; ++j)
-                    p.pos[std::size_t(j)] = (rand01() * radius - radius * 0.5F) * axes[std::size_t(j)];
+                    p.pos[std::size_t(j)] =
+                        (radius * (dist <= 1 ? rand01() : pick()) - radius * 0.5F) * axes[std::size_t(j)];
+            }
         } else if (k.s16(0xd0) >= 0) { // at a vertex list's vertex
             const auto &vl = block->vertex_lists.at(std::size_t(k.s16(0xd0)));
             const auto &vs = block->models.at(vl.model).vertices;
@@ -4759,7 +4954,12 @@ struct EffectInstance::State {
         if (sf) {
             p.rw = k.f32(0x70) * rand01();
             p.rh = (sf & 0x20) ? p.rw : rand01() * k.f32(0x74);
-            if ((sf & 3) == 3) {
+            if ((sf & 3) == 3 && (sf & 0x20)) { // one draw for both: both flipped on one chance (PS3 birth)
+                if (rand01() > 0.5F) {
+                    p.rw = -p.rw;
+                    p.rh = -p.rh;
+                }
+            } else if ((sf & 3) == 3) {
                 if (rand01() > 0.5F)
                     p.rw = -p.rw;
                 if (rand01() > 0.5F)
@@ -4899,8 +5099,10 @@ struct EffectInstance::State {
             sv = o.f(c.slots[2], 4);
         }
         const std::array<float, 4> tint{float(colour[0]), float(colour[1]), float(colour[2]), float(colour[3])};
+        M4 depth;
+        const bool corrected = depth_matrix(o, c, k, depth);
         draw_model_with(o.morphed ? &o.morph : nullptr, model, o.draw, tint, flags, only, always, alpha, su, sv,
-                        *out);
+                        *out, corrected ? &depth : nullptr);
     }
 
     // a primitive's depth bucket, one of KH2's 256 (FUN_1404b42b0 and its kinds' twins): from its corners' mean
@@ -4938,11 +5140,12 @@ struct EffectInstance::State {
 
     // a model through `m` (FUN_1404b6860's work): its vertices (`own` when given: pppVtMime's blend), each
     // primitive's corner colour x `tint` (0x80 = 1 both), the request's flags and depth bytes, its ALPHA (0: the
-    // model's), the UV scroll (texels) added; the primitives in the model's order or by depth, a draw a page
+    // model's), the UV scroll (texels) added; the primitives in the model's order or by depth, a draw a page; the
+    // corners' depth from `depth` when given (a pppKeZCrct's: correct_depth), the buckets' too
     void draw_model_with(const std::vector<std::array<float, 3>> *own, const EffectModel &model, const M4 &m,
                          const std::array<float, 4> &tint,
                          unsigned flags, std::uint8_t only, std::uint8_t always, std::uint16_t alpha, float su,
-                         float sv, std::vector<EffectDraw> &out)
+                         float sv, std::vector<EffectDraw> &out, const M4 *depth = nullptr)
     {
         EffectDraw d;
         d.alpha = alpha != 0 ? std::uint8_t(alpha & 0xff) : model.alpha;
@@ -4958,6 +5161,8 @@ struct EffectInstance::State {
         for (std::size_t i = 0; i < clip.size(); ++i) {
             const auto &v = i < vertices.size() ? vertices[i] : model.vertices[i];
             clip[i] = transformed({v[0], v[1], v[2], 1}, m);
+            if (depth != nullptr)
+                correct_depth(clip[i], {v[0], v[1], v[2], 1}, *depth);
         }
         // a model that writes the depth keeps its primitives' own order; one that does not (0x80) puts them in depth
         // buckets, far first, the model's order within a bucket
@@ -5027,13 +5232,16 @@ struct EffectInstance::State {
         o.morphed = true;
     }
 
+    // a shape's frame through `m`, its corners' depth from `depth` when given (correct_depth); `always`: drawn
+    // without the depth test (shape_always)
     void draw_shape(const EffectShape &shape, int frame, const M4 &m, const std::array<float, 4> &colour,
-                    std::vector<EffectDraw> &out)
+                    std::vector<EffectDraw> &out, const M4 *depth = nullptr, bool always = false)
     {
         const auto &f = shape.frames.at(std::size_t(std::clamp(frame, 0, int(shape.frames.size()) - 1)));
         for (const auto &l : f.layers) {
             EffectDraw d;
             d.tex0 = f.tex0;
+            d.depth_test = !always;
             d.alpha = l.alpha;
             const float x0 = l.rect[0], y0 = l.rect[1], x1 = x0 + l.rect[2], y1 = y0 + l.rect[3];
             const float uv[4][2]{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}};
@@ -5041,7 +5249,10 @@ struct EffectInstance::State {
             for (int j = 0; j < 4; ++j)
                 c[std::size_t(j)] = float(l.colour[std::size_t(j)]) / 128.0F * colour[std::size_t(j)];
             for (const int q : {0, 1, 2, 1, 3, 2}) {
-                const auto p = transformed({l.corners[std::size_t(q)][0], l.corners[std::size_t(q)][1], 0, 1}, m);
+                const std::array<float, 4> corner{l.corners[std::size_t(q)][0], l.corners[std::size_t(q)][1], 0, 1};
+                auto p = transformed(corner, m);
+                if (depth != nullptr)
+                    correct_depth(p, corner, *depth);
                 d.triangles.push_back(vertex(p, uv[q][0], uv[q][1], c));
             }
             out.push_back(std::move(d));
@@ -5074,8 +5285,11 @@ struct EffectInstance::State {
             if (k.s32(4) == 0xffff || out == nullptr)
                 return;
             const std::uint8_t *col = o.at(c.slots[1] + 8, 4);
-            draw_shape(block->shapes.at(std::size_t(k.s32(4))), rd<std::uint16_t>(o.at(c.slots[0] + 2, 2)), o.draw,
-                       {col[0] / 128.0F, col[1] / 128.0F, col[2] / 128.0F, col[3] / 128.0F}, *out);
+            M4 depth;
+            const bool corrected = depth_matrix(o, c, k, depth);
+            draw_shape(block->shapes.at(std::size_t(k.s32(4))), rd<std::uint16_t>(o.at(c.slots[0] + 4, 2)), o.draw,
+                       {col[0] / 128.0F, col[1] / 128.0F, col[2] / 128.0F, col[3] / 128.0F}, *out,
+                       corrected ? &depth : nullptr, shape_always(c, k));
             break;
         }
         case 0xc9: { // FUN_1404bbdb0 + FUN_1404bc710: each particle a sprite in view space
@@ -5098,28 +5312,37 @@ struct EffectInstance::State {
                 }
                 const float sw = world_scale[0] * p.w * p.scale, sh = world_scale[1] * p.h * p.scale;
                 const auto [s, cs] = sin_cos(p.rot);
-                M4 bill = identity();
-                bill[0] = cs * sw;
-                bill[1] = s * sw;
-                bill[4] = -s * sh;
+                M4 bill = identity(); // turned, then sized along the screen's axes (PS3 pppRyjDrawMegaBirth_0:
+                bill[0] = cs * sw;    // MulMatrix(fr, diag(sw, sh), rotZ))
+                bill[1] = s * sh;
+                bill[4] = -s * sw;
                 bill[5] = cs * sh;
                 auto pos = transformed({p.pos[0], p.pos[1], p.pos[2], 1}, to_view);
-                // a view-space offset: its z toward the camera. KH2's PC build, in the rooms that take it as a depth
-                // bias (FUN_1404bbdb0's mode 1), raises the GS depth by it -- larger is nearer --, so a positive z
-                // comes nearer: Hades's hair's 30 keeps his flame's sprites in front of his hair's mesh. Here the
-                // view's z runs away from the camera.
-                if (k.b(0xe)) {
+                // under KH2's event patch (set_event_depth; PS3 g_EventPatch 1: ZcrctPos's z alone a depth bias,
+                // larger nearer) the sprite moved by it, its z toward the camera (the view's z runs away from it):
+                // Hades's hair's 30 keeps his flame's sprites in front of his hair's mesh. Otherwise ZcrctPos moves
+                // its depth alone (below).
+                const bool event_moved = k.b(0xe) != 0 && event_depth;
+                if (event_moved) {
                     pos[0] += k.f32(0x10);
                     pos[1] += k.f32(0x14);
                     pos[2] -= k.f32(0x18);
                 }
                 for (int j = 0; j < 4; ++j)
                     bill[std::size_t(12 + j)] = pos[std::size_t(j)];
+                // bZcrct (+0xe): drawn where it is, its depth from its place moved by ZcrctPos (+0x10) in view space
+                // (PS3 pppRyjDrawMegaBirth_0: the sprite's matrix, ZcrctPos added to its place, . P)
+                M4 depth = bill;
+                for (int j = 0; j < 3; ++j)
+                    depth[std::size_t(12 + j)] += k.f32(0x10 + 4 * std::size_t(j));
+                depth = mul(depth, proj);
                 std::array<float, 4> tint{};
                 for (int j = 0; j < 3; ++j)
                     tint[std::size_t(j)] = float(std::clamp(col[j] + p.jitter[std::size_t(j)], 0, 255)) / 128.0F;
-                tint[3] = std::clamp(float(col[3] + p.jitter[3]) - p.fade, 0.0F, 127.0F) / 128.0F;
-                draw_shape(shape, p.frame, mul(bill, proj), tint, *out);
+                // PS3 pppRyjDrawMegaBirth_0: (int)(alpha + jitter - fade), then 0..127
+                tint[3] = float(std::clamp(int(float(col[3] + p.jitter[3]) - p.fade), 0, 127)) / 128.0F;
+                draw_shape(shape, p.prev, mul(bill, proj), tint, *out, k.b(0xe) != 0 && !event_moved ? &depth : nullptr,
+                           shape_always(c, k));
                 for (std::size_t i = before; i < out->size(); ++i)
                     (*out)[i].key = at + 1; // its particle (EffectInstance::tick makes the whole key)
             }
@@ -5351,6 +5574,16 @@ const std::vector<EffectPoint> &EffectInstance::points() const
 const std::vector<EffectGameMatrix> &EffectInstance::matrices() const
 {
     return state->matrices;
+}
+
+void EffectInstance::set_colour(const std::array<float, 4> &rgba)
+{
+    state->instance_colour = rgba;
+}
+
+void EffectInstance::set_event_depth(bool on)
+{
+    state->event_depth = on;
 }
 
 bool EffectInstance::done() const

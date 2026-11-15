@@ -1,0 +1,7 @@
+# Riku's ri_w14600's hits (ro_w14600_hit, playing ro_w00600_hit00 and _01) as KH2's own: obj/W_EX010_20.a.us's
+# elements 1 and 2,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010_20.a.us
+ro_w00600_hit00 1
+ro_w00600_hit01 2

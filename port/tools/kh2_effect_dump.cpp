@@ -9,11 +9,19 @@
 // block's pictures and writes each of its pages as a TGA named with the HD picture the port draws in its place (the
 // block's own pages in order, numbered on from the last block's; a .dpd -- texcommon.dpd -- read as one bare block):
 // an HD picture told apart from the wrong one.
+// --hd prints each block's pictures with the number of the remaster's HD picture (-<n>.dds) the port
+// takes for it (kh2_effects_fit.h hd_numbers) and how many HD pictures that makes. --hd-pages plays every
+// emitter and looks each view it draws up as the port does: its pictures, its HD picture (in <hd dir>, the
+// resident ones' in <texcommon hd dir>), that picture's shape; "bad" where the original would be drawn.
 //
 //   khdays-kh2-effect-dump [--extent | --vertices] <file.pax> <block> <emitter> <frame> [stop frame]
 //   khdays-kh2-effect-dump --survey <frames> <file.pax>...
 //   khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>
+//   khdays-kh2-effect-dump --hd <file.pax>
+//   khdays-kh2-effect-dump --hd-pages <file.pax> <texcommon.dpd> <hd dir> <texcommon hd dir>
 #include "khdays/assets/kh2_effect.h"
+
+#include "../runtime/mods/kh2_effects_fit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -182,6 +190,123 @@ int pages(const char *file, const std::string &folder)
     return 0;
 }
 
+std::vector<std::uint8_t> read_file(const char *path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return {(std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()};
+}
+
+// a DDS's width and height (its header: height at +12, width at +16), 0 when it cannot be read
+std::pair<unsigned, unsigned> dds_size(const std::string &path)
+{
+    const auto d = read_file(path.c_str());
+    if (d.size() < 20 || d[0] != 'D' || d[1] != 'D' || d[2] != 'S')
+        return {0, 0};
+    const auto u32 = [&](std::size_t o) { return unsigned(d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24); };
+    return {u32(16), u32(12)};
+}
+
+// --hd-pages: every view each emitter draws (as --survey plays it), looked up as the port's Effects::page does: its
+// pictures (the block's or the resident ones), its HD picture (kh2_effects_fit.h hd_numbers; the last of the page's
+// matching its tbp and cbp) and whether that is there and of the view's shape. A line a view; "bad" what the port
+// would draw with its original picture or with none.
+int hd_pages(const char *file, const char *common_file, const std::string &hd_dir, const std::string &common_hd_dir)
+{
+    try {
+        const auto bytes = read_file(file), common_bytes = read_file(common_file);
+        const auto blocks = read_effect(bytes.data(), bytes.size());
+        const EffectBlock common = read_effect_block(common_bytes.data(), common_bytes.size(), 0);
+        std::vector<const std::vector<EffectPicture> *> all;
+        for (const auto &b : blocks)
+            all.push_back(&b.pictures);
+        const EffectCamera cam = looking();
+        int bad = 0;
+        for (std::size_t b = 0; b < blocks.size(); ++b) {
+            auto block = std::make_shared<const EffectBlock>(blocks[b]);
+            std::vector<std::pair<std::uint64_t, std::size_t>> seen; // a view, the emitter first drawing it
+            for (std::size_t e = 0; e < block->emitters.size(); ++e) {
+                EffectInstance fx(block, e, 3);
+                std::vector<EffectDraw> draws;
+                for (int f = 0; f < 240 && !fx.done(); ++f) {
+                    if (f == 120 && block->emitters[e].repeat)
+                        fx.stop();
+                    const float a = 0.1F * float(f);
+                    fx.set_points({{{0, -100, 0}, {}}, {{100 * std::cos(a), -100 + 100 * std::sin(a), 0}, {}}});
+                    draws.clear();
+                    fx.tick(cam, &draws);
+                    for (const auto &d : draws)
+                        if (d.tex0 != 0 && !d.screen &&
+                            std::find_if(seen.begin(), seen.end(), [&](const auto &s) { return s.first == d.tex0; }) ==
+                                seen.end())
+                            seen.emplace_back(d.tex0, e);
+                }
+            }
+            const auto numbers = khdays::kh2_effects::hd_numbers(all, b);
+            const auto common_numbers = khdays::kh2_effects::hd_numbers({&common.pictures}, 0);
+            for (const auto &[tex0, e] : seen) {
+                const unsigned tbp = unsigned(tex0 & 0x3fffu), cbp = unsigned((tex0 >> 37) & 0x3fffu);
+                const unsigned w = 1u << ((tex0 >> 26) & 15u), h = 1u << ((tex0 >> 30) & 15u);
+                const auto has = [&](const std::vector<EffectPicture> &ps) {
+                    return std::any_of(ps.begin(), ps.end(), [&](const auto &p) { return p.tbp == tbp; });
+                };
+                const char *where = has(blocks[b].pictures) ? "file" : has(common.pictures) ? "texcommon" : "none";
+                std::string hd;
+                for (const auto &n : numbers)
+                    if (khdays::kh2_effects::hd_shows(n, tbp, cbp))
+                        hd = hd_dir + "/-" + std::to_string(n.number) + ".dds";
+                for (const auto &n : common_numbers)
+                    if (khdays::kh2_effects::hd_shows(n, tbp, cbp))
+                        hd = common_hd_dir + "/-" + std::to_string(n.number) + ".dds";
+                const auto [hw, hh] = hd.empty() ? std::pair<unsigned, unsigned>{0, 0} : dds_size(hd);
+                const bool shaped = hw != 0 && std::uint64_t(hw) * h == std::uint64_t(hh) * w;
+                const bool ok = std::string(where) != "none" && shaped;
+                bad += !ok;
+                std::printf("%s block %zu emitter %zu: view tbp %04x cbp %04x %ux%u, pictures %s, HD %s %ux%u%s\n",
+                            ok ? "ok " : "bad", b, e, tbp, cbp, w, h, where, hd.empty() ? "(none)" : hd.c_str(), hw,
+                            hh, hd.empty() ? "" : shaped ? "" : " (not the view's shape)");
+            }
+        }
+        std::printf("%d bad\n", bad);
+        return bad != 0;
+    } catch (const std::exception &x) {
+        std::fprintf(stderr, "%s: %s\n", file, x.what());
+        return 2;
+    }
+}
+
+// --hd: each block's pictures (tbp, cbp, place and size) and the HD picture each page is numbered
+int hd(const char *file)
+{
+    try {
+        std::ifstream in(file, std::ios::binary);
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::vector<EffectBlock> blocks;
+        try {
+            blocks = read_effect(bytes.data(), bytes.size());
+        } catch (const std::exception &) { // the resident pictures (texcommon.dpd): one block, as the port reads it
+            blocks.push_back(read_effect_block(bytes.data(), bytes.size(), 0));
+        }
+        std::vector<const std::vector<EffectPicture> *> pictures;
+        for (const auto &b : blocks)
+            pictures.push_back(&b.pictures);
+        int count = 0;
+        for (std::size_t b = 0; b < blocks.size(); ++b) {
+            for (const auto &p : blocks[b].pictures)
+                std::printf("block %zu: picture tbp %04x cbp %04x at %u,%u %ux%u\n", b, p.tbp, p.cbp, p.x, p.y, p.w,
+                            p.h);
+            for (const auto &n : khdays::kh2_effects::hd_numbers(pictures, b)) {
+                std::printf("block %zu: page tbp %04x cbp %04x -> -%d.dds\n", b, n.tbp, n.cbp, n.number);
+                count = std::max(count, n.number + 1);
+            }
+        }
+        std::printf("%d HD pictures\n", count);
+    } catch (const std::exception &x) {
+        std::fprintf(stderr, "%s: %s\n", file, x.what());
+        return 1;
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -190,6 +315,10 @@ int main(int argc, char **argv)
         return survey(std::atoi(argv[2]), argc - 3, argv + 3);
     if (argc > 3 && std::string(argv[1]) == "--pages")
         return pages(argv[2], argv[3]);
+    if (argc == 3 && std::string(argv[1]) == "--hd")
+        return hd(argv[2]);
+    if (argc == 6 && std::string(argv[1]) == "--hd-pages")
+        return hd_pages(argv[2], argv[3], argv[4], argv[5]);
     const bool extent = argc > 1 && std::string(argv[1]) == "--extent";
     if (extent) {
         --argc;
@@ -204,7 +333,9 @@ int main(int argc, char **argv)
         std::fprintf(stderr,
                      "usage: khdays-kh2-effect-dump [--extent | --vertices] <file.pax> <block> <emitter> <frame> [stop "
                      "frame]\n       khdays-kh2-effect-dump --survey <frames> <file.pax>...\n"
-                     "       khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>\n");
+                     "       khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>\n"
+                     "       khdays-kh2-effect-dump --hd <file.pax>\n"
+                     "       khdays-kh2-effect-dump --hd-pages <file.pax> <texcommon.dpd> <hd dir> <texcommon hd dir>\n");
         return 2;
     }
     try {

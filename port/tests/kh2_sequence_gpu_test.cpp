@@ -1355,6 +1355,62 @@ uint32_t khdays_textures_version(int i)
 void khdays_textures_read_begin(int) {}
 void khdays_textures_read_end(int) {}
 }
+// A mod's model in a flash (gfx/g3d.h KHDAYS_G3D_MOD_FLASH): a grey polygon wholly white at F 0, as it is without the
+// flash, half way between at F 128 -- the GS's fog, (F x colour + (255 - F) x white) >> 8 -- by both rasterizers.
+void mod_flash_scene()
+{
+    khdays_gpu_hd_close();
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    auto p = std::make_unique<KhdaysFramePackage>();
+    const unsigned clear = (31u << 16), clear_depth = 32767;
+    std::memcpy(p->io3d + 0x50, &clear, 4);
+    std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+    KhdaysG3dPolygon polygon{};
+    KhdaysG3dVertex vertices[4]{};
+    constexpr int corners[]{0, 1, 3, 2};
+    polygon.count = 4;
+    polygon.ymin = 24;
+    polygon.ymax = 88;
+    polygon.attr = 0xc0u | (31u << 16) | (1u << 24);
+    polygon.replacement = -1;
+    for (int j = 0; j < 4; ++j) {
+        auto &v = vertices[j];
+        v.x = (corners[j] & 1) ? 80.0f : 16.0f;
+        v.y = (corners[j] & 2) ? 88.0f : 24.0f;
+        v.z = -1.0f;
+        v.w = 4096.0f;
+        v.r = v.g = v.b = 31.0f; // grey: about half of 63
+        v.a = 1;
+    }
+    p->list3d.polys = &polygon;
+    p->list3d.npolys = 1;
+    p->list3d.verts = vertices;
+    p->list3d.nverts = 4;
+    p->list3d.widen = 1;
+    for (bool native : {false, true}) {
+        khdays_raster3d_set_native(native);
+        if (native && !khdays_raster3d_native())
+            continue;
+        p->disp3dcnt = native ? 1u | 0x80u : 1u;
+        const auto red_at_middle = [&](unsigned flags, unsigned pltt) {
+            polygon.flags = int(flags);
+            polygon.pltt = pltt;
+            require(khdays_raster3d_rasterize(p.get(), 1, 0));
+            return int(scene_pixels(1)[std::size_t(32 * 64 + 32)] & 255u);
+        };
+        const int plain = red_at_middle(KHDAYS_G3D_MOD, 0);
+        const int white = red_at_middle(KHDAYS_G3D_MOD | KHDAYS_G3D_MOD_FLASH, 0xffffff00u);
+        const int half = red_at_middle(KHDAYS_G3D_MOD | KHDAYS_G3D_MOD_FLASH, 0xffffff80u);
+        if (!(plain > 100 && plain < 156 && white >= 250 && half > plain + 40 && half < white))
+            throw std::runtime_error("mod flash (" + std::string(native ? "native" : "compute") + "): plain " +
+                                     std::to_string(plain) + ", F 0 " + std::to_string(white) + ", F 128 " +
+                                     std::to_string(half));
+    }
+    khdays_raster3d_close();
+    std::cout << "Mod model flash (both rasterizers) passed\n";
+}
+
 int main(int argc, char **argv)
 {
     if (!SDL_Init(SDL_INIT_VIDEO))
@@ -1378,6 +1434,7 @@ int main(int argc, char **argv)
         character_shadows();
         clip_volume_under_effect();
         native_marker_depth();
+        mod_flash_scene();
         if (argc == 5 && std::string(argv[1]) == "--heart-compare")
             compare_heart_layouts(argv[2], argv[3], argv[4]);
         else if (argc == 3 && std::string(argv[1]) == "--heart-pickup-runtime")

@@ -843,6 +843,9 @@ struct HeldWeapon {
     Mat frame = kIdentity; // the frame the body's `weapon` line gave the weapon (`held <joint> body` is drawn on it)
     Mat blade = kIdentity; // the `weapon_motions` bone as the held weapon is drawn: frame x from_game x its pose
     u32 vblank = 0;
+    // the body's draw's space to the world, its camera and the view's projection then, and the game's frame (0 none)
+    Mat to_world = kIdentity, camera = kIdentity, projection = kIdentity;
+    unsigned link_frame = 0;
 };
 // the last bone a `weapon` line held something on (`held <joint> rest`): the turn from it to the game's weapon frame,
 // its rest (metres) and the vblank of that body's draw
@@ -892,9 +895,9 @@ inline const Holder *holder_of_body(const void *body)
 // The body a `held` weapon model goes with: one of the same game file (`Ms/54.p#32`'s sword with `Ms/54.p#0`), else of
 // the same folder (`ba/ch/ri/w_.p2`'s keyblade with `ba/ch/ri/def_h.p.z`), else the body held last, as the game draws
 // a weapon after its holder
-inline const Holder *holder_for(const Model &weapon)
+inline const Holder *holder_for_name(const std::string &weapon)
 {
-    const std::string file = game_file_of(weapon.name);
+    const std::string file = game_file_of(weapon);
     const std::string archive = file.substr(0, file.find('#')), folder = file.substr(0, file.rfind('/') + 1);
     const Holder *same_archive = nullptr, *same_folder = nullptr, *last = nullptr;
     const u32 now = khdays_events_vblank_count();
@@ -910,6 +913,10 @@ inline const Holder *holder_for(const Model &weapon)
             last = &h;
     }
     return same_archive != nullptr ? same_archive : same_folder != nullptr ? same_folder : last;
+}
+inline const Holder *holder_for(const Model &weapon)
+{
+    return holder_for_name(weapon.name);
 }
 // `weapon_model`: a body's hand and KH2 grip for it (the nodes' space), its KH2 motions' share of the pose then
 // and the file and node it names; and whether the model being drawn is such a weapon, and its node of that name

@@ -73,6 +73,10 @@ typedef struct KhdaysG3dPreInfo {
 #define KHDAYS_G3D_EFFECT_DEPTH_WRITE 0x2000000   /* writes its depth (the GS's ZBUF without ZMSK) */
 #define KHDAYS_G3D_EFFECT_DEPTH_ONLY 0x4000000    /* its depth alone, no colour (the GS's TEST 0x72001) */
 #define KHDAYS_G3D_EFFECT_NO_DEPTH_TEST 0x8000000 /* drawn whatever lies nearer (TEST 0x3000d) */
+/* A mod's model's polygon in a colour's flash (khdays_g3d_mod_flash): its pixels' colour mixed with that colour as
+ * the PS2 GS's fog mixes, F / 255 the pixel's and the rest the colour's, F in its `pltt`'s bits 0-7 and the colour's
+ * red, green and blue in bits 8-15, 16-23 and 24-31 (KH2's object fog: a weapon appearing, YS::WEAPON::appear). */
+#define KHDAYS_G3D_MOD_FLASH 0x10000000
 #define KHDAYS_G3D_CLIP_OWNER 0x40000000 /* a polygon of a model with a clip volume: drawn inside one */
 #define KHDAYS_G3D_SKY_LAYER(flags) (((flags) & KHDAYS_G3D_SKY) ? ((flags) >> 8) & 0xff : 0)
 #define KHDAYS_G3D_OVER_2D                                                                                             \
@@ -311,6 +315,10 @@ void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, 
  * past, in clip space: x > *kx * w or x < -*kx * w, y > *ky * w or y < -*ky * w
  * (KHDAYS_G3D_CULL_MARGIN times the sides finish_mod_polygon clips at). */
 int khdays_g3d_mod_cull_sides(float *kx, float *ky);
+
+/* The mod polygons sent from now (khdays_g3d_mod_polygon) in a colour's flash, `flash` as KHDAYS_G3D_MOD_FLASH's
+ * `pltt` (bits 0-7 how much of the pixel shows, 255 all; the colour above); 0: none. */
+void khdays_g3d_mod_flash(uint32_t flash);
 
 /* `polygons` polygons of a mod's, of attributes `attr`, left out of the model draw: counted as made
  * without making them, so that each later polygon of the draw keeps its place (the pictures between

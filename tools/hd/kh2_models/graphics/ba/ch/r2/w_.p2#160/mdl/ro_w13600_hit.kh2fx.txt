@@ -1,0 +1,9 @@
+# The two-keyblade Roxas's hits as KH2's own, each keyblade's from its KH2 keyblade's file: ro_w13600's (his left
+# hand's, W_EX010_10) and ro_w14600's (his right hand's, W_EX010_20), elements 1 and 2 of each (docs/KH2_MODELS.md,
+# "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010_10.a.us
+ro_w13600_hit00 1
+ro_w13600_hit01 2
+ro_w14600_hit00 1 kh2fx/W_EX010_20.a.us
+ro_w14600_hit01 2 kh2fx/W_EX010_20.a.us

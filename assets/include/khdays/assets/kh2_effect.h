@@ -95,6 +95,25 @@ std::vector<EffectBlock> read_effect(const std::uint8_t *data, std::size_t size)
 // A bare 0x96 block at `at` (effect/texcommon.dpd, KH2's resident pictures).
 EffectBlock read_effect_block(const std::uint8_t *data, std::size_t size, std::size_t at);
 
+// A PAX's elements (its 0x82 directory's 32-byte entries): each the block, by its place in read_effect()'s list,
+// and the emitter it plays. A PAX with its header adds KH2's record of each (ryj::PAX::ELEM, the header's table at
+// +0x10, 80 bytes each, as many as at +8; none in a .dpx): the id KH2 starts it by (ryj::PAX::start), the bone it is
+// bound to, its flags, its translate, rotate (radians) and scale on that bone, and with flag 0x10000 the two points the game gives it from the bones each frame
+// (ryj::PAX::MANAGER::get_obj_data): point i on bone `point_bone[i]` at the bone's length times `point_ratio[i]`
+// along its x, with `point_adjust` moved by `translate` (the first) and `rotate` (the second) turned as their bone.
+struct EffectElement final {
+    std::size_t block = 0;
+    std::uint32_t emitter = 0;
+    bool has_record = false;
+    std::uint16_t id = 0, bone = 0;
+    std::uint32_t flags = 0;
+    std::array<float, 3> translate{}, rotate{}, scale{1, 1, 1};
+    std::array<std::uint16_t, 2> point_bone{};
+    std::array<float, 2> point_ratio{};
+    bool point_adjust = false;
+};
+std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::size_t size);
+
 // A TEX0's view of the pictures' pages (PSMT8, a page 128 x 64; PSMCT32, a page 64 x 32): width x height RGBA,
 // alpha 0..255 (0x80 = 255).
 struct EffectPage final {
@@ -174,6 +193,13 @@ public:
     // frame moved on, a finished sprite's alpha 0 (the game then takes that slot again: Final Xemnas's lasers' hits)
     const std::vector<EffectPoint> &points() const;
     const std::vector<EffectGameMatrix> &matrices() const;
+    // The instance's colour, 1 each by default (KINGDOM HEARTS II's pppMngSt::parCol, set by ryj::EFFECT::set_color
+    // as COLOR / 128 and its alpha scaled by its fades): pppColor's colours are multiplied by it.
+    void set_colour(const std::array<float, 4> &rgba);
+    // bZcrct sprites (0xc9 with its +0xe) as KH2 takes them under its event patch (PS3 pppRyjDrawMegaBirth_0 with
+    // g_EventPatch 1: ZcrctPos's z a depth bias alone): moved by ZcrctPos, its z toward the camera, as the KH2
+    // enemies' rooms want them (Hades's flame before his hair). Off, ZcrctPos moves their depth alone (the rest).
+    void set_event_depth(bool on);
     bool done() const;
     std::size_t objects() const;
     const EffectBlock &block() const;
