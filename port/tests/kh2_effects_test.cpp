@@ -145,9 +145,142 @@ void settings()
     const Settings lifted = read_settings(
         "pax kh2fx/00effect.bar\nlift 0 87.5\nef_item_01 0\nunless ba/ef/i.p.z/mdl/ef_item\nlift 1 high\n", problems);
     expect(problems.size() == 1 && problems[0].find("lift <element> <cm>") != std::string::npos &&
-               lifted.lift.size() == 1 && near(lifted.lift.at(0), 87.5F) && lifted.unless.size() == 1 &&
+               lifted.lift.size() == 1 && near(lifted.lift.at({0, ""}), 87.5F) && lifted.unless.size() == 1 &&
                lifted.unless[0] == "ba/ef/i.p.z/mdl/ef_item" && lifted.elements.at("ef_item_01") == 0,
            "an element's lift, a model to give way to, and a bad lift said");
+    problems.clear();
+    const Settings glide = read_settings("pax kh2fx/P_EX330.a.us\nbody Bip01_Pelvis\nef_autoglide 0\n", problems);
+    expect(problems.empty() && glide.body == "Bip01_Pelvis" && glide.elements.at("ef_autoglide") == 0,
+           "a character's node to bind to");
+    problems.clear();
+    const Settings cure = read_settings("pax kh2fx/CURE_1.mag\nef_carg_1 2 kh2fx/CURE_3.mag\n"
+                                        "ef_carg_1 2 kh2fx/CURE_2.mag after 0\nef_car_0 4 after 0\n",
+                                        problems);
+    expect(problems.empty() && cure.paxes.at("ef_carg_1") == "kh2fx/CURE_3.mag" &&
+               cure.later.at("ef_carg_1").size() == 1 && cure.later.at("ef_carg_1")[0].pax == "kh2fx/CURE_2.mag" &&
+               cure.later.at("ef_carg_1")[0].element == 2 && cure.later.at("ef_carg_1")[0].after == 0 &&
+               cure.later.at("ef_car_0")[0].pax.empty(),
+           "a later element of another PAX, and one of the first's");
+    read_settings("pax kh2fx/CURE_1.mag\nef_car_0 4 kh2fx/CURE_2.mag after soon\n", problems);
+    expect(problems.size() == 1 && problems[0].find("[<pax>] after <steps>") != std::string::npos,
+           "a bad later line with a PAX said");
+    problems.clear();
+    const Settings sized = read_settings("pax kh2fx/CURE_1.mag\nscale 1.5\nscale 2 0.355\nscale 3 none\n", problems);
+    expect(problems.size() == 1 && problems[0].find("scale <element> <k> [<pax>]") != std::string::npos &&
+               near(sized.scale, 1.5F) && sized.sizes.size() == 1 && near(sized.sizes.at({2, ""}), 0.355F),
+           "an element's size beside the whole effect's, and a bad one said");
+    problems.clear();
+    const Settings own = read_settings("pax kh2fx/CURE_1.mag\nlift 3 87.5\nlift 3 102.5 kh2fx/CURE_2.mag\n"
+                                       "scale 2 0.355\nlift 2 -51 kh2fx/CURE_2.mag\n",
+                                       problems);
+    const float *cura = element_setting(own.lift, 3, "kh2fx/CURE_2.mag");
+    const float *first_tier = element_setting(own.lift, 3, "kh2fx/CURE_1.mag");
+    const float *ring = element_setting(own.lift, 2, "kh2fx/CURE_2.mag");
+    expect(problems.empty() && cura != nullptr && near(*cura, 102.5F) && first_tier != nullptr &&
+               near(*first_tier, 87.5F) && ring != nullptr && near(*ring, -51.0F) &&
+               element_setting(own.lift, 2, "kh2fx/CURE_3.mag") == nullptr &&
+               element_setting(own.sizes, 2, "kh2fx/CURE_3.mag") != nullptr,
+           "a line naming the element's PAX wins over one naming none, and only for that PAX");
+    problems.clear();
+    const Settings kept = read_settings("pax kh2fx/CURE_1.mag\nunscaled ef_carl_0\nef_carl_0 3\n", problems);
+    expect(problems.empty() && kept.unscaled.count("ef_carl_0") == 1 && kept.unscaled.size() == 1 &&
+               kept.elements.at("ef_carl_0") == 3,
+           "an animation drawn at KH2's own size");
+    problems.clear();
+    const Settings on_body = read_settings(
+        "pax kh2fx/CURE_1.mag\nbody 4 Bip01_Pelvis kh2fx/CURE_2.mag\nbody 1 Bip01_Head\nbody x Bip01_Pelvis\n",
+        problems);
+    const std::string *pelvis = element_setting(on_body.bodies, 4, "kh2fx/CURE_2.mag");
+    const std::string *head = element_setting(on_body.bodies, 1, "kh2fx/CURE_3.mag");
+    expect(problems.size() == 1 && problems[0].find("body <element> <node> [<pax>]") != std::string::npos &&
+               pelvis != nullptr && *pelvis == "Bip01_Pelvis" && head != nullptr && *head == "Bip01_Head" &&
+               element_setting(on_body.bodies, 4, "kh2fx/CURE_1.mag") == nullptr && on_body.body.empty(),
+           "an element of one PAX, and one of any, on a character's node; a bad line said");
+    problems.clear();
+    const Settings tiers = read_settings("pax kh2fx/THUNDER_1.mag\n"
+                                         "ba/ma/t0_mo.p.z/anm/ef_thd_0 1\n"
+                                         "ba/ma/t0_mo.p.z/anm/ef_thd_0 2 after 0\n"
+                                         "ba/ma/t1_mo.p.z/anm/ef_thd_0 1 kh2fx/THUNDER_2.mag\n",
+                                         problems);
+    expect(problems.empty() && tiers.elements.at("ba/ma/t0_mo.p.z/anm/ef_thd_0") == 1 &&
+               tiers.elements.at("ba/ma/t1_mo.p.z/anm/ef_thd_0") == 1 &&
+               tiers.paxes.at("ba/ma/t1_mo.p.z/anm/ef_thd_0") == "kh2fx/THUNDER_2.mag" &&
+               tiers.paxes.count("ba/ma/t0_mo.p.z/anm/ef_thd_0") == 0 &&
+               tiers.later.at("ba/ma/t0_mo.p.z/anm/ef_thd_0")[0].element == 2,
+           "one animation name in two packs, each by its file");
+    problems.clear();
+    const Settings ice = read_settings("pax kh2fx/BLIZZARD_1.mag\n"
+                                       "ef_brzr_3 0 kh2fx/BLIZZARD_2.mag size 5 times 2\n"
+                                       "ef_brzg_0 0 kh2fx/BLIZZARD_2.mag size 1 times 2\n"
+                                       "ef_brzg_1 continues ef_brzg_0\n"
+                                       "ef_brzg_2 1 kh2fx/BLIZZARD_3.mag turn 1.57 0 0 place 0 -50 0\n"
+                                       "ef_brzg_2 4 kh2fx/BLIZZARD_3.mag at 9\n",
+                                       problems);
+    expect(problems.empty(), "options on animations' lines read");
+    expect(ice.elements.at("ef_brzr_3") == 0 && near(ice.options.at("ef_brzr_3").size, 5.0F) &&
+               ice.later.at("ef_brzr_3").size() == 1 && ice.later.at("ef_brzr_3")[0].element == 0 &&
+               ice.later.at("ef_brzr_3")[0].pax.empty() && ice.later.at("ef_brzr_3")[0].after == 0 &&
+               near(ice.later.at("ef_brzr_3")[0].options.size, 5.0F),
+           "`times 2`: the element once more at the same place, with the line's options");
+    expect(ice.elements.at("ef_brzg_1") == 0 && ice.paxes.at("ef_brzg_1") == "kh2fx/BLIZZARD_2.mag" &&
+               ice.continues.at("ef_brzg_1") == "ef_brzg_0",
+           "an animation continuing another's effect takes its line");
+    const auto &turned = ice.options.at("ef_brzg_2");
+    expect(turned.turned && near(turned.turn[0], 1.57F) && turned.placed && near(turned.place[1], -50.0F) &&
+               !(turned.size > 0.0F),
+           "a turn and a place in place of the record's");
+    const auto &later = ice.later.at("ef_brzg_2");
+    expect(later.size() == 1 && later[0].element == 4 && later[0].pax == "kh2fx/BLIZZARD_3.mag" &&
+               near(later[0].at, 9.0F),
+           "an element started at the game's animation's frame 9");
+    khdays::assets::kh2::EffectElement e;
+    e.scale = {1.468F, 1.468F, 1.468F};
+    e.rotate = {0.0F, 1.57F, 0.0F};
+    apply_options(e, turned);
+    expect(near(e.rotate[0], 1.57F) && near(e.rotate[1], 0.0F) && near(e.translate[1], -50.0F) &&
+               near(e.scale[0], 1.468F),
+           "the options put in place of the record's");
+    apply_options(e, ice.options.at("ef_brzr_3"));
+    expect(near(e.scale[0], 5.0F) && near(e.scale[2], 5.0F), "`size` the scale itself");
+    problems.clear();
+    read_settings("pax kh2fx/BLIZZARD_1.mag\nef_brzd_0 1 after 2 at 3\nef_brzd_1 2 turn 1 2\n"
+                  "ef_brzd_2 3 times 0\nef_x continues ef_y\n",
+                  problems);
+    expect(problems.size() == 4, "bad options and a continuation of nothing said");
+    problems.clear();
+    const Settings wind = read_settings("pax kh2fx/B_EX130.a.us\nef_earl_1 138 size 0.5\nef_earl_2 ends ef_earl_1\n"
+                                        "ef_x ends ef_y\n",
+                                        problems);
+    expect(problems.size() == 1 && wind.ends.at("ef_earl_2") == "ef_earl_1" && wind.elements.at("ef_earl_2") == 138 &&
+               wind.options.count("ef_earl_2") == 0 && wind.elements.count("ef_x") == 0,
+           "an animation ending another's effect found by its line, an end of nothing said");
+    problems.clear();
+    const Settings shot =
+        read_settings("pax kh2fx/BLIZZARD_1.mag\nef_brzd_1 2 kh2fx/BLIZZARD_2.mag along kill\n", problems);
+    expect(problems.empty() && shot.options.at("ef_brzd_1").along && shot.options.at("ef_brzd_1").kill &&
+               shot.paxes.at("ef_brzd_1") == "kh2fx/BLIZZARD_2.mag" &&
+               near(shot.options.at("ef_brzd_1").turn_rate, kAlongTurnRate),
+           "a projectile turned its way and removed when its animation ends");
+    problems.clear();
+    const Settings slow = read_settings(
+        "pax kh2fx/BLIZZARD_1.mag\nef_brzr_1 2 along 90 kill\nef_brzr_0 1 along -5\nef_brzr_2 4 along\n", problems);
+    expect(problems.size() == 1 && problems[0].find("along [<degrees a second>]") != std::string::npos &&
+               near(slow.options.at("ef_brzr_1").turn_rate, 90.0F) && slow.options.at("ef_brzr_1").kill &&
+               near(slow.options.at("ef_brzr_2").turn_rate, kAlongTurnRate),
+           "`along` with its own rate, unsaid the default, a bad one said");
+    problems.clear();
+    const Settings own_size = read_settings("pax kh2fx/BLIZZARD_1.mag\nef_brzg_2 1 kh2fx/BLIZZARD_3.mag turn 1.57 0 0 "
+                                            "unscaled\nef_brzg_2 4 kh2fx/BLIZZARD_3.mag at 9\n",
+                                            problems);
+    expect(problems.empty() && own_size.options.at("ef_brzg_2").unscaled &&
+               !own_size.later.at("ef_brzg_2")[0].options.unscaled && own_size.unscaled.empty(),
+           "one element at KH2's size, the animation's others the game's");
+    problems.clear();
+    const Settings faced =
+        read_settings("pax kh2fx/BLIZZARD_1.mag\nworld\nef_brzg_2 25 kh2fx/N_CM040_BTL.a.us size 3 facing\n", problems);
+    expect(problems.empty() && faced.world && faced.options.at("ef_brzg_2").facing &&
+               near(faced.options.at("ef_brzg_2").size, 3.0F) && faced.elements.at("ef_brzg_2") == 25,
+           "one element facing the camera with `world` on, at its size");
 }
 
 // The camera of an effect on a weapon: its world in KH2's centimetres lands where the game's camera puts the same
@@ -276,6 +409,39 @@ void world()
     expect(near(f[0], 0.0F) && near(f[2], 1.0F) && near(f[5], -1.0F) && near(f[8], 1.0F) && near(f[10], 0.0F),
            "KH2's x the world's -x, its y the world's down, its z the world's z, in the view");
     expect(near(f[12], 0.5F) && near(f[13], 0.0F) && near(f[14], -2.0F) && near(f[15], 1.0F), "at the model's place");
+
+    // a bone turned a quarter about y, twice the world's size: by its place alone, KH2's axes turned into Days's world
+    const Matrix bone{0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 1, 2, 3, 1};
+    const Matrix b = bone_place_frame(bone, metre);
+    expect(near(metre, 2.0F), "a bone's frame's units: its size");
+    expect(near(b[0], -2.0F) && near(b[2], 0.0F) && near(b[5], -2.0F) && near(b[10], 2.0F) && near(b[8], 0.0F),
+           "the bone's turn left out, KH2's x and y the world's -x and down");
+    expect(near(b[12], 1.0F) && near(b[13], 2.0F) && near(b[14], 3.0F) && near(b[15], 1.0F), "at the bone's place");
+
+    // turned the way the model moves: KH2's +z that way, its y down, at the model's place and size
+    const Matrix model{2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 4, 5, 6, 1};
+    const Matrix ahead = heading_frame(model, {0.0F, 0.0F, 1.0F}, 1.0F, metre);
+    expect(near(metre, 2.0F) && near(ahead[0], -2.0F) && near(ahead[5], -2.0F) && near(ahead[10], 2.0F) &&
+               near(ahead[12], 4.0F) && near(ahead[14], 6.0F),
+           "moving along +z: the world's axes, as world_frame's");
+    const Matrix sideways = heading_frame(model, {1.0F, 0.0F, 0.0F}, 1.0F, metre);
+    expect(near(sideways[8], 2.0F) && near(sideways[9], 0.0F) && near(sideways[2], 2.0F) && near(sideways[5], -2.0F),
+           "moving along +x: KH2's +z along +x, its x along +z, its y still down");
+    const Matrix up = heading_frame(model, {0.0F, 1.0F, 0.0F}, 1.0F, metre);
+    expect(near(up[0], -2.0F) && near(up[10], 2.0F), "straight up: the world's axes");
+
+    // turning toward the way moved: at most the given angle a frame, all of it once near
+    const std::array<float, 3> ahead_way{0.0F, 0.0F, 1.0F}, right{1.0F, 0.0F, 0.0F}, back{0.0F, 0.0F, -1.0F};
+    const auto part = turned_toward(ahead_way, right, 0.5235988F); // 30 degrees of 90
+    expect(near(part[0], 0.5F) && near(part[2], 0.8660254F) && near(part[1], 0.0F), "a quarter turn, 30 degrees of it");
+    const auto all = turned_toward(ahead_way, right, 2.0F);
+    expect(near(all[0], 1.0F) && near(all[2], 0.0F), "near enough: all the way");
+    const auto round = turned_toward(ahead_way, back, 1.5707964F);
+    expect(near(std::fabs(round[0]), 1.0F) && near(round[1], 0.0F) && near(round[2], 0.0F),
+           "half a turn: about the up axis");
+    const auto first = turned_toward({0.0F, 0.0F, 0.0F}, right, 0.1F);
+    const auto unknown = turned_toward(ahead_way, {0.0F, 0.0F, 0.0F}, 0.1F);
+    expect(near(first[0], 1.0F) && near(unknown[2], 1.0F), "none yet: at once; no way to turn to: kept");
 }
 
 void elements()

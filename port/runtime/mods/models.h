@@ -86,6 +86,14 @@ int khdays_models_joint_point(const char *model, const char *joint, float along,
                               float frame_of_joint[16], float camera[16], float projection[16], float *metre,
                               unsigned *frame);
 
+/* The joint carrying the game's node `node` (its name) of a mod's model drawn for a body, as khdays_models_joint_point
+ * gives a joint (`frame_of_joint`, `camera`, `projection`, `metre`): the body `*body` (the game's render object), or
+ * with `*body` null the one whose joint is nearest `near` (the world) within `within`, put in `*body`; drawn in the
+ * game's frame `since` or later. 0: none (the first ask starts watching that node). A KH2 effect on a character
+ * (kh2_effects.cpp, `body`). */
+int khdays_models_body_node(const char *node, const float near[3], float within, unsigned since, const void **body,
+                            float frame_of_joint[16], float camera[16], float projection[16], float *metre);
+
 /* The blade of a KH2 keyblade held by the body a weapon model named `model` (<file>/mdl/<model>) goes with (its game
  * file's or folder's, model_parts.h holder_for): the body's `weapon_motions` bone as it holds its weapon now
  * (HeldWeapon::blade), whatever weapon the game draws there, in the world as khdays_models_joint_point gives a joint.

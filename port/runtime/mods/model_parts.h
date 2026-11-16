@@ -559,6 +559,7 @@ struct Playing {
     float frame = 0.0F;
     float ratio = 1.0F;
     float frames = 0.0F; // the J0AC's u16 at +4
+    std::string path;    // "<file>/anm/<name>" (animation_path), empty unknown
 };
 // khdays_models_offline_pose's: where draw() leaves its joints' frames and their KH2 bones, the cloth not run (null:
 // the game's draws)
@@ -566,11 +567,13 @@ inline std::vector<Mat> *offline_joints = nullptr;
 inline std::vector<int> *offline_bones = nullptr;
 inline std::vector<Playing> playing;
 inline std::vector<std::string> materials_playing; // the texture pattern animations on its anmMat chain (the eyes)
+inline std::vector<std::string> materials_paths;   // each by its file too (animation_path), in the same order
 // by the J0AC's DS address, with the file and place it was named from: the game loads another character's file over it
 struct AnimationName {
     std::string file;
     u32 offset = 0;
     std::string name;
+    std::string path; // "<file>/anm/<name>"
 };
 inline std::map<u32, AnimationName> animation_names;
 inline std::map<const void *, std::vector<std::pair<bool, Mat>>> node_results; // by render object: draw()'s per node
@@ -1075,6 +1078,8 @@ Trs mix(const Trs &a, const Trs &b, float w);
 void apply_clip(const Clip &source, float t, std::vector<Trs> &pose);
 Clip &clip_of(OwnSkeleton &o, const std::vector<khdays::assets::ImportedNode> &nodes, const std::string &relative);
 const std::string &animation_name(u32 anm);
+// That animation by its file too (khdays_names_animation_path), "" unknown.
+const std::string &animation_path(u32 anm);
 GameAnimation game_animation(u32 anm);
 float clip_time(float t, float length, bool loops, float from);
 std::vector<Mat> own_pose(Model &m);

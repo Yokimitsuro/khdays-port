@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 12e617cd9f59a9140bdc1fc8f320a7d3d14d657c896642a98de2478df7bf441f
+# tools 6c17b176e82e2ab7eedb81132c1e00decee9b00be7aad0bf1e1df8ba822defc5
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -149,10 +149,20 @@ kh2_fifth field2d/gr/zz0field.2dd
 kh2_fifth field2d/it/zz0field.2dd
 kh2_fifth field2d/sp/zz0field.2dd
 kh2_fifth field2d/us/zz0field.2dd
+kh2_fifth magic/BLIZZARD_1.mag
+kh2_fifth magic/BLIZZARD_2.mag
+kh2_fifth magic/BLIZZARD_3.mag
+kh2_fifth magic/CURE_1.mag
+kh2_fifth magic/CURE_2.mag
+kh2_fifth magic/CURE_3.mag
+kh2_fifth magic/THUNDER_1.mag
+kh2_fifth magic/THUNDER_2.mag
+kh2_fifth magic/THUNDER_3.mag
 kh2_fifth obj/B_EX110.mdlx
 kh2_fifth obj/B_EX110.mset
 kh2_fifth obj/B_EX120_HB.mdlx
 kh2_fifth obj/B_EX120_HB.mset
+kh2_fifth obj/B_EX130.a.us
 kh2_fifth obj/B_EX130.mdlx
 kh2_fifth obj/B_EX130.mset
 kh2_fifth obj/B_EX140.mdlx
@@ -179,6 +189,7 @@ kh2_fifth obj/N_CM000_BTL.mset
 kh2_fifth obj/N_CM020_BTL.mdlx
 kh2_fifth obj/N_CM020_BTL.mset
 kh2_fifth obj/N_CM040.mdlx
+kh2_fifth obj/N_CM040_BTL.a.us
 kh2_fifth obj/N_CM040_BTL.mset
 kh2_fifth obj/N_EX830.mdlx
 kh2_fifth obj/N_EX950.mdlx
@@ -204,6 +215,7 @@ kh2_sixth obj/P_EX030.mset
 kh2_sixth obj/P_EX100.a.us
 kh2_sixth obj/P_EX200.mdlx
 kh2_sixth obj/P_EX200.mset
+kh2_sixth obj/P_EX330.a.us
 kh2_sixth obj/W_EH000.a.us
 kh2_sixth obj/W_EH000.mdlx
 kh2_sixth obj/W_EH000.mset

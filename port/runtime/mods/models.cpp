@@ -69,6 +69,15 @@ struct WatchedJoints {
 };
 std::unordered_map<std::string, WatchedJoints> watched_joints;
 
+// The game's nodes something follows on every body (khdays_models_body_node: a KH2 effect on a character), by the
+// node's name: per body (its render object), the joint carrying it as last drawn, in the world, and that draw's camera,
+// projection and game frame.
+struct BodyNode {
+    Mat place = kIdentity, camera = kIdentity, projection = kIdentity;
+    unsigned frame = 0;
+};
+std::unordered_map<std::string, std::unordered_map<const void *, BodyNode>> body_nodes;
+
 // The flashes KH2's effects start on a mod's model (khdays_models_flash), by the game's model's name: the colour (red
 // low), the game's frame it began and how many of KH2's frames it fades over.
 struct Flash {
@@ -977,6 +986,21 @@ void draw(Model &m)
         w->second.frame = khdays_link_frame();
         w->second.drawn = true;
     }
+    for (auto &[name, bodies] : body_nodes) {
+        if (drawn_object == nullptr)
+            break;
+        for (std::size_t g = 0; g < m.node_names.size() && g < m.node_joint.size(); ++g) {
+            const int j = m.node_joint[g];
+            if (m.node_names[g] != name || j < 0 || static_cast<std::size_t>(j) >= skin.size())
+                continue;
+            BodyNode &b = bodies[drawn_object];
+            draw_world(b.place, b.camera, b.projection);
+            const auto ju = static_cast<std::size_t>(j);
+            b.place = mul(b.place, mul(skin[ju], inverse(m.joints[ju].inverse_bind)));
+            b.frame = khdays_link_frame();
+            break;
+        }
+    }
     const Mat unskinned = scaled_root; // a mesh with no skin: placed with the model's first node
 
     // `clip_world`: the coat's closed volume, not drawn; the room inside it is left out, this model's own
@@ -1209,6 +1233,7 @@ void read_playing(const void *render_obj)
 {
     playing.clear();
     materials_playing.clear();
+    materials_paths.clear();
     if (render_obj == nullptr)
         return;
     u32 mat = 0; // anmMat (+0x08): the material animations, the eyes' pattern among them
@@ -1217,6 +1242,7 @@ void read_playing(const void *render_obj)
         u32 anm = 0;
         std::memcpy(&anm, KHDAYS_W(at + 8U), 4);
         materials_playing.push_back(animation_name(anm));
+        materials_paths.push_back(animation_path(anm));
         return true;
     });
     u32 obj = 0;
@@ -1233,7 +1259,7 @@ void read_playing(const void *render_obj)
         if (anm != 0)
             std::memcpy(&frames, static_cast<const unsigned char *>(KHDAYS_W(anm)) + 4, 2);
         playing.push_back({name, static_cast<float>(frame) / 4096.0F, static_cast<float>(ratio) / 4096.0F,
-                           static_cast<float>(frames)});
+                           static_cast<float>(frames), animation_path(anm)});
         return true;
     });
 }
@@ -1775,6 +1801,50 @@ extern "C" int khdays_models_joint_point(const char *model, const char *joint, f
     return 0;
 }
 
+extern "C" int khdays_models_body_node(const char *node, const float near[3], float within, unsigned since,
+                                       const void **body, float frame_of_joint[16], float camera[16],
+                                       float projection[16], float *metre)
+{
+    if (node == nullptr || body == nullptr)
+        return 0;
+    auto &bodies = body_nodes[node]; // the first ask starts watching it
+    const BodyNode *found = nullptr;
+    if (*body != nullptr) {
+        const auto it = bodies.find(*body);
+        if (it != bodies.end() && it->second.frame >= since)
+            found = &it->second;
+    } else if (near != nullptr) {
+        float best = within * within;
+        for (auto it = bodies.begin(); it != bodies.end();) {
+            if (it->second.frame + 600U < khdays_link_frame()) { // gone ten seconds: forgotten
+                it = bodies.erase(it);
+                continue;
+            }
+            const auto at = point(it->second.place, {0.0F, 0.0F, 0.0F});
+            float d2 = 0.0F;
+            for (std::size_t c = 0; c < 3; ++c)
+                d2 += (at[c] - near[c]) * (at[c] - near[c]);
+            if (it->second.frame >= since && d2 <= best) {
+                best = d2;
+                found = &it->second;
+                *body = it->first;
+            }
+            ++it;
+        }
+    }
+    if (found == nullptr)
+        return 0;
+    const Mat &place = found->place;
+    std::copy(place.begin(), place.end(), frame_of_joint);
+    std::copy(found->camera.begin(), found->camera.end(), camera);
+    std::copy(found->projection.begin(), found->projection.end(), projection);
+    const float det = place[0] * (place[5] * place[10] - place[6] * place[9]) -
+                      place[1] * (place[4] * place[10] - place[6] * place[8]) +
+                      place[2] * (place[4] * place[9] - place[5] * place[8]);
+    *metre = std::cbrt(std::fabs(det));
+    return 1;
+}
+
 extern "C" int khdays_models_held_blade(const char *model, float blade[16], float camera[16], float projection[16],
                                         float *metre, unsigned *frame)
 {
@@ -1961,6 +2031,7 @@ extern "C" int khdays_models_draw_placed(const char *path, const float place[16]
     drawn_object = nullptr;
     playing.clear();
     materials_playing.clear();
+    materials_paths.clear();
     saved_joints.clear();
     node_matrix.assign(1, kIdentity);
     std::copy(place, place + 16, node_matrix[0].begin());

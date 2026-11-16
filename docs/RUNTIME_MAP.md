@@ -6408,3 +6408,90 @@ Read from the decomp (ov022), not traced at run time.
 - **Where**: `Ov022_RefreshDirtyPanels` draws each running copy at the user's own place (the actor's +0x48c) raised
   0xe00 (0.875 units), every frame: the effect plays on the character using the item (the sharing items' others
   get their HP or casts, not the effect). No thrown item: `ef_item` is the use's effect itself.
+
+## 38. Autoglide's sparkles
+
+Read from the decomp (ov022), not traced at run time.
+
+- **The copies**: `Ov022_SetUpDustEffect` (named for dust; from `Ov022_LoadActorEffects`, the actor's block at
+  +0x1318) loads `ba/ef/ag.p.z` (`ef_autoglide`) into nine copies of 0x108 bytes from +4, for an actor whose flag
+  bit 36 is up, each started at its own random frame 0-15 (tracks 0, 2 and 3). The same block's +0x960 row (from
+  `ba/ch/gl`, by the actor's level) is the glide's tuning.
+- **Where**: `Ov022_StepDustEmitter` (from `Ov022_UpdateSubsystems`) advances every copy each frame, and a copy whose
+  track 2 has wrapped (frame under 1) is placed again about the actor's effect anchor (`Ov022_GetEffectAnchor`):
+  x and z +-0.3 units at random, y 0-0.5 up at random plus (4 - copy) x 0.125 (slot 0 0.5 up, slot 8 0.5 down), and
+  one random size 0.5-1 on all three axes. Between wraps a copy stays where it was put: gliding leaves a short trail.
+- **Drawn**: `func_ov022_02093400` sets each copy's size and draws the nine, from `Ov022_TickSubObjectChain` while
+  bit 7 of the 64-bit flags at the actor's +0x464 is up (assumed to be the glide; what sets it not read).
+
+## 39. Cure's tiers
+
+Read from the decomp (ov022) and `ba/ch/mp.z`, not traced at run time.
+
+- **The files**: `Ov022_BuildSlotPool` builds magic kinds 0-14 from the name table `data_ov022_020b23dc` (fi, bl, th,
+  ae, cu, three kinds each), loading `ba/ma/<name>.p.z`; kinds 12-14 are Cure, Cura and Curaga, all on
+  `ba/ma/cu.p.z`'s one model `ef_car_0`, their animations in `c0_mo`, `c1_mo` and `c2_mo` (`ef_car_0`, `ef_carl_0`,
+  `ef_carg_0` and `ef_carg_1`). Constructors `Ov022_CreateSlotKind0c`-`0e` (`data_ov022_020b29e4`).
+- **Their records**: `ba/ch/mp.z` (LZ11, 2700 bytes) holds 15 kinds x 5 levels of 0x24 bytes (fx32 words), the
+  level the magic's part count (1-5): record `(level - 1) + kind x 5`. Curaga's (kind 14): word 0 its power 0.3-0.375,
+  1 the next 0.6, 2 the radius 1.8-3.0 units (slot +0x124), 3 its repeats 5-9 (+0x13c), 4 the interval 90-66 frames
+  (+0x148), 5 the lingering scale 0.9-1.5 (+0x150), 6 the scale 1.0 (+0x14c).
+- **Curaga**: `func_ov022_0208fdf8` enters it at scale word 6; `Ov022_StepReaction` plays `ef_carg_0`, and when it
+  ends binds the level animation's second (`ef_carg_1`), sets the model's scale (slot +0xb8, the node's +0xb0: the
+  base scale `Scene_DrawNode` copies to `data_02047458`) to word 5, and every interval heals (`Ov022_ApplyReactionHit`)
+  those within the radius, `nRepeatMax` times. The radius is twice the lingering scale at every level.
+- **Cura**: `Ov022_CreateSlotKind0d` sets the model's scale (slot +0xb8) to its record's word 5, 0.4-1.0 by level
+  (Cure's, kind 12, 1 at every level), and `Ov022_StepChargeSlot` leaves it; its radius is 0.
+
+## 40. Thunder's tiers
+
+Read from the decomp (ov022), `ba/ch/mp.z` and the packs, not traced at run time.
+
+- **The files**: kinds 6-8 (Thunder, Thundara, Thundaga) all draw `ba/ma/th.p.z`'s one model `ef_thd_0`, their
+  animations in `t0_mo`, `t1_mo` and `t2_mo`. `t0_mo` and `t1_mo` are byte for byte the same (`ef_thd_0`,
+  `ef_thd_1`: joint, material and texture-move animations, 15 frames); `t2_mo` holds `ef_thd_0` (its own joint
+  animation, the others' material and texture moves), `ef_thdg_1` and `ef_thdg_2`.
+- **Which plays**: each kind's enter (`Ov022_ArmSlotAtActor`, `Ov022_EnterChainReaction`, `Ov022_EnterGroundReaction`)
+  binds the slot's own model to its pack's animation 0 (`ef_thd_0`, at the aim point) and each strike's part to
+  animation 1 (`ef_thd_1`); Thundaga's part takes animation 2 (`ef_thdg_2`) when the slot's +0x134 is over 0, else 1
+  (`ef_thdg_1`). +0x134 is its record's word 3 (`Ov022_CreateSlotKind08`), 2.0 at every level and never written
+  after, so `ef_thdg_1` is never played: a left-over.
+- **ef_thdg_1 and ef_thdg_2**: the same length and texture move; their material colours differ, and in `ef_thdg_2`
+  two of the model's quads also turn and stretch on each axis apart (in `ef_thdg_1` they only move and scale evenly).
+
+## 41. Blizzard's tiers
+
+Read from the decomp (ov022), not traced at run time.
+
+- **The files**: kinds 3-5 (Blizzard, Blizzara, Blizzaga) draw `ba/ma/bl.p.z`'s one model `ef_brzd_0`, their
+  animations in `b0_mo` (`ef_brzd_0`-`2`), `b1_mo` (`ef_brzr_0`-`3`) and `b2_mo` (`ef_brzg_0`, `ef_brzg_1`,
+  `ef_brzg_2`).
+- **Blizzaga** (kind 5): `Ov022_EnterReactionAtOffset` binds the slot's model to animation 0 (`ef_brzg_0`);
+  `func_ov022_0208cbf8` (state 1) binds animation 1 (`ef_brzg_1`, the loop) when it ends and moves to state 2;
+  `Ov022_StepSlotState2` asks each frame past its radius whether the run lands, and the run's end
+  (`Ov022_EndPartRun`, applied by `Ov022_OnEndMessage`) binds animation 2 (`ef_brzg_2`, `ANIM_MODE`) on the same
+  model. All three play on one render object.
+- **Their scales** (the model's base scale, slot or part +0xb8): Blizzaga's `ef_brzg_0`/`1` at word 6 (1.0), its
+  burst at word 7 (0.8-2.0, `Ov022_OnEndMessage` from the slot's +0x138); Blizzara's parts at word 5 and its slot at
+  word 6 (`Ov022_BindSlotParts`, both 1.0), a part that lands (`Ov022_StepBoundPart`: animation 3, `ef_brzr_3`) or
+  hits (`func_ov022_0208b6c0`: animation 2) at word 7 (the tail's +0x20: 1.5-3.5; Blizzard's 1.0-1.4).
+
+## 42. Aero's tiers
+
+Read from the decomp (ov022), `ba/ch/mp.z` and the packs, not traced at run time.
+
+- **The files**: kinds 9-11 (Aero, Aerora, Aeroga) draw `ba/ma/ae.p.z`'s one model `ef_earo_0` (19 nodes), their
+  animations in `a0_mo` (`ef_earo_0`-`2`), `a1_mo` (`ef_earl_0`-`2`) and `a2_mo` (`ef_earg_0`), each with joint,
+  visibility, material and texture-move animations.
+- **Which plays**: Aero's enter is `Ov022_LaunchSlotPart` (through its veneer), Aerora's `Ov022_LaunchSlotPartFlat`:
+  both bind the slot's own model to the level animation's 0 (`ef_earo_0`, `ef_earl_0`) and the part's to 1 (the
+  shield). A part that hits (`Ov022_EndPartRun` from `Ov022_StepHomingPart` or `Ov022_StepFlyingPart`, both kinds'
+  parts stepped through `data_ov022_020b29bc`; the part's class, only Blizzaga's slot posts the slot's) binds 2 on
+  the same part's model (`func_ov022_0208b6c0` from `Ov022_OnEndMessage`: `ef_earo_2`, `ef_earl_2`), its scale the
+  tail's +0x20.
+- **Their scales**: `Ov022_CreateSlotKind09` binds the parts at record word 5 and the slot at word 6 and keeps word 7
+  in the tail's +0x20; all three are 1.0 at every level for kinds 9 and 10 (`ba/ch/mp.z`).
+- **The shield's size**: in `ef_earo_1` and `ef_earl_1` the visibility animation (BVA0) shows nodes `Box01`, `Box04`,
+  `Box09`, `Box11`, `Box13`, `Box14` and `Box16`; posed by the joint animation, the wind rings (`Box11`-`Box16`) reach
+  1.74 units from the model's middle in Aero's and 1.42 in Aerora's (taller: up to 1.85 above it), the wind ball
+  (`Box09`) 0.80 and 1.12. `ef_earl_2` also shows `Box02` and `Box03` and shrinks the rings.

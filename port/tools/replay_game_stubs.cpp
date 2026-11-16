@@ -98,6 +98,11 @@ int khdays_names_animation(const char *, u32, char *, int)
     return 0;
 }
 
+int khdays_names_animation_path(const char *, u32, char *, int)
+{
+    return 0;
+}
+
 // The model's own mod first, so its files are the ones read; then the others beside it
 int khdays_mods_find(const char *relative, char *path, int size)
 {

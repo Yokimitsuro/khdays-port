@@ -847,6 +847,21 @@ extern "C" int khdays_names_animation(const char *file, u32 offset, char *out, i
     return 0;
 }
 
+extern "C" int khdays_names_animation_path(const char *file, u32 offset, char *out, int size)
+{
+    const FileNames &names = names_of(file);
+    for (const auto &a : names.animations) {
+        if (a.offset != offset)
+            continue;
+        const std::string path = names.label + "/anm/" + a.name;
+        if (path.size() + 1 > static_cast<std::size_t>(size))
+            return 0;
+        std::memcpy(out, path.c_str(), path.size() + 1);
+        return 1;
+    }
+    return 0;
+}
+
 extern "C" int khdays_names_texture(const char *file, u32 offset, int format, const char *pltt_file, u32 pltt_offset,
                                     char *out, int size)
 {

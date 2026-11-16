@@ -1,0 +1,17 @@
+# Thunder, Thundara and Thundaga (ef_thd_0) as KH2's own, from KH2's magic/THUNDER_1-3.mag (each a BAR whose PAX `thun`
+# holds the records). The three share the model and their animations' names; each plays its own pack's
+# (docs/RUNTIME_MAP.md, "Thunder's tiers"), told apart by the animation's file (`<file>/anm/<animation>`): t0_mo
+# Thunder, t1_mo Thundara (the same data as t0_mo), t2_mo Thundaga. The maintainer's choice of elements: for the cast
+# (ef_thd_0, at a point before the caster) element 1 (bound by place alone, flag 7, to bone 0x4003: the keyblade's tip),
+# and for each strike (ef_thd_1, Thundaga's ef_thdg_2: one model at each) element 2 (unbound, 8.9 cm up). Drawn on
+# KH2's world axes at the game's place for the model (`world`),
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/THUNDER_1.mag
+world
+ba/ma/t0_mo.p.z/anm/ef_thd_0 1
+ba/ma/t0_mo.p.z/anm/ef_thd_1 2
+ba/ma/t1_mo.p.z/anm/ef_thd_0 1 kh2fx/THUNDER_2.mag
+ba/ma/t1_mo.p.z/anm/ef_thd_1 2 kh2fx/THUNDER_2.mag
+ba/ma/t2_mo.p.z/anm/ef_thd_0 1 kh2fx/THUNDER_3.mag
+ba/ma/t2_mo.p.z/anm/ef_thdg_2 2 kh2fx/THUNDER_3.mag

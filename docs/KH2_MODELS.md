@@ -1363,11 +1363,27 @@ scale 1                    # optional: times KH2's size (its centimetres as Days
 ro_w00600_hit00 1          # while the model plays this animation, KH2's element 1 in its place
 ro_w00600_hit01 2
 ro_w14600_hit00 1 kh2fx/W_EX010_20.a.us   # an animation's element of its own PAX (one model, two keyblades' hits)
+ba/ma/t1_mo.p.z/anm/ef_thd_0 1 kh2fx/THUNDER_2.mag   # the animation of that file alone (packs sharing a name)
 otherwise ba/ch/ro/w_.p2#*/mdl/ro_w?????   # the game's other weapons (`*` any characters, `?` one) [<pax> [<element>]]
 ef_item_01 1 after 15      # one more element for the animation, started 15 of KH2's steps (30 a second) later
+ef_carg_1 2 kh2fx/CURE_2.mag after 0   # one more of another PAX, started with the first (0 steps)
+ef_brzg_2 4 kh2fx/BLIZZARD_3.mag at 9   # one more, started at the game's animation's frame 9
+ef_brzr_3 0 kh2fx/BLIZZARD_2.mag size 5 times 2   # its scale 5 (in place of its record's), twice at one place
+ef_brzg_2 1 kh2fx/BLIZZARD_3.mag turn 1.57 0 0 place 0 -50 0   # KH2's turn (radians) and place (cm, y down)
+ef_brzg_1 continues ef_brzg_0   # the effect ef_brzg_0 started runs on through ef_brzg_1
+ef_earl_2 ends ef_earl_1   # the effect ef_earl_1 started closes (its loops' ends played out); nothing drawn
+ef_brzr_3 3 kh2fx/BLIZZARD_2.mag after 0 unscaled   # that element at KH2's size, the game's scale taken out
+ef_brzg_2 25 kh2fx/N_CM040_BTL.a.us size 3 facing   # facing the camera (with `world` on), at its size
+ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model moves (at most 360 degrees a second);
+                                                  # removed when its animation ends
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
 lift 0 87.5                # element 0 raised 87.5 of KH2's centimetres (on the world's or the model's axes)
+scale 2 0.355              # element 2 (of any of the PAXes) sized x 0.355, its place kept (likewise)
+lift 2 -51 kh2fx/CURE_2.mag     # `lift` or `scale` for that PAX's element alone: it wins over the line naming none
+unscaled ef_carl_0         # that animation's effect at KH2's size: the scale the game draws the model at taken out
+body 4 Bip01_Pelvis kh2fx/CURE_2.mag   # that element on the near character's joint carrying the node, as bound
 unless ba/ef/i.p.z/mdl/ef_item   # nothing drawn while that model's KH2 effect plays within 2 units (one character)
+body Bip01_Pelvis          # one effect per character, on the joint of its mod's model carrying that game node
 ```
 
 An element is one of the PAX's records in their order, on the directory entry it names (`read_effect_elements`): an
@@ -1485,6 +1501,97 @@ the height the maintainer's), on KH2's world axes (`world`, `world_frame`: their
 sparks rise in the world, as KH2's), a model unit KH2's metre. A party item's effect shows on the user alone, as
 the game draws its own. An element bound by place to an object point (0x4000, 0x4001, 0x4002, 0x4009) on a model
 with no `weapon` lines is drawn so too; one bound with its turn, on the model's frame (`object_frame`).
+
+**Cure.** `ba/ma/cu.p.z/mdl/ef_car_0` is drawn for all three tiers, its animations in `ba/ma/c0_mo.p.z` (`ef_car_0`),
+`c1_mo` (`ef_carl_0`) and `c2_mo` (`ef_carg_0`, `ef_carg_1`, Curaga's lingering heal; docs/RUNTIME_MAP.md, "Cure's
+tiers"). KH2's own are `magic/CURE_1.mag` to `CURE_3.mag` (kh2_fifth; each a BAR whose PAX `cure` holds five
+records, with a script entry of type 3 beside it; HD pages in `remastered/magic/CURE_<n>.mag/`). The maintainer's
+elements: 3 of each tier's file (a one-shot emitter of 55-60 frames, bound by place alone, flag 5, to bone 0x4009,
+the item collision's), Cura's element 4 with it (bound so too; CURE_1's left out, its particles growing large late),
+and for `ef_carg_1` element 2 of CURE_3 and of CURE_2 (unbound, CURE_2's 79 cm up). The Days
+model stands on the caster's feet (its box 0.3 units below the origin to 2.27 above, 4.8 across), so all are drawn
+on KH2's world axes there (`world`), elements 3 and 4 87.5 cm up (`lift`), where the items' effects on that bone are
+drawn: an assumption, KH2's collision height not read. Cura's element 4 goes on the caster's pelvis instead
+(`body 4 Bip01_Pelvis kh2fx/CURE_2.mag`: the joint of the nearest character's KH2 model carrying that game node,
+within 4 units of the model, `bind_to_body`; by place alone as its record's flag 4 binds it, at KH2's size; no
+KH2 character near, placed as the model). The game draws
+Cura's model at 0.4-1.0 by level (`mp.z` kind 13 word 5, `Ov022_CreateSlotKind0d`; Cure's at 1), and an effect
+follows the model's scale, so Cura's is drawn `unscaled` (G3D's base scale at the draw divided out, `game_base_scale`):
+KH2's size at every level (its elements looked too low before: their heights shrank with it). Curaga's keeps the game's scale, its ring sized to the heal. Element 2 is sized to Curaga's area: the game heals within twice
+the model's lingering scale at every level, and the effect is drawn at the model's scale, so CURE_2's ring (287 cm
+in radius in its own space, its record's scale 1.965: 5.64 model units) x 0.355 (`scale 2 0.355`) reaches 2; CURE_3's
+by the same; CURE_2's lowered with its size (`lift 2 -51 kh2fx/CURE_2.mag`: 28 of its 79 cm left, 79 x 0.355).
+
+**Thunder.** `ba/ma/th.p.z/mdl/ef_thd_0` is drawn for all three tiers, each playing its own pack's animations of
+the same names (docs/RUNTIME_MAP.md, "Thunder's tiers"); the settings tell them apart by the animation's file,
+`<file>/anm/<animation>` (`khdays_names_animation_path`, the playing animation's `path`; a line by the bare name
+matches any pack). KH2's own are `magic/THUNDER_1.mag` to `THUNDER_3.mag` (kh2_fifth; BARs whose PAX `thun` holds
+six records; HD pages in `remastered/magic/THUNDER_<n>.mag/`). The maintainer's elements: for each tier's cast
+(`ef_thd_0`, which the game draws at a point before the caster) element 1 (bound by place alone, flag 7, to bone
+0x4003, `get_bone_matrix`'s weapon 0 tip), and for each strike (`ef_thd_1`, Thundaga's `ef_thdg_2`: one model at
+each) element 2 (unbound, 8.9 cm up). Bones 0x4003 and 0x4004 (the weapons' tips) stand for the model's place, as the other object points do.
+All on KH2's world axes (`world`). Thundaga's strike models are drawn at 0.5-1.0 by level (`mp.z` kind 8 word 5):
+the effect follows.
+
+**Blizzard.** `ba/ma/bl.p.z/mdl/ef_brzd_0` is drawn for all three tiers, its animations in `b0_mo` (`ef_brzd_0`-`2`),
+`b1_mo` (`ef_brzr_0`-`3`) and `b2_mo` (`ef_brzg_0`-`2`); KH2's own are `magic/BLIZZARD_1.mag` to `BLIZZARD_3.mag`
+(kh2_fifth; PAX `bliz`, eight records). Elements 0 and 1 are bound with their turn to bone 0x4003 (the weapon's
+tip), so drawn on the model's own frame; the others are unbound, on KH2's world axes (`world`). Blizzaga's model
+plays `ef_brzg_0`, then its loop `ef_brzg_1` (bound as the first ends, `func_ov022_0208cbf8`), then the burst
+`ef_brzg_2` (bound when the run ends, `Ov022_OnEndMessage`; docs/RUNTIME_MAP.md, "Blizzard's tiers"): KH2's
+repeating element 0 starts with `ef_brzg_0` and runs on through the loop (`ef_brzg_1 continues ef_brzg_0`), closing
+when the burst starts. The maintainer's elements and options: Blizzara's loop and Blizzaga's element 0 twice at one
+place (`times 2`, Blizzaga's) at sizes 3 and 1 (`size`: the scale itself; the record's is 1.468), Blizzara's with its
+element 3 once at its start; Blizzaga's cast BLIZZARD_3's element 1 with its loop, its burst `N_CM040_BTL.a.us`'s
+element 25 (record 25, id 25, on directory entry 23; kh2_fifth) at size 3 facing the camera (`facing`: drawn as the
+hits are, `draw_at`, its size carried in, `face_camera`), with BLIZZARD_3's elements 3 and 4 from
+the game's frame 9 (`at 9`). The game draws a landed Blizzara (`ef_brzr_3`, bound by `Ov022_StepBoundPart` when the
+shot lands) at its record's word 7, 1.5-3.5 by level, and Blizzaga's burst (`Ov022_OnEndMessage`) at its word 7,
+0.8-2.0; the effects follow that, but BLIZZARD_2's element 3 is drawn at KH2's size (the line's `unscaled`: the game's
+scale at the start divided out). The projectiles' sizes (Blizzard's 0.5, Blizzara's 2) are the maintainer's, the
+game's scale for their parts (1.0) on top. The projectiles
+(`ef_brzd_1` with BLIZZARD_2's element 2, `ef_brzr_1` with BLIZZARD_1's; each its own model, its hit bound in its
+place by `func_ov022_0208b6c0`) are removed when they hit (`kill`, as `ryj::EFFECT::kill`; which ending KH2's magic
+script picks, `trap_effect_loop_end`, `_loop_end_kill`, `_kill` or `_fadeout`, was not read), and Blizzard's is
+turned the way it flies (`along`: KH2's +z toward the model's move from its last place, turning at most the line's
+degrees a second, 360 unsaid (`turned_toward`, `heading_frame`); before it moves the model's own +z, its first
+move's way at once (the model's +z is not a projectile's flight);
+`YS::trap_effect_set_dir` turns an effect so, `trap_effect_dir` reading +z by its angle). The casts' element 1 is
+drawn unturned (`turn 0 0 0`): KH2 turns it a quarter about y on the keyblade's tip, whose x runs along the blade, so
+its +z goes the spell's way; on the model's frame standing in for the blade that turn would aim it sideways, while
+unturned its +z is the model's, the way the caster faces (the cast aims at the facing,
+`Ov022_EnterReactionAlongFacing`; that the model is turned to it is assumed).
+
+**Aero.** `ba/ma/ae.p.z/mdl/ef_earo_0` is drawn for all three tiers, its animations in `a0_mo` (`ef_earo_0`-`2`),
+`a1_mo` (`ef_earl_0`-`2`) and `a2_mo` (`ef_earg_0`, left the game's); KH2's own are records of `B_EX130.a.us`'s PAX
+`b_ex` (kh2_fifth; 143 records on 55 directory entries, so the port's elements, in record order, are the records:
+137 on entry 50, 138 on 51, 139 on 27). The cast (animation 0) plays on the spell's own model, the shield (animation
+1) on its part's, and a hit binds animation 2 on the part's model (docs/RUNTIME_MAP.md, "Aero's tiers"). The cast's
+element 137 is bound to the object (0x4000) with its turn, its record placed for B_EX130 (2.4 m down, 1.4 m back): put
+at the model's place (`place 0 0 0`). The shield's element 138 repeats, unbound, laid out along its +z (its wind tube
+from -30 to 287 cm, its rings about 0.9-1.3 m round z), the way KH2 aims a shot (`YS::trap_effect_set_dir`): Aero's
+turned the way the part flies (`along`) and half round (`turn 0 3.14 0`: KH2's +z ahead looked backwards), Aerora's on KH2's world axes turned a quarter about x (the maintainer's), at
+the maintainer's sizes 0.6 and 0.5 (the record's 1.27; matching its 1.33 m width to the game's rings below drew it
+far too large in game, so that comparison is not how the two relate on screen). Both hits start element 139 as the part's model takes
+animation 2, the shield's loop closing: its looping layers (lives of 2-6 frames, looped at 0-1) then end within a few
+frames, as KH2's do (`pppLoopEnd` sets the manager's +0x85; `pppRunPartDraw` stops looping and frees an object past
+its life, as the port's player). The game draws all of them at scale 1.0; the game's shield's wind rings reach 1.74 units
+round the model's up in Aero's `ef_earo_1`, 1.42 in Aerora's.
+
+An element drawn at a model's place on its frame or on KH2's world axes is placed in the world, under the game's
+camera (`draw_framed`): what it leaves in its world (a tail's places, kept by the record's world flag; particles)
+stays put when the camera moves. Elements facing the camera (`draw_at`) are still laid out in the view.
+
+**Autoglide.** `ba/ef/ag.p.z/mdl/ef_autoglide` (its one animation `ef_autoglide`) is P_EX330's element 0 (kh2_sixth;
+record 0, bone 84 of P_EX330, flag 0x285: bound by its place alone, a repeating 15-frame emitter). The game draws nine
+copies of its model scattered about the glider, each placed again as its animation loops (docs/RUNTIME_MAP.md,
+"Autoglide's sparkles"); `body Bip01_Pelvis` makes them one effect per character: the copies drawn near a body
+(within 4 units of the joint) share it, keyed by that body, drawn once a frame as the 3D list closes, on the joint of
+the body's mod model carrying the game node `Bip01_Pelvis` (every KH2 body's settings pair it with KH2's bone 2, the
+pelvis), as `ryj::PAX::MANAGER::bind` binds the record: with flag 4 by the bone's place alone on KH2's world axes
+(`bone_place_frame`), else on its whole frame. It runs while any copy is drawn and closes (KH2's `loop_end`) when
+none is, played out on the pelvis. A character with no mod model near the copies keeps the game's sparkles; the
+first glide's first frame does too (the node is watched from the first ask, `khdays_models_body_node`).
 
 **An element bound to the weapon.** With `weapon <model>` lines, an element whose record binds it to a bone (flag 1)
 is drawn on that bone of the mod's model drawn for one of them, placed as `ryj::PAX::MANAGER::bind` places it every

@@ -97,7 +97,19 @@ EFFECTS = {
     "W_EH000.a.us": SIXTH,
     "W_EX200.a.us": SIXTH,
     "P_EX100.a.us": SIXTH,
+    "P_EX330.a.us": SIXTH,
+    "N_CM040_BTL.a.us": FIFTH,  # its element 25 in Blizzaga's burst
+    "B_EX130.a.us": FIFTH,  # Aero and Aerora
     "../00effect.bar": FIRST,  # the system PAX, beside obj/
+    "../magic/CURE_1.mag": FIFTH,  # Cure, Cura and Curaga: BARs holding a PAX
+    "../magic/CURE_2.mag": FIFTH,
+    "../magic/CURE_3.mag": FIFTH,
+    "../magic/THUNDER_1.mag": FIFTH,  # Thunder, Thundara and Thundaga
+    "../magic/THUNDER_2.mag": FIFTH,
+    "../magic/THUNDER_3.mag": FIFTH,
+    "../magic/BLIZZARD_1.mag": FIFTH,  # Blizzard, Blizzara and Blizzaga
+    "../magic/BLIZZARD_2.mag": FIFTH,
+    "../magic/BLIZZARD_3.mag": FIFTH,
 }
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")

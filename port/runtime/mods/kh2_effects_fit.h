@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -27,7 +28,8 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // hud_settings.h key: drawn while it is on) and `scale <k>`, and lines `<animation> <element> [<pax>]`: while the
 // model plays that animation (its joints', or by name a material animation's: a texture pattern, a colour or a texture
 // move, names.cpp read_material_animations), KH2's element of that number (of that
-// PAX, else the settings') is drawn in its place. Lines `weapon <model> [<pax> [<element>]]` name the game's weapon
+// PAX, else the settings') is drawn in its place; an animation named by its file too, `<file>/anm/<animation>`, is
+// that pack's alone (packs sharing a name), and wins over its bare name. Lines `weapon <model> [<pax> [<element>]]` name the game's weapon
 // models (<file>/mdl/<model>) the effect goes with, each with its own PAX and element (else the settings' own and the
 // animation's), or `none`: the game's effect with that weapon. An element KH2 binds to a bone (its record's flag 1) is
 // drawn on that bone of the mod's model drawn for the weapon; another goes with the weapon drawn last. A weapon's
@@ -38,35 +40,122 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // none of the `weapon` ones drawn lately but one of these, the element is drawn: one KH2 binds to a bone on the blade
 // the hand holding that weapon would hold a KH2 keyblade's by, another at the model's place facing the camera.
 // `otherwise *` alone: an unbound element with none of the `weapon` ones drawn, whatever is. `<animation> <element>
-// after <steps>` adds an element started that many of KH2's steps after the animation's first, at the same place.
+// [<pax>] after <steps>` adds an element (of that PAX, else the first's) started that many of KH2's steps after the
+// animation's first, at the same place (0: with it); `at <frame>` instead when the game's animation reaches that
+// frame. An animation's line may also say `size <k>` (the element's scale k in place of its record's), `turn <x> <y>
+// <z>` (KH2's radians) and `place <x> <y> <z>` (KH2's centimetres, y down) in place of its record's, and `times <n>`
+// (n of it at one place, each its own seed: denser), `along` (on the world's axes turned the way the model moves,
+// KH2's +z ahead), `kill` (removed at once when its animation ends, not played out), `unscaled` (that element at
+// KH2's size: the scale the game draws the model at taken out, as the animation's `unscaled` line does for all) and
+// `facing` (facing the camera at the model's place, `world` or not, sized by its record or `size`).
+// `<animation> continues <first>`: when the model goes from <first>
+// to it, the effect <first> started runs on (its repeating emitters too), closing when that animation ends.
+// `<animation> ends <first>`: when the model goes from <first> to it, <first>'s effect closes (its repeating emitters'
+// ends played out) and nothing more is drawn, neither KH2's nor the game's model.
 // `world`: unbound elements drawn on KH2's world axes at the model's place (as KH2 starts them), not facing the
-// camera. `lift <element> <cm>` raises an element drawn on the world's or the model's axes by KH2's centimetres.
+// camera. `lift <element> <cm> [<pax>]` raises an element drawn on the world's or the model's axes by KH2's
+// centimetres; `scale <element> <k> [<pax>]` sizes one drawn so (its record's scale times k, its place kept). Without
+// a PAX, that element of any of them; a line naming its PAX wins. `unscaled <animation>`: that animation's effect
+// drawn at KH2's size at the model's place, the scale the game draws the model at (G3D's base scale) taken out.
 // `unless <model>`: nothing drawn while a KH2 effect of that model (<file>/mdl/<model>) plays within 2 of the game's
-// units (the same character). `#` at a line's start or after a space starts a comment. Problems go into `problems`, each saying how to
-// write it.
+// units (the same character). `body <node>`: the model's copies near one character (its mod's model drawn) one
+// effect, bound as KH2 binds its record (flag 4: by its place alone, on KH2's world axes) to the joint of that model
+// carrying the game's node <node>, running while any copy is drawn; no such character near, the game's own; no
+// `after` lines. `body <element> <node> [<pax>]`: that element alone bound so to the character near the model (within
+// 4 units), at KH2's size; none near, placed as it would be.
+// `#` at a line's start or after a space starts a comment. Problems go into `problems`, each saying how to write it.
 struct Weapon final {
     std::string model;
     std::string pax;   // empty: the settings' own; "none": no KH2 effect with this weapon
     int element = -1;  // -1: the animation's (or the `trail`'s)
     std::string shape; // a trail's: the trail model's shape that shows this weapon's trail, empty any
 };
+// What an animation's line puts in place of its element's record: `size <k>` its scale, `turn <x> <y> <z>` its turn
+// (KH2's radians), `place <x> <y> <z>` its place (KH2's centimetres, y down); and `along` (on the world's axes,
+// turned the way its model moves) and `kill` (removed at once when its animation ends, not played out).
+inline constexpr float kAlongTurnRate = 360.0F; // `along`'s degrees a second unless its line says (the maintainer's)
+struct ElementOptions final {
+    float size = 0.0F; // over 0: the scale on each axis
+    bool turned = false, placed = false;
+    std::array<float, 3> turn{}, place{};
+    bool along = false, kill = false;
+    float turn_rate = kAlongTurnRate; // `along <degrees a second>`: how fast it turns to the way its model moves
+    bool unscaled = false;            // `unscaled`: at KH2's size, the scale the game draws its model at taken out
+    bool facing = false;              // `facing`: facing the camera (as the hits), at its record's or `size`'s size
+};
+inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
+{
+    if (o.size > 0.0F)
+        e.scale = {o.size, o.size, o.size};
+    if (o.turned)
+        e.rotate = o.turn;
+    if (o.placed)
+        e.translate = o.place;
+}
+
 struct Settings final {
     std::string pax, setting;
     float scale = 1.0F;
-    std::map<std::string, int> elements;      // animation -> element
-    std::map<std::string, std::string> paxes; // animation -> its own PAX (`<animation> <element> <pax>`)
-    int trail = -1;                           // `trail`: the element of the swing trail, -1 none
-    std::vector<Weapon> weapons;              // `weapon`: the weapon models it goes with, in order
-    std::vector<Weapon> others;               // `otherwise`: its model a pattern, no shape
+    std::map<std::string, int> elements;           // animation -> element
+    std::map<std::string, std::string> paxes;      // animation -> its own PAX (`<animation> <element> <pax>`)
+    std::map<std::string, ElementOptions> options; // animation -> its element's (`size`, `turn`, `place`)
+    std::map<std::string, std::string> continues;  // `<animation> continues <animation>`: the first's effect runs on
+    std::map<std::string, std::string> ends;       // `<animation> ends <animation>`: the first's effect closes
+    int trail = -1;                                // `trail`: the element of the swing trail, -1 none
+    std::vector<Weapon> weapons;                   // `weapon`: the weapon models it goes with, in order
+    std::vector<Weapon> others;                    // `otherwise`: its model a pattern, no shape
     struct Later final {
         int element = -1;
-        int after = 0; // KH2's steps (30 a second) after the animation's first element starts
+        int after = 0;    // KH2's steps (30 a second) after the animation's first element starts
+        std::string pax;  // its own PAX, empty the first element's
+        float at = -1.0F; // 0 or over: started at that frame of the game's animation instead (`at`)
+        ElementOptions options;
     };
-    std::map<std::string, std::vector<Later>> later; // `<animation> <element> after <steps>`: more elements
+    // `<animation> <element> [<pax>] after <steps>` or `at <frame>`, and a line's `times` past the first: more elements
+    std::map<std::string, std::vector<Later>> later;
     bool world = false; // `world`: unbound elements on KH2's world axes at the model's place, not facing the camera
-    std::map<int, float> lift;       // `lift <element> <cm>`: that element raised by KH2's centimetres (KH2's up)
+    // `lift <element> <cm> [<pax>]`: that element raised by KH2's centimetres (KH2's up); `scale <element> <k> [<pax>]`
+    // its record's scale times k. By element and PAX, "" any (element_setting)
+    std::map<std::pair<int, std::string>, float> lift, sizes;
     std::vector<std::string> unless; // `unless <model>`: nothing drawn while a KH2 effect of that model plays near it
+    std::string body;               // `body <node>`: one effect per character, on its KH2 joint carrying that game node
+    std::set<std::string> unscaled; // `unscaled <animation>`: its effect at KH2's size, the game's scale taken out
+    // `body <element> <node> [<pax>]`: that element on the character's joint carrying the node (element_setting)
+    std::map<std::pair<int, std::string>, std::string> bodies;
 };
+
+// A `lift`, `scale` or `body <element>` line's value for an element of the PAX `pax`: the line naming that PAX, else
+// the one naming none; null neither.
+template <typename T>
+const T *element_setting(const std::map<std::pair<int, std::string>, T> &lines, int element, const std::string &pax)
+{
+    auto it = lines.find({element, pax});
+    if (it == lines.end())
+        it = lines.find({element, std::string()});
+    return it != lines.end() ? &it->second : nullptr;
+}
+
+// A settings line's first word that is not an animation's.
+inline bool keyword(const std::string &w)
+{
+    static const std::set<std::string> words{"pax",  "switch", "trail",  "scale", "weapon",  "otherwise",
+                                             "lift", "body",   "unless", "world", "unscaled"};
+    return words.count(w) != 0;
+}
+
+// `w` as a whole number from 0, else -1.
+inline long whole_number(const std::string &w)
+{
+    char *end = nullptr;
+    const long n = std::strtol(w.c_str(), &end, 10);
+    return end != w.c_str() && *end == '\0' && n >= 0 ? n : -1;
+}
+
+// `<animation> <element> [<pax>]` and its options (`after <steps>`, `at <frame>`, `size <k>`, `turn <x> <y> <z>`,
+// `place <x> <y> <z>`, `times <n>`): the animation's element, or with `after` or `at` a later one, `times` over 1 more
+// of it at the same place.
+inline void animation_line(Settings &s, const std::vector<std::string> &word, const std::string &at,
+                           std::vector<std::string> &problems);
 
 inline Settings read_settings(const std::string &text, std::vector<std::string> &problems)
 {
@@ -92,27 +181,46 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
         const std::string at = "line " + std::to_string(number) + ": ";
         if (word.size() == 1 && a == "world") {
             s.world = true;
-        } else if (word.size() == 3 && a == "lift") {
+        } else if ((word.size() == 3 || word.size() == 4) && a == "lift") {
             char *end = nullptr, *end2 = nullptr;
             const long element = std::strtol(b.c_str(), &end, 10);
             const float cm = std::strtof(word[2].c_str(), &end2);
             if (end != b.c_str() && *end == '\0' && element >= 0 && end2 != word[2].c_str() && *end2 == '\0' &&
                 std::isfinite(cm))
-                s.lift[static_cast<int>(element)] = cm;
+                s.lift[{static_cast<int>(element), word.size() == 4 ? word[3] : std::string()}] = cm;
             else
-                problems.push_back(at + "write `lift <element> <cm>`, the element a number from 0 and the height in "
-                                        "KH2's centimetres (up; below 0 down)");
+                problems.push_back(at + "write `lift <element> <cm> [<pax>]`, the element a number from 0 and the "
+                                        "height in KH2's centimetres (up; below 0 down)");
+        } else if ((word.size() == 3 || word.size() == 4) && a == "scale") {
+            char *end = nullptr, *end2 = nullptr;
+            const long element = std::strtol(b.c_str(), &end, 10);
+            const float k = std::strtof(word[2].c_str(), &end2);
+            if (end != b.c_str() && *end == '\0' && element >= 0 && end2 != word[2].c_str() && *end2 == '\0' &&
+                std::isfinite(k) && k > 0.0F)
+                s.sizes[{static_cast<int>(element), word.size() == 4 ? word[3] : std::string()}] = k;
+            else
+                problems.push_back(at + "write `scale <element> <k> [<pax>]`, the element a number from 0 and k a "
+                                        "number over 0 (1 its own size)");
         } else if (word.size() == 2 && a == "unless") {
             s.unless.push_back(b);
-        } else if (word.size() == 4 && word[2] == "after") {
-            char *end = nullptr, *end2 = nullptr;
-            const long element = std::strtol(b.c_str(), &end, 10), after = std::strtol(word[3].c_str(), &end2, 10);
-            if (end != b.c_str() && *end == '\0' && element >= 0 && end2 != word[3].c_str() && *end2 == '\0' &&
-                after >= 0)
-                s.later[a].push_back({static_cast<int>(element), static_cast<int>(after)});
+        } else if (word.size() == 2 && a == "body") {
+            s.body = b;
+        } else if ((word.size() == 3 || word.size() == 4) && a == "body") {
+            char *end = nullptr;
+            const long element = std::strtol(b.c_str(), &end, 10);
+            if (end != b.c_str() && *end == '\0' && element >= 0)
+                s.bodies[{static_cast<int>(element), word.size() == 4 ? word[3] : std::string()}] = word[2];
             else
-                problems.push_back(at + "write `<animation> <element> after <steps>`, both numbers from 0 (KH2's "
-                                        "steps, 30 a second)");
+                problems.push_back(at + "write `body <element> <node> [<pax>]`, the element a number from 0 and the "
+                                        "game's node (Bip01_Pelvis)");
+        } else if (word.size() == 2 && a == "unscaled") {
+            s.unscaled.insert(b);
+        } else if (word.size() == 3 && b == "continues" && !keyword(a)) {
+            s.continues[a] = word[2];
+        } else if (word.size() == 3 && b == "ends" && !keyword(a)) {
+            s.ends[a] = word[2];
+        } else if (word.size() >= 3 && !keyword(a) && whole_number(b) >= 0) {
+            animation_line(s, word, at, problems);
         } else if (a == "otherwise" && word.size() >= 2 && word.size() <= 4) {
             Weapon w;
             w.model = b;
@@ -159,7 +267,7 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
         } else if (word.size() != 2) {
             problems.push_back(at + "write `pax <file>`, `switch <setting>`, `scale <k>`, `trail <element>`, `world`, "
                                     "`weapon <model> [<pax> [<element> [<shape>]]]`, `<animation> <element> [<pax>]` "
-                                    "or `<animation> <element> after <steps>`");
+                                    "or `<animation> <element> [<pax>] after <steps>`");
         } else if (a == "pax") {
             s.pax = b;
         } else if (a == "switch") {
@@ -192,7 +300,123 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
     if (s.trail >= 0 && s.weapons.empty())
         problems.push_back("a `trail` with no `weapon <model>` line: name the game's weapon model whose mod model "
                            "the trail follows (<file>/mdl/<model>)");
+    // `<animation> continues <first>`: played as the first's line says, its effect not started again
+    for (const auto &[animation, first] : s.continues) {
+        const auto element = s.elements.find(first);
+        if (element == s.elements.end() || s.elements.count(animation) != 0) {
+            problems.push_back("`" + animation + " continues " + first + "`: give " + first +
+                               " a line of its own and " + animation + " none");
+            continue;
+        }
+        s.elements[animation] = element->second;
+        if (const auto pax = s.paxes.find(first); pax != s.paxes.end())
+            s.paxes[animation] = pax->second;
+        if (const auto o = s.options.find(first); o != s.options.end())
+            s.options[animation] = o->second;
+    }
+    // `<animation> ends <first>`: named as the first's line (its element, so the model's animation is found)
+    for (const auto &[animation, first] : s.ends) {
+        const auto element = s.elements.find(first);
+        if (element == s.elements.end() || s.elements.count(animation) != 0) {
+            problems.push_back("`" + animation + " ends " + first + "`: give " + first + " a line of its own and " +
+                               animation + " none");
+            continue;
+        }
+        s.elements[animation] = element->second;
+        if (const auto pax = s.paxes.find(first); pax != s.paxes.end())
+            s.paxes[animation] = pax->second;
+    }
     return s;
+}
+
+inline void animation_line(Settings &s, const std::vector<std::string> &word, const std::string &at,
+                           std::vector<std::string> &problems)
+{
+    const std::string &animation = word[0];
+    const long element = whole_number(word[1]);
+    static const std::set<std::string> option_words{"after", "at",    "size", "turn",     "place",
+                                                    "times", "along", "kill", "unscaled", "facing"};
+    std::size_t i = 2;
+    std::string pax;
+    if (i < word.size() && option_words.count(word[i]) == 0)
+        pax = word[i++];
+    long after = -1, times = 1;
+    float frame = -1.0F;
+    ElementOptions o;
+    const auto number = [&](float &out) {
+        if (i >= word.size())
+            return false;
+        char *end = nullptr;
+        out = std::strtof(word[i].c_str(), &end);
+        const bool ok = end != word[i].c_str() && *end == '\0' && std::isfinite(out);
+        ++i;
+        return ok;
+    };
+    std::string bad;
+    while (i < word.size() && bad.empty()) {
+        const std::string &k = word[i++];
+        if (k == "after") {
+            after = i < word.size() ? whole_number(word[i++]) : -1;
+            if (after < 0)
+                bad = "`<animation> <element> [<pax>] after <steps>`, both numbers from 0 (KH2's steps, 30 a second)";
+        } else if (k == "at") {
+            if (!number(frame) || frame < 0.0F)
+                bad = "`<animation> <element> [<pax>] at <frame>`, the frame the game's animation's, from 0";
+        } else if (k == "size") {
+            if (!number(o.size) || !(o.size > 0.0F))
+                bad = "`size <k>`, k over 0 (its scale in place of its record's)";
+        } else if (k == "turn" || k == "place") {
+            auto &to = k == "turn" ? o.turn : o.place;
+            for (auto &c : to)
+                if (bad.empty() && !number(c))
+                    bad = "`" + k + " <x> <y> <z>`, three numbers (KH2's " +
+                          (k == "turn" ? std::string("radians") : std::string("centimetres, y down")) + ")";
+            (k == "turn" ? o.turned : o.placed) = true;
+        } else if (k == "along") {
+            o.along = true;
+            // an optional rate: its degrees a second
+            char *end = nullptr;
+            const float rate = i < word.size() ? std::strtof(word[i].c_str(), &end) : 0.0F;
+            if (i < word.size() && end != word[i].c_str() && *end == '\0') {
+                ++i;
+                if (!(rate > 0.0F) || !std::isfinite(rate))
+                    bad = "`along [<degrees a second>]`, the rate over 0 (unsaid: " +
+                          std::to_string(static_cast<int>(kAlongTurnRate)) + ")";
+                o.turn_rate = rate;
+            }
+        } else if (k == "kill") {
+            o.kill = true;
+        } else if (k == "facing") {
+            o.facing = true;
+        } else if (k == "unscaled") {
+            o.unscaled = true;
+        } else if (k == "times") {
+            times = i < word.size() ? whole_number(word[i++]) : -1;
+            if (times < 1)
+                bad = "`times <n>`, n from 1 (that many of the element at one place)";
+        } else {
+            bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
+                  "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `unscaled`, `facing`";
+        }
+    }
+    if (bad.empty() && after >= 0 && frame >= 0.0F)
+        bad = "`after <steps>` or `at <frame>`, not both";
+    if (!bad.empty()) {
+        problems.push_back(at + "write " + bad);
+        return;
+    }
+    const int e = static_cast<int>(element);
+    if (after >= 0 || frame >= 0.0F) {
+        for (long n = 0; n < times; ++n)
+            s.later[animation].push_back({e, after >= 0 ? static_cast<int>(after) : 0, pax, frame, o});
+        return;
+    }
+    s.elements[animation] = e;
+    if (!pax.empty())
+        s.paxes[animation] = pax;
+    s.options[animation] = o;
+    for (long n = 1; n < times; ++n)
+        s.later[animation].push_back({e, 0, std::string(), -1.0F, o});
 }
 
 // Whether `name` matches `pattern` whole: `*` any run of characters (none too), `?` one, another itself.
@@ -296,6 +520,69 @@ inline Matrix world_frame(const Matrix &view, const Matrix &camera, float scale,
     for (std::size_t c = 0; c < 3; ++c)
         f[12 + c] = view[12 + c];
     f[15] = 1.0F;
+    return f;
+}
+
+// KH2's world axes at the place of a model whose frame is `model` (its space to the world), turned so KH2's +z points
+// `way` (a unit vector in the world; zero: not turned), as YS::trap_effect_set_dir turns an effect (YS::MATH::
+// VectorToAngle: KH2's +z the way, no roll), sized as world_frame sizes it. `metre`: its units.
+// The unit way `from` turned toward the unit way `to` by at most `most` radians (on the great circle between them; half
+// way round, about the up axis), `from` zero: `to` at once; `to` zero: `from`.
+inline std::array<float, 3> turned_toward(const std::array<float, 3> &from, const std::array<float, 3> &to, float most)
+{
+    const float cosine = from[0] * to[0] + from[1] * to[1] + from[2] * to[2];
+    const bool none = from[0] == 0.0F && from[1] == 0.0F && from[2] == 0.0F;
+    if (to[0] == 0.0F && to[1] == 0.0F && to[2] == 0.0F)
+        return from; // no way to turn to
+    if (none || !(most > 0.0F))
+        return none ? to : from;
+    const float angle = std::acos(std::clamp(cosine, -1.0F, 1.0F));
+    if (angle <= most)
+        return to;
+    // the part of `to` across `from` (about the up axis when they are opposite)
+    std::array<float, 3> across{to[0] - cosine * from[0], to[1] - cosine * from[1], to[2] - cosine * from[2]};
+    float n = std::sqrt(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
+    if (!(n > 1e-6F)) {
+        across = {-from[2], 0.0F, from[0]};
+        n = std::sqrt(across[0] * across[0] + across[2] * across[2]);
+        if (!(n > 1e-6F))
+            return to;
+    }
+    const float c = std::cos(most), s = std::sin(most);
+    return {from[0] * c + across[0] / n * s, from[1] * c + across[1] / n * s, from[2] * c + across[2] / n * s};
+}
+
+inline Matrix heading_frame(const Matrix &model, const std::array<float, 3> &way, float scale, float &metre)
+{
+    static constexpr Matrix identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    Matrix f = world_frame(model, identity, scale, metre);
+    const float n = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+    // KH2's x is the way crossed with Days's up (Days's -x when the way is +z), its y the way crossed with x (down)
+    std::array<float, 3> x{-way[2], 0.0F, way[0]};
+    const float side = std::sqrt(x[0] * x[0] + x[2] * x[2]);
+    if (!(n > 1e-6F) || !(side > 1e-6F * n)) // no way, or straight up or down: the world's axes
+        return f;
+    const std::array<float, 3> z{way[0] / n, way[1] / n, way[2] / n};
+    x = {x[0] / side, 0.0F, x[2] / side};
+    const std::array<float, 3> y{z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]};
+    for (std::size_t c = 0; c < 3; ++c) {
+        f[c] = x[c] * metre;
+        f[4 + c] = y[c] * metre;
+        f[8 + c] = z[c] * metre;
+    }
+    return f;
+}
+
+// A bone's frame `bone` (its space to the world) as ryj::PAX::MANAGER::bind uses it with the record's flag 4 (its place
+// alone): KH2's world axes, turned half a turn about z into Days's (as world_frame's), at the bone's place, sized as the
+// bone is (its volume's cube root, `metre`).
+inline Matrix bone_place_frame(const Matrix &bone, float &metre)
+{
+    const float det = bone[0] * (bone[5] * bone[10] - bone[6] * bone[9]) -
+                      bone[1] * (bone[4] * bone[10] - bone[6] * bone[8]) +
+                      bone[2] * (bone[4] * bone[9] - bone[5] * bone[8]);
+    metre = std::cbrt(std::fabs(det));
+    Matrix f{-metre, 0, 0, 0, 0, -metre, 0, 0, 0, 0, metre, 0, bone[12], bone[13], bone[14], 1};
     return f;
 }
 

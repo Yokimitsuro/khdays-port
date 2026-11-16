@@ -154,12 +154,22 @@ const std::string &animation_name(u32 anm)
         return unknown;
     AnimationName &known = animation_names[anm];
     if (known.file != file || known.offset != offset) {
-        char name[64] = "";
+        char name[64] = "", path[256] = "";
         if (!khdays_names_animation(file, offset, name, static_cast<int>(sizeof(name))))
             name[0] = '\0';
-        known = {file, offset, name};
+        if (!khdays_names_animation_path(file, offset, path, static_cast<int>(sizeof(path))))
+            path[0] = '\0';
+        known = {file, offset, name, path};
     }
     return known.name;
+}
+
+const std::string &animation_path(u32 anm)
+{
+    static const std::string unknown;
+    animation_name(anm); // (looks it up)
+    const auto it = animation_names.find(anm);
+    return it != animation_names.end() ? it->second.path : unknown;
 }
 
 GameAnimation game_animation(u32 anm)

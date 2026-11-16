@@ -1,0 +1,32 @@
+# Cure, Cura and Curaga (ef_car_0, its animations ef_car_0, ef_carl_0, ef_carg_0 and ef_carg_1 from ba/ma/c0_mo,
+# c1_mo and c2_mo) as KH2's own, from KH2's magic/ files (each a BAR whose PAX `cure` holds five records): element 3
+# (and for Cura element 4 with it; both bound by place alone, flag 5, to bone 0x4009, the item collision's), and for
+# Curaga's lingering heal (ef_carg_1) CURE_3's and CURE_2's element 2 (unbound, CURE_2's 79 cm up). The maintainer's
+# choice of elements (CURE_1's element 4 left out: its particles grow large late). Drawn on KH2's world axes at the
+# game's place for the model (the caster's feet: its box from 0.3 units down to 2.27 up); element 3 87.5 cm up, the
+# height the items' effects on that bone are drawn at (assumed, not KH2's: its collision not read); Cura's element 4
+# on the caster's pelvis instead (`body`: the KH2 model's joint carrying Bip01_Pelvis, KH2's bone 2), by its place
+# alone as its record binds it (flag 4: no turn), at KH2's size, while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+# Cura at KH2's size (`unscaled`): the game draws its model at 0.4-1.0 by level (mp.z kind 13 word 5,
+# Ov022_CreateSlotKind0d), which would shrink the effect with it, and its height too (it looked low).
+#
+# Element 2 sized to Curaga's area (docs/RUNTIME_MAP.md, "Cure's tiers"): the game heals within 2 units per unit of
+# the model's scale at every level (Curaga's mp.z records: radius 1.8-3.0, scale 0.9-1.5), and the effect follows the
+# model's scale, so CURE_2's ring (287 cm across its radius in its own space, its record's scale 1.965: 5.64 of the
+# model's units) x 0.355 reaches 2 units. CURE_3's element 2 by the same. CURE_2's lowered with its size: 51 cm down
+# leaves 28 cm of its 79 (79 x 0.355; the maintainer found it too high).
+switch kh2_models
+pax kh2fx/CURE_1.mag
+world
+lift 3 87.5
+lift 2 -51 kh2fx/CURE_2.mag
+scale 2 0.355
+unscaled ef_carl_0
+body 4 Bip01_Pelvis kh2fx/CURE_2.mag
+ef_car_0 3
+ef_carl_0 3 kh2fx/CURE_2.mag
+ef_carl_0 4 after 0
+ef_carg_0 3 kh2fx/CURE_3.mag
+ef_carg_1 2 kh2fx/CURE_3.mag
+ef_carg_1 2 kh2fx/CURE_2.mag after 0
