@@ -96,6 +96,8 @@ EFFECTS = {
     "W_EX010_W0.a.us": FIRST,
     "W_EH000.a.us": SIXTH,
     "W_EX200.a.us": SIXTH,
+    "P_EX100.a.us": SIXTH,
+    "../00effect.bar": FIRST,  # the system PAX, beside obj/
 }
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")
@@ -255,10 +257,11 @@ def make(first: Path, fifth: Path, sixth: Path, mod: Path) -> None:
             put(picture, place / model / picture.name)
         put(PRESETS, place / PRESETS.name)
     for name, archive in EFFECTS.items():
-        put(archives[archive] / "original" / "obj" / name, mod / "kh2fx" / name)
+        file = Path(name).name
+        put(archives[archive] / "original" / "obj" / name, mod / "kh2fx" / file)
         pages = archives[archive] / "remastered" / "obj" / name
         for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
-            put(page, mod / "kh2fx" / name.split(".")[0] / page.name)
+            put(page, mod / "kh2fx" / file.split(".")[0] / page.name)
     for source in sorted((SETTINGS / "graphics").rglob("*")):
         if source.is_file():
             put(source, mod / source.relative_to(SETTINGS))

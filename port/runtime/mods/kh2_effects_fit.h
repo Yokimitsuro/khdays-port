@@ -25,7 +25,8 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 
 // <model>.kh2fx.txt: `pax <file>` (from the mods' root: a PAX, or a BAR holding one), optional `switch <key>` (a
 // hud_settings.h key: drawn while it is on) and `scale <k>`, and lines `<animation> <element> [<pax>]`: while the
-// model plays that animation (its joints', or a texture pattern's by name), KH2's element of that number (of that
+// model plays that animation (its joints', or by name a material animation's: a texture pattern, a colour or a texture
+// move, names.cpp read_material_animations), KH2's element of that number (of that
 // PAX, else the settings') is drawn in its place. Lines `weapon <model> [<pax> [<element>]]` name the game's weapon
 // models (<file>/mdl/<model>) the effect goes with, each with its own PAX and element (else the settings' own and the
 // animation's), or `none`: the game's effect with that weapon. An element KH2 binds to a bone (its record's flag 1) is
@@ -36,8 +37,13 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // Lines `otherwise <pattern> [<pax> [<element>]]` name the game's other weapons (`*` any characters, `?` one): with
 // none of the `weapon` ones drawn lately but one of these, the element is drawn: one KH2 binds to a bone on the blade
 // the hand holding that weapon would hold a KH2 keyblade's by, another at the model's place facing the camera.
-// `otherwise *` alone: an unbound element with none of the `weapon` ones drawn, whatever is. `#` at a line's start or
-// after a space starts a comment. Problems go into `problems`, each saying how to write it.
+// `otherwise *` alone: an unbound element with none of the `weapon` ones drawn, whatever is. `<animation> <element>
+// after <steps>` adds an element started that many of KH2's steps after the animation's first, at the same place.
+// `world`: unbound elements drawn on KH2's world axes at the model's place (as KH2 starts them), not facing the
+// camera. `lift <element> <cm>` raises an element drawn on the world's or the model's axes by KH2's centimetres.
+// `unless <model>`: nothing drawn while a KH2 effect of that model (<file>/mdl/<model>) plays within 2 of the game's
+// units (the same character). `#` at a line's start or after a space starts a comment. Problems go into `problems`, each saying how to
+// write it.
 struct Weapon final {
     std::string model;
     std::string pax;   // empty: the settings' own; "none": no KH2 effect with this weapon
@@ -52,6 +58,14 @@ struct Settings final {
     int trail = -1;                           // `trail`: the element of the swing trail, -1 none
     std::vector<Weapon> weapons;              // `weapon`: the weapon models it goes with, in order
     std::vector<Weapon> others;               // `otherwise`: its model a pattern, no shape
+    struct Later final {
+        int element = -1;
+        int after = 0; // KH2's steps (30 a second) after the animation's first element starts
+    };
+    std::map<std::string, std::vector<Later>> later; // `<animation> <element> after <steps>`: more elements
+    bool world = false; // `world`: unbound elements on KH2's world axes at the model's place, not facing the camera
+    std::map<int, float> lift;       // `lift <element> <cm>`: that element raised by KH2's centimetres (KH2's up)
+    std::vector<std::string> unless; // `unless <model>`: nothing drawn while a KH2 effect of that model plays near it
 };
 
 inline Settings read_settings(const std::string &text, std::vector<std::string> &problems)
@@ -76,7 +90,30 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
             continue;
         const std::string &a = word[0], b = word.size() > 1 ? word[1] : std::string();
         const std::string at = "line " + std::to_string(number) + ": ";
-        if (a == "otherwise" && word.size() >= 2 && word.size() <= 4) {
+        if (word.size() == 1 && a == "world") {
+            s.world = true;
+        } else if (word.size() == 3 && a == "lift") {
+            char *end = nullptr, *end2 = nullptr;
+            const long element = std::strtol(b.c_str(), &end, 10);
+            const float cm = std::strtof(word[2].c_str(), &end2);
+            if (end != b.c_str() && *end == '\0' && element >= 0 && end2 != word[2].c_str() && *end2 == '\0' &&
+                std::isfinite(cm))
+                s.lift[static_cast<int>(element)] = cm;
+            else
+                problems.push_back(at + "write `lift <element> <cm>`, the element a number from 0 and the height in "
+                                        "KH2's centimetres (up; below 0 down)");
+        } else if (word.size() == 2 && a == "unless") {
+            s.unless.push_back(b);
+        } else if (word.size() == 4 && word[2] == "after") {
+            char *end = nullptr, *end2 = nullptr;
+            const long element = std::strtol(b.c_str(), &end, 10), after = std::strtol(word[3].c_str(), &end2, 10);
+            if (end != b.c_str() && *end == '\0' && element >= 0 && end2 != word[3].c_str() && *end2 == '\0' &&
+                after >= 0)
+                s.later[a].push_back({static_cast<int>(element), static_cast<int>(after)});
+            else
+                problems.push_back(at + "write `<animation> <element> after <steps>`, both numbers from 0 (KH2's "
+                                        "steps, 30 a second)");
+        } else if (a == "otherwise" && word.size() >= 2 && word.size() <= 4) {
             Weapon w;
             w.model = b;
             w.pax = word.size() > 2 ? word[2] : std::string();
@@ -120,9 +157,9 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                 problems.push_back(at + "write `<animation> <element> <pax>`, the element a number from 0 (the PAX's)");
             }
         } else if (word.size() != 2) {
-            problems.push_back(at +
-                               "write `pax <file>`, `switch <setting>`, `scale <k>`, `trail <element>`, "
-                               "`weapon <model> [<pax> [<element> [<shape>]]]` or `<animation> <element> [<pax>]`");
+            problems.push_back(at + "write `pax <file>`, `switch <setting>`, `scale <k>`, `trail <element>`, `world`, "
+                                    "`weapon <model> [<pax> [<element> [<shape>]]]`, `<animation> <element> [<pax>]` "
+                                    "or `<animation> <element> after <steps>`");
         } else if (a == "pax") {
             s.pax = b;
         } else if (a == "switch") {
@@ -218,6 +255,48 @@ inline kh2::EffectCamera facing_camera(const Matrix &view, const Matrix &project
         c.projection[12 + k] = projection[12 + k] / units;
     }
     return c;
+}
+
+// KH2's frame of the object itself (bone 0x4000: YS::OBJ::get_bone_matrix's object matrix at its position) for a game
+// model drawn at `view`: the model's own frame with KH2's axes turned half a turn about z into Days's (KH2's y points
+// down; as the KH2 models' are), sized by `scale`, a model unit KH2's metre (as effect_units). `metre`: its units.
+inline Matrix object_frame(const Matrix &view, float scale, float &metre)
+{
+    static constexpr float turn[3] = {-1.0F, -1.0F, 1.0F};
+    Matrix f = view;
+    for (std::size_t r = 0; r < 3; ++r)
+        for (std::size_t c = 0; c < 4; ++c)
+            f[r * 4 + c] *= turn[r] * scale;
+    const float det =
+        f[0] * (f[5] * f[10] - f[6] * f[9]) - f[1] * (f[4] * f[10] - f[6] * f[8]) + f[2] * (f[4] * f[9] - f[5] * f[8]);
+    metre = std::cbrt(std::fabs(det));
+    return f;
+}
+
+// KH2's world axes at the place of a game model drawn at `view` under the camera `camera` (the world to the view): the
+// world's axes in the view, KH2's turned half a turn about z into Days's (as object_frame's), at the model's place and
+// size times `scale` (a model unit KH2's metre, as effect_units). Where KH2 starts an unbound element, or binds one by
+// its place alone (flag 4). `metre`: its units.
+inline Matrix world_frame(const Matrix &view, const Matrix &camera, float scale, float &metre)
+{
+    static constexpr float turn[3] = {-1.0F, -1.0F, 1.0F};
+    float length = 0.0F;
+    for (std::size_t r = 0; r < 3; ++r)
+        length += std::sqrt(view[r * 4] * view[r * 4] + view[r * 4 + 1] * view[r * 4 + 1] +
+                            view[r * 4 + 2] * view[r * 4 + 2]) /
+                  3.0F;
+    metre = length * scale;
+    Matrix f{};
+    for (std::size_t r = 0; r < 3; ++r) {
+        const float n = std::sqrt(camera[r * 4] * camera[r * 4] + camera[r * 4 + 1] * camera[r * 4 + 1] +
+                                  camera[r * 4 + 2] * camera[r * 4 + 2]);
+        for (std::size_t c = 0; c < 3; ++c)
+            f[r * 4 + c] = n > 0.0F ? camera[r * 4 + c] / n * turn[r] * metre : 0.0F;
+    }
+    for (std::size_t c = 0; c < 3; ++c)
+        f[12 + c] = view[12 + c];
+    f[15] = 1.0F;
+    return f;
 }
 
 // The remaster's HD pictures (<file>/-<n>.dds) of block `block` of a file whose blocks' pictures are `blocks`: a

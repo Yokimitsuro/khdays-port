@@ -297,9 +297,16 @@ Dark Corridor (docs/RUNTIME_MAP.md, "The Dark Corridors") -- our own reading of 
 `KINGDOM HEARTS II FINAL MIX.exe`, whose loader and effect interpreter it follows. The prize effect above is the
 same layout's first effect, read only as far as its pictures and shapes.
 
+- **Its steps**: KH2 steps an effect once each 2.0 of its frame time (`pppPartCalc`, PS3 0x2ada78: an accumulator
+  at its manager's +0x98 takes `ppvFrameTime`, which `ryj::EFFECT::Calc` sets to `dk::Vsync::s_frameTime`, the
+  V-blanks a frame took times the game speed: 1.0 at 60 frames a second, `dk::Vsync::setLimit`). Between steps
+  `pppRunPartExec` runs with the manager's +0xAC set, which the commands (and `pppRyjMegaBirth`'s particles) skip: 30
+  steps a second. The port's `EffectInstance::tick` is one step; `kh2_fx_play.cpp` `steps_for` gives each of the
+  game's frames its steps (one at Days's 30 frames a second), a part step carried.
 - **The file**: `PAX_`, at +4 its element table's end, at +8 its count, at +0xC the directory: the element table
   from +0x10, 80 bytes an element (KH2's `ryj::PAX::ELEM`, which `ryj::PAX::start` searches by id): +0 the
-  directory's element, +2 its id, +4 group, +5 fade-out frames, +6 the bone it is bound to, +8 a u64 category, +0x10
+  number of its directory entry (the entry's +8, not its place: `00effect.bar`'s ids 5 and 6 share entry 5, its id
+  11 is entry 6; the port's elements are the records in order, then the entries none names), +2 its id, +4 group, +5 fade-out frames, +6 the bone it is bound to, +8 a u64 category, +0x10
   flags (1 bound to its object; 0x10000 two points from bones, below), +0x14 a start wait, +0x18 a sound (-1 none),
   +0x1c translate, +0x28 rotate, +0x34 scale (three floats each), and BonePos at +0x40: bones A and B (u16), RatioA
   and RatioB (floats), Adjust (+0x4c). With flag 0x10000 the game gives the effect two points each frame

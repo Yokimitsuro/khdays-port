@@ -117,9 +117,17 @@ Place place_now()
     return p;
 }
 
-unsigned ticks_per_frame()
+double steps_per_frame()
 {
-    return static_cast<unsigned>(std::max(1L, std::lround(khdays_link_frame_seconds() * 60.0)));
+    return khdays_link_frame_seconds() * 30.0;
+}
+
+unsigned steps_for(unsigned frames, double &owed)
+{
+    owed += static_cast<double>(frames) * steps_per_frame();
+    const double whole = std::floor(owed);
+    owed -= whole;
+    return static_cast<unsigned>(whole);
 }
 
 std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why)
@@ -243,10 +251,10 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
              std::vector<kh2::EffectDraw> &draws)
 {
     const unsigned now = khdays_link_frame();
-    const unsigned per_frame = ticks_per_frame();
-    unsigned ticks = 1;
+    unsigned ticks = 1; // none this frame: the last step's draws again
     if (clock.started)
-        ticks = now >= clock.frame ? (now - clock.frame) * per_frame : per_frame; // the count started again: one frame
+        ticks =
+            steps_for(now >= clock.frame ? now - clock.frame : 1U, clock.owed); // the count started again: one frame
     clock.started = true;
     clock.frame = now;
     for (unsigned i = 0; i < ticks; ++i) {

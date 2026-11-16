@@ -131,6 +131,23 @@ void settings()
     problems.clear();
     const Settings no_trail = read_settings("pax kh2fx/W_EX010.a.us\ntrail four\n", problems);
     expect(problems.size() == 1 && no_trail.trail == -1, "a bad trail line said and left out");
+    problems.clear();
+    // an item's use: element 0 at once and one more 15 steps later, on the world's axes
+    const Settings item =
+        read_settings("pax kh2fx/00effect.bar\nworld\nef_item_01 0\nef_item_01 1 after 15\nef_item_02 0\n", problems);
+    expect(problems.empty() && item.world && item.elements.at("ef_item_01") == 0 && item.later.size() == 1 &&
+               item.later.at("ef_item_01").size() == 1 && item.later.at("ef_item_01")[0].element == 1 &&
+               item.later.at("ef_item_01")[0].after == 15 && item.elements.at("ef_item_02") == 0,
+           "world, and an animation's later element");
+    read_settings("pax kh2fx/00effect.bar\nef_item_01 1 after soon\n", problems);
+    expect(problems.size() == 1 && problems[0].find("after <steps>") != std::string::npos, "a bad later line said");
+    problems.clear();
+    const Settings lifted = read_settings(
+        "pax kh2fx/00effect.bar\nlift 0 87.5\nef_item_01 0\nunless ba/ef/i.p.z/mdl/ef_item\nlift 1 high\n", problems);
+    expect(problems.size() == 1 && problems[0].find("lift <element> <cm>") != std::string::npos &&
+               lifted.lift.size() == 1 && near(lifted.lift.at(0), 87.5F) && lifted.unless.size() == 1 &&
+               lifted.unless[0] == "ba/ef/i.p.z/mdl/ef_item" && lifted.elements.at("ef_item_01") == 0,
+           "an element's lift, a model to give way to, and a bad lift said");
 }
 
 // The camera of an effect on a weapon: its world in KH2's centimetres lands where the game's camera puts the same
@@ -227,6 +244,38 @@ void camera()
     const auto side = through(c, units, 100, 0, 0);
     expect(near(side[3], at[3]) && near(std::fabs(side[0] / side[3] - at[0] / at[3]), 100.0F * units / 2.0F),
            "across the screen at its size");
+}
+
+void object()
+{
+    // KH2's object frame on the same model at scale 2: a model unit a KH2 metre, its turn taken; KH2's 119 cm up (its y
+    // down) 1.19 of the model's units (half size: 0.595 x 2) up the view, KH2's x the model's -x
+    const Matrix view{0, 0, -0.5F, 0, 0, 0.5F, 0, 0, 0.5F, 0, 0, 0, 0.5F, 0, -2, 1};
+    float metre = 0.0F;
+    const Matrix f = object_frame(view, 2.0F, metre);
+    expect(near(metre, 1.0F), "the frame's units: the model's size times the scale");
+    const auto through_frame = [&](float x, float y, float z, std::size_t k) {
+        return x * f[k] + y * f[4 + k] + z * f[8 + k] + f[12 + k];
+    };
+    expect(near(through_frame(0, -1.19F, 0, 0), 0.5F) && near(through_frame(0, -1.19F, 0, 1), 1.19F) &&
+               near(through_frame(0, -1.19F, 0, 2), -2.0F),
+           "KH2's up the model's up, at its place");
+    expect(near(through_frame(1, 0, 0, 2) - f[14], 1.0F) && near(through_frame(0, 0, 1, 0) - f[12], 1.0F),
+           "KH2's x the model's -x, its z the model's z");
+}
+
+void world()
+{
+    // the same model under a camera turned a quarter about y: the frame's axes the world's in the view (KH2's x and y
+    // turned to Days's), not the model's turn, at the model's place and size
+    const Matrix view{0, 0, -0.5F, 0, 0, 0.5F, 0, 0, 0.5F, 0, 0, 0, 0.5F, 0, -2, 1};
+    const Matrix camera{0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 3, 4, 5, 1};
+    float metre = 0.0F;
+    const Matrix f = world_frame(view, camera, 2.0F, metre);
+    expect(near(metre, 1.0F), "the frame's units: the model's size times the scale");
+    expect(near(f[0], 0.0F) && near(f[2], 1.0F) && near(f[5], -1.0F) && near(f[8], 1.0F) && near(f[10], 0.0F),
+           "KH2's x the world's -x, its y the world's down, its z the world's z, in the view");
+    expect(near(f[12], 0.5F) && near(f[13], 0.0F) && near(f[14], -2.0F) && near(f[15], 1.0F), "at the model's place");
 }
 
 void elements()
@@ -326,6 +375,49 @@ void element_records()
     expect(bare.size() == 1 && !bare[0].has_record, "a bare directory has no records");
 }
 
+// Records name their directory entry by its number (+8), not its place (00effect.bar: ids 5 and 6 on one entry, id 11
+// on entry 6): the elements are the records in their order, then the entries none names.
+void record_order()
+{
+    const std::vector<std::uint8_t> one = made_up(0, 0, false);
+    const std::uint32_t dir = 0xb0, block_at = 0x200;
+    std::vector<std::uint8_t> pax(dir, 0);
+    std::memcpy(pax.data(), "PAX_", 4);
+    const auto set = [&](std::size_t at, const auto v) { std::memcpy(pax.data() + at, &v, sizeof v); };
+    set(4, dir);
+    set(8, std::uint32_t{2});
+    set(0xc, dir);
+    set(0x10, std::uint16_t{3}); // record 0: entry number 3, id 20
+    set(0x12, std::uint16_t{20});
+    set(0x60, std::uint16_t{3}); // record 1: the same entry, id 21
+    set(0x62, std::uint16_t{21});
+    const auto put32 = [&](std::uint32_t v) {
+        for (int k = 0; k < 4; ++k)
+            pax.push_back(static_cast<std::uint8_t>(v >> (8 * k)));
+    };
+    put32(0x82);
+    put32(0);
+    put32(0);
+    put32(2);
+    for (const auto &[emitter, number] : {std::pair<std::uint32_t, std::uint32_t>{0, 7}, {5, 3}}) {
+        put32(block_at - dir);
+        put32(emitter);
+        put32(number);
+        for (int k = 0; k < 5; ++k)
+            put32(0);
+    }
+    put32(1);
+    put32(block_at - dir);
+    pax.resize(block_at, 0);
+    pax.insert(pax.end(), one.begin() + 0x40, one.end());
+    const auto found = kh2::read_effect_elements(pax.data(), pax.size());
+    expect(found.size() == 3, "two records and the entry neither names");
+    expect(found[0].has_record && found[0].id == 20 && found[0].emitter == 5 && found[1].has_record &&
+               found[1].id == 21 && found[1].emitter == 5,
+           "each record on the entry its number names, in the records' order");
+    expect(!found[2].has_record && found[2].emitter == 0, "the entry no record names after them");
+}
+
 } // namespace
 
 int main()
@@ -333,10 +425,13 @@ int main()
     try {
         settings();
         camera();
+        object();
+        world();
         weapon_view();
         hd_pictures();
         elements();
         element_records();
+        record_order();
     } catch (const std::exception &e) {
         std::fprintf(stderr, "kh2 effects test failed: %s\n", e.what());
         return 1;

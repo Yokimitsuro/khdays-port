@@ -234,14 +234,16 @@ void read_animations(const std::vector<u8> &d, std::size_t start, FileNames &nam
     }
 }
 
-// The texture pattern animations of the BTP0 at `start` (its PAT0's dictionary, entry offsets from the
-// PAT0, where NNS_G3dGetAnmByIdx points an animation object's resAnm): with the joint animations, by name.
-void read_pattern_animations(const std::vector<u8> &d, std::size_t start, FileNames &names)
+// The material animations of the file at `start` whose sections are `section`s: a BTP0's texture patterns (PAT0), a
+// BMA0's material colours (MAT0: ef_item's ef_item_01-04 in ba/ef/ia0-3.p.z), a BTA0's texture moves (SRT0). Each
+// section's dictionary gives entry offsets from it, where NNS_G3dGetAnmByIdx points an animation object's resAnm:
+// with the joint animations, by name.
+void read_material_animations(const std::vector<u8> &d, std::size_t start, const char *section, FileNames &names)
 {
     const u32 sections = le16(d, start + 0xe);
     for (u32 s = 0; s < sections && start + 0x14 + 4 * s <= d.size(); ++s) {
         const std::size_t pat0 = start + le32(d, start + 0x10 + 4 * s);
-        if (pat0 + 0x10 > d.size() || std::memcmp(&d[pat0], "PAT0", 4) != 0)
+        if (pat0 + 0x10 > d.size() || std::memcmp(&d[pat0], section, 4) != 0)
             continue;
         const Dict animations = read_dict(d, pat0 + 8);
         for (std::size_t a = 0; a < animations.names.size(); ++a) {
@@ -288,7 +290,11 @@ const FileNames &names_of(const std::string &file)
         } else if (std::memcmp(&d[at], "BCA0", 4) == 0 && le32(d, at + 8) <= d.size() - at) {
             read_animations(d, at, names);
         } else if (std::memcmp(&d[at], "BTP0", 4) == 0 && le32(d, at + 8) <= d.size() - at) {
-            read_pattern_animations(d, at, names);
+            read_material_animations(d, at, "PAT0", names);
+        } else if (std::memcmp(&d[at], "BMA0", 4) == 0 && le32(d, at + 8) <= d.size() - at) {
+            read_material_animations(d, at, "MAT0", names);
+        } else if (std::memcmp(&d[at], "BTA0", 4) == 0 && le32(d, at + 8) <= d.size() - at) {
+            read_material_animations(d, at, "SRT0", names);
         } else if (std::memcmp(&d[at], "RGCN", 4) == 0 && le32(d, at + 8) <= d.size() - at) {
             read_sheet(d, at, names);
         }

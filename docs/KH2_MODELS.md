@@ -1364,9 +1364,14 @@ ro_w00600_hit00 1          # while the model plays this animation, KH2's element
 ro_w00600_hit01 2
 ro_w14600_hit00 1 kh2fx/W_EX010_20.a.us   # an animation's element of its own PAX (one model, two keyblades' hits)
 otherwise ba/ch/ro/w_.p2#*/mdl/ro_w?????   # the game's other weapons (`*` any characters, `?` one) [<pax> [<element>]]
+ef_item_01 1 after 15      # one more element for the animation, started 15 of KH2's steps (30 a second) later
+world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
+lift 0 87.5                # element 0 raised 87.5 of KH2's centimetres (on the world's or the model's axes)
+unless ba/ef/i.p.z/mdl/ef_item   # nothing drawn while that model's KH2 effect plays within 2 units (one character)
 ```
 
-An element is an entry of the PAX's directory (`read_effect_elements`): an effect block and its emitter. The
+An element is one of the PAX's records in their order, on the directory entry it names (`read_effect_elements`): an
+effect block and its emitter. The
 pictures it cuts come from the file and from KH2's resident ones, `kh2fx/texcommon.dpd` (the KH2 Prizes mod's copy
 in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<n>.dds` and `kh2fx/texcommon/`.
 
@@ -1376,14 +1381,16 @@ out and draws the effect at its place at 60 ticks a second of the game's frames:
 the model's own scale and the camera's, its axes the camera's as the model's billboards are (`NNSi_G3dFuncSbc_BB`;
 the effect's front toward the viewer, KH2's up the screen's up). A new animation, or the same started again (its
 frame going back), starts a new effect; the last, and one whose model is no longer drawn, plays out where its
-model was. `KHDAYS_TRACE_KH2FX=1` logs each start.
+model was. A repeating element (its emitter's repeat flag) is not started again when its animation loops: it runs
+until its model plays another animation or is no longer drawn, then closes as KH2's `ryj::EFFECT::loop_end` closes
+one (its layers stop looping, its objects end their lives). `KHDAYS_TRACE_KH2FX=1` logs each start.
 
 In the HD pack, `EFFECTS` in `tools/hd/kh2_models.py` copies each effect file as the collection holds it into the
 mod's `kh2fx/`, with its HD pages. The Kingdom Key's hits: `ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit` plays
 `ro_w00600_hit00` and `_hit01` (15 frames; `#173` is `ro_w13600_hit`, another keyblade's hit, left to the game),
 drawn as `obj/W_EX010.a.us`'s elements 1 and 2. That PAX's five elements (the maintainer's 0, 1, 2, 3
-and 10, read as the directory's 0 to 4) play block 0's emitter and block 1's four; 1 and 2 last 30 ticks, the
-game's 15 frames, their sparks within 60-140 cm and their ring 230 cm across, as large as Days's hit (2-4 of its
+and 10, read as the directory's 0 to 4) play block 0's emitter and block 1's four; 1 and 2 last 30 steps (1 s at
+KH2's 30 a second, docs/FORMATS.md "Its steps"; the game's hit animation is 15 frames), their sparks within 60-140 cm and their ring 230 cm across, as large as Days's hit (2-4 of its
 model's units) at x 0.01. Their pictures are texcommon's pages 0x2a00 and 0x2c60; the file's own page 0x3000 is
 its HD `-0.dds`. Not yet compared with KH2 on screen; the maintainer judges it in game.
 A hit on a wall or the ground, `ba/ef/haziki.p.z/mdl/ef_bghit00` playing `ef_bghit00` (its `ef_bghit_firl` left to
@@ -1437,6 +1444,48 @@ keyblades, and a matching game keyblade drawn meanwhile turns it into `otherwise
 appearing. The wall hit's settings say `otherwise *`: with none of their keyblades drawn in the last second, any
 character's wall hit is `W_EX010`'s element 3 (`*` alone matches whatever is drawn, no draw noted for it).
 
+**The recovery in the air.** `ba/ef/ar.p.z/mdl/ef_airrecovery` (loaded by `Ov022_SetUpArmEffect`, its one animation
+`ef_airrecovery`) is Sora's `P_EX100.a.us` (kh2_sixth; its 8 effect pages `-0` to `-7`, `-8` the file's `face`
+texture) element 0: block 0's emitter, 17 ticks, two swirls about 75 cm out and a flat disc 280-400 cm across, on
+texcommon's pages 0x2d00 and 0x2d40. Its record binds it (flag 1) to bone 0x4000, which
+`YS::OBJ::get_bone_matrix` makes the object itself (its matrix at its position, `get_pos`), placed 119 cm above it
+(translate y -119, KH2's y down) at x 1.145. With no `weapon` lines such an element is drawn on the game model's own
+frame (`object_frame`, kh2_effects_fit.h: its axes KH2's turned half a turn about z, a model unit KH2's metre as
+`effect_units`'s) by the same placing as a bound one (`place_bound`), so it turns and moves with the model and plays
+out where the model was. Inferred, not traced: the Days model sits at the character's feet (its two quads' box is
+0.13-1.61 units above its origin) with the character's turn; not yet compared with KH2 on screen.
+
+**A prize's glow.** `ba/ef/re_h.p.z/mdl/ef_prize00` (its one animation `ef_prize00`) is element 5 of KH2's system PAX,
+`00effect.bar` (kh2_first, beside `obj/`; its one entry `syst`, type 0x12; `YS::EFFECT::GetSystemPax`), the
+maintainer's choice: KH2's starter of it was not found (no `GetSystemPax` caller passes id 5 near the call). Element 5
+is unbound (flag 0, bone 0) and repeating (an 18-frame emitter), drawing sparkles about 150 cm across from
+texcommon's page 0x2a00 (the file has no pictures of its own, and the remaster no HD folder for it). It is drawn at
+the model's place facing the camera, as the hits are, and runs until the game stops drawing the model. The game
+starts it whenever HP or casts come back (`Ov022_UpdateSubsystems`, while the actor's recovery flags are up), an
+item's use too: while the item's KH2 effect plays at the same character (within 2 units), nothing is drawn
+(`unless ba/ef/i.p.z/mdl/ef_item`). The HD tool's
+`EFFECTS` names it `../00effect.bar` (a path from `obj/`), copied to `kh2fx/00effect.bar`.
+
+**A guard's reflect.** `ba/ef/re_g.p.z/mdl/ef_ref00` (its one animation `ef_ref00`) is the same system PAX's element 7
+(its eighth record, id 11, on directory entry 6: a record names its entry by number): one of the reflect marks KH2's guard starts (`YS::PARTY::_OVR_exec_reflect` hands
+`YS::ATTACK_WORK::draw_refmark` id 11 or 12 for a reflected attack, 13 in its other cases), placed at the guarding
+attack's point a step toward the attack it turned, its own turn untouched. Unbound and played once (15 steps): rings
+on texcommon's 0x2c60 and streaks on 0x2a00, drawn at the model's place facing the camera as the hits are.
+
+**An item used.** `ba/ef/i.p.z/mdl/ef_item` plays its joint animation `ef_item` for every item and one of four
+texture animations by the item's kind (docs/RUNTIME_MAP.md, "Items' effects in battle"); its settings name the
+texture animations. KH2's `YS::ITEM_EFFECT::exec` starts the system PAX's element 0 once at the user (its item
+collision, type 8, else its place; unbound), counts 30 of its 60 Hz frames down and then starts the item's own effect
+(the item table's) on the one it serves, each party member for a party item: elements 1, 3 and 4, bound by place
+alone (flag 5: bound, 4 keeping their own angle) to bone 0x4009, the bone with the item collision, at x 1.20-1.31.
+Here: `ef_item_01` (the potions) 0 and then 1 after 15 steps, `ef_item_02` (the ethers and Limit Recharge) 0 and 3,
+`ef_item_03` (the elixirs) 0 and 4; Panacea's `ef_item_04` the game's. Both are drawn at the game's place for the
+effect (the user's, 0.875 units up; element 0 87.5 cm higher, `lift 0 87.5`: KH2 starts it at another collision,
+the height the maintainer's), on KH2's world axes (`world`, `world_frame`: their rings lie flat and their
+sparks rise in the world, as KH2's), a model unit KH2's metre. A party item's effect shows on the user alone, as
+the game draws its own. An element bound by place to an object point (0x4000, 0x4001, 0x4002, 0x4009) on a model
+with no `weapon` lines is drawn so too; one bound with its turn, on the model's frame (`object_frame`).
+
 **An element bound to the weapon.** With `weapon <model>` lines, an element whose record binds it to a bone (flag 1)
 is drawn on that bone of the mod's model drawn for one of them, placed as `ryj::PAX::MANAGER::bind` places it every
 frame (no flag 2): the bone's matrix after the element's own turn (`kn::FMatrix::rotateXYZ`, x then y then z) and
@@ -1477,8 +1526,8 @@ model is left out and KH2's runs while the game's would show -- a shape of it se
 node is hidden or its material clear (`NNSi_G3dFuncSbc_MAT`: alpha 0 skips the shapes), so it is off through the
 game's clear start and from its fade on. Each 3D list's close runs it: the points are the mod weapon's joints
 `kh2_<bone>` (`khdays_models_joint_point`, models.cpp: the joint's rest frame through the draw's skin, into the
-world), given every KH2 tick between the last frame's and this one's (the game poses the weapon once a frame, KH2
-every tick: interpolated, an approximation), in the world in KH2's centimetres (the weapon's scale), drawn through
+world), given at each KH2 step between the last frame's and this one's (30 a second: one a frame at Days's 30;
+more interpolated between the frames' poses, an approximation), in the world in KH2's centimetres (the weapon's scale), drawn through
 the weapon draw's space and projection. Without a mod's weapon for it the game's trail is drawn, and a trail model
 without settings is never touched.
 

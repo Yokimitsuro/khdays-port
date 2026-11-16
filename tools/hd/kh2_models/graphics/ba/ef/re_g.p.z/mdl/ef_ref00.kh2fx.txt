@@ -1,0 +1,7 @@
+# A guard's reflect (ef_ref00, its animation ef_ref00) as KH2's own: the system PAX's (00effect.bar) element 7, id 11,
+# one of the reflect marks YS::ATTACK_WORK::draw_refmark starts (YS::PARTY::_OVR_exec_reflect: 11, 12 or 13) at the
+# guard's point a step toward the attack it turned; unbound, 15 steps. Drawn at the model's place and size, facing the
+# camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/00effect.bar
+ef_ref00 7

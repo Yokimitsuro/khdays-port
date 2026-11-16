@@ -6105,8 +6105,8 @@ Traced 2026-11-07 (mission 6, day 13, started from the camp by a Lua mod's `miss
   it closes in 92 ticks (KH2's 60 a second).
 - **The port** (`port/runtime/mods/kh2_corridors.cpp`, with the KH2 Prizes mod's `kh2fx/` files and the settings'
   "KH2 Dark Corridors" on): the oval's draw is taken (`khdays_models_draw_begin`), its shapes left out
-  (`khdays_models_shape`, their matrix commands still run), and the corridor run 60 times a second of the game's
-  frames (two ticks a frame at 30) and drawn there: KH2's floor on Days's floor shadow (0.135 above the oval's floor;
+  (`khdays_models_shape`, their matrix commands still run), and the corridor run 30 steps a second of the game's
+  frames (one a frame at 30; KH2's rate, docs/FORMATS.md "Its steps": 60 until 2026-11-15) and drawn there: KH2's floor on Days's floor shadow (0.135 above the oval's floor;
   on the oval's own, KH2's shadow -- discs and rings at its y 0 -- lay under the ground and was hidden), its top on
   the oval's seen top ((3.7 - 0.135) / 430 of the oval's units a KH2 unit, then 2.5 across), its axes the oval's
   turned half a turn about z (y up, its front on the oval's +z) and the oval turned about its up so that its front
@@ -6385,3 +6385,26 @@ bar").
   f3638 made Roxas's words ("La torre del reloj...") as Days's own A does with the setting off. The game did not
   sample the pad for 40 VBlanks after it, its pressed buttons kept: a press counts once (X newly there at a sample).
   A with the setting on there: no words. The deck's first row read Attack, greyed.
+
+## 39. Items' effects in battle
+
+Read from the decomp (ov022), not traced at run time.
+
+- **The files**: `ba/ef/i.p.z` holds the one model `ef_item` and its joint animation `ef_item`; `ba/ef/ia0.p.z` to
+  `ia3.p.z` each hold only a material animation for it, `ef_item_01` to `ef_item_04` (one shape, four colourings).
+  `Ov022_BindReactionAnims` (from `Ov022_LoadActorEffects`) gives every battle actor four copies of `ef_item`
+  (its block at +0x1da8: four animations of 0x108 bytes from +0x20, their binds from +0x440), the n-th bound to
+  `ia<n>`'s (the names `data_ov022_020b2510`).
+- **The kinds**: an item's kind is its place in the item names (`db_en` list 21, name and description pairs) plus
+  one: 1 Slot Releaser, 2 Potion, 3 Hi-Potion, 4 Mega-Potion, 5 Ether, 6 Hi-Ether, 7 Mega-Ether, 8 Elixir,
+  9 Megalixir, 10 Panacea, 11 Limit Recharge. `Ov022_FireReaction` does each (2 and 3 30% and 50% of HP, 4 40%
+  to the actors sharing the user's map slot; 5 and 6 one and two casts, `func_ov022_02093900`; 7 one to all; 8
+  and 9 full HP and casts, 9 to all; 10 `Ov022_EnterState0E`; 11 the limit threshold's counter at +0x262d down one),
+  matching the descriptions. Kinds 2-11 play an effect, unless the request's mode is 0xd.
+- **Which colouring**: `Ov022_KindToGroup`: the potions (2-4) group 0, `ef_item_01`; the ethers and Limit Recharge
+  (5-7, 11) group 1, `ef_item_02`; the elixirs (8, 9) group 2, `ef_item_03`; Panacea (10) group 3, `ef_item_04`.
+  The firing (phase 2, its timer past 0x9000) sets the group's bit at the block's +0x1c and resets that copy's
+  tracks; `Ov022_StepReactionPhase` runs the copies whose bit is set and clears it when one ends.
+- **Where**: `Ov022_RefreshDirtyPanels` draws each running copy at the user's own place (the actor's +0x48c) raised
+  0xe00 (0.875 units), every frame: the effect plays on the character using the item (the sharing items' others
+  get their HP or casts, not the effect). No thrown item: `ef_item` is the use's effect itself.

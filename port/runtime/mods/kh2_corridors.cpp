@@ -118,7 +118,7 @@ using fx::inverse_affine;
 using fx::multiply;
 using fx::Place;
 using fx::place_now;
-using fx::ticks_per_frame;
+using fx::steps_per_frame;
 
 // ------------------------------------------------------------------------------------------------- the corridors
 struct Corridor final {
@@ -270,7 +270,7 @@ extern "C" int khdays_kh2_corridors_begin(const void *resource, const void *rend
     }
     Corridor &c = *it->second;
     c.generation = generation;
-    if (!c.closing && khdays::kh2_corridor::closes_now(left, ticks_per_frame(), effect->close_ticks)) {
+    if (!c.closing && khdays::kh2_corridor::closes_now(left, static_cast<float>(steps_per_frame()), effect->close_ticks)) {
         c.closing = true; // as long left of the oval's closing clip as KH2's closing takes: both end together
         c.fx.stop();
         if (tracing())

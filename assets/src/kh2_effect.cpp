@@ -332,9 +332,11 @@ std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::s
     const std::size_t count = r.u32(d + 0xc);
     std::size_t next;
     const auto blocks = r.list(d + 0x10 + 32 * count, next);
-    std::vector<EffectElement> out;
+    std::vector<EffectElement> entries;
+    std::vector<std::uint32_t> numbers;
     for (std::size_t i = 0; i < count; ++i) {
-        // an element: its block's offset from the directory (as the effect list gives it), then its emitter
+        // a directory entry: its block's offset from the directory (as the effect list gives it), its emitter and
+        // its number (+8, what a record's No names)
         const std::size_t at = d + 0x10 + 32 * i;
         const auto block = std::find(blocks.begin(), blocks.end(), r.u32(at));
         if (block == blocks.end())
@@ -342,20 +344,27 @@ std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::s
         EffectElement e;
         e.block = std::size_t(block - blocks.begin());
         e.emitter = r.u32(at + 4);
-        out.push_back(e);
+        entries.push_back(e);
+        numbers.push_back(r.u32(at + 8));
     }
-    // KH2's records (PAX_ +8 their count, from +0x10, 80 bytes each; ryj::PAX::ELEM): No +0 (the directory's
-    // element), Id +2, BoneId +6, Flag +0x10, Translate +0x1c, Rotate +0x28, Scale +0x34, BonePos A +0x40, B +0x42, RatioA +0x44,
-    // RatioB +0x48, Adjust +0x4c
-    if (std::memcmp(data, "PAX_", 4) == 0) {
+    if (std::memcmp(data, "PAX_", 4) != 0)
+        return entries; // a directory alone (KH1's .dpx): its entries
+    // KH2's records (PAX_ +8 their count, from +0x10, 80 bytes each; ryj::PAX::ELEM), the elements in their order:
+    // No +0 (the number of its directory entry: 00effect.bar's ids 5 and 6 share one, its id 11 is entry 6), Id +2,
+    // BoneId +6, Flag +0x10, Translate +0x1c, Rotate +0x28, Scale +0x34, BonePos A +0x40, B +0x42, RatioA +0x44,
+    // RatioB +0x48, Adjust +0x4c. Then the entries no record names, recordless.
+    std::vector<EffectElement> out;
+    std::vector<bool> named(entries.size(), false);
+    {
         const std::size_t records = r.u32(8);
         r.need(0x10, records * 80);
         for (std::size_t i = 0; i < records; ++i) {
             const std::size_t at = 0x10 + 80 * i;
-            const std::size_t no = r.u16(at);
-            if (no >= out.size())
+            const auto entry = std::find(numbers.begin(), numbers.end(), std::uint32_t(r.u16(at)));
+            if (entry == numbers.end())
                 continue;
-            EffectElement &e = out[no];
+            named[std::size_t(entry - numbers.begin())] = true;
+            EffectElement e = entries[std::size_t(entry - numbers.begin())];
             e.has_record = true;
             e.id = r.u16(at + 2);
             e.bone = r.u16(at + 6);
@@ -368,8 +377,12 @@ std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::s
             e.point_bone = {r.u16(at + 0x40), r.u16(at + 0x42)};
             e.point_ratio = {r.f32(at + 0x44), r.f32(at + 0x48)};
             e.point_adjust = r.u8(at + 0x4c) != 0;
+            out.push_back(e);
         }
     }
+    for (std::size_t i = 0; i < entries.size(); ++i)
+        if (!named[i])
+            out.push_back(entries[i]);
     return out;
 }
 

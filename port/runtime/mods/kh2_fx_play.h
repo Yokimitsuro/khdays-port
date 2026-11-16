@@ -32,8 +32,11 @@ struct Place final {
 // back out of the projection, g3d.h khdays_g3d_base).
 Place place_now();
 
-// KH2 runs 60 times a second; the game's frames are 1, 2 or 3 V-blanks (game_link.h).
-unsigned ticks_per_frame();
+// KH2 steps an effect 30 times a second (pppPartCalc: once each 2.0 of ppvFrameTime, dk::Vsync::s_frameTime 1.0 a
+// 60 Hz frame); the game's frames are 1, 2 or 3 V-blanks (game_link.h). Its steps a game's frame, and the whole steps
+// `frames` of them make with the part step `owed` carries (the part left in it).
+double steps_per_frame();
+unsigned steps_for(unsigned frames, double &owed);
 
 // A mod's file (from the mods' root), empty with `why` when no mod has it or it cannot be read.
 std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why);
@@ -78,6 +81,7 @@ private:
 struct Clock final {
     unsigned frame = 0;
     bool started = false;
+    double owed = 0.0; // a part step carried
 };
 void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
              std::vector<kh2::EffectDraw> &draws);
