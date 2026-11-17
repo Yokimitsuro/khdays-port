@@ -1,0 +1,13 @@
+# Dual-wield Roxas's Limit's strikes (ef_ro2_Limit2, its animations in li_ea1, 9 and 12 frames: two kinds the game
+# opens the model's sub-object with, Ov049_CreateSubObject; each a column on a point of the ground about Roxas,
+# Ov049_SpawnNextEffect, that stays there till its animation ends, Ov049_TickThrowArcThenLand) as Re:Chain of
+# Memories' own, from EF2079.EFF (its holy.dpx,
+# recomfx/EF2079.dpx: no records, so each element unbound at scale 1), while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: element 0 for both, on KH2's world axes at the
+# model's place; it ends on its own (about 50 of KH2's steps). Its laser model (layer 0) faces the camera (pppDrawMatrixFront),
+# made for Re:COM's fixed camera: drawn upright instead (`upright`), or it turned with Days's.
+switch kh2_models
+pax recomfx/EF2079.dpx
+world
+ef_ro2_Limit2_1 0 upright
+ef_ro2_Limit2_2 0 upright

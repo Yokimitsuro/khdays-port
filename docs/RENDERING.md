@@ -830,3 +830,16 @@ drawn with, and that row's colours, go to `<dump>/<name>.colours`:
 Colours are kept per tile; other colours a row had get a row of their own from
 17 on. What the file holds already is kept where this session saw nothing, so
 plays add up.
+
+## Gfx_ApplyBaseTransform's draws
+
+`Gfx_ApplyBaseTransform` (Obj_RenderModel's draws: the enemies, the boss Saix; the battle's shots, `Ov022_DrawShot`,
+as dual-wield Roxas's Limit's strikes) sets the matrices without a flush: it loads NNS_G3dGlb's projection, multiplies
+the camera onto it (`MTX_MULT_4x3` while the matrix mode is still the projection's), then loads the base into the
+position. The position then holds the model's place in the world, the camera sitting in the projection: neither
+`NNS_G3dGlbFlush`'s arrangement (the position camera x base) nor `NNS_G3dGlbFlushP`'s (the position at identity).
+prepare.py's hook tells the port (`khdays_g3d_camera_in_projection_set`, cleared by the next flush;
+`khdays_g3d_camera_in_projection`), and the KH2 effects read a model's place from it (`fx::place_now`; the character
+and weapon records). `khdays_g3d_base` still names the last flush, so `models.cpp`'s placing of a mod's model drawn
+so reads it as that flush's: not checked. Magic's slot parts are drawn through `Ov022_AnimSlot_Draw` (Scene_DrawNode
+or NNS_G3dGlbFlush), so the magic effects never met this.

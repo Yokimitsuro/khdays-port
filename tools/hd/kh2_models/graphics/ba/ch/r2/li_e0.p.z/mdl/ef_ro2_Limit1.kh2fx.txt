@@ -1,0 +1,15 @@
+# Dual-wield Roxas's Limit's column (ef_ro2_Limit1, its animations in li_ea0: _1 the start, then _2 or _3 the loop,
+# _4 the end; Ov049_StepEffectSlot: _3 when the slot's +0x118 flag is up, the model then at 1.0 instead of 0.6) as
+# KH2's own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): B_EX390's record 16
+# (entry 12), Roxas's Limit's beam alone, without its top (the maintainer's). Days's column rises from the model's
+# place (about 1.7 units across, 52 up); KH2's beam lies along its -z, 120 cm across, its burst at 1500: sized to the
+# column's width on every axis (`size 1.4`), turned a quarter about x to point down (`turn 1.57 0 0`) from 21 m up
+# (`place 0 -2100 0`), its burst on the model's place (pointing up from it, it stood upside down). Repeating, it runs on
+# through either loop (`continues`) and closes with KH2's loop end on _4 (`ends`).
+switch kh2_models
+pax kh2fx/B_EX390.a.us
+world
+ef_ro2_Limit1_1 16 place 0 -2100 0 turn 1.57 0 0 size 1.4
+ef_ro2_Limit1_2 continues ef_ro2_Limit1_1
+ef_ro2_Limit1_3 continues ef_ro2_Limit1_1
+ef_ro2_Limit1_4 ends ef_ro2_Limit1_1

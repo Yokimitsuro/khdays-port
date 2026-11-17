@@ -109,6 +109,15 @@ Place place_now()
     Place p;
     std::copy(position, position + 16, p.view.begin());
     std::copy(projection, projection + 16, p.projection.begin());
+    if (khdays_g3d_camera_in_projection() != 0 && khdays_g3d_camera(camera)) {
+        // Gfx_ApplyBaseTransform (the battle's shots, Obj_RenderModel's draws): the position the model's place in the
+        // world, the camera in the projection
+        Matrix c;
+        std::copy(camera, camera + 16, c.begin());
+        p.view = multiply(p.view, c);
+        p.projection = multiply(inverse_affine(c), p.projection);
+        return p;
+    }
     if (khdays_g3d_base(base) == 2 && khdays_g3d_camera(camera) && near_identity(p.view)) {
         Matrix b, c;
         std::copy(base, base + 16, b.begin());

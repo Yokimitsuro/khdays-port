@@ -261,6 +261,7 @@ RECOM_EFFECTS = {
     "EFFECT/2000/EF2000.EFF": "fire_all.dpx",  # Fire, Fira, Firaga
     "EFFECT/2050/EF2050.EFF": "stop_all.dpx",  # Stop, Stopra, Stopga
     "EFFECT/2060/EF2060.EFF": "airo_all.dpx",  # Aeroga
+    "EFFECT/2079/EF2079.EFF": "holy.dpx",  # dual Roxas's Limit (ef_ro2_Limit2)
 }
 
 

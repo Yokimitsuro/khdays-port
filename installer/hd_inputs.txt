@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 3a0f8c8ffab8fdbaf535ff1296707a19ebea417846dc52cf28f44f939e863d86
+# tools e62cbb16c872493fb0c5c89587fc746bbff23ec3f5ebb09750fdda570d92733e
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -133,6 +133,7 @@ Recom EFFECT/0001/EF0001.EFF
 Recom EFFECT/2000/EF2000.EFF
 Recom EFFECT/2050/EF2050.EFF
 Recom EFFECT/2060/EF2060.EFF
+Recom EFFECT/2079/EF2079.EFF
 SettingMenu fr/font/menufont.cod
 SettingMenu fr/font/menufont.tm2
 SettingMenu fr/l2d/setting_1525.l2d

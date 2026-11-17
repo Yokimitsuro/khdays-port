@@ -170,6 +170,12 @@ void khdays_g3d_flush_base(const int32_t base[15], int in_projection);
  * scale. 1: Flush's (the position matrix starts at camera x base), 2: FlushP's
  * (it starts at identity), 0: none yet. */
 int khdays_g3d_base(float base[16]);
+/* Gfx_ApplyBaseTransform (prepare.py HOOKS; Obj_RenderModel's draws, the battle's shots Ov022_DrawShot): it loads
+ * the projection, multiplies the camera onto it and loads the base into the position, without a flush: the
+ * position then holds the model's place in the world. Set by it, cleared by the next NNS_G3dGlbFlush(P);
+ * khdays_g3d_camera_in_projection: 1 while so (khdays_g3d_base still says the last flush's). */
+void khdays_g3d_camera_in_projection_set(void);
+int khdays_g3d_camera_in_projection(void);
 /* A base transform's words (NNSG3dGlb +0x94: rotation rows, translation,
  * scale, fx32) as such a matrix: the GE's MTX_MULT_4x3 of the rotation and
  * translation, then MTX_SCALE (a vertex scaled, turned, moved). */

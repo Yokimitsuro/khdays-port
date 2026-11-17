@@ -333,6 +333,14 @@ void settings()
                "`root` at a character's root (`_R` unsaid) and `root _tg`");
         problems.clear();
     }
+    {
+        const Settings holy = read_settings(
+            "pax recomfx/EF2079.dpx\nworld\nef_ro2_Limit2_1 0 upright\nef_ro2_Limit2_2 0\n", problems);
+        expect(problems.empty() && holy.options.at("ef_ro2_Limit2_1").upright &&
+                   holy.options.count("ef_ro2_Limit2_2") == 0,
+               "`upright`: a line's camera-facing models drawn upright");
+        problems.clear();
+    }
     const Settings looping = read_settings(
         "pax recomfx/EF2000.dpx\nef_firl_1 2 loop kill\nef_figa_1 3 loop 10 30\nef_x 1 loop 30 10\n", problems);
     expect(problems.size() == 1 && problems[0].find("loop [<from> <to>]") != std::string::npos &&

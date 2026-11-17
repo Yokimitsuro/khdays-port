@@ -565,6 +565,7 @@ void draw_placed(Running &r, const fx::Place &p)
                         c->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
                         c->once = true;
                     }
+                c->fx.set_upright(it->options.upright);
                 c->owner = r.owner;
                 c->waiting_since = khdays_link_frame();
                 choose_placement(*c, el, r.owner != nullptr && r.owner->settings.world);
@@ -1939,6 +1940,7 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                         r->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
                         r->once = true;
                     }
+                r->fx.set_upright(o->second.upright);
             }
             r->element = adjusted(given, m, chosen_element, effects->relative());
             if (const auto o = m->settings.options.find(animation); o != m->settings.options.end() && o->second.facing)
@@ -1980,6 +1982,24 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         std::copy(camera, camera + 16, cam.begin());
         r.world = fx::multiply(r.place.view, fx::inverse_affine(cam));
         r.in_world = true;
+        if (tracing() && khdays_link_frame() % 10U == 0U) {
+            // how the game drew the model (its flush; its position matrix) and where that puts it, with the eye: a place
+            // that moves with the eye alone is read wrong
+            float position[16], vector[16], projection[16], flush_base[16];
+            khdays_g3d_matrices(position, vector, projection);
+            const int flush = khdays_g3d_camera_in_projection() != 0 ? 3 : khdays_g3d_base(flush_base);
+            bool identity = true;
+            for (int i = 0; i < 16; ++i)
+                identity = identity && std::fabs(position[i] - ((i % 5) == 0 ? 1.0F : 0.0F)) < 1e-3F;
+            const Matrix eye = fx::inverse_affine(cam);
+            // (flush 3: Gfx_ApplyBaseTransform, the camera in the projection)
+            khdays_log("kh2 effects: %s's %s at frame %u (its %.1f): flush %d, position %s; placed %.3f %.3f %.3f, eye "
+                       "%.3f %.3f %.3f",
+                       m->name.c_str(), animation.c_str(), khdays_link_frame(), static_cast<double>(frame), flush,
+                       identity ? "identity" : "its own", static_cast<double>(r.world[12]),
+                       static_cast<double>(r.world[13]), static_cast<double>(r.world[14]), static_cast<double>(eye[12]),
+                       static_cast<double>(eye[13]), static_cast<double>(eye[14]));
+        }
         // the way the model moves (`along`): from its last place, once it has moved; before that its own +z. Its first
         // move's way taken at once (the model's +z only a guess: a projectile's is not its flight's), later ones turned
         // toward at the line's rate (not snapping round)
@@ -2036,7 +2056,9 @@ extern "C" void khdays_kh2_effects_model_node(const void *resource, const void *
     khdays_g3d_matrices(position, vector, projection);
     const float v[3] = {position[12], position[13], position[14]};
     Matrix to_world{};
-    if (khdays_g3d_base(base) == 2) { // FlushP: the position from the model's own place, its base into the world
+    if (khdays_g3d_camera_in_projection() != 0) { // Gfx_ApplyBaseTransform: the position in the world already
+        to_world = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    } else if (khdays_g3d_base(base) == 2) { // FlushP: the position from the model's own place, its base into the world
         std::copy(base, base + 16, to_world.begin());
     } else if (khdays_g3d_camera(camera) != 0) { // Flush: the position in the view
         Matrix cam{};

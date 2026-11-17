@@ -1418,11 +1418,23 @@ int khdays_g3d_list_camera(float camera[16])
 
 static int32_t flushed_base[15];
 static int base_flushed;
+static int camera_in_projection; /* khdays_g3d_camera_in_projection */
 
 void khdays_g3d_flush_base(const int32_t base[15], int in_projection)
 {
     memcpy(flushed_base, base, sizeof(flushed_base));
     base_flushed = in_projection ? 2 : 1;
+    camera_in_projection = 0;
+}
+
+void khdays_g3d_camera_in_projection_set(void)
+{
+    camera_in_projection = 1;
+}
+
+int khdays_g3d_camera_in_projection(void)
+{
+    return camera_in_projection;
 }
 
 int khdays_g3d_base(float base[16])

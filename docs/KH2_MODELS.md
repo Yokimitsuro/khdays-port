@@ -1565,6 +1565,22 @@ node and a `<name>_tg` last one (weapons' `ro_w_tg_R` ... aside); the port keeps
 places them (`khdays_kh2_effects_model_node` from models.cpp's NODEDESC hook: the position matrix into the world by
 the camera, or FlushP's base), whatever model a mod draws for it.
 
+**Dual-wield Roxas's Limit.** `ba/ch/r2`'s three (ov049 and its copies ov068, ov087, ov104). `li_e0.p.z/mdl/ef_ro2_Limit1`
+(its animations in `li_ea0`) is a column rising from the model's place, about 1.7 units across and 52 up:
+`Ov049_StepEffectSlot` plays `_1`, then `_2` (the model at 0.6) or with the slot's +0x118 flag `_3` (at 1.0) over
+and over, and `_4` as the owner leaves its Limit modes (0x2f, 0x30). It plays B_EX390's record 16, Roxas's Limit's
+beam alone (the maintainer's), sized to the column's width on every axis (`size 1.4`: 168 cm against its 120) and
+turned to point down from 21 m up (`place 0 -2100 0 turn 1.57 0 0`: the same span, its burst on the model's place;
+pointing up from it, it stood upside down), started by `_1`, run on through `_2` or `_3` (`continues`) and closed by `_4`
+(`ends`). `li_e1.p.z/mdl/ef_ro2_Limit2` (its two animations in `li_ea1`, two kinds of the sub-object the game opens,
+`Ov049_CreateSubObject`, each a column on a point of the ground about Roxas, `Ov049_SpawnNextEffect`, that stays
+there till its animation ends, `Ov049_TickThrowArcThenLand` despite its name; Days's column is 0.1-0.6 units across)
+plays Re:COM's `EFFECT/2079/EF2079.EFF` (`holy.dpx`, `recomfx/EF2079.dpx`) element 0 for both
+(about 50 steps; it reaches 5.7 m below its origin), `upright`: its laser model faces the camera
+(`pppDrawMatrixFront`), made for Re:COM's fixed camera, and turned with Days's; a line's `upright` draws such models
+as `pppDrawMatrixWood` does (`EffectInstance::set_upright`: their y the world's up, turned about it to the camera), and `li_e2.p.z/mdl/ef_ro2_Limit3` (the hits: the player's effect
+slot 5, `Ov049_InitEffectSlots`) B_EX390's record 18, as Roxas's Limit's hits.
+
 **Roxas's Limit: the hits.** `ba/ch/ro/li_e3.p.z/mdl/ef_ro_Limit3`, one of whose three animations the game plays at
 random for each of the Limit's nine hits (docs/RUNTIME_MAP.md, "Its Limit"), plays B_EX390's record 18 (directory
 entry 14, block 3 emitter 4; unbound) for all three (the maintainer's: its own randomness enough), at the hit's place

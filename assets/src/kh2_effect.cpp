@@ -836,6 +836,7 @@ struct EffectInstance::State {
     std::vector<EffectGameMatrix> matrices; // the game's (set_matrices)
     std::array<float, 4> instance_colour{1, 1, 1, 1}; // set_colour (PS3 pppMngSt::parCol)
     bool event_depth = false; // set_event_depth: bZcrct sprites as under KH2's event patch
+    bool upright_front = false; // set_upright: pppDrawMatrixFront's draws made upright (pppDrawMatrixWood's)
 
     float rand01() // FUN_1404dc710: 24 random bits x 2^-24
     {
@@ -1393,6 +1394,14 @@ struct EffectInstance::State {
             for (int r = 0; r < 3; ++r)
                 for (int j = 0; j < 3; ++j)
                     m[std::size_t(r * 4 + j)] *= world_scale[std::size_t(r)];
+            if (upright_front) { // set_upright: drawn as pppDrawMatrixWood (0x73) is, its y the world's up
+                m = mul(m, wood);
+                const auto q = transformed({o.local[12], o.local[13], o.local[14], 1}, wvp);
+                for (int j = 0; j < 4; ++j)
+                    m[std::size_t(12 + j)] = q[std::size_t(j)];
+                o.draw = m;
+                break;
+            }
             const auto p = transformed({o.local[12], o.local[13], o.local[14], 1}, wv);
             for (int j = 0; j < 4; ++j)
                 m[std::size_t(12 + j)] = p[std::size_t(j)];
@@ -5628,6 +5637,11 @@ void EffectInstance::set_colour(const std::array<float, 4> &rgba)
 void EffectInstance::set_event_depth(bool on)
 {
     state->event_depth = on;
+}
+
+void EffectInstance::set_upright(bool on)
+{
+    state->upright_front = on;
 }
 
 bool EffectInstance::done() const

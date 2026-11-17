@@ -205,6 +205,10 @@ public:
     // g_EventPatch 1: ZcrctPos's z a depth bias alone): moved by ZcrctPos, its z toward the camera, as the KH2
     // enemies' rooms want them (Hades's flame before his hair). Off, ZcrctPos moves their depth alone (the rest).
     void set_event_depth(bool on);
+    // Its pppDrawMatrixFront draws (0x71, facing the camera, the model's axes the screen's) drawn upright as
+    // pppDrawMatrixWood's (0x73: the model's y the world's up, turned about it to the camera): not KH2's, for an
+    // effect made for a fixed camera (Re:COM's) under one that turns.
+    void set_upright(bool on);
     bool done() const;
     std::size_t objects() const;
     const EffectBlock &block() const;

@@ -283,6 +283,8 @@ int khdays_g3d_base(float base[16])
     base[0] = base[5] = base[10] = base[15] = 1.0F;
     return 0;
 }
+extern "C" void khdays_g3d_camera_in_projection_set(void) {}
+extern "C" int khdays_g3d_camera_in_projection(void) { return 0; }
 
 void khdays_g3d_matrices(float position[16], float vector[16], float projection[16])
 {

@@ -101,6 +101,7 @@ struct ElementOptions final {
     // the model's place; on KH2's world axes there (kh2_effects.cpp character_root)
     bool root = false;
     std::string root_node = "_R";
+    bool upright = false; // `upright`: its camera-facing models drawn upright (EffectInstance::set_upright)
 };
 inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
 {
@@ -437,7 +438,7 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
     const long element = whole_number(word[1]);
     static const std::set<std::string> option_words{"after", "at",     "size",    "turn",     "place",
                                                     "times", "along",  "kill",    "once",     "loop",
-                                                    "colour", "opacity", "root",     "unscaled", "facing"};
+                                                    "colour", "opacity", "root",     "upright", "unscaled", "facing"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -518,6 +519,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             o.root = true;
             if (i < word.size() && !word[i].empty() && word[i][0] == '_')
                 o.root_node = word[i++];
+        } else if (k == "upright") {
+            o.upright = true;
         } else if (k == "opacity") {
             if (!number(o.opacity) || !(o.opacity >= 0.0F && o.opacity <= 1.0F))
                 bad = "`opacity <k>`, k from 0 to 1 (times its alpha)";
@@ -532,7 +535,7 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
         } else {
             bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
                   "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
-                  "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `unscaled`, `facing`";
+                  "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)
