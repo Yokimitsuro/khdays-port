@@ -26,7 +26,9 @@ namespace khdays::kh2_fx {
 namespace {
 
 constexpr const char *kCommon = "kh2fx/texcommon.dpd"; // KH2's effect/texcommon.dpd: the pictures it keeps resident
-constexpr std::uint32_t kPaxEntry = 0x12;              // a BAR's PAX (obj/<weapon>.a.us)
+// Re:Chain of Memories' (EFFECT/0001/EF0001.EFF from its 0x40-byte header: KH1's twelve pictures, at tbp 0xc00 lower)
+constexpr const char *kRecomCommon = "recomfx/texcommon.dpd";
+constexpr std::uint32_t kPaxEntry = 0x12; // a BAR's PAX (obj/<weapon>.a.us)
 
 // `relative`'s HD pages' folder: kh2fx/<its name up to the first dot>
 std::string stem_of(const std::string &relative)
@@ -144,16 +146,23 @@ std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why)
     return bytes;
 }
 
+std::string common_file(const std::string &relative)
+{
+    return relative.rfind("recomfx/", 0) == 0 ? kRecomCommon : kCommon;
+}
+
 std::unique_ptr<Effects> Effects::load(const std::string &relative, const char *log, std::string &why)
 {
     const auto bytes = read_mod_file(relative.c_str(), why);
-    const auto common = bytes.empty() ? std::vector<std::uint8_t>{} : read_mod_file(kCommon, why);
+    const std::string common_name = common_file(relative);
+    const auto common = bytes.empty() ? std::vector<std::uint8_t>{} : read_mod_file(common_name.c_str(), why);
     if (bytes.empty() || common.empty())
         return nullptr;
     try {
         auto e = std::unique_ptr<Effects>(new Effects());
         e->relative_ = relative;
         e->stem_ = stem_of(relative);
+        e->common_file_ = common_name;
         e->log_ = log;
         const std::uint8_t *pax = bytes.data();
         std::size_t size = bytes.size();
@@ -189,18 +198,20 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace)
     const auto key = std::make_pair(block, std::make_pair(tex0, hd));
     if (const auto it = pages_.find(key); it != pages_.end())
         return it->second;
+    std::vector<const std::vector<kh2::EffectPicture> *> file;
+    for (const auto &each : blocks_)
+        file.push_back(&each->pictures);
+    if (common_file_ == kRecomCommon)
+        tex0 = khdays::kh2_effects::recom_resident_view(tex0, file);
     const int tbp = static_cast<int>(tex0 & 0x3fffu), cbp = static_cast<int>((tex0 >> 37) & 0x3fffu);
     const int width = 1 << ((tex0 >> 26) & 15u), height = 1 << ((tex0 >> 30) & 15u);
     const kh2::EffectBlock &b = *blocks_.at(block);
     // the HD pages (khdays::kh2_effects::hd_numbers): the file's block's, then the resident ones, numbered apart
     std::vector<std::pair<khdays::kh2_effects::HdNumber, std::string>> hd_pages;
-    std::vector<const std::vector<kh2::EffectPicture> *> file;
-    for (const auto &each : blocks_)
-        file.push_back(&each->pictures);
     for (const auto &h : khdays::kh2_effects::hd_numbers(file, block))
         hd_pages.emplace_back(h, stem_ + "/-" + std::to_string(h.number) + ".dds");
     for (const auto &h : khdays::kh2_effects::hd_numbers({&common_.pictures}, 0))
-        hd_pages.emplace_back(h, stem_of(kCommon) + "/-" + std::to_string(h.number) + ".dds");
+        hd_pages.emplace_back(h, stem_of(common_file_) + "/-" + std::to_string(h.number) + ".dds");
     char name[160];
     std::snprintf(name, sizeof(name), "%s%s@%llx%s", stem_.c_str(),
                   block == 0 ? "" : ("#" + std::to_string(block)).c_str(), static_cast<unsigned long long>(tex0),

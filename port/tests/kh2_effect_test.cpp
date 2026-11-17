@@ -77,8 +77,16 @@ void test_reading()
     const std::vector<std::uint8_t> dpx(bytes.begin() + directory, bytes.end());
     const auto bare = read_effect(dpx.data(), dpx.size());
     expect(bare.size() == 1 && bare[0].emitters.size() == 1 && bare[0].models.size() == 1, "a bare DPX read alike");
+    // Re:COM's other directory word, 0x83, the same layout
+    auto other = dpx;
+    other[0] = 0x83;
+    const auto recom = read_effect(other.data(), other.size());
+    expect(recom.size() == 1 && recom[0].emitters.size() == 1 &&
+               read_effect_elements(other.data(), other.size()).size() ==
+                   read_effect_elements(dpx.data(), dpx.size()).size(),
+           "a Re:COM DPX (0x83) read alike");
     auto neither = dpx;
-    neither[0] = 0x83;
+    neither[0] = 0x84;
     refused = false;
     try {
         read_effect(neither.data(), neither.size());
@@ -114,6 +122,29 @@ void test_run()
     for (int k = 0; k < 40 && !fx.done(); ++k)
         fx.tick(cam, nullptr);
     expect(fx.done(), "a non-repeating effect done after its length");
+}
+
+// an emitter's header (its +0x80 place, +0x90 turn, +0xa0 size) under the place it is started at (PS3 pppSetMatrix):
+// the quad's vertex 0 (-2, -12) turned a quarter about z, its x row sized 3, then 90 up (Re:COM's EF2060 0, -90, 0)
+void test_emitter_header()
+{
+    auto bytes = made_up(3, 0, false);
+    const std::size_t E = 0x40 + 0x80;
+    const float place[3] = {0, -90, 0}, size = 3;
+    const std::int32_t quarter = 0x4000;
+    std::memcpy(bytes.data() + E + 0x80, place, sizeof(place));
+    std::memcpy(bytes.data() + E + 0x98, &quarter, 4);
+    std::memcpy(bytes.data() + E + 0xa0, &size, 4);
+    const auto blocks = read_effect(bytes.data(), bytes.size());
+    const auto &e = blocks[0].emitters[0];
+    expect(near(e.place[1], -90) && e.turn[2] == quarter && near(e.scale[0], 3) && near(e.scale[1], 1),
+           "the emitter's header read");
+    EffectInstance fx(std::make_shared<const EffectBlock>(blocks[0]), 0, 1);
+    EffectCamera cam{identity(), identity(), identity()};
+    std::vector<EffectDraw> draws;
+    fx.tick(cam, &draws);
+    expect(!draws.empty() && near(draws[0].triangles[0].x, 12) && near(draws[0].triangles[0].y, -96),
+           "drawn by its header's matrix under the world");
 }
 
 void test_hold_and_stop()
@@ -522,6 +553,7 @@ int main()
     try {
         test_reading();
         test_run();
+        test_emitter_header();
         test_hold_and_stop();
         test_stopped_draw();
         test_unknown_command_refused();

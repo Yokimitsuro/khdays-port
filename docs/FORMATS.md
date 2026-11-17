@@ -322,6 +322,38 @@ same layout's first effect, read only as far as its pictures and shapes.
   block of pictures alone: those KH2 keeps resident, which the effects' shapes may cut. KINGDOM HEARTS's `.dpx`
   files and the effects inside Re:Chain of Memories' files are the directory alone, without the `PAX_` header; the
   reader takes either.
+- **Re:Chain of Memories' effect files**: `EFFECT/<n>/EF<n>.EFF` (in `Recom.hed`) open with a table of 0x20-byte
+  entries up to the first data (+0 the data's offset, +4 its name, +0x1c its size with the top bit set), e.g.
+  EF2060's `airo_all.dpx` at 0x60 and `airo_all.ese` (0x58 bytes) after it. Their `.dpx` directories start with
+  0x82 or 0x83 (13 and 26 of the first 40 files), the same layout either way.
+- **Re:Chain of Memories' resident pictures**: `EFFECT/0001/EF0001.EFF` holds one entry at 0x40, `texcommon.dpd`
+  (0x225f0 bytes): a bare `{0x96}` block of 12 8-bit pictures, tbp 0x2a00-0x2be0, cbp 0x3d00-0x3d2c. KINGDOM
+  HEARTS's `texcommon.dpd` (a 16-byte header, the block at 0x10, padded to 1 MB) holds the same 12 pictures, pixels
+  and palettes byte for byte and the same cbps, in another order and each at a tbp 0xc00 higher (0x3600-0x37e0).
+  Re:COM's effects draw them mostly at KH1's tbps (EF0100, EF0102, EF2060; their own pictures from 0x3800) and now
+  and then at Re:COM's (EF2060's 0x2b00), so the port looks a recomfx/ view at 0x3600-0x37ff that none of the
+  file's pictures is at up 0xc00 lower (`recom_resident_view`). KH2's (cbp 0x2e00-0x2e3c) shares tbps with Re:COM's,
+  so the two games' effects keep their own.
+  The remaster's HD pages for it are two sets of the same nine pages: `texcommon_dpd<n>.dds` at four times the size,
+  numbered by tbp ascending (as `hd_numbers` numbers them), and `texcommon_dpd<hex>.dds` at twice, named by the
+  offset of the page's first picture's pixels in the block (+0x20 past its header; most are byte for byte KH1's own
+  HD pages, named likewise by their file's offsets). The port keeps it as `recomfx/texcommon.dpd` (unwrapped) with
+  the four-times set as `recomfx/texcommon/-<n>.dds`; effects under `recomfx/` draw from it (`common_file`). An
+  effect's own HD pages are `<name>_dpx<hex>.dds` alone (twice the size), named by the offset of the page's first
+  picture's pixels in the `.dpx`; the HD tool puts them as `recomfx/EF<n>/-<n>.dds` in the port's order
+  (`recom_pages`, as `hd_numbers`).
+- **An emitter's header** (its first 0x110 bytes): +0x00-0x7f the eight corners of its box (x, y, z, 1 each), +0x80
+  its own place, +0x90 its turn (three ints, 0x10000 a turn), +0xa0 its size per axis. PS3 `pppSetMatrix` makes a
+  matrix of them (the turn by `pppGetRotMatrixXYZ`: x, then y, then z; each row times its size; the place) and puts
+  it under the place the effect is started at, every `ppvPar*` (place, turn, size) read from the product; the port
+  does the same (`EffectEmitter::place/turn/scale`, the instance's world). Most of KH2's are 0 and 1; some are not
+  (W_EX010_10's emitter 0/2 size 0.4, W_EX010_20's 0.7, W_EX200's 0/0 and 0/1 1.2, N_CM040_BTL's 3/8 at 0, -100, 0),
+  and Re:COM's EF2060 lifts its ground emitters 90 cm (0, -90, 0).
+- **A trail's world places**: the trails that keep an object's last places (`pppKeShpTail...`) keep them in the
+  world (through `ppvParMatrix`, the effect's place) when a byte of their key is set, and are then drawn with the
+  camera alone: `pppKeShpTail3`'s (0x9c) `World` at +0x50 (PS3 `PKeShpTail3`; `pppKeShpTail3` 0x5b1430 stores its
+  places so), `pppKeShpTail3X`'s at +0x53. Of the installed effects only Re:COM's EF2000 (Fire's) sets it; read
+  as the object's own place, its sparks were drawn at the map's origin.
 - **An emitter**: its offsets count from its +0x110: there its length (frames x 4096), at +0x114 a word whose bit 0
   makes it repeat until told to stop, at +0x11c the list of its layers. A layer: +0x10 when it starts, +0x14 its life,
   +0x18/+0x1c a loop's start and end (0x70000000: never; a layer that never starts is born by another), +0x20 where

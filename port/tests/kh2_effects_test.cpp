@@ -262,6 +262,55 @@ void settings()
                near(shot.options.at("ef_brzd_1").turn_rate, kAlongTurnRate),
            "a projectile turned its way and removed when its animation ends");
     problems.clear();
+    const Settings fire = read_settings("pax recomfx/EF2000.dpx\nef_firl_1 2 once kill\nef_firl_0 10\n", problems);
+    expect(problems.empty() && fire.options.at("ef_firl_1").once && fire.options.at("ef_firl_1").kill &&
+               fire.options.count("ef_firl_0") == 0,
+           "a shot started once through its animation's loops");
+    problems.clear();
+    const Settings looping = read_settings(
+        "pax recomfx/EF2000.dpx\nef_firl_1 2 loop kill\nef_figa_1 3 loop 10 30\nef_x 1 loop 30 10\n", problems);
+    expect(problems.size() == 1 && problems[0].find("loop [<from> <to>]") != std::string::npos &&
+               looping.options.at("ef_firl_1").loop && looping.options.at("ef_firl_1").kill &&
+               looping.options.at("ef_firl_1").loop_to < 0.0F && near(looping.options.at("ef_figa_1").loop_from, 10.0F) &&
+               near(looping.options.at("ef_figa_1").loop_to, 30.0F),
+           "`loop` alone, with its range, a backward range said");
+    problems.clear();
+    {
+        constexpr std::int32_t never = 0x70000000, step = 0x1000;
+        kh2::EffectEmitter layered; // as Re:COM's EF2000 element 2: 60-step layers, an 8-step flash, a never-ending spawner
+        for (const std::int32_t life : {60 * step, 8 * step, never, 60 * step}) {
+            kh2::EffectLayer L;
+            L.life = life;
+            L.loop_start = L.loop_end = never;
+            layered.layers.push_back(L);
+        }
+        layered.layers[3].loop_start = 5 * step; // a loop of its own kept
+        layered.layers[3].loop_end = 50 * step;
+        kh2::EffectCommand kick; // the never-ending one's keys at 0, 59 and 60 (EF2000 element 3's trail: 60 its end)
+        for (const std::int32_t time : {0, 59 * step, 60 * step}) {
+            std::vector<std::uint8_t> key(16, 0);
+            std::memcpy(key.data(), &time, sizeof time);
+            kick.keys.push_back(key);
+        }
+        kh2::EffectCommand late; // a command whose only key is past the loop: kept
+        late.keys.push_back(kick.keys[2]);
+        layered.layers[2].commands = {kick, late};
+        kh2::EffectEmitter whole = layered, part = layered, none = layered;
+        expect(khdays::kh2_effects::loop_emitter(whole, -1.0F, -1.0F) && whole.repeat &&
+                   whole.layers[0].loop_start == 0 && whole.layers[0].loop_end == 60 * step &&
+                   whole.layers[1].loop_start == never && whole.layers[2].loop_start == never &&
+                   whole.layers[3].loop_start == 5 * step,
+               "`loop`: the longest-lived layers loop over their life, a flash, a never-ending one and an own loop not");
+        expect(whole.layers[2].commands[0].keys.size() == 2 && whole.layers[2].commands[1].keys.size() == 1 &&
+                   none.layers[2].commands[0].keys.size() == 3,
+               "`loop`: a never-ending layer without its keys from the loop's end (its first kept)");        expect(khdays::kh2_effects::loop_emitter(part, 10.0F, 30.0F) && part.layers[0].loop_start == 10 * step &&
+                   part.layers[0].loop_end == 30 * step && part.layers[1].loop_start == never &&
+                   part.layers[2].commands[0].keys.size() == 1,
+               "`loop 10 30`: the layers living 30 steps or more loop 10-30");
+        expect(!khdays::kh2_effects::loop_emitter(none, 0.0F, 90.0F) && !none.repeat &&
+                   none.layers[0].loop_start == never,
+               "`loop` past every layer's life: nothing changed");
+    }
     const Settings slow = read_settings(
         "pax kh2fx/BLIZZARD_1.mag\nef_brzr_1 2 along 90 kill\nef_brzr_0 1 along -5\nef_brzr_2 4 along\n", problems);
     expect(problems.size() == 1 && problems[0].find("along [<degrees a second>]") != std::string::npos &&
@@ -311,6 +360,24 @@ void weapon_view()
     const auto origin = row({0, 0, 0, 1}, wc.view);
     const auto above = row({0, 100, 0, 1}, wc.view); // a metre up the game's world, the camera upright
     expect(above[1] < origin[1] && near(origin[1] - above[1], 100.0F), "KH2's view y points down, in centimetres");
+}
+
+// Re:COM's EF2060 (airo_all.dpx): its draws of the resident pictures at KH1's tbps looked up at Re:COM's, its own
+// pictures (from 0x3800) and Re:COM's own tbps as they are.
+void recom_views()
+{
+    kh2::EffectPicture own{};
+    own.tbp = 0x3800;
+    const std::vector<kh2::EffectPicture> file{own};
+    const auto view = [](std::uint64_t tbp, std::uint64_t cbp) { return tbp | (cbp << 37) | (std::uint64_t{7} << 26); };
+    expect(recom_resident_view(view(0x3700, 0x3d14), {&file}) == view(0x2b00, 0x3d14), "KH1's place: Re:COM's picture");
+    expect(recom_resident_view(view(0x2b00, 0x3d14), {&file}) == view(0x2b00, 0x3d14), "Re:COM's own place kept");
+    expect(recom_resident_view(view(0x3800, 0x3d40), {&file}) == view(0x3800, 0x3d40), "the file's picture kept");
+    kh2::EffectPicture low{};
+    low.tbp = 0x3700;
+    const std::vector<kh2::EffectPicture> covering{low};
+    expect(recom_resident_view(view(0x3700, 0x3d14), {&covering}) == view(0x3700, 0x3d14),
+           "a picture of the file there wins");
 }
 
 // The remaster's HD pictures' numbers (hd_numbers) for KH2's own layouts: W_EX010_P0's first block (two pictures
@@ -595,6 +662,7 @@ int main()
         world();
         weapon_view();
         hd_pictures();
+        recom_views();
         elements();
         element_records();
         record_order();

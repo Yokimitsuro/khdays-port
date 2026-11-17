@@ -2,7 +2,9 @@
 // player's file (a PAX the player has), the block and emitter, the frame, an optional stop frame; a camera looking
 // at the effect. Prints each draw: its picture page, blend, depth state, triangle count and first vertex. With
 // --extent the camera is none (the effect's own space: world, view and projection identities) and each draw's
-// bounds are printed instead: what the port's fitting of an effect to a model is measured on; with --vertices every
+// bounds are printed instead: what the port's fitting of an effect to a model is measured on (--moved places it
+// 1000 along x, moving 4 along x a frame: a draw near 0 does not follow its place; a trail streams along -x);
+// with --vertices every
 // corner of each draw follows its line. --survey plays every emitter of every block of the files given for that many
 // frames (a repeating one stopped half way; the game's points a weapon swung round) and prints a line for each:
 // played (its most objects, the triangles drawn, any not-a-number corner) or refused and why. --pages lists each
@@ -14,7 +16,7 @@
 // emitter and looks each view it draws up as the port does: its pictures, its HD picture (in <hd dir>, the
 // resident ones' in <texcommon hd dir>), that picture's shape; "bad" where the original would be drawn.
 //
-//   khdays-kh2-effect-dump [--extent | --vertices] <file.pax> <block> <emitter> <frame> [stop frame]
+//   khdays-kh2-effect-dump [--extent [--moved] | --vertices] <file.pax> <block> <emitter> <frame> [stop frame]
 //   khdays-kh2-effect-dump --survey <frames> <file.pax>...
 //   khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>
 //   khdays-kh2-effect-dump --hd <file.pax>
@@ -209,7 +211,8 @@ std::pair<unsigned, unsigned> dds_size(const std::string &path)
 // --hd-pages: every view each emitter draws (as --survey plays it), looked up as the port's Effects::page does: its
 // pictures (the block's or the resident ones), its HD picture (kh2_effects_fit.h hd_numbers; the last of the page's
 // matching its tbp and cbp) and whether that is there and of the view's shape. A line a view; "bad" what the port
-// would draw with its original picture or with none.
+// would draw with its original picture or with none. With a texcommon under recomfx/, Re:COM's resident views at
+// KH1's tbps are looked up 0xc00 lower (recom_resident_view).
 int hd_pages(const char *file, const char *common_file, const std::string &hd_dir, const std::string &common_hd_dir)
 {
     try {
@@ -243,7 +246,11 @@ int hd_pages(const char *file, const char *common_file, const std::string &hd_di
             }
             const auto numbers = khdays::kh2_effects::hd_numbers(all, b);
             const auto common_numbers = khdays::kh2_effects::hd_numbers({&common.pictures}, 0);
-            for (const auto &[tex0, e] : seen) {
+            // a recomfx/ texcommon: Re:COM's draws at KH1's places looked up at its own, as Effects::page does
+            const bool recom = std::string(common_file).find("recomfx/") != std::string::npos;
+            for (auto [tex0, e] : seen) {
+                if (recom)
+                    tex0 = khdays::kh2_effects::recom_resident_view(tex0, all);
                 const unsigned tbp = unsigned(tex0 & 0x3fffu), cbp = unsigned((tex0 >> 37) & 0x3fffu);
                 const unsigned w = 1u << ((tex0 >> 26) & 15u), h = 1u << ((tex0 >> 30) & 15u);
                 const auto has = [&](const std::vector<EffectPicture> &ps) {
@@ -324,6 +331,11 @@ int main(int argc, char **argv)
         --argc;
         ++argv;
     }
+    const bool moved = extent && argc > 1 && std::string(argv[1]) == "--moved";
+    if (moved) {
+        --argc;
+        ++argv;
+    }
     const bool vertices = argc > 1 && std::string(argv[1]) == "--vertices";
     if (vertices) {
         --argc;
@@ -331,7 +343,8 @@ int main(int argc, char **argv)
     }
     if (argc < 5) {
         std::fprintf(stderr,
-                     "usage: khdays-kh2-effect-dump [--extent | --vertices] <file.pax> <block> <emitter> <frame> [stop "
+                     "usage: khdays-kh2-effect-dump [--extent [--moved] | --vertices] <file.pax> <block> <emitter> <frame> "
+                     "[stop "
                      "frame]\n       khdays-kh2-effect-dump --survey <frames> <file.pax>...\n"
                      "       khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>\n"
                      "       khdays-kh2-effect-dump --hd <file.pax>\n"
@@ -353,6 +366,8 @@ int main(int argc, char **argv)
             if (f == stop)
                 fx.stop();
             draws.clear();
+            if (moved)
+                cam.world[12] = 1000.0F + 4.0F * float(f); // near x 0: not following its place
             fx.tick(cam, f == frame ? &draws : nullptr);
         }
         std::printf("frame %d: %zu objects, %zu draws%s\n", frame, fx.objects(), draws.size(), fx.done() ? ", done" : "");

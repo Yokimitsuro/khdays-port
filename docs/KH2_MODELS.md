@@ -1390,6 +1390,8 @@ An element is one of the PAX's records in their order, on the directory entry it
 effect block and its emitter. The
 pictures it cuts come from the file and from KH2's resident ones, `kh2fx/texcommon.dpd` (the KH2 Prizes mod's copy
 in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<n>.dds` and `kh2fx/texcommon/`.
+Re:Chain of Memories' effects, under `recomfx/`, draw from that game's resident pictures instead,
+`recomfx/texcommon.dpd` and `recomfx/texcommon/` (docs/FORMATS.md; the HD tool's `--recom`).
 
 The port (`port/runtime/mods/kh2_effects.cpp`, sharing `kh2_fx_play.cpp` with the corridors) takes the model's
 draw when it plays an animation its settings name (its joints', or a texture pattern's by name), leaves its shapes
@@ -1530,8 +1532,9 @@ six records; HD pages in `remastered/magic/THUNDER_<n>.mag/`). The maintainer's 
 (`ef_thd_0`, which the game draws at a point before the caster) element 1 (bound by place alone, flag 7, to bone
 0x4003, `get_bone_matrix`'s weapon 0 tip), and for each strike (`ef_thd_1`, Thundaga's `ef_thdg_2`: one model at
 each) element 2 (unbound, 8.9 cm up). Bones 0x4003 and 0x4004 (the weapons' tips) stand for the model's place, as the other object points do.
-All on KH2's world axes (`world`). Thundaga's strike models are drawn at 0.5-1.0 by level (`mp.z` kind 8 word 5):
-the effect follows.
+All on KH2's world axes (`world`). Thundaga's strike models are drawn at 0.5-1.0 by level (`mp.z` kind 8 word 5)
+and the effect follows, so its strike is twice its record's scale (`size 2.197`, the record's 1.0986): KH2's own size
+at level 1, growing to twice that at level 5 (the maintainer's).
 
 **Blizzard.** `ba/ma/bl.p.z/mdl/ef_brzd_0` is drawn for all three tiers, its animations in `b0_mo` (`ef_brzd_0`-`2`),
 `b1_mo` (`ef_brzr_0`-`3`) and `b2_mo` (`ef_brzg_0`-`2`); KH2's own are `magic/BLIZZARD_1.mag` to `BLIZZARD_3.mag`
@@ -1548,7 +1551,7 @@ hits are, `draw_at`, its size carried in, `face_camera`), with BLIZZARD_3's elem
 the game's frame 9 (`at 9`). The game draws a landed Blizzara (`ef_brzr_3`, bound by `Ov022_StepBoundPart` when the
 shot lands) at its record's word 7, 1.5-3.5 by level, and Blizzaga's burst (`Ov022_OnEndMessage`) at its word 7,
 0.8-2.0; the effects follow that, but BLIZZARD_2's element 3 is drawn at KH2's size (the line's `unscaled`: the game's
-scale at the start divided out). The projectiles' sizes (Blizzard's 0.5, Blizzara's 2) are the maintainer's, the
+scale at the start divided out). The projectiles' sizes (Blizzard's 0.5, Blizzara's 1.5) are the maintainer's, the
 game's scale for their parts (1.0) on top. The projectiles
 (`ef_brzd_1` with BLIZZARD_2's element 2, `ef_brzr_1` with BLIZZARD_1's; each its own model, its hit bound in its
 place by `func_ov022_0208b6c0`) are removed when they hit (`kill`, as `ryj::EFFECT::kill`; which ending KH2's magic
@@ -1576,7 +1579,43 @@ far too large in game, so that comparison is not how the two relate on screen). 
 animation 2, the shield's loop closing: its looping layers (lives of 2-6 frames, looped at 0-1) then end within a few
 frames, as KH2's do (`pppLoopEnd` sets the manager's +0x85; `pppRunPartDraw` stops looping and frees an object past
 its life, as the port's player). The game draws all of them at scale 1.0; the game's shield's wind rings reach 1.74 units
-round the model's up in Aero's `ef_earo_1`, 1.42 in Aerora's.
+round the model's up in Aero's `ef_earo_1`, 1.42 in Aerora's. Aeroga (`ef_earg_0`, 45 frames) plays Re:Chain of
+Memories' `EFFECT/2060/EF2060.EFF` (its `airo_all.dpx`, installed as `recomfx/EF2060.dpx` with its HD pages; no
+records, so each element one directory entry, unbound, at scale 1): its elements 4 and 9 at once and element 1 from
+the game's frame 16 at size 3 (the maintainer's), drawn at the game's scale for Aeroga's model (0.8-1.0 by level),
+at the model's place, the caster's feet (Days aims Aeroga there). Re:COM's effects are laid out as KH2's, y down (the
+maintainer checked these in KH2 at a player's 0, 0, 0); elements 4 and 9 stand 90 cm up by their emitters' own place
+(docs/FORMATS.md, "An emitter's header"), which the port reads since.
+
+Fire, Fira and Firaga (`ba/ma/fi.p.z`'s one model `ef_fire_0`; its animations in `f0_mo`, `f1_mo` and `f2_mo`, 15
+frames each: 0 the cast, 1 the shot, 2 the hit, as Aero's) play Re:COM's `EFFECT/2000/EF2000.EFF` (its
+`fire_all.dpx`, `recomfx/EF2000.dpx`, the file's `pax`), on KH2's world axes, by the maintainer's choice: the casts
+elements 9, 10 and 11, the shots 1, 2 and 3, the hits 6, 7 and 8. Fire's and Fira's casts lie as the game's cast
+model does (a ring across its +z, the flame along +z), so they take the model's +z (`along`, the model standing
+still); Firaga's is turned a quarter about x (the maintainer's). The shot animations loop every 15 frames, so the
+shots are started once for the flight and removed when they hit (`kill`). Fire's element repeats by its data (its
+emitter's repeat flag, its 60-step layers looping 0-60, a 7-step flash not; `once`: not started again at the
+animation's loop). Fira's and Firaga's elements have neither flag nor loops (their 60-step layers end, the emitter
+at 75), so `loop` makes them repeat the same way. Firaga's (`mp.z` kind 2; `Ov022_CreateSlotKind02`) cast is drawn
+at word 6 (0.8-1.0 by level), its shot at word 5 (0.75-1.25) and its hit at word 7 (0.75-2.0, the tail's +0x20, as
+Aero's; assumed, `func_ov022_0208b6c0` not read for Fire), and the effects follow: each is sized by 1 over its level
+1's (1.25, 1.333, 1.333), KH2's own size at level 1 and larger by level (the maintainer's).
+
+Stop, Stopra and Stopga (`ba/ma/st.p.z`'s one model `ef_stop_0`; its animations `ef_stop_0`, `ef_stpr_0` and
+`ef_stpg_0` in `s0_mo`, `s1_mo` and `s2_mo`, 30 frames each) play Re:COM's `EFFECT/2050/EF2050.EFF` (its
+`stop_all.dpx`, `recomfx/EF2050.dpx`) on KH2's world axes at the model's place, by the maintainer's choice: elements
+0, 1 and 2, one a level, each 45 of KH2's steps long and ending on its own.
+
+A line's `once` starts its element once for the animation, running on through the animation's loops as a
+repeating emitter does. `loop [<from> <to>]` (KH2's steps; `loop_emitter`) makes the element's emitter repeat and
+its layers loop, and implies `once`: each layer with a life of its own (not never) of at least `<to>` and no loop
+of its own plays 0 to `<to>` once, then `<from>` to `<to>` over and over (the player runs it from 0 to `<from>` at
+each loop, as KH2's loops); when its animation ends it stops looping and plays on to its life's end (unless
+`kill`). Shorter layers (a start's flash) play once. Layers that never end play on, but without their keys from
+`<to>` on: those are the ending the data plays as the effect would end (Fira's and Firaga's trails thrown 50 up,
+Firaga's also 50 aside, at step 60), which looping would otherwise show mid-flight. `loop` alone loops the
+longest-lived layers over their whole life (0 to it). A `loop` that would loop no layer is logged and the element
+played as it is.
 
 An element drawn at a model's place on its frame or on KH2's world axes is placed in the world, under the game's
 camera (`draw_framed`): what it leaves in its world (a tail's places, kept by the record's world flag; particles)

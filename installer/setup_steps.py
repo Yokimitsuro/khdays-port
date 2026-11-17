@@ -493,7 +493,7 @@ HD_MENU_TOOLS = [
     ("kh2_gauge.py", ["{kh2_gauge}", "--settings", "{gauge_settings}"]),
     ("heart_points.py", ["--settings", "{gauge_settings}"]),
     ("minimap_icons.py", ["--settings", "{minimap_settings}", "--kh2", "{kh2}"]),
-    ("kh2_models.py", ["{kh2}", "{kh2_gauge}", "{kh2_sixth}"]),
+    ("kh2_models.py", ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}"]),
 ]
 HD_MENU_SUPPORT = (
     "port/tools/kh2_center_gauge.py",
@@ -1103,6 +1103,7 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
             "hand": src / "kh2_first.hed_out" / "remastered" / HAND / HAND_ASSET,
             "kh2_gauge": src / "kh2_fifth.hed_out",
             "kh2_sixth": src / "kh2_sixth.hed_out",
+            "recom": src / "Recom.hed_out",
             "gauge_settings": install / "mods" / HD_MOD / "layouts" / "gauge",
             "minimap_settings": install / "mods" / HD_MOD / "layouts" / "minimap",
         }

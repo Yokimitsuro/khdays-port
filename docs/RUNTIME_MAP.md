@@ -6490,7 +6490,9 @@ Read from the decomp (ov022), `ba/ch/mp.z` and the packs, not traced at run time
   the same part's model (`func_ov022_0208b6c0` from `Ov022_OnEndMessage`: `ef_earo_2`, `ef_earl_2`), its scale the
   tail's +0x20.
 - **Their scales**: `Ov022_CreateSlotKind09` binds the parts at record word 5 and the slot at word 6 and keeps word 7
-  in the tail's +0x20; all three are 1.0 at every level for kinds 9 and 10 (`ba/ch/mp.z`).
+  in the tail's +0x20; all three are 1.0 at every level for kinds 9 and 10 (`ba/ch/mp.z`). Aeroga (kind 11,
+  `Ov022_CreateReactionSlot`, entered by `Ov022_EnterReactionAtActor`: animation 0, `ef_earg_0`, 45 frames) sets the
+  model's base scale (+0xb8) to its word 5, 0.8-1.0 by level.
 - **The shield's size**: in `ef_earo_1` and `ef_earl_1` the visibility animation (BVA0) shows nodes `Box01`, `Box04`,
   `Box09`, `Box11`, `Box13`, `Box14` and `Box16`; posed by the joint animation, the wind rings (`Box11`-`Box16`) reach
   1.74 units from the model's middle in Aero's and 1.42 in Aerora's (taller: up to 1.85 above it), the wind ball

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <set>
 #include <sstream>
@@ -45,7 +46,9 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // frame. An animation's line may also say `size <k>` (the element's scale k in place of its record's), `turn <x> <y>
 // <z>` (KH2's radians) and `place <x> <y> <z>` (KH2's centimetres, y down) in place of its record's, and `times <n>`
 // (n of it at one place, each its own seed: denser), `along` (on the world's axes turned the way the model moves,
-// KH2's +z ahead), `kill` (removed at once when its animation ends, not played out), `unscaled` (that element at
+// KH2's +z ahead), `kill` (removed at once when its animation ends, not played out), `once` (started once, running
+// on through its animation's loops as a repeating one does), `loop [<from> <to>]` (loop_emitter: its emitter made
+// to repeat, its layers looping; implies `once`), `unscaled` (that element at
 // KH2's size: the scale the game draws the model at taken out, as the animation's `unscaled` line does for all) and
 // `facing` (facing the camera at the model's place, `world` or not, sized by its record or `size`).
 // `<animation> continues <first>`: when the model goes from <first>
@@ -79,6 +82,9 @@ struct ElementOptions final {
     bool turned = false, placed = false;
     std::array<float, 3> turn{}, place{};
     bool along = false, kill = false;
+    bool once = false; // `once`: not started again when its animation loops
+    bool loop = false; // `loop [<from> <to>]` (loop_emitter): KH2's steps, -1 unsaid
+    float loop_from = -1.0F, loop_to = -1.0F;
     float turn_rate = kAlongTurnRate; // `along <degrees a second>`: how fast it turns to the way its model moves
     bool unscaled = false;            // `unscaled`: at KH2's size, the scale the game draws its model at taken out
     bool facing = false;              // `facing`: facing the camera (as the hits), at its record's or `size`'s size
@@ -334,8 +340,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
 {
     const std::string &animation = word[0];
     const long element = whole_number(word[1]);
-    static const std::set<std::string> option_words{"after", "at",    "size", "turn",     "place",
-                                                    "times", "along", "kill", "unscaled", "facing"};
+    static const std::set<std::string> option_words{"after", "at",   "size", "turn", "place",    "times",
+                                                    "along", "kill", "once", "loop", "unscaled", "facing"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -386,6 +392,18 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             }
         } else if (k == "kill") {
             o.kill = true;
+        } else if (k == "once") {
+            o.once = true;
+        } else if (k == "loop") {
+            o.loop = true;
+            // an optional range: two numbers, KH2's steps
+            char *end = nullptr;
+            if (i < word.size())
+                static_cast<void>(std::strtof(word[i].c_str(), &end));
+            const bool range = end != nullptr && end != word[i].c_str() && *end == '\0';
+            if (range && (!number(o.loop_from) || !number(o.loop_to) || !(o.loop_from >= 0.0F) ||
+                          !(o.loop_to > o.loop_from)))
+                bad = "`loop [<from> <to>]`, KH2's steps, from 0 or over and to past it";
         } else if (k == "facing") {
             o.facing = true;
         } else if (k == "unscaled") {
@@ -396,7 +414,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
                 bad = "`times <n>`, n from 1 (that many of the element at one place)";
         } else {
             bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
-                  "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `unscaled`, `facing`";
+                  "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
+                  "`unscaled`, `facing`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)
@@ -633,6 +652,65 @@ inline std::vector<HdNumber> hd_numbers(const std::vector<const std::vector<kh2:
             ++n;
     }
     return out;
+}
+
+// Re:Chain of Memories' effects draw its resident pictures (recomfx/texcommon.dpd, tbp 0x2a00-0x2bff) mostly where
+// KH1 keeps the same pictures, 0xc00 higher (0x3600-0x37ff; seen in EF0100, EF0102 and EF2060, whose own pictures
+// start at 0x3800), and now and then at Re:COM's own (EF2060's 0x2b00). A view there that none of the file's
+// pictures is at: looked up 0xc00 lower (the view `tex0` with its tbp moved).
+// `loop [<from> <to>]`: an emitter made to repeat as one whose data loops does (Re:COM's EF2000 element 1: its repeat
+// flag, its 60-step layers looping 0-60, a 7-step flash not). Each layer with a life (not never) of at least `to`
+// steps and no loop of its own loops from `from` to `to`; unsaid, 0 to the longest such life. Shorter layers (a
+// start's flash) play once; never-ending ones play on without their keys from `to` (the ending the data plays as
+// the effect would end: EF2000 element 3's trail thrown 50 aside at step 60). False, unchanged: no layer would loop.
+inline bool loop_emitter(kh2::EffectEmitter &e, float from, float to)
+{
+    constexpr std::int32_t never = 0x70000000, step = 0x1000; // the player's (kh2_effect.cpp kNever, kFrame)
+    std::int32_t longest = 0;
+    for (const auto &L : e.layers)
+        if (L.life < never)
+            longest = std::max(longest, L.life);
+    const std::int32_t start = from >= 0.0F ? static_cast<std::int32_t>(std::lround(from * step)) : 0;
+    const std::int32_t end = to > 0.0F ? static_cast<std::int32_t>(std::lround(to * step)) : longest;
+    if (end <= start)
+        return false;
+    bool any = false;
+    for (auto &L : e.layers)
+        if (L.life < never && L.life >= end && L.loop_start >= never) {
+            L.loop_start = start;
+            L.loop_end = end;
+            any = true;
+        }
+    if (!any)
+        return false;
+    e.repeat = true;
+    for (auto &L : e.layers)
+        if (L.life >= never)
+            for (auto &c : L.commands) {
+                const auto first_late = std::find_if(c.keys.begin(), c.keys.end(), [&](const auto &k) {
+                    std::int32_t time = 0;
+                    if (k.size() < sizeof time)
+                        return false;
+                    std::memcpy(&time, k.data(), sizeof time);
+                    return time >= end;
+                });
+                if (first_late != c.keys.begin()) // a command's first key kept
+                    c.keys.erase(first_late, c.keys.end());
+            }
+    return true;
+}
+
+inline std::uint64_t recom_resident_view(std::uint64_t tex0,
+                                         const std::vector<const std::vector<kh2::EffectPicture> *> &file)
+{
+    const unsigned tbp = static_cast<unsigned>(tex0 & 0x3fffu);
+    if (tbp < 0x3600u || tbp >= 0x3800u)
+        return tex0;
+    for (const auto *pictures : file)
+        for (const auto &p : *pictures)
+            if (p.tbp == tbp)
+                return tex0;
+    return (tex0 & ~std::uint64_t{0x3fffu}) | (tbp - 0xc00u);
 }
 
 // The camera of an effect on a weapon's bones (kh2_effects.cpp): its world the game's world in KH2's centimetres

@@ -45,6 +45,8 @@ inline std::vector<std::uint8_t> made_up(int life, int loop_end, bool repeat)
     x.u32(B + 32, 0);     // no vertex list
     const std::size_t E = B + 0x80, base = E + 0x110;
     constexpr std::int32_t F = 0x1000, never = 0x70000000;
+    for (std::size_t j = 0; j < 3; ++j)
+        x.f32(E + 0xa0 + 4 * j, 1.0F); // its header's size (KH2's: 1; place and turn none)
     x.s32(base, 30 * F);         // the emitter's length
     x.u32(base + 4, repeat ? 1u : 0u);
     x.u32(base + 0xc, 0x10);     // the layers' list
@@ -213,6 +215,8 @@ inline std::vector<std::uint8_t> made_block(const std::vector<MadeLayer> &layers
     const std::size_t E = grow(0x110 + 0x20 + 4 * layers.size());
     u32(emitter_list + 4, std::uint32_t(E - B));
     const std::size_t base = E + 0x110;
+    for (std::size_t j = 0; j < 3; ++j)
+        u32(E + 0xa0 + 4 * j, 0x3f800000u); // its header's size 1.0 (place and turn none)
     u32(base, std::uint32_t(length * 0x1000));
     u32(base + 4, repeat ? 1u : 0u);
     u32(base + 0xc, 0x10);

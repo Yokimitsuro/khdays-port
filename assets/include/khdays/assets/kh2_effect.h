@@ -78,6 +78,10 @@ struct EffectPicture final {
 struct EffectEmitter final {
     std::int32_t length = 0; // in 1/4096 frames
     bool repeat = false;     // runs until stopped
+    // its own place, turn (KH2's angles, 0x10000 a turn) and size under the place it is started at: its header's +0x80,
+    // +0x90 and +0xa0 (pppSetMatrix's local matrix; e.g. Re:COM's EF2060 0, -90, 0: 90 cm up)
+    std::array<float, 3> place{}, scale{1, 1, 1};
+    std::array<std::int32_t, 3> turn{};
     std::vector<EffectLayer> layers;
 };
 

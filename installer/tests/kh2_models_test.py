@@ -1,6 +1,7 @@
 """The KH2 models in the HD pack: made from the collection's files alone, each setting's file provided."""
 
 import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,57 @@ class Models(unittest.TestCase):
                     self.assertEqual(target.read_bytes(), source.read_bytes())
             for folder, *_ in models.MODELS:
                 self.assertEqual((mod / folder / models.PRESETS.name).read_bytes(), models.PRESETS.read_bytes())
+
+    def test_recom_files(self):
+        # Re:COM's files unwrapped from their tables into recomfx/: EF0001.EFF's texcommon with its 4x pages
+        # numbered, an effect's .dpx with its pages (named by their pixels' offset) in the port's order
+        def eff(name: bytes, data: bytes, at: int = 0x40) -> bytes:
+            entry = struct.pack("<I", at) + name.ljust(24, b"\0") + struct.pack("<I", 0x80000000 | len(data))
+            return entry.ljust(at, b"\0") + data
+
+        def picture(tbp: int) -> bytes:
+            return struct.pack("<8H", tbp, 0x3D40, 2, 0x13, 0, 0, 64, 64).ljust(32, b"\0")
+
+        # a 0x83 directory of one entry, its block's two pictures: tbp 0x3840 first (pixels at 0x78), 0x3800 (0x98)
+        directory = struct.pack("<4I", 0x83, 0, 0, 1) + struct.pack("<3I", 0x38, 0, 0).ljust(32, b"\0")
+        lists = struct.pack("<I", 0) + struct.pack("<3I", 2, 0x20, 0x40) + struct.pack("<3I", 0, 0, 0)
+        dpx = directory + struct.pack("<2I", 1, 0x38) + (b"\x96\0\0\0" + lists).ljust(0x20, b"\0")
+        dpx += picture(0x3840) + picture(0x3800)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first, fifth, sixth = collection(root)
+            recom = root / "Recom.hed_out"
+            block = b"\x96\0\0\0" + bytes(12)
+            source = recom / "original" / models.RECOM_COMMON
+            source.parent.mkdir(parents=True)
+            source.write_bytes(eff(b"texcommon.dpd", block))
+            pages = recom / "remastered" / models.RECOM_COMMON
+            pages.mkdir(parents=True)
+            for n in range(models.RECOM_COMMON_PAGES):
+                (pages / f"texcommon_dpd{n}.dds").write_bytes(f"page {n}".encode())
+            (pages / "texcommon_dpd90.dds").write_bytes(b"2x")
+            for file, name in models.RECOM_EFFECTS.items():
+                (recom / "original" / file).parent.mkdir(parents=True, exist_ok=True)
+                (recom / "original" / file).write_bytes(eff(name.encode(), dpx, 0x60))
+                (recom / "remastered" / file).mkdir(parents=True)
+                for pixels in (0x78, 0x98):
+                    page = f"{name.replace('.', '_')}{pixels:x}.dds"
+                    (recom / "remastered" / file / page).write_bytes(f"pixels {pixels:x}".encode())
+            mod = root / "mod"
+            models.make(first, fifth, sixth, mod, recom)
+            self.assertEqual((mod / "recomfx/texcommon.dpd").read_bytes(), block)
+            self.assertEqual((mod / "recomfx/texcommon/-8.dds").read_bytes(), b"page 8")
+            self.assertFalse((mod / "recomfx/texcommon/-9.dds").exists())
+            self.assertEqual(models.recom_pages(dpx), [0x98, 0x78])
+            for file in models.RECOM_EFFECTS:
+                stem = Path(file).stem
+                self.assertEqual((mod / f"recomfx/{stem}.dpx").read_bytes(), dpx)
+                self.assertEqual((mod / f"recomfx/{stem}/-0.dds").read_bytes(), b"pixels 98")
+                self.assertEqual((mod / f"recomfx/{stem}/-1.dds").read_bytes(), b"pixels 78")
+            source.write_bytes(eff(b"elsewhere.dpd", block))
+            with self.assertRaises(SystemExit) as stop:
+                models.make(first, fifth, sixth, root / "mod2", recom)
+            self.assertIn("holds no texcommon.dpd", str(stop.exception))
 
     def test_a_missing_file_is_named(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -254,7 +306,9 @@ class Models(unittest.TestCase):
             self.assertIn(["switch", "kh2_models"], lines, path)
 
     def test_wiring(self):
-        self.assertIn(("kh2_models.py", ["{kh2}", "{kh2_gauge}", "{kh2_sixth}"]), setup.HD_MENU_TOOLS)
+        self.assertIn(
+            ("kh2_models.py", ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}"]), setup.HD_MENU_TOOLS
+        )
         self.assertIn("tools/hd/kh2_models.py", installer.TOOLS)
         self.assertEqual(
             set(setup.model_settings()),
@@ -263,6 +317,7 @@ class Models(unittest.TestCase):
         inputs = setup.hd_inputs()
         for name, archive in models.SOURCES.items():
             self.assertIn(f"obj/{name}", inputs[f"kh2_{archive}"])
+        self.assertIn(models.RECOM_COMMON, inputs["Recom"])
 
 
 if __name__ == "__main__":

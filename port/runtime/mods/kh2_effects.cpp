@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -238,6 +239,30 @@ int weapon_element(const Model &m, int w, int element)
                : element;
 }
 
+// A line's `loop`: the element's block with its emitter looping (loop_emitter), made once and kept (the original
+// held so its address is not reused); null, logged once, when no layer would loop.
+std::shared_ptr<const kh2::EffectBlock> looped_block(const fx::Effects &e, const kh2::EffectElement &el,
+                                                     const khdays::kh2_effects::ElementOptions &o)
+{
+    using Key = std::tuple<const void *, std::size_t, float, float>;
+    static std::map<Key, std::pair<std::shared_ptr<const kh2::EffectBlock>, std::shared_ptr<const kh2::EffectBlock>>>
+        made;
+    const auto &original = e.blocks()[el.block];
+    const Key key{original.get(), el.emitter, o.loop_from, o.loop_to};
+    if (const auto it = made.find(key); it != made.end())
+        return it->second.second;
+    auto copy = std::make_shared<kh2::EffectBlock>(*original);
+    std::shared_ptr<const kh2::EffectBlock> looped;
+    if (el.emitter < copy->emitters.size() &&
+        khdays::kh2_effects::loop_emitter(copy->emitters[el.emitter], o.loop_from, o.loop_to))
+        looped = std::move(copy);
+    else
+        khdays_log("kh2 effects: %s's emitter %zu: `loop` makes no layer loop (none lives to its end): played as it is",
+                   e.relative().c_str(), el.emitter);
+    made[key] = {original, looped};
+    return looped;
+}
+
 // One KH2 effect running for a model's render object.
 struct Running final {
     Running(fx::Effects &e, const kh2::EffectElement &element, std::uint32_t seed)
@@ -271,6 +296,7 @@ struct Running final {
     // its line's `along` (KH2's +z the way its model moves in the world: `heading`, unit, zero not known yet) and
     // `kill` (removed at once when its animation ends, as KH2's ryj::EFFECT::kill); the model's place last seen
     bool along = false, kill = false;
+    bool once = false; // `once`: runs on through its animation's loops
     std::array<float, 3> heading{}, last_place{};
     bool placed_once = false;
     // `along`'s: the way the model last moved (`heading` turns toward it, at most `turn_rate` radians a second) and
@@ -413,6 +439,12 @@ void draw_placed(Running &r, const fx::Place &p)
                 c->along = it->options.along;
                 c->turn_rate = it->options.turn_rate * 0.017453292F;
                 c->kill = it->options.kill;
+                c->once = it->options.once;
+                if (it->options.loop)
+                    if (auto looped = looped_block(*from, el, it->options)) {
+                        c->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
+                        c->once = true;
+                    }
                 c->owner = r.owner;
                 c->waiting_since = khdays_link_frame();
                 choose_placement(*c, el, r.owner != nullptr && r.owner->settings.world);
@@ -1277,7 +1309,7 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
     // closed when the model is no longer drawn or plays another
     const auto repeats = [](const Running &r) {
         const auto &emitters = r.effects->blocks()[r.block]->emitters;
-        return r.element.emitter < emitters.size() && emitters[r.element.emitter].repeat;
+        return r.once || (r.element.emitter < emitters.size() && emitters[r.element.emitter].repeat);
     };
     // the animation that comes next continuing the one playing (`continues`): its effect runs on, not started again
     if (it != live.end() && it->second->animation != animation) {
@@ -1363,6 +1395,12 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                 r->along = o->second.along;
                 r->turn_rate = o->second.turn_rate * 0.017453292F;
                 r->kill = o->second.kill;
+                r->once = o->second.once;
+                if (o->second.loop)
+                    if (auto looped = looped_block(*effects, el, o->second)) {
+                        r->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
+                        r->once = true;
+                    }
             }
             r->element = adjusted(given, m, chosen_element, effects->relative());
             if (const auto o = m->settings.options.find(animation); o != m->settings.options.end() && o->second.facing)

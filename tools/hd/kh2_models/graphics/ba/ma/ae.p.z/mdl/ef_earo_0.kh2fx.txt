@@ -4,12 +4,16 @@
 # model) KH2 binds to the object (0x4000) with its turn, its record placed for B_EX130 (2.4 m down, 1.4 m back): here
 # at the model's place (`place 0 0 0`). The shield (animation 1, on the part's model) repeats, unbound; it is laid
 # out along its +z (its wind tube from -30 to 287 cm), the way KH2 aims a shot (YS::trap_effect_set_dir): Aero's
-# turned the way the part flies (`along`) and then half round (`turn 0 3.14 0`: +z ahead looked backwards), Aerora's on KH2's world axes (`world`) turned a quarter about x (the
-# maintainer's). The maintainer's sizes (`size`, in place of its record's 1.27; matching the game's wind rings,
+# turned the way the part flies (`along`) and then half round (`turn 0 3.14 0`: +z ahead looked backwards), Aerora's
+# on KH2's world axes (`world`) turned a quarter about x (the maintainer's). The maintainer's sizes (`size`, in place of its record's 1.27; matching the game's wind rings,
 # 1.74 and 1.42 units, to its 1.33 m width drew it far too large). A hit binds animation 2 on the part's model
 # (func_ov022_0208b6c0): it starts element 139, the shield's loop closing (its looping layers' own short ends played
 # out, as KH2's pppLoopEnd does). The game draws both at scale 1.0 (ba/ch/mp.z kinds 9 and 10, words 5-7).
-# Aeroga (ef_earg_0) stays the game's.
+# Aeroga (ef_earg_0, 45 frames) from Re:Chain of Memories' EF2060.EFF (its airo_all.dpx, recomfx/EF2060.dpx: no
+# records, so each element unbound at scale 1, on KH2's world axes here): its elements 4 and 9 at once, element 1 at
+# the game's frame 16 at size 3 (the maintainer's). The game draws Aeroga's model at its record's word 5, 0.8-1.0 by
+# level (Ov022_CreateReactionSlot), and the effects follow. At the model's place, the caster's feet
+# (Ov022_EnterReactionAtActor aims there; Days's own Aeroga model rises from it, y -0.2..3.5 units).
 switch kh2_models
 pax kh2fx/B_EX130.a.us
 world
@@ -19,3 +23,6 @@ ef_earo_2 139
 ef_earl_0 137 place 0 0 0
 ef_earl_1 138 size 0.5 turn 1.57 0 0
 ef_earl_2 139
+ef_earg_0 4 recomfx/EF2060.dpx
+ef_earg_0 9 recomfx/EF2060.dpx after 0
+ef_earg_0 1 recomfx/EF2060.dpx at 16 size 3

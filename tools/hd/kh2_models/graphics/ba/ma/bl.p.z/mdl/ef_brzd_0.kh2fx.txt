@@ -23,7 +23,7 @@ ef_brzd_0 1 turn 0 0 0
 ef_brzd_1 2 kh2fx/BLIZZARD_2.mag size 0.5 along kill
 ef_brzd_2 3
 ef_brzr_0 1 kh2fx/BLIZZARD_2.mag turn 0 0 0
-ef_brzr_1 2 size 2 kill
+ef_brzr_1 2 size 1.5 kill
 ef_brzr_2 4 kh2fx/BLIZZARD_2.mag
 ef_brzr_3 0 kh2fx/BLIZZARD_2.mag size 3
 ef_brzr_3 3 kh2fx/BLIZZARD_2.mag after 0 unscaled

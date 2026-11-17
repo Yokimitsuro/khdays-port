@@ -232,6 +232,12 @@ EffectEmitter read_emitter(const Reader &r, std::size_t e)
 {
     EffectEmitter out;
     const std::size_t base = e + 0x110; // the file's offsets are from here (FUN_1404b06d0)
+    r.need(e + 0x80, 0x30);
+    for (std::size_t j = 0; j < 3; ++j) {
+        out.place[j] = r.f32(e + 0x80 + 4 * j);
+        out.turn[j] = r.s32(e + 0x90 + 4 * j);
+        out.scale[j] = r.f32(e + 0xa0 + 4 * j);
+    }
     out.length = r.s32(base);
     out.repeat = (r.u32(base + 4) & 1) != 0;
     std::size_t next;
@@ -297,18 +303,28 @@ EffectBlock read_effect_block(const std::uint8_t *data, std::size_t size, std::s
     return b;
 }
 
+namespace {
+
+// An effect directory's first word: 0x82, or 0x83 in many of Re:Chain of Memories' .dpx (the same layout)
+bool is_directory(std::uint32_t word)
+{
+    return word == 0x82 || word == 0x83;
+}
+
+} // namespace
+
 std::vector<EffectBlock> read_effect(const std::uint8_t *data, std::size_t size)
 {
     const Reader r{data, size};
     r.need(0, 16);
     // KH2's PAX (its header, then the 0x82 directory at +0xc), or the directory alone (KH1's and Re:Chain of
-    // Memories' .dpx)
+    // Memories' .dpx; Re:COM's also 0x83)
     std::size_t d = 0;
     if (std::memcmp(data, "PAX_", 4) == 0)
         d = r.u32(0xc); // the element table's end: the 0x82 directory
-    else if (r.u32(0) != 0x82)
+    else if (!is_directory(r.u32(0)))
         fail("not a PAX nor a DPX");
-    if (r.u32(d) != 0x82)
+    if (!is_directory(r.u32(d)))
         fail("no 0x82 directory");
     const std::size_t count = r.u32(d + 0xc);
     std::size_t p = d + 0x10 + 32 * count, next;
@@ -327,7 +343,7 @@ std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::s
     std::size_t d = 0;
     if (std::memcmp(data, "PAX_", 4) == 0)
         d = r.u32(0xc);
-    if (r.u32(d) != 0x82)
+    if (!is_directory(r.u32(d)))
         fail("no 0x82 directory");
     const std::size_t count = r.u32(d + 0xc);
     std::size_t next;
@@ -1846,7 +1862,8 @@ struct EffectInstance::State {
     // newest; the shape's frame as pppDrawShapeX's at +2) or, the "3" ones, 28 at +0x30 (the newest at +0x1fa) with
     // two colours that move by themselves (head and tail, each with its rate and its rate's rate, shorts / 128).
     // pppKeShpTail (0x98, FUN_1404cc050 / FUN_1404cc260) is drawn as pppKeShpTailX, its flag for the world's places
-    // at its record's +0x1e.
+    // at its record's +0x1e; pppKeShpTail3's (0x9c) at +0x50 (PS3 PKeShpTail3::World: pppKeShpTail3 0x5b1430 stores
+    // its places through ppvParMatrix when it is set, as its draw reads them).
     std::size_t tail_world_flag(std::uint32_t code) const
     {
         switch (code) {
@@ -1854,8 +1871,9 @@ struct EffectInstance::State {
         case 0x99: return 0x21;
         case 0x9a: return 0x23;
         case 0x9b: return 0x26;
+        case 0x9c: return 0x50;
         case 0x9d: return 0x53;
-        default: return 0; // 0x9c: always the object's own place
+        default: return 0;
         }
     }
 
@@ -5497,9 +5515,22 @@ struct EffectInstance::State {
             finished = stopping && objs.empty();
     }
 
+    // the emitter's own matrix (PS3 pppSetMatrix): its turn (pppGetRotMatrixXYZ: x, then y, then z), each row sized
+    // by its scale, at its place; under the world it is started at (ppvParMatrix x it: every ppvPar* from both)
+    M4 emitter_local() const
+    {
+        M4 m = rotation(Order::XYZ, emitter->turn);
+        for (int r = 0; r < 3; ++r)
+            for (int j = 0; j < 3; ++j)
+                m[std::size_t(r * 4 + j)] *= emitter->scale[std::size_t(r)];
+        for (int j = 0; j < 3; ++j)
+            m[std::size_t(12 + j)] = emitter->place[std::size_t(j)];
+        return m;
+    }
+
     void camera(const EffectCamera &c)
     {
-        world = c.world;
+        world = mul(emitter_local(), c.world);
         view = c.view;
         proj = c.projection;
         wv = mul(world, view);
