@@ -267,6 +267,72 @@ void settings()
                fire.options.count("ef_firl_0") == 0,
            "a shot started once through its animation's loops");
     problems.clear();
+    const Settings beam = read_settings("pax kh2fx/B_EX390.a.us\nef_ro_Limit_01 15\nef_ro_Limit_01 16 after 0 turn 1.57 "
+                                        "0 0 size 1 1 0.3\nef_x 1 size 2 0 1\n",
+                                        problems);
+    {
+        kh2::EffectElement laser;
+        khdays::kh2_effects::apply_options(laser, beam.later.at("ef_ro_Limit_01")[0].options);
+        expect(problems.size() == 1 && problems[0].find("size <x> <y> <z>") != std::string::npos &&
+                   near(laser.scale[0], 1.0F) && near(laser.scale[1], 1.0F) && near(laser.scale[2], 0.3F) &&
+                   near(laser.rotate[0], 1.57F),
+               "`size <x> <y> <z>`: each axis its own, a size of 0 said");
+    }
+    problems.clear();
+    {
+        const Settings tinted = read_settings("pax kh2fx/W_EX010.a.us\ncolour 32d8ff\ntrail 4\nweapon w\nro_x 31 colour 800000\n"
+                                              "ro_y 32 colour 12345\ncolour blue\n",
+                                              problems);
+        expect(problems.size() == 2 && tinted.coloured && near(tinted.colour[0], 0x32 / 128.0F) &&
+                   near(tinted.colour[1], 0xd8 / 128.0F) && near(tinted.colour[2], 0xff / 128.0F) &&
+                   tinted.options.at("ro_x").coloured && near(tinted.options.at("ro_x").colour[0], 1.0F) &&
+                   near(tinted.options.at("ro_x").colour[1], 0.0F) && tinted.trail == 4,
+               "`colour <rrggbb>` for the file and a line (KH2's / 128), a short and a named one said");
+        problems.clear();
+        // KH2's multiply: grey times colour / 128, the renderer clipping at 1 (0x80 a channel unchanged)
+        float r = 1.0F, g = 1.0F, b = 1.0F;
+        khdays::kh2_effects::colour_vertex(r, g, b, tinted.colour);
+        float mr = 0.5F, mg = 0.5F, mb = 0.5F;
+        khdays::kh2_effects::colour_vertex(mr, mg, mb, tinted.colour);
+        std::vector<std::uint8_t> texels{255, 0, 0, 77, 0, 255, 0, 200};
+        khdays::kh2_effects::grey_texels(texels);
+        expect(near(r, 0x32 / 128.0F) && near(g, 0xd8 / 128.0F) && near(mb, 0xff / 256.0F) && texels[0] == 77 &&
+                   texels[1] == 77 && texels[2] == 77 && texels[3] == 77 && texels[4] == 150 && texels[7] == 200,
+               "a coloured effect: its vertex colours grey times the colour, its texels grey (0.30, 0.59, 0.11)");
+    }
+    {
+        const Settings limit_trail = read_settings(
+            "pax kh2fx/W_EX010.a.us\ntrail 4\ntop kh2_2 -78\nweapon ba/ch/ro/w_.p2#0/mdl/ro_w00600\nweapon game\n"
+            "with 31 kh2fx/P_EX100_KH1F.a.us\nwith 32\nwith x\ntop kh2_2\n",
+            problems);
+        expect(problems.size() == 2 && limit_trail.with.size() == 2 && limit_trail.with[0].element == 31 &&
+                   limit_trail.with[0].pax == "kh2fx/P_EX100_KH1F.a.us" && limit_trail.with[1].pax.empty() &&
+                   limit_trail.top_joint == "kh2_2" && near(limit_trail.top_length, -78.0F) &&
+                   limit_trail.weapons.size() == 2 && limit_trail.weapons[1].model == kGameWeapon &&
+                   limit_trail.elements.empty(),
+               "a trail's `with` elements, its keyblade's `top` and `weapon game`; a bad `with` and `top` said");
+        problems.clear();
+    }
+    {
+        const Settings faint = read_settings("pax kh2fx/W_EX010.a.us\ntrail 4 opacity 0.5\nweapon game\n"
+                                             "ro_x 1 opacity 0.25\nro_y 2 opacity 2\n",
+                                             problems);
+        expect(problems.size() == 1 && faint.trail == 4 && near(faint.trail_opacity, 0.5F) &&
+                   near(faint.options.at("ro_x").opacity, 0.25F),
+               "`trail <element> opacity <k>` and a line's `opacity`, one over 1 said");
+        problems.clear();
+    }
+    {
+        const Settings rooted = read_settings(
+            "pax kh2fx/B_EX390.a.us\nworld\nef_lim00_04 66 root\nef_lim00_04 6 kh2fx/B_EX100.a.us after 0 size 3 root _tg\n",
+            problems);
+        expect(problems.empty() && rooted.options.at("ef_lim00_04").root &&
+                   rooted.options.at("ef_lim00_04").root_node == "_R" &&
+                   rooted.later.at("ef_lim00_04")[0].options.root &&
+                   rooted.later.at("ef_lim00_04")[0].options.root_node == "_tg",
+               "`root` at a character's root (`_R` unsaid) and `root _tg`");
+        problems.clear();
+    }
     const Settings looping = read_settings(
         "pax recomfx/EF2000.dpx\nef_firl_1 2 loop kill\nef_figa_1 3 loop 10 30\nef_x 1 loop 30 10\n", problems);
     expect(problems.size() == 1 && problems[0].find("loop [<from> <to>]") != std::string::npos &&

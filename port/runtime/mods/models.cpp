@@ -1311,6 +1311,7 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
     if (depth == 0) {
         forget_gone(khdays_events_vblank_count());
         begun_object = render_obj;
+        begun_resource = resource;
         khdays_g3d_draw_begin(resource); /* the polygons' key */
         lit = khdays_kh2_enemies_light(light_room, light_objects) != 0;
         if (lit)
@@ -1492,6 +1493,8 @@ extern "C" void khdays_models_node(unsigned node, int sent)
 {
     if (corridor_drawn && depth == 1 && sent)
         khdays_kh2_corridors_node(node);
+    if (depth == 1 && sent) // a character's root for KH2 effects placed on it (`root`)
+        khdays_kh2_effects_model_node(begun_resource, begun_object, node);
     if (active == nullptr || !sent || node >= node_matrix.size()) {
         return;
     }

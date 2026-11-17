@@ -193,9 +193,9 @@ std::unique_ptr<Effects> Effects::load(const std::string &relative, const char *
     }
 }
 
-int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace)
+int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bool grey)
 {
-    const auto key = std::make_pair(block, std::make_pair(tex0, hd));
+    const auto key = std::make_pair(block, std::make_pair(tex0, (hd ? 1 : 0) | (grey ? 2 : 0)));
     if (const auto it = pages_.find(key); it != pages_.end())
         return it->second;
     std::vector<const std::vector<kh2::EffectPicture> *> file;
@@ -213,9 +213,9 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace)
     for (const auto &h : khdays::kh2_effects::hd_numbers({&common_.pictures}, 0))
         hd_pages.emplace_back(h, stem_of(common_file_) + "/-" + std::to_string(h.number) + ".dds");
     char name[160];
-    std::snprintf(name, sizeof(name), "%s%s@%llx%s", stem_.c_str(),
+    std::snprintf(name, sizeof(name), "%s%s@%llx%s%s", stem_.c_str(),
                   block == 0 ? "" : ("#" + std::to_string(block)).c_str(), static_cast<unsigned long long>(tex0),
-                  hd ? "/hd" : "");
+                  hd ? "/hd" : "", grey ? "/grey" : "");
     int id = -1;
     // a page of more than one HD picture: the last, which KH2 sends over the others (its pictures in their order);
     // an HD picture of several pictures each in its own palette: any of theirs
@@ -229,6 +229,8 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace)
             auto t = khdays::assets::read_dds(path);
             // the same view, larger: its fractions name the same places
             if (static_cast<long long>(t.width) * height == static_cast<long long>(t.height) * width) {
+                if (grey)
+                    khdays::kh2_effects::grey_texels(t.rgba);
                 texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(t.rgba)));
                 id = khdays_textures_add(name, t.width, t.height, texels_.back()->data());
             } else
@@ -246,6 +248,8 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace)
         for (const auto &p : common_.pictures)
             pictures.push_back(&p);
         kh2::EffectPage p = kh2::effect_page(pictures, tex0);
+        if (grey)
+            khdays::kh2_effects::grey_texels(p.rgba);
         texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(p.rgba)));
         id = khdays_textures_add(name, p.width, p.height, texels_.back()->data());
     }
@@ -276,13 +280,14 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
     }
 }
 
-void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDraw> &draws, float units, bool trace)
+void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDraw> &draws, float units, bool trace,
+            const std::array<float, 3> *colour, float opacity)
 {
     const bool hd = khdays_textures_hd() != 0;
     for (const kh2::EffectDraw &d : draws) {
         if (d.screen) // the screen behind as its picture: not drawn by the port yet
             continue;
-        const int id = d.tex0 != 0 ? effects.page(block, d.tex0, hd, trace) : -1;
+        const int id = d.tex0 != 0 ? effects.page(block, d.tex0, hd, trace, colour != nullptr) : -1;
         if (d.tex0 != 0 && id < 0)
             continue; // its picture not made: not drawn as bare colour
         const uint32_t flags = (d.depth_write ? KHDAYS_G3D_EFFECT_DEPTH_WRITE : 0u) |
@@ -297,10 +302,13 @@ void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDr
                 o.y = e.y * units;
                 o.z = e.z * units;
                 o.w = e.w * units;
-                o.r = e.r * 63.0F;
-                o.g = e.g * 63.0F;
-                o.b = e.b * 63.0F;
-                o.a = e.a;
+                float r = e.r, g = e.g, b = e.b;
+                if (colour != nullptr)
+                    khdays::kh2_effects::colour_vertex(r, g, b, *colour);
+                o.r = r * 63.0F;
+                o.g = g * 63.0F;
+                o.b = b * 63.0F;
+                o.a = e.a * opacity;
                 o.s = e.u * 16384.0F; // the page as a mod model's 1024 x 1024 texture
                 o.t = e.v * 16384.0F;
             }

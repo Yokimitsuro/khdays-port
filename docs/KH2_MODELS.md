@@ -1524,6 +1524,53 @@ the model's lingering scale at every level, and the effect is drawn at the model
 in radius in its own space, its record's scale 1.965: 5.64 model units) x 0.355 (`scale 2 0.355`) reaches 2; CURE_3's
 by the same; CURE_2's lowered with its size (`lift 2 -51 kh2fx/CURE_2.mag`: 28 of its 79 cm left, 79 x 0.355).
 
+**Roxas's Limit: the lasers.** `ba/ch/ro/li_e0.p.z/mdl/ef_ro_Limit` (its animations in `li_ea0`: `ef_ro_Limit_01`
+the start, `_02` the loop, `_03` the end) plays `obj/B_EX390.a.us` (kh2_fifth), by the maintainer's choice: record
+15 (directory entry 11) the laser's top and record 16 (entry 12) the beam, both started with `_01` (the beam `after
+6`, as the top's circle and sign are in: at 0 it came ahead of the top, at 13 too late), run on through `_02` (`continues`) and closed by `_03` (`ends`: their own loop ends played out; both emitters
+repeat). Each laser is its own model that the game moves round Roxas and then launches without turning it
+(docs/RUNTIME_MAP.md, "Its Limit"), so both are on KH2's world axes at its place (`world`). Days's laser stands on
+its model, its white circle 5.52 units up and its beam from there down to 1.03; the top's circle is at its origin
+(its pieces face the camera, the Nobody sign above the circle), so both are placed 552 cm up. The beam lies along
+KH2's -z (its tube from 10 to 1410 cm, its burst at 1500): turned a quarter about x it points down, and `size 1 1
+0.3` (a size per axis: z the length) brings its burst to 450 cm below the circle. Its tube is drawn upright to the
+camera about its own axis (`pppDrawMatrixWood`, the world's Y kept upright: after the turn the beam's own axis), so
+from the side, the front and above it stands as a round tube 120 cm across, foreshortened from above (measured with
+the dump at a camera 20 m off); kept at KH2's width, it is far stubbier than KH2's own (420 cm long, not 1400).
+
+**Roxas's Limit: the burst.** `ba/ch/ro/li_e1.p.z/mdl/ef_ro_Limit2` (its one animation, 21 frames, in its own
+pack) plays B_EX390's record 22 (directory entry 18, block 3 emitter 6; the maintainer's), which KH2 binds to the
+object itself with its turn (bone 0x4000, flag 3), so on the model's frame. It ends on its own after about 35 steps;
+at its own size about as wide as Days's burst (8.8 m against 10 units) but far taller (14 m against 4.6 units).
+
+**The Limits' shared effect.** `ba/ef/l.p.z/mdl/ef_lim00`, every character's (docs/RUNTIME_MAP.md, "Its Limit": a
+run's three sequences), plays, by the maintainer's choice, autoglide's sparkles for `ef_lim00_01` (P_EX330's element 0),
+grey and coloured 94ffff, and B_EX390's record 84 (entry 60) for `ef_lim00_05`, both where the game draws the model,
+on KH2's world axes (`world`). Their records bind them to a character's bones (P_EX330's to bone 0x54, B_EX390's to
+Roxas's 120 with its turn); an element bound to a bone the game's model has no place for, with no `weapon` lines, is
+placed as an unbound one (`choose_placement`), and record 84's 18.75 cm along its bone is left out (`place 0 0 0`).
+Entry 60 is one flash, about 15 m across at its widest (step 5), gone by step 10. `_02` and `_03` play B_EX390's record
+44 (entry 29, a repeating emitter with its own start and loop): started by `_02`, run on through `_03` (`continues`),
+its 8.2 cm along its bone and its turn (90 degrees about z, for the chest bone) left out: with the turn its sparkles
+rose sideways. `_04` (the run's main sequence, played over through the run) plays B_EX390's record 66 (entry 45,
+a column rising 6.4 m from its origin, bound by its place to the object) with B_EX100.a.us's record 6 (kh2_fifth;
+entry 6, a splash rising 0.5 m) at size 3, both on the character's root (`root`). The game draws the model at the
+actor's effect anchor (`Ov022_GetEffectAnchor`: its place plus its slot point B, from its nodes, turned by its facing),
+above the floor and by how much a character's own: the maintainer saw the splash at Roxas's waist.
+
+**On a character's root.** A line's `root [<suffix>]` places its element (on KH2's world axes or the model's frame) at
+the node ending `<suffix>` (unsaid `_R`, the root: `roxas_R` ...; or `_tg`) of the character drawn in the last frames
+nearest the model (within 4 units), not at the model's place. Every Days character's model has a `<name>_R` first
+node and a `<name>_tg` last one (weapons' `ro_w_tg_R` ... aside); the port keeps those models' nodes where each draw
+places them (`khdays_kh2_effects_model_node` from models.cpp's NODEDESC hook: the position matrix into the world by
+the camera, or FlushP's base), whatever model a mod draws for it.
+
+**Roxas's Limit: the hits.** `ba/ch/ro/li_e3.p.z/mdl/ef_ro_Limit3`, one of whose three animations the game plays at
+random for each of the Limit's nine hits (docs/RUNTIME_MAP.md, "Its Limit"), plays B_EX390's record 18 (directory
+entry 14, block 3 emitter 4; unbound) for all three (the maintainer's: its own randomness enough), at the hit's place
+and size facing the camera as the keyblade's hits. It ends on its own after about 35 steps; at its widest 12.8 m
+across for a moment (steps 3-10), then about 1.8 m (Days's bursts grow to 7-8 units).
+
 **Thunder.** `ba/ma/th.p.z/mdl/ef_thd_0` is drawn for all three tiers, each playing its own pack's animations of
 the same names (docs/RUNTIME_MAP.md, "Thunder's tiers"); the settings tell them apart by the animation's file,
 `<file>/anm/<animation>` (`khdays_names_animation_path`, the playing animation's `path`; a line by the bare name
@@ -1676,6 +1723,52 @@ world), given at each KH2 step between the last frame's and this one's (30 a sec
 more interpolated between the frames' poses, an approximation), in the world in KH2's centimetres (the weapon's scale), drawn through
 the weapon draw's space and projection. Without a mod's weapon for it the game's trail is drawn, and a trail model
 without settings is never touched.
+
+**A trail on any weapon, with things on it.** A trail model's settings may also say `weapon game`: when no mod's
+model is drawn for its other `weapon` lines, the trail runs on the game's own weapon (a Days keyblade, or a mod's,
+KH2's or not): its two points are the weapon model's blade as the game draws it, from the model's place (where it is
+held) to the far end of its box (NNSG3dResMdlInfo's) along the box's longest axis (the Kingdom Key's ro_w00600: its z,
+-0.61 to 0.83 units, so 0.83). A weapon's model is a model of a weapons' pack (`<file>/w_.p2#<entry>`, by its name)
+but its trails (`_trace`) and hits (`_hit`): their nodes are named every way (`ro_w_00`, `ro_w00`, `ro_w13600_a`);
+the port keeps each as it is drawn (`khdays_kh2_effects_trace_draw`), and a mod's weapon of any kind is drawn where
+the game's is. Whose it is: the Limits' trail models are drawn at
+their actor's own place (`Ov030_DrawNodeAtOwner`: actor +0x904, its facing; animated with the Limit,
+`Ov030_UpdateNodeActiveByMode`), so the trail's actor is the character whose root (`<name>_R`) is drawn there (within
+0.5 units) and its weapon the one drawn nearest that character's weapon node (`ro_w_tg_R`, `xo_h_R` ...: `_w_tg`
+in it or `_h_R`), within 1 unit and nearer it than any other character's: Roxas's and Xion's Limits at once each on
+its own. The game's weapon is drawn on its holder's node as the game saved it, which the port moves onto a KH2 body's
+own weapon bone at the end of the body's draw (`khdays_models_joint_saved`), so not exactly where the game's node
+was when its draw placed it. Two earlier tries failed: the trail model's
+vertices (taken for the blade) and the weapon nearest its nodes (another character's).
+`with <element> [<pax>]`
+lines start elements with the trail, closed with it (KH2's loop end, played out where they were). They are placed by
+their records on KH2's weapon points (`YS::OBJ::get_bone_matrix`, PS3 0x45e240: 0x4005/6 weapon 0's/1's frame, the
+bone of its collision of type 15 (`get_top_matrix`); 0x4003/4 that frame moved along its x by that collision's
+`Xofs`, the tip; 0x4007/8 half way): on a KH2 keyblade the settings' `top <joint> <cm>` (the Kingdom Key's
+`top kh2_2 -78`, W_EX010's type-15 collision on bone 2), on the game's weapon the blade (the frame at its base, KH2's
+-x toward the tip, y the view's up across it). Other bones bind as a weapon's effects do. A trail or a `with`
+element not placed again in a frame (closed and playing out, or the game's trail model not drawn) keeps its world
+and takes the camera of the frame (`follow_camera`), so what it left behind stays in the world.
+
+**Colouring an effect.** `colour <rrggbb>` (a settings file's line: all its effects and its trail; or a line's
+option: that element) draws it grey, then times the colour as KH2's `ryj::EFFECT::set_color` (PS3 0x2b2588) takes
+it: each byte / 128, so 0x80 leaves a channel and 0xff nearly doubles it. Grey is KH2's (0.30 r + 0.59 g + 0.11 b,
+`dpd_set_monochrome_rsd_data` 0x2ac1d0, `PAX::MANAGER::set_obj_color`): its pages are grey copies (`grey_texels`) and
+its vertex colours grey times the colour (`colour_vertex`); the renderer multiplies them and clips at 1 as the GS
+does (`effect_color`), so what overlaps in an additive effect goes white as in KH2. KH2 multiplies only the colours
+of its colour commands (`pppColor`'s, through `pppMngSt::parCol`; the port's `EffectInstance::set_colour`); here every
+part is grey and coloured.
+With a colour over 0x80 a channel, an effect's bright parts clip where its dim ones do not, so a soft layer round a
+bright one shows more than in the original (P_EX100_KH1F's entry 24: its halo, 0.41 grey, against its 0.87 core).
+`opacity <k>` (a line's option) and `trail <element> opacity <k>` multiply the alpha by k (0 to 1): an additive
+effect's light, a blended one's cover.
+
+**Roxas's Limit: the trail.** `ba/ch/ro/li_e2.p.z/mdl/ro_tra_L` (the Limit's trace model, its animation
+`ro_tra_L001`) is W_EX010's trail (element 4) with P_EX100_KH1F.a.us's records 31 and 32 (kh2_sixth; pax ids 35 and
+36: a record's id is its +2, apart from its place in the list; entries 24 and 25, KH2's 0x4005 and 0x4003 glows) on
+the weapon, all coloured 0x94ffff (the maintainer's; 0x32d8ff clipped its glow's core but not its halo, which showed as an
+outline, and 0x196c80, the same at half, was tried after): on the KH2 Kingdom Key when a mod draws it (`top kh2_2 -78`),
+on the weapon of its actor (`weapon game`, every weapon alike); Xion's `ba/ch/xo/li_e0.p.z/mdl/xo_tra_L` the same.
 
 ## Not yet
 

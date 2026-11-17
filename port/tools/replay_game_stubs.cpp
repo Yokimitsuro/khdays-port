@@ -162,6 +162,7 @@ extern "C" int khdays_kh2_effects_begin(const void *, const void *)
     return 0;
 }
 extern "C" int khdays_kh2_effects_shape(const void *) { return 1; }
+extern "C" void khdays_kh2_effects_model_node(const void *, const void *, unsigned) {}
 extern "C" void khdays_kh2_effects_trace_draw(const void *, int) {}
 
 extern "C" int khdays_host_graphics_flags(void) // the default settings (host.h)

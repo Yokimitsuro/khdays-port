@@ -4,6 +4,7 @@
 // close heard by each (docs/RUNTIME_MAP.md, "The Dark Corridors"; docs/KH2_MODELS.md, "KH2 effects"). Main thread.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -66,15 +67,16 @@ public:
 
     // A draw's picture in `block`: its TEX0's view of the block's and the resident pages as a texture of the port's;
     // the HD picture of its page when `hd` and the mod has one of the same view, one of its pictures in that palette
-    // (kh2_effects_fit.h hd_numbers); -1 none.
-    int page(std::size_t block, std::uint64_t tex0, bool hd, bool trace);
+    // (kh2_effects_fit.h hd_numbers); `grey`: its texels made grey (a coloured effect's, grey_texels); -1 none.
+    int page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bool grey = false);
 
 private:
     std::string relative_, stem_, log_, common_file_;
     std::vector<std::shared_ptr<const kh2::EffectBlock>> blocks_;
     std::vector<kh2::EffectElement> elements_;
     kh2::EffectBlock common_;
-    std::map<std::pair<std::size_t, std::pair<std::uint64_t, bool>>, int> pages_; // (block, TEX0, HD) -> texture
+    // (block, TEX0, HD | grey << 1) -> texture
+    std::map<std::pair<std::size_t, std::pair<std::uint64_t, int>>, int> pages_;
     std::vector<std::unique_ptr<std::vector<std::uint8_t>>> texels_; // theirs: textures.h keeps them, never copied
 };
 
@@ -89,8 +91,11 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
              std::vector<kh2::EffectDraw> &draws);
 
 // `draws` (of `block` of `effects`) as effect polygons of the 3D list being built: their clip space times `units`
-// (Days's units a KH2 unit: what the effect's camera divided them by), their pages as textures.
-void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDraw> &draws, float units, bool trace);
+// (Days's units a KH2 unit: what the effect's camera divided them by), their pages as textures. `colour` (not null):
+// the effect coloured as a `colour` line says, its pages grey and its vertex colours grey times the colour;
+// `opacity` times each vertex's alpha.
+void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDraw> &draws, float units, bool trace,
+            const std::array<float, 3> *colour = nullptr, float opacity = 1.0F);
 
 // `hook` runs as each 3D list closes (khdays_g3d_add_swap_hook), after those added before it.
 void on_list_closing(void (*hook)());

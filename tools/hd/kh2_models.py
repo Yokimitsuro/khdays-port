@@ -101,8 +101,11 @@ EFFECTS = {
     "W_EX200.a.us": SIXTH,
     "P_EX100.a.us": SIXTH,
     "P_EX330.a.us": SIXTH,
+    "P_EX100_KH1F.a.us": SIXTH,  # its weapon glows (records 31 and 32) on the Limit's trail
     "N_CM040_BTL.a.us": FIFTH,  # its element 25 in Blizzaga's burst
     "B_EX130.a.us": FIFTH,  # Aero and Aerora
+    "B_EX390.a.us": FIFTH,  # Roxas's Limit: the lasers
+    "B_EX100.a.us": FIFTH,  # the Limits' shared effect (ef_lim00_04)
     "../00effect.bar": FIRST,  # the system PAX, beside obj/
     "../magic/CURE_1.mag": FIFTH,  # Cure, Cura and Curaga: BARs holding a PAX
     "../magic/CURE_2.mag": FIFTH,

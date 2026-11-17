@@ -60,6 +60,7 @@ struct Model final {
     std::vector<fx::Effects *> weapon_effects;              // by `weapon` line
     std::map<std::string, fx::Effects *> animation_effects; // an animation's own PAX (null: it cannot be played)
     std::vector<fx::Effects *> other_effects;               // by `otherwise` line
+    std::vector<fx::Effects *> with_effects;                // by `with` line
 };
 
 // The `otherwise` lines' patterns of every model's settings read, and when each game model matching one was last
@@ -151,10 +152,15 @@ const Model *model_of(const void *resource)
                                                 &metre);
                     }
                     for (const auto &w :
+                         m != nullptr ? m->settings.with : std::vector<khdays::kh2_effects::Settings::With>{})
+                        m->with_effects.push_back(w.pax.empty() ? m->effects : effects_of(w.pax));
+                    for (const auto &w :
                          m != nullptr ? m->settings.weapons : std::vector<khdays::kh2_effects::Weapon>{}) {
                         m->weapon_effects.push_back(w.pax == "none" ? nullptr
                                                     : w.pax.empty() ? m->effects
                                                                     : effects_of(w.pax));
+                        if (w.model == khdays::kh2_effects::kGameWeapon)
+                            continue; // the game's own weapon: no mod model to watch
                         float at[3], joint[16], camera[16], projection[16], metre = 0.0F;
                         unsigned frame = 0;
                         const float none[3] = {};
@@ -296,7 +302,12 @@ struct Running final {
     // its line's `along` (KH2's +z the way its model moves in the world: `heading`, unit, zero not known yet) and
     // `kill` (removed at once when its animation ends, as KH2's ryj::EFFECT::kill); the model's place last seen
     bool along = false, kill = false;
-    bool once = false; // `once`: runs on through its animation's loops
+    bool once = false;             // `once`: runs on through its animation's loops
+    bool coloured = false;         // `colour`: its line's or its file's (fx::submit's colour)
+    std::array<float, 3> colour{}; // the colour / 128
+    float opacity = 1.0F;          // `opacity`: its line's
+    bool root = false;             // `root`: at the nearest character's node ending `root_node`
+    std::string root_node;
     std::array<float, 3> heading{}, last_place{};
     bool placed_once = false;
     // `along`'s: the way the model last moved (`heading` turns toward it, at most `turn_rate` radians a second) and
@@ -332,7 +343,7 @@ void draw_at(Running &r, const fx::Place &p)
     fx::advance(r.fx, r.clock, camera, r.draws);
     if (r.fx.done())
         r.draws.clear();
-    fx::submit(*r.effects, r.block, r.draws, units, tracing());
+    fx::submit(*r.effects, r.block, r.draws, units, tracing(), r.coloured ? &r.colour : nullptr, r.opacity);
 }
 
 void place_bound(const kh2::EffectElement &e, const float bone_f[16], const float view[16], const float projection[16],
@@ -351,7 +362,7 @@ void draw_framed(Running &r, const Matrix &frame, float metre, const Matrix &cam
     fx::advance(r.fx, r.clock, camera, r.draws);
     if (r.fx.done())
         r.draws.clear();
-    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing());
+    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing(), r.coloured ? &r.colour : nullptr, r.opacity);
 }
 
 // The points of an object KH2 binds an element to that a game model's place stands for (YS::OBJ::get_bone_matrix):
@@ -367,12 +378,14 @@ bool object_point(std::uint16_t bone)
 
 // How an unbound element (or one bound to its object) is placed: bound to an object point, on the model's frame with
 // its turn (on_object), or by its place alone (flag 4: the bind keeps the element's own angle) on KH2's world axes;
-// unbound, on the world's axes with the settings' `world` (where KH2 starts it), else facing the camera.
+// unbound, on the world's axes with the settings' `world` (where KH2 starts it), else facing the camera. One KH2 binds
+// to a bone the game's model has no place for (not an object point, no `weapon` lines: a character's bone, as the
+// Limits' shared effects' records) is unbound here, at the model's place.
 void choose_placement(Running &r, const kh2::EffectElement &el, bool world)
 {
     const bool on_point = el.has_record && (el.flags & 1U) != 0 && object_point(el.bone);
     r.on_object = on_point && (el.flags & 4U) == 0;
-    r.on_world = on_point ? (el.flags & 4U) != 0 : world && (!el.has_record || (el.flags & 1U) == 0);
+    r.on_world = on_point ? (el.flags & 4U) != 0 : world;
 }
 
 kh2::EffectElement adjusted(const kh2::EffectElement &el, const Model *owner, int number, const std::string &pax);
@@ -389,6 +402,101 @@ void face_camera(Running &r)
 }
 void bind_to_body(Running &r, const Model *owner, int number, const std::string &pax, const Matrix &view);
 
+// Characters' nodes as their draws placed them (khdays_kh2_effects_model_node): a character's model is one with a
+// `<name>_R` root and a `<name>_tg` node (every Days character's: roxas_R ... roxas_tg; weapons' `_w_` nodes aside),
+// its nodes in the world (Days's units) by render object, with the game's frame of that draw.
+struct CharacterDraw final {
+    const void *resource = nullptr;
+    unsigned frame = 0;
+    std::vector<std::array<float, 3>> nodes;
+    std::vector<bool> placed;
+};
+std::unordered_map<const void *, CharacterDraw> characters;
+
+// A model's node names (its NNSG3dResNodeInfo dictionary at +0x40: numEntry at +1, ofsEntry at +6; the entries'
+// sizeUnit at +0 and ofsName at +2, names of 16 bytes), read each time (a model may be loaded where another was).
+const std::vector<std::string> &model_nodes(const void *resource)
+{
+    static std::unordered_map<const void *, std::vector<std::string>> known;
+    std::vector<std::string> names;
+    const u32 dict = KHDAYS_REF(resource) + 0x40U;
+    const auto u16_at = [](u32 a) { return static_cast<u32>(*static_cast<const std::uint16_t *>(KHDAYS_W(a))); };
+    if (khdays_game_ram(dict + 8U)) {
+        const u32 count = *static_cast<const std::uint8_t *>(KHDAYS_W(dict + 1U)), header = dict + u16_at(dict + 6U);
+        if (khdays_game_ram(header + 4U)) {
+            const u32 at = header + u16_at(header + 2U);
+            for (u32 i = 0; i < count && khdays_game_ram(at + 16U * i + 15U); ++i) {
+                const char *text = static_cast<const char *>(KHDAYS_W(at + 16U * i));
+                names.emplace_back(text, strnlen(text, 16));
+            }
+        }
+    }
+    // read each time (another model may be loaded where one was), kept so the reference lives
+    auto &kept = known[resource];
+    if (kept != names)
+        kept = std::move(names);
+    return kept;
+}
+
+// A model's node names when it is a character's (model_nodes), else none.
+const std::vector<std::string> &character_nodes(const void *resource)
+{
+    static std::unordered_map<const void *, std::vector<std::string>> known;
+    std::vector<std::string> names = model_nodes(resource);
+    const auto ends = [](const std::string &s, const char *end) {
+        const std::size_t n = std::strlen(end);
+        return s.size() >= n && s.compare(s.size() - n, n, end) == 0;
+    };
+    bool character = !names.empty() && ends(names[0], "_R");
+    bool target = false;
+    for (const auto &n : names)
+        target = target || (ends(n, "_tg") && n.find("_w_") == std::string::npos);
+    if (!(character && target))
+        names.clear();
+    auto &kept = known[resource];
+    if (kept != names)
+        kept = std::move(names);
+    return kept;
+}
+
+// The place of the node ending `suffix` (weapons' `_w_` nodes aside) of the character drawn in the last frames
+// nearest `near` (within 4 of the game's units), in the world. False: none.
+bool character_root(const std::array<float, 3> &near, const std::string &suffix, std::array<float, 3> &out)
+{
+    const unsigned now = khdays_link_frame();
+    float best = 16.0F;
+    bool found = false;
+    for (auto it = characters.begin(); it != characters.end();) {
+        if (now - it->second.frame > 120U) {
+            it = characters.erase(it);
+            continue;
+        }
+        const CharacterDraw &c = it->second;
+        ++it;
+        if (now - c.frame > 2U)
+            continue;
+        const auto &names = character_nodes(c.resource);
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const std::string &n = names[i];
+            if (n.size() < suffix.size() || n.compare(n.size() - suffix.size(), suffix.size(), suffix) != 0 ||
+                n.find("_w_") != std::string::npos)
+                continue;
+            if (i < c.placed.size() && c.placed[i]) {
+                float d = 0.0F;
+                for (std::size_t j = 0; j < 3; ++j)
+                    d += (c.nodes[i][j] - near[j]) * (c.nodes[i][j] - near[j]);
+                if (d < best) {
+                    best = d;
+                    out = c.nodes[i];
+                    found = true;
+                }
+            }
+            break;
+        }
+    }
+    return found;
+}
+
 // An unbound effect at its model's place `p`: on a character (`body <element>`), on the model's frame, on KH2's world
 // axes there, or facing the camera; then its animation's later elements, those due started.
 void draw_placed(Running &r, const fx::Place &p)
@@ -401,7 +509,14 @@ void draw_placed(Running &r, const fx::Place &p)
         static constexpr Matrix identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         Matrix cam;
         std::copy(camera, camera + 16, cam.begin());
-        const Matrix model = fx::multiply(p.view, fx::inverse_affine(cam));
+        Matrix model = fx::multiply(p.view, fx::inverse_affine(cam));
+        // `root`: at the nearest character's root instead (its world axes and size the model's)
+        std::array<float, 3> root{};
+        if (r.root && character_root({model[12], model[13], model[14]}, r.root_node, root)) {
+            model[12] = root[0];
+            model[13] = root[1];
+            model[14] = root[2];
+        }
         float metre = 0.0F;
         const Matrix frame = r.on_object ? khdays::kh2_effects::object_frame(model, r.scale, metre)
                              : r.along   ? khdays::kh2_effects::heading_frame(model, r.heading, r.scale, metre)
@@ -440,6 +555,11 @@ void draw_placed(Running &r, const fx::Place &p)
                 c->turn_rate = it->options.turn_rate * 0.017453292F;
                 c->kill = it->options.kill;
                 c->once = it->options.once;
+                c->coloured = it->options.coloured || r.coloured;
+                c->colour = it->options.coloured ? it->options.colour : r.colour;
+                c->opacity = it->options.opacity;
+                c->root = it->options.root;
+                c->root_node = it->options.root_node;
                 if (it->options.loop)
                     if (auto looped = looped_block(*from, el, it->options)) {
                         c->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
@@ -562,7 +682,10 @@ struct Trail final {
     kh2::EffectElement element;
     kh2::EffectInstance fx;
     std::string model, weapon;
-    unsigned frame = 0; // the game's frame of its last ticks
+    bool coloured = false; // its file's `colour` (fx::submit's colour)
+    std::array<float, 3> colour{};
+    float opacity = 1.0F; // its file's `trail <element> opacity <k>`
+    unsigned frame = 0;   // the game's frame of its last ticks
     bool started = false;
     double owed = 0.0;                          // a part step carried (fx::steps_for)
     std::array<std::array<float, 3>, 2> last{}; // its points at its last ticks (the world, the game's units)
@@ -571,30 +694,224 @@ struct Trail final {
     float units = 1.0F; // the world's units a KH2 centimetre: the weapon's at the first ticks, then held (its history
                         // keeps KH2's centimetres; another unit would move it about the world's origin)
     std::vector<kh2::EffectDraw> draws;
+    // `weapon game`: its points the game's weapon's blade (weapon_blade), set each frame its trail model is drawn
+    bool game = false, game_new = false;
+    std::array<std::array<float, 3>, 2> game_points{};
+    std::array<float, 16> game_camera{}, game_projection{};
+};
+
+// The game's own weapon's blade (`weapon game`, weapon_blade): from the weapon model's place (where it is held) to
+// the far end of its box along its longest axis, in the world (Days's units), with the camera and projection of
+// the trail model's draw.
+struct Blade final {
+    bool valid = false;
+    std::array<float, 3> base{}, tip{};
+    std::array<float, 16> camera{}, projection{};
+};
+
+// A `with` element on a trail's weapon: bound by its record to the weapon's points while its trail shows, then
+// played out where it was last (its loop ended).
+struct Glow final {
+    Glow(fx::Effects &e, const kh2::EffectElement &el, std::uint32_t seed)
+        : effects(&e), element(el), fx(e.blocks()[el.block], el.emitter, seed)
+    {
+    }
+    fx::Effects *effects;
+    kh2::EffectElement element;
+    kh2::EffectInstance fx;
+    fx::Clock clock;
+    std::vector<kh2::EffectDraw> draws;
+    kh2::EffectCamera camera{};
+    float units = 0.0F; // the world's units a KH2 centimetre, kept from its first placing; 0 not placed yet
+    bool coloured = false;
+    std::array<float, 3> colour{};
 };
 
 // One weapon's trail of a trail model's render object: the weapon (a `weapon` line), its PAX and trail element, the
 // address (the DS's) of the trail model's shape that shows it (0: any of its shapes), whether its weapon's mod model
 // is drawn lately (its shapes then taken), how many of them the list's draw sent, and KH2's trail running for it.
+// `game`: the game's own weapon (`weapon game`), its points from the trail model's draw (Blade).
 struct TrailLane final {
     std::string weapon;
     fx::Effects *effects = nullptr;
     int element = -1;
     std::uint32_t list = 0;
     bool drawn = false;
+    bool game = false;
     unsigned shapes = 0;
     std::unique_ptr<Trail> running;
+    std::vector<std::unique_ptr<Glow>> glows; // its `with` elements, running with its trail
 };
 // A trail model's render object: its settings, the 3D list it was last drawn in and its weapons' trails (by the
-// `weapon` line naming a shape; -1 the one for whichever weapon is drawn, when none names a shape).
+// `weapon` line naming a shape; -1 the one for whichever weapon is drawn, when none names a shape; -2 the game's own
+// weapon's, `weapon game`); with that, the camera and projection of its draw and its place (whose weapon is its,
+// weapon_blade).
 struct TrailModel final {
     const Model *model = nullptr;
     unsigned generation = 0;
     std::map<int, TrailLane> lanes;
+    std::array<float, 16> camera{}, projection{};
+    std::array<float, 3> place{}; // where it is drawn: its actor's place (Ov030_DrawNodeAtOwner, actor +0x904)
+    bool placed = false;
 };
 std::unordered_map<const void *, TrailModel> trail_models;
 std::vector<std::unique_ptr<Trail>> trails_ending; // closed, played out on the weapon
+std::vector<std::unique_ptr<Glow>> glows_ending;   // `with` elements closed with their trail, played out
 const void *trail_drawing = nullptr;               // the trail model whose draw is being taken, null none
+
+// The game's weapons as they are drawn (khdays_kh2_effects_trace_draw): a weapon's model is a model of a weapons'
+// pack (`<file>/w_.p2#<entry>/mdl/<model>`, khdays_names_model) but its trails (`_trace`) and hits (`_hit`): their
+// nodes are named every way (ro_w_00, ro_w00, ro_w13600_a), their file not. Its place in the
+// world (row vectors, Days's units: its axes and where it is held) and its box (NNSG3dResMdlInfo at +0x14: boxX/Y/Z,
+// boxW/H/D fx16 at +0x18, boxPosScale fx32 at +0x24), drawn in the game's frame `frame`. The draw is the game's
+// whatever a mod draws for it, so a mod's weapon (KH2's or not) is where the game's would be.
+struct WeaponDraw final {
+    std::array<float, 16> world{};
+    std::array<float, 3> low{}, high{};
+    unsigned frame = 0;
+};
+std::vector<WeaponDraw> weapons_drawn;
+
+// Whether `resource` is a weapon's model (WeaponDraw), and its box.
+bool weapon_model(const void *resource, std::array<float, 3> &low, std::array<float, 3> &high)
+{
+    // (looked up each draw: another weapon is loaded where the last was when the player changes it)
+    {
+        bool weapon = false;
+        const char *file = nullptr;
+        u32 offset = 0, run = 0;
+        char name[160];
+        if (khdays_origin_of_ram(KHDAYS_REF(resource), &file, &offset, &run) &&
+            khdays_names_model(file, offset, name, sizeof(name))) {
+            const std::string n(name);
+            const auto ends = [&](const char *end) {
+                const std::size_t k = std::strlen(end);
+                return n.size() >= k && n.compare(n.size() - k, k, end) == 0;
+            };
+            weapon = n.find("/w_.p2#") != std::string::npos && !ends("_trace") && !ends("_hit");
+        }
+        if (!weapon)
+            return false;
+    }
+    const u32 info = KHDAYS_REF(resource) + 0x14U;
+    if (!khdays_game_ram(info + 0x28U))
+        return false;
+    std::int16_t box[6];
+    std::int32_t scale = 0;
+    std::memcpy(box, KHDAYS_W(info + 0x18U), sizeof box);
+    std::memcpy(&scale, KHDAYS_W(info + 0x24U), sizeof scale);
+    const float k = static_cast<float>(scale) / 4096.0F / 4096.0F;
+    for (std::size_t j = 0; j < 3; ++j) {
+        low[j] = static_cast<float>(box[j]) * k;
+        high[j] = static_cast<float>(box[j] + box[3 + j]) * k;
+    }
+    return true;
+}
+
+// Whose weapon a trail model's is, and so its blade: the game draws a Limit's trail model at its actor's own place
+// (Ov030_DrawNodeAtOwner: actor +0x904, its facing), so its actor is the character whose root (`<name>_R`, node 0)
+// is drawn there (within 0.5 units); its weapon the one drawn nearest that character's weapon node (`ro_w_tg_R`,
+// `so_w_tg00` ..., or `<code>_h_R` held in the right hand), within 1 unit and nearer it than any other character's:
+// the game's weapon is drawn on its holder's node, moved to a KH2 body's own weapon bone when a mod draws one, so not
+// exactly where the game's node was. The blade then runs from where that weapon is held (its model's place) to the
+// far end of its box along the box's longest axis.
+Blade weapon_blade(const TrailModel &tm)
+{
+    Blade b;
+    if (!tm.placed)
+        return b;
+    const unsigned now = khdays_link_frame();
+    const auto distance2 = [](const std::array<float, 3> &x, const std::array<float, 3> &y) {
+        float d = 0.0F;
+        for (std::size_t j = 0; j < 3; ++j)
+            d += (x[j] - y[j]) * (x[j] - y[j]);
+        return d;
+    };
+    // its actor: the character whose root is at the trail model's place
+    const CharacterDraw *actor = nullptr;
+    float actor_d = 0.5F * 0.5F;
+    for (const auto &[object, c] : characters) {
+        if (now - c.frame > 2U || c.placed.empty() || !c.placed[0])
+            continue;
+        const float d = distance2(c.nodes[0], tm.place);
+        if (d < actor_d) {
+            actor = &c;
+            actor_d = d;
+        }
+    }
+    if (actor == nullptr) {
+        if (tracing() && now % 10U == 0U)
+            khdays_log(
+                "kh2 effects: %s at frame %u: no character's root at its place %.3f %.3f %.3f (%zu characters kept)",
+                tm.model != nullptr ? tm.model->name.c_str() : "?", now, static_cast<double>(tm.place[0]),
+                static_cast<double>(tm.place[1]), static_cast<double>(tm.place[2]), characters.size());
+        return b;
+    }
+    // a character's weapon node, where its draw placed it
+    const auto hand_of = [](const CharacterDraw &c, std::array<float, 3> &at) {
+        const auto &names = character_nodes(c.resource);
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const std::string &n = names[i];
+            if (n.find("_w_tg") == std::string::npos && !(n.size() >= 4 && n.compare(n.size() - 4, 4, "_h_R") == 0))
+                continue;
+            if (i >= c.placed.size() || !c.placed[i])
+                return false;
+            at = c.nodes[i];
+            return true;
+        }
+        return false;
+    };
+    std::array<float, 3> hand{};
+    if (!hand_of(*actor, hand)) {
+        if (tracing() && now % 10U == 0U)
+            khdays_log("kh2 effects: %s at frame %u: its character has no weapon node placed",
+                       tm.model != nullptr ? tm.model->name.c_str() : "?", now);
+        return b;
+    }
+    // the weapon nearest its hand, and nearer it than any other character's hand
+    const WeaponDraw *best = nullptr;
+    float best_d = 1.0F, nearest = -1.0F;
+    for (const auto &w : weapons_drawn) {
+        if (now - w.frame > 2U)
+            continue;
+        const std::array<float, 3> held{w.world[12], w.world[13], w.world[14]};
+        const float d = distance2(held, hand);
+        if (nearest < 0.0F || d < nearest)
+            nearest = d;
+        if (d >= best_d)
+            continue;
+        bool theirs = false;
+        for (const auto &[object, c] : characters) {
+            std::array<float, 3> other{};
+            if (&c != actor && now - c.frame <= 2U && hand_of(c, other) && distance2(held, other) < d)
+                theirs = true;
+        }
+        if (!theirs) {
+            best = &w;
+            best_d = d;
+        }
+    }
+    if (best == nullptr && tracing() && now % 10U == 0U)
+        khdays_log("kh2 effects: %s's actor at frame %u: no weapon of its own (%zu drawn, the nearest %.3f units from "
+                   "its hand)",
+                   tm.model != nullptr ? tm.model->name.c_str() : "?", now, weapons_drawn.size(),
+                   static_cast<double>(nearest >= 0.0F ? std::sqrt(nearest) : -1.0F));
+    if (best == nullptr)
+        return b;
+    std::size_t axis = 0;
+    for (std::size_t j = 1; j < 3; ++j)
+        if (best->high[j] - best->low[j] > best->high[axis] - best->low[axis])
+            axis = j;
+    const float far = std::fabs(best->high[axis]) >= std::fabs(best->low[axis]) ? best->high[axis] : best->low[axis];
+    for (std::size_t j = 0; j < 3; ++j) {
+        b.base[j] = best->world[12 + j];
+        b.tip[j] = best->world[12 + j] + far * best->world[axis * 4 + j];
+    }
+    b.camera = tm.camera;
+    b.projection = tm.projection;
+    b.valid = true;
+    return b;
+}
 
 // khdays::kh2_effects::weapon_camera from the matrices khdays_models_joint_point gives.
 kh2::EffectCamera weapon_camera(const float camera[16], const float projection[16], float units)
@@ -811,7 +1128,7 @@ bool draw_bound(Running &r)
     fx::advance(r.fx, r.clock, r.bound_view, r.draws);
     if (r.fx.done())
         r.draws.clear();
-    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing());
+    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing(), r.coloured ? &r.colour : nullptr, r.opacity);
     return true;
 }
 
@@ -841,7 +1158,7 @@ void draw_on_body(Running &r)
     fx::advance(r.fx, r.clock, r.bound_view, r.draws);
     if (r.fx.done())
         r.draws.clear();
-    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing());
+    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing(), r.coloured ? &r.colour : nullptr, r.opacity);
 }
 
 // The character a model drawn at `view` (its space to the view) goes with: the body whose joint carrying the game node
@@ -905,19 +1222,30 @@ bool has_mod_model(const std::string &name)
 // A trail's ticks to the game's frame: the weapon's points given each KH2 tick (between the last frame's and this
 // one's: the game poses the weapon once a frame, KH2 every tick), then drawn. A weapon not drawn this frame leaves
 // the points where they were.
+void follow_camera(kh2::EffectCamera &c, float units);
+
 void run_trail(Trail &t)
 {
     const unsigned now = khdays_link_frame();
     std::array<std::array<float, 3>, 2> points{};
     kh2::EffectCamera camera{};
     float units = 1.0F;
-    // the weapon drawn this frame or the last two (the game's frame may move on before the list closes)
-    if (weapon_points(t.element, t.weapon, now >= 2U ? now - 2U : 0U, points, camera, units,
-                      t.has_last ? t.units : 0.0F)) {
+    // the weapon drawn this frame or the last two (the game's frame may move on before the list closes); the game's
+    // own weapon (`weapon game`): its blade as its trail model's draw placed it, the world's units Days's (a metre one)
+    if (t.game ? t.game_new
+               : weapon_points(t.element, t.weapon, now >= 2U ? now - 2U : 0U, points, camera, units,
+                               t.has_last ? t.units : 0.0F)) {
+        if (t.game) {
+            points = t.game_points;
+            units = khdays::kh2_effects::kDaysPerKh2;
+            camera = weapon_camera(t.game_camera.data(), t.game_projection.data(), units);
+            t.game_new = false;
+        }
         t.camera = camera;
         t.units = units;
     } else if (t.has_last) {
         points = t.last;
+        follow_camera(t.camera, t.units); // its world kept, under the camera now
     } else {
         return;
     }
@@ -954,7 +1282,128 @@ void run_trail(Trail &t)
                    static_cast<double>(points[1][1]), static_cast<double>(points[1][2]), static_cast<double>(t.units),
                    t.draws.size(), triangles, t.fx.done() ? ", done" : "");
     }
-    fx::submit(*t.effects, t.element.block, t.draws, 1.0F, tracing());
+    fx::submit(*t.effects, t.element.block, t.draws, 1.0F, tracing(), t.coloured ? &t.colour : nullptr, t.opacity);
+}
+
+// How far along a weapon's length KH2's weapon point `bone` lies from its frame (YS::OBJ::get_bone_matrix, PS3
+// 0x45e240: 0x4003/4 the tip, the length along the top's x; 0x4005/6 the frame itself; 0x4007/8 half); -1 not one.
+float weapon_point_along(std::uint16_t bone)
+{
+    switch (bone) {
+    case 0x4003:
+    case 0x4004: return 1.0F;
+    case 0x4005:
+    case 0x4006: return 0.0F;
+    case 0x4007:
+    case 0x4008: return 0.5F;
+    default: return -1.0F;
+    }
+}
+
+// A `with` element placed on its trail's weapon now: on a mod's KH2 keyblade by its record's bone (its weapon points
+// on the settings' `top`), on the game's own weapon (`weapon game`) by the blade: its frame at the base, KH2's -x
+// toward the tip (as a KH2 keyblade's top: W_EX010's tip at -78 cm), y the view's up across it. False: not placed.
+bool place_glow(Glow &g, const TrailLane &lane, const khdays::kh2_effects::Settings &s, const Blade &blade)
+{
+    const unsigned now = khdays_link_frame(), wanted = now >= 2U ? now - 2U : 0U;
+    const float along = weapon_point_along(g.element.bone);
+    kh2::EffectCamera camera{};
+    float units = 1.0F;
+    if (lane.game) {
+        if (!blade.valid)
+            return false;
+        std::array<float, 3> dir{};
+        float length = 0.0F;
+        for (std::size_t c = 0; c < 3; ++c) {
+            dir[c] = blade.tip[c] - blade.base[c];
+            length += dir[c] * dir[c];
+        }
+        length = std::sqrt(length);
+        if (!(length > 0.0F))
+            return false;
+        std::array<float, 3> x{}, up{blade.camera[1], blade.camera[5], blade.camera[9]}, y{}, z{};
+        float dot = 0.0F;
+        for (std::size_t c = 0; c < 3; ++c) {
+            x[c] = -dir[c] / length;
+            dot += up[c] * x[c];
+        }
+        float n = 0.0F;
+        for (std::size_t c = 0; c < 3; ++c) {
+            y[c] = up[c] - x[c] * dot;
+            n += y[c] * y[c];
+        }
+        n = std::sqrt(n);
+        if (!(n > 1e-4F))
+            y = std::fabs(x[1]) < 0.9F ? std::array<float, 3>{0.0F, 1.0F, 0.0F}
+                                       : std::array<float, 3>{1.0F, 0.0F, 0.0F};
+        else
+            for (auto &c : y)
+                c /= n;
+        z = {x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]};
+        const float at = along > 0.0F ? along : 0.0F;
+        float frame[16] = {x[0],
+                           x[1],
+                           x[2],
+                           0,
+                           y[0],
+                           y[1],
+                           y[2],
+                           0,
+                           z[0],
+                           z[1],
+                           z[2],
+                           0,
+                           blade.base[0] + dir[0] * at,
+                           blade.base[1] + dir[1] * at,
+                           blade.base[2] + dir[2] * at,
+                           1};
+        place_bound(g.element, frame, blade.camera.data(), blade.projection.data(), 1.0F, g.units, camera, units);
+    } else if (along >= 0.0F) {
+        if (s.top_joint.empty())
+            return false; // a weapon point with no `top` for this keyblade
+        const float offset[3] = {s.top_length * along * khdays::kh2_effects::kDaysPerKh2, 0.0F, 0.0F};
+        float at[3], frame[16], view[16], projection[16], metre = 0.0F;
+        unsigned frame_number = 0;
+        if (!khdays_models_joint_point(lane.weapon.c_str(), s.top_joint.c_str(), 0.0F, offset, at, frame, view,
+                                       projection, &metre, &frame_number) ||
+            frame_number < wanted || !(metre > 0.0F))
+            return false;
+        frame[12] = at[0];
+        frame[13] = at[1];
+        frame[14] = at[2];
+        place_bound(g.element, frame, view, projection, metre, g.units, camera, units);
+    } else if (!bound_camera(g.element, lane.weapon, wanted, camera, units, g.units)) {
+        return false;
+    }
+    g.camera = camera;
+    g.units = units;
+    return true;
+}
+
+// A weapon effect not placed again this frame (its trail closed, playing out; the game's trail model not drawn):
+// its world kept, its view the camera's now, so what it left in the world stays there as the camera moves.
+void follow_camera(kh2::EffectCamera &c, float units)
+{
+    float now[16];
+    if (!(units > 0.0F) || khdays_g3d_camera(now) == 0)
+        return;
+    Matrix camera{};
+    std::copy(now, now + 16, camera.begin());
+    c.view = khdays::kh2_effects::weapon_camera(camera, camera, units).view;
+}
+
+// A `with` element's ticks to the game's frame, drawn where it was last placed (`placed`: placed this frame, else
+// under the camera now).
+void run_glow(Glow &g, bool placed)
+{
+    if (!(g.units > 0.0F))
+        return;
+    if (!placed)
+        follow_camera(g.camera, g.units);
+    fx::advance(g.fx, g.clock, g.camera, g.draws);
+    if (g.fx.done())
+        g.draws.clear();
+    fx::submit(*g.effects, g.element.block, g.draws, 1.0F, tracing(), g.coloured ? &g.colour : nullptr);
 }
 
 // The 3D list closes: each weapon's trail whose shapes the list's draw sent runs KH2's trail, one not shown closes.
@@ -963,6 +1412,15 @@ void trails_closing()
     for (auto it = trail_models.begin(); it != trail_models.end();) {
         TrailModel &tm = it->second;
         bool any = false;
+        // the game's own weapon's blade as it is drawn now (`weapon game`)
+        const Blade blade = tm.generation == generation ? weapon_blade(tm) : Blade{};
+        if (tracing() && tm.generation == generation && khdays_link_frame() % 10U == 0U)
+            khdays_log("kh2 effects: %s's game weapon at frame %u: %s base %.3f %.3f %.3f, tip %.3f %.3f %.3f (%zu "
+                       "weapons drawn)",
+                       tm.model->name.c_str(), khdays_link_frame(), blade.valid ? "found," : "none,",
+                       static_cast<double>(blade.base[0]), static_cast<double>(blade.base[1]),
+                       static_cast<double>(blade.base[2]), static_cast<double>(blade.tip[0]),
+                       static_cast<double>(blade.tip[1]), static_cast<double>(blade.tip[2]), weapons_drawn.size());
         for (auto &[w, lane] : tm.lanes) {
             const bool shown = tm.generation == generation && lane.drawn && lane.shapes > 0;
             if (tracing() && tm.generation == generation && khdays_link_frame() % 10U == 0U)
@@ -974,6 +1432,10 @@ void trails_closing()
                     lane.running = std::make_unique<Trail>(*lane.effects, element, ++seeds);
                     lane.running->model = tm.model->name;
                     lane.running->weapon = lane.weapon;
+                    lane.running->coloured = tm.model->settings.coloured;
+                    lane.running->colour = tm.model->settings.colour;
+                    lane.running->opacity = tm.model->settings.trail_opacity;
+                    lane.running->game = lane.game;
                     if (tracing())
                         khdays_log("kh2 effects: %s shows at frame %u: KH2's trail (element %d of %s) on %s",
                                    tm.model->name.c_str(), khdays_link_frame(), lane.element,
@@ -982,15 +1444,48 @@ void trails_closing()
                     khdays_log("kh2 effects: %s's element %d cannot be played (%s)", lane.effects->relative().c_str(),
                                lane.element, e.what());
                 }
+                // its `with` elements start with it
+                const auto &with = tm.model->settings.with;
+                for (std::size_t i = 0; i < with.size() && lane.running != nullptr; ++i) {
+                    fx::Effects *e = i < tm.model->with_effects.size() ? tm.model->with_effects[i] : nullptr;
+                    if (e == nullptr || with[i].element < 0 ||
+                        static_cast<std::size_t>(with[i].element) >= e->elements().size())
+                        continue;
+                    try {
+                        auto g = std::make_unique<Glow>(*e, e->elements()[static_cast<std::size_t>(with[i].element)],
+                                                        ++seeds);
+                        g->coloured = tm.model->settings.coloured;
+                        g->colour = tm.model->settings.colour;
+                        lane.glows.push_back(std::move(g));
+                    } catch (const std::exception &x) {
+                        khdays_log("kh2 effects: %s's element %d cannot be played (%s)", e->relative().c_str(),
+                                   with[i].element, x.what());
+                    }
+                }
             } else if (!shown && lane.running != nullptr) {
                 lane.running->fx.stop();
                 if (tracing())
                     khdays_log("kh2 effects: %s's trail on %s gone at frame %u: KH2's trail plays out",
                                tm.model->name.c_str(), lane.weapon.c_str(), khdays_link_frame());
                 trails_ending.push_back(std::move(lane.running));
+                for (auto &g : lane.glows) { // closed with it (KH2's loop end), played out where they were
+                    g->fx.stop();
+                    glows_ending.push_back(std::move(g));
+                }
+                lane.glows.clear();
             }
             if (lane.running != nullptr) {
+                if (lane.game && blade.valid) {
+                    lane.running->game_points = {blade.base, blade.tip};
+                    lane.running->game_camera = blade.camera;
+                    lane.running->game_projection = blade.projection;
+                    lane.running->game_new = true;
+                }
                 run_trail(*lane.running);
+                for (auto &g : lane.glows) {
+                    const bool placed = place_glow(*g, lane, tm.model->settings, blade);
+                    run_glow(*g, placed);
+                }
                 any = true;
             }
         }
@@ -1003,6 +1498,13 @@ void trails_closing()
         run_trail(**it);
         if ((*it)->fx.done())
             it = trails_ending.erase(it);
+        else
+            ++it;
+    }
+    for (auto it = glows_ending.begin(); it != glows_ending.end();) {
+        run_glow(**it, false);
+        if ((*it)->fx.done() || !((*it)->units > 0.0F))
+            it = glows_ending.erase(it);
         else
             ++it;
     }
@@ -1059,10 +1561,16 @@ int trail_begin(const Model &m, const void *object, const void *resource)
         std::uint32_t list;
     };
     std::vector<Found> found;
+    int game = -1; // a `weapon game` line: the game's own weapon, when no mod's model is drawn for the others
     for (std::size_t w = 0; w < m.settings.weapons.size() && (shaped || found.empty()); ++w) {
         const auto &line = m.settings.weapons[w];
         fx::Effects *e = m.weapon_effects[w];
         const int t = weapon_element(m, static_cast<int>(w), m.settings.trail);
+        if (line.model == khdays::kh2_effects::kGameWeapon) {
+            if (e != nullptr && game < 0)
+                game = static_cast<int>(w);
+            continue;
+        }
         if (e == nullptr || (shaped && line.shape.empty()))
             continue; // `none`, or a PAX that cannot be played: the game's trail with it
         static std::map<std::string, bool> said;
@@ -1095,6 +1603,14 @@ int trail_begin(const Model &m, const void *object, const void *resource)
                           camera, units))
             found.push_back({shaped ? static_cast<int>(w) : -1, w, e, t, list});
     }
+    // no mod's model drawn for its weapons: a `weapon game` line's trail on the game's own weapon (its blade the
+    // weapon model's, weapon_blade), the lane -2
+    if (found.empty() && game >= 0) {
+        const int t = weapon_element(m, game, m.settings.trail);
+        if (t >= 0 && static_cast<std::size_t>(t) < m.weapon_effects[static_cast<std::size_t>(game)]->elements().size())
+            found.push_back(
+                {-2, static_cast<std::size_t>(game), m.weapon_effects[static_cast<std::size_t>(game)], t, 0U});
+    }
     if (found.empty()) {
         if (tracing() && now % 30U == 0U)
             khdays_log("kh2 effects: %s drawn at frame %u, no mod's model drawn for its weapons lately: Days's trail",
@@ -1109,14 +1625,27 @@ int trail_begin(const Model &m, const void *object, const void *resource)
             lane.shapes = 0;
             lane.drawn = false;
         }
+        tm.placed = false;
     }
     tm.model = &m;
+    { // the camera and projection of this draw (the game's weapon's trail is drawn by them, weapon_blade)
+        const fx::Place drawn = fx::place_now();
+        float camera[16];
+        if (khdays_g3d_camera(camera) != 0) {
+            std::copy(camera, camera + 16, tm.camera.begin());
+            tm.projection = drawn.projection;
+            const Matrix at = fx::multiply(drawn.view, fx::inverse_affine(tm.camera));
+            tm.place = {at[12], at[13], at[14]};
+            tm.placed = true;
+        }
+    }
     for (const Found &f : found) {
         TrailLane &lane = tm.lanes[f.key];
         lane.weapon = m.settings.weapons[f.w].model;
         lane.effects = f.effects;
         lane.element = f.element;
         lane.list = f.list;
+        lane.game = f.key == -2;
         lane.drawn = true;
         if (lane.running != nullptr)
             lane.running->weapon = lane.weapon;
@@ -1390,7 +1919,16 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
             r->weapon =
                 weapon_index >= 0 ? m->settings.weapons[static_cast<std::size_t>(weapon_index)].model : std::string();
             kh2::EffectElement given = el;
+            r->coloured = m->settings.coloured;
+            r->colour = m->settings.colour;
             if (const auto o = m->settings.options.find(animation); o != m->settings.options.end()) {
+                if (o->second.coloured) {
+                    r->coloured = true;
+                    r->colour = o->second.colour;
+                }
+                r->opacity = o->second.opacity;
+                r->root = o->second.root;
+                r->root_node = o->second.root_node;
                 khdays::kh2_effects::apply_options(given, o->second);
                 r->along = o->second.along;
                 r->turn_rate = o->second.turn_rate * 0.017453292F;
@@ -1487,9 +2025,71 @@ extern "C" int khdays_kh2_effects_shape(const void *list)
     return 0; // a weapon's whose mod model is not drawn: the game's trail
 }
 
+extern "C" void khdays_kh2_effects_model_node(const void *resource, const void *render_obj, unsigned node)
+{
+    if (resource == nullptr || render_obj == nullptr)
+        return;
+    const auto &names = character_nodes(resource);
+    if (node >= names.size())
+        return; // not a character's
+    float position[16], vector[16], projection[16], base[16], camera[16];
+    khdays_g3d_matrices(position, vector, projection);
+    const float v[3] = {position[12], position[13], position[14]};
+    Matrix to_world{};
+    if (khdays_g3d_base(base) == 2) { // FlushP: the position from the model's own place, its base into the world
+        std::copy(base, base + 16, to_world.begin());
+    } else if (khdays_g3d_camera(camera) != 0) { // Flush: the position in the view
+        Matrix cam{};
+        std::copy(camera, camera + 16, cam.begin());
+        to_world = fx::inverse_affine(cam);
+    } else {
+        return;
+    }
+    std::array<float, 3> w{};
+    for (std::size_t j = 0; j < 3; ++j)
+        w[j] = v[0] * to_world[j] + v[1] * to_world[4 + j] + v[2] * to_world[8 + j] + to_world[12 + j];
+    CharacterDraw &c = characters[render_obj];
+    const unsigned now = khdays_link_frame();
+    if (c.resource != resource || c.frame != now) {
+        c.resource = resource;
+        c.frame = now;
+        c.nodes.assign(names.size(), {});
+        c.placed.assign(names.size(), false);
+    }
+    c.nodes[node] = w;
+    c.placed[node] = true;
+}
+
 extern "C" void khdays_kh2_effects_trace_draw(const void *resource, int depth)
 {
-    if (!tracing() || resource == nullptr)
+    if (resource == nullptr)
+        return;
+    // a game's weapon drawn: where it is, for `weapon game` trails (weapon_blade)
+    std::array<float, 3> low{}, high{};
+    float camera[16];
+    // (at any depth: a weapon may be drawn from inside its holder's draw, a node's callback)
+    if (weapon_model(resource, low, high) && khdays_g3d_camera(camera) != 0) {
+        if (tracing()) {
+            static std::map<std::pair<const void *, int>, bool> said;
+            if (!said[{resource, depth}])
+                khdays_log("kh2 effects: a weapon's model (%s) drawn at depth %d, kept for `weapon game` trails",
+                           model_nodes(resource)[0].c_str(), depth);
+            said[{resource, depth}] = true;
+        }
+        const unsigned now = khdays_link_frame();
+        weapons_drawn.erase(std::remove_if(weapons_drawn.begin(), weapons_drawn.end(),
+                                           [&](const WeaponDraw &w) { return now - w.frame > 2U; }),
+                            weapons_drawn.end());
+        Matrix cam{};
+        std::copy(camera, camera + 16, cam.begin());
+        WeaponDraw w;
+        w.world = fx::multiply(fx::place_now().view, fx::inverse_affine(cam));
+        w.low = low;
+        w.high = high;
+        w.frame = now;
+        weapons_drawn.push_back(w);
+    }
+    if (!tracing())
         return;
     const char *file = nullptr;
     u32 offset = 0, run = 0;

@@ -67,18 +67,24 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // `after` lines. `body <element> <node> [<pax>]`: that element alone bound so to the character near the model (within
 // 4 units), at KH2's size; none near, placed as it would be.
 // `#` at a line's start or after a space starts a comment. Problems go into `problems`, each saying how to write it.
+// `weapon game`: the trail on the game's own weapon (one with no mod model drawn for the other `weapon` lines, or
+// none): its points the game's weapon model's blade, from where it is held to the far end of its box
+// (kh2_effects.cpp weapon_blade).
+inline constexpr const char *kGameWeapon = "game";
 struct Weapon final {
     std::string model;
     std::string pax;   // empty: the settings' own; "none": no KH2 effect with this weapon
     int element = -1;  // -1: the animation's (or the `trail`'s)
     std::string shape; // a trail's: the trail model's shape that shows this weapon's trail, empty any
 };
-// What an animation's line puts in place of its element's record: `size <k>` its scale, `turn <x> <y> <z>` its turn
-// (KH2's radians), `place <x> <y> <z>` its place (KH2's centimetres, y down); and `along` (on the world's axes,
-// turned the way its model moves) and `kill` (removed at once when its animation ends, not played out).
+// What an animation's line puts in place of its element's record: `size <k>` (or `size <x> <y> <z>`, each axis its
+// own: z an element's length) its scale, `turn <x> <y> <z>` its turn (KH2's radians), `place <x> <y> <z>` its place
+// (KH2's centimetres, y down); and `along` (on the world's axes, turned the way its model moves) and `kill`
+// (removed at once when its animation ends, not played out).
 inline constexpr float kAlongTurnRate = 360.0F; // `along`'s degrees a second unless its line says (the maintainer's)
 struct ElementOptions final {
-    float size = 0.0F; // over 0: the scale on each axis
+    float size = 0.0F;            // over 0: the scale on each axis
+    std::array<float, 3> sizes{}; // `size <x> <y> <z>` (all over 0; size 0): the scale per axis
     bool turned = false, placed = false;
     std::array<float, 3> turn{}, place{};
     bool along = false, kill = false;
@@ -88,11 +94,20 @@ struct ElementOptions final {
     float turn_rate = kAlongTurnRate; // `along <degrees a second>`: how fast it turns to the way its model moves
     bool unscaled = false;            // `unscaled`: at KH2's size, the scale the game draws its model at taken out
     bool facing = false;              // `facing`: facing the camera (as the hits), at its record's or `size`'s size
+    bool coloured = false;            // `colour <rrggbb>`: grey, then times the colour / 128 (effect_colour)
+    std::array<float, 3> colour{};
+    float opacity = 1.0F; // `opacity <k>`: its alpha times k (an additive effect's light, a blended one's cover)
+    // `root [<suffix>]`: at the nearest character's node whose name ends so (unsaid `_R`, its root; `_tg`), not at
+    // the model's place; on KH2's world axes there (kh2_effects.cpp character_root)
+    bool root = false;
+    std::string root_node = "_R";
 };
 inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
 {
     if (o.size > 0.0F)
         e.scale = {o.size, o.size, o.size};
+    else if (o.sizes[0] > 0.0F)
+        e.scale = o.sizes;
     if (o.turned)
         e.rotate = o.turn;
     if (o.placed)
@@ -108,6 +123,18 @@ struct Settings final {
     std::map<std::string, std::string> continues;  // `<animation> continues <animation>`: the first's effect runs on
     std::map<std::string, std::string> ends;       // `<animation> ends <animation>`: the first's effect closes
     int trail = -1;                                // `trail`: the element of the swing trail, -1 none
+    float trail_opacity = 1.0F;                    // `trail <element> opacity <k>`: its alpha times k
+    // `with <element> [<pax>]`: elements played on the trail's weapon while its trail shows, closed with it (KH2's
+    // loop end); bound by their records to the weapon's points (0x4003-0x4008: its top, `top`, or the game's blade)
+    struct With final {
+        int element = -1;
+        std::string pax; // empty: the settings' own
+    };
+    std::vector<With> with;
+    // `top <joint> <cm>`: a KH2 keyblade's top (KH2's collision type 15, YS::OBJ::get_top_matrix): the joint whose
+    // frame is its points 0x4005/6 and how far along that joint's x its tip lies (0x4003/4; half 0x4007/8)
+    std::string top_joint;
+    float top_length = 0.0F;
     std::vector<Weapon> weapons;                   // `weapon`: the weapon models it goes with, in order
     std::vector<Weapon> others;                    // `otherwise`: its model a pattern, no shape
     struct Later final {
@@ -120,6 +147,8 @@ struct Settings final {
     // `<animation> <element> [<pax>] after <steps>` or `at <frame>`, and a line's `times` past the first: more elements
     std::map<std::string, std::vector<Later>> later;
     bool world = false; // `world`: unbound elements on KH2's world axes at the model's place, not facing the camera
+    bool coloured = false; // `colour <rrggbb>`: every effect of the file (its trail too) grey, times the colour / 128
+    std::array<float, 3> colour{};
     // `lift <element> <cm> [<pax>]`: that element raised by KH2's centimetres (KH2's up); `scale <element> <k> [<pax>]`
     // its record's scale times k. By element and PAX, "" any (element_setting)
     std::map<std::pair<int, std::string>, float> lift, sizes;
@@ -141,11 +170,49 @@ const T *element_setting(const std::map<std::pair<int, std::string>, T> &lines, 
     return it != lines.end() ? &it->second : nullptr;
 }
 
+// `colour <rrggbb>`: KH2's ryj::EFFECT::set_color (PS3 0x2b2588) takes each byte / 128, so 0x80 is 1 and 0xff
+// nearly 2. False: not six hexadecimal digits.
+inline bool effect_colour(const std::string &hex, std::array<float, 3> &out)
+{
+    if (hex.size() != 6 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+        return false;
+    const unsigned long v = std::strtoul(hex.c_str(), nullptr, 16);
+    for (int c = 0; c < 3; ++c)
+        out[static_cast<std::size_t>(c)] = static_cast<float>((v >> (16 - 8 * c)) & 0xffu) / 128.0F;
+    return true;
+}
+
+// KH2's grey (dpd_set_monochrome_rsd_data, PS3 0x2ac1d0; PAX::MANAGER::set_obj_color): 0.30 r + 0.59 g + 0.11 b.
+inline float effect_grey(float r, float g, float b)
+{
+    return 0.30F * r + 0.59F * g + 0.11F * b;
+}
+
+// A coloured effect's vertex colour: grey, then times the colour (its pictures greyed apart, grey_texels); the
+// renderer multiplies it with the picture and clips, as the GS does.
+inline void colour_vertex(float &r, float &g, float &b, const std::array<float, 3> &colour)
+{
+    const float grey = effect_grey(r, g, b);
+    r = grey * colour[0];
+    g = grey * colour[1];
+    b = grey * colour[2];
+}
+
+// RGBA texels made grey in place (KH2's weights), their alpha kept.
+inline void grey_texels(std::vector<std::uint8_t> &rgba)
+{
+    for (std::size_t i = 0; i + 3 < rgba.size(); i += 4) {
+        const float grey = effect_grey(rgba[i], rgba[i + 1], rgba[i + 2]);
+        const auto v = static_cast<std::uint8_t>(std::min(255.0F, grey + 0.5F));
+        rgba[i] = rgba[i + 1] = rgba[i + 2] = v;
+    }
+}
+
 // A settings line's first word that is not an animation's.
 inline bool keyword(const std::string &w)
 {
-    static const std::set<std::string> words{"pax",  "switch", "trail",  "scale", "weapon",  "otherwise",
-                                             "lift", "body",   "unless", "world", "unscaled"};
+    static const std::set<std::string> words{"pax",  "switch", "trail", "scale",    "weapon", "otherwise", "lift",
+                                             "body", "unless", "world", "unscaled", "colour", "with",      "top"};
     return words.count(w) != 0;
 }
 
@@ -187,6 +254,34 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
         const std::string at = "line " + std::to_string(number) + ": ";
         if (word.size() == 1 && a == "world") {
             s.world = true;
+        } else if (a == "colour") {
+            if (word.size() != 2 || !effect_colour(b, s.colour))
+                problems.push_back(at + "write `colour <rrggbb>`, six hexadecimal digits (KH2's: 80 a channel unchanged)");
+            else
+                s.coloured = true;
+        } else if (a == "trail" && word.size() == 4 && word[2] == "opacity") {
+            char *end = nullptr;
+            const float k = std::strtof(word[3].c_str(), &end);
+            if (whole_number(b) >= 0 && end != word[3].c_str() && *end == '\0' && k >= 0.0F && k <= 1.0F) {
+                s.trail = static_cast<int>(whole_number(b));
+                s.trail_opacity = k;
+            } else
+                problems.push_back(at + "write `trail <element> opacity <k>`, the element a number from 0 and k from 0 "
+                                        "to 1 (times its alpha)");
+        } else if (a == "with") {
+            if ((word.size() == 2 || word.size() == 3) && whole_number(b) >= 0)
+                s.with.push_back({static_cast<int>(whole_number(b)), word.size() == 3 ? word[2] : std::string()});
+            else
+                problems.push_back(at + "write `with <element> [<pax>]`, the element a number from 0 (the PAX's)");
+        } else if (a == "top") {
+            char *end = nullptr;
+            const float cm = word.size() == 3 ? std::strtof(word[2].c_str(), &end) : 0.0F;
+            if (word.size() == 3 && end != word[2].c_str() && *end == '\0' && std::isfinite(cm)) {
+                s.top_joint = b;
+                s.top_length = cm;
+            } else
+                problems.push_back(at + "write `top <joint> <cm>`, the keyblade's top joint and its tip along its x "
+                                        "(KH2's centimetres)");
         } else if ((word.size() == 3 || word.size() == 4) && a == "lift") {
             char *end = nullptr, *end2 = nullptr;
             const long element = std::strtol(b.c_str(), &end, 10);
@@ -340,8 +435,9 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
 {
     const std::string &animation = word[0];
     const long element = whole_number(word[1]);
-    static const std::set<std::string> option_words{"after", "at",   "size", "turn", "place",    "times",
-                                                    "along", "kill", "once", "loop", "unscaled", "facing"};
+    static const std::set<std::string> option_words{"after", "at",     "size",    "turn",     "place",
+                                                    "times", "along",  "kill",    "once",     "loop",
+                                                    "colour", "opacity", "root",     "unscaled", "facing"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -370,7 +466,17 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
                 bad = "`<animation> <element> [<pax>] at <frame>`, the frame the game's animation's, from 0";
         } else if (k == "size") {
             if (!number(o.size) || !(o.size > 0.0F))
-                bad = "`size <k>`, k over 0 (its scale in place of its record's)";
+                bad = "`size <k>` or `size <x> <y> <z>`, each over 0 (its scale in place of its record's)";
+            // two more numbers: one a axis
+            char *end = nullptr;
+            if (bad.empty() && i < word.size())
+                static_cast<void>(std::strtof(word[i].c_str(), &end));
+            if (end != nullptr && end != word[i].c_str() && *end == '\0') {
+                o.sizes[0] = o.size;
+                o.size = 0.0F;
+                if (!number(o.sizes[1]) || !number(o.sizes[2]) || !(o.sizes[1] > 0.0F) || !(o.sizes[2] > 0.0F))
+                    bad = "`size <x> <y> <z>`, three numbers over 0 (its scale on each axis; z an element's length)";
+            }
         } else if (k == "turn" || k == "place") {
             auto &to = k == "turn" ? o.turn : o.place;
             for (auto &c : to)
@@ -404,6 +510,17 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             if (range && (!number(o.loop_from) || !number(o.loop_to) || !(o.loop_from >= 0.0F) ||
                           !(o.loop_to > o.loop_from)))
                 bad = "`loop [<from> <to>]`, KH2's steps, from 0 or over and to past it";
+        } else if (k == "colour") {
+            o.coloured = i < word.size() && effect_colour(word[i++], o.colour);
+            if (!o.coloured)
+                bad = "`colour <rrggbb>`, six hexadecimal digits (KH2's: 80 a channel unchanged)";
+        } else if (k == "root") {
+            o.root = true;
+            if (i < word.size() && !word[i].empty() && word[i][0] == '_')
+                o.root_node = word[i++];
+        } else if (k == "opacity") {
+            if (!number(o.opacity) || !(o.opacity >= 0.0F && o.opacity <= 1.0F))
+                bad = "`opacity <k>`, k from 0 to 1 (times its alpha)";
         } else if (k == "facing") {
             o.facing = true;
         } else if (k == "unscaled") {
@@ -415,7 +532,7 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
         } else {
             bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
                   "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
-                  "`unscaled`, `facing`";
+                  "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `unscaled`, `facing`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)

@@ -5800,7 +5800,26 @@ Read in the decompilation and traced with the walk `mission` (`KHDAYS_WATCH` on 
   hold A once the HP is in the yellow): Roxas's plays `b_ro_L000` as it starts, then `b_ro_L001` at each of
   its hits with `b_ro_A003`/`b_ro_A004` between them, shouting `vo_rs02at01`/`vo_rs02at03`; the combo comes
   back after it. Its animations are his folder's `li.p.z` (one BCA0) and its effects `li_e0`-`li_e3`,
-  `li_ea0` (`Ov030_BuildActorHandles`, `Ov030_initStateSlotsDispatch`, the paths written in ov030). Its
+  `li_ea0` (`Ov030_BuildActorHandles`, `Ov030_initStateSlotsDispatch`, the paths written in ov030); its lasers
+  (`ef_ro_Limit`, read from the decomp) are eight objects at the player's +0x234 (0x170 each,
+  `Ov030_initEightSubSlots`), spawned four at a time at scale 1.0 (`Ov030_SpawnEmitters`: +0x134 0, 0x2000, 0x4000,
+  0x6000, each held in state 1 until its time +0x130 reaches it, so they come out staggered, 2 frames apart if a
+  frame's delta is 0x1000 (assumed); +0x15e 0x3fff apart, a quarter turn round Roxas), each
+  placed every frame on a circle of 1.5 units round Roxas, snapped to the ground, then launched along its heading
+  (`Ov030_UpdatePathMotionState`: its place only, never a turn); `li_e1` (`ef_ro_Limit2`) and `li_e2`
+  are sequences of its state (`Ov030_initStateSlotsDispatch`), and `li_e3` (`ef_ro_Limit3`: three flat bursts,
+  `_01` with a horizontal slash, `_02` round, `_03` taller) is the player's effect slot 5
+  (`Ov022_AllocateSlotWithClass(+0x2648, ..., 5, ...)`, its pool of 4: the setup's second word, 3 in
+  `data_ov030_020b58c4`, set to 4; slots 1-4 `Ov022_BuildEffectSlots`'s hit spark, critical, death and magic): the
+  hits' effect. `Ov030_EmitTimelineEffect` makes a hit at timeline 9, 15, 21, 27, 33, 39, 51, 60 and 75 (+0x7b0,
+  0x1000 a frame), each sending slot 5 a message (`Ov022_SendAimMessage`) whose kind is
+  `Session_RandNextScaled(3)`: one of the three at random, at +0x26c8 moved by up to 0.3 units across and 0.15 up
+  or down, turned to the facing less a half turn. That the kind picks the animation (`_01`-`_03` for 0-2) is assumed:
+  the message's receiver is not named in the decomp. The shared `ba/ef/l.p.z` (`ef_lim00`) is played on a
+  run's three sequences (`Ov022_StartRun`, read from the decomp, not traced): the main one `ef_lim00_04` at once,
+  the third `ef_lim00_05` while the run's stage is 1, the second `ef_lim00_01` while its "aimed" flag (0x200) is up,
+  then (`Ov022_StepRunSequences`, `func_ov022_02094b80`) `_02` once the slot is ready (`Ov022_IsSlotReady`) and `_03`
+  when `_02` reports its end: `_02` a start, `_03` its loop. Its
   hits are not `cm.b`'s attacks (`Ov022_RunComboContacts` never runs during them): ov030's own code
   (`Ov030_EmitTimelineEffect`: a hit every 6 frames, its damage `Ov022_ScaleMoveDamage` with factor 1.23,
   1.17 for its other kind). Every player overlay makes its own moves' damage through

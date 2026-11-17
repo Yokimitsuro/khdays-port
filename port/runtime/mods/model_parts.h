@@ -580,6 +580,7 @@ inline std::map<const void *, std::vector<std::pair<bool, Mat>>> node_results; /
 inline const void *drawn_object = nullptr; // the render object being drawn: which actor's model
 inline const void *begun_object =
     nullptr; // the outermost render object begun, replaced or not (khdays_models_draw_end)
+inline const void *begun_resource = nullptr; // its model (NNSG3dResMdl), for KH2 effects' character roots
 // every render object the game draws, replaced or not, and the vblank it was last drawn: whether what is attached
 // to a hand shows, whatever the path that draws it
 inline std::unordered_map<KhdaysRef, u32> drawn_lately;
