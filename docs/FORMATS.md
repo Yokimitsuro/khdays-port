@@ -373,7 +373,9 @@ same layout's first effect, read only as far as its pictures and shapes.
   comes goes back to its loop's start (the frames between run without their spawners); one whose life is over goes.
   A repeating emitter runs until told to stop, then its layers stop looping and it ends when none is left -- KH2's
   own opening, hold and closing.
-- **A model**: its header at +0x10: u8 flags (bit 0 clear: depth written), offsets of its primitives, vertices and
+- **A model**: its header at +0x10: u8 flags (bit 0 clear: depth written; bit 1 clear: its back faces culled, every
+  `pppDrawMdl*` setting OMD_IN flag 0x10, which `MD_PACKET::send` draws `CULL_BACK`, PS3 0x5b746c, 0x6e6f34; front
+  counter-clockwise on the screen assumed, the RSX's default, `applyCullMode` 0x69e6ac setting none), offsets of its primitives, vertices and
   normals, the counts, at +0x16 its GS ALPHA byte and at +0x17 its FIX. Vertices are three s16; primitives come in
   packets `{u8, u8 kind, s16 count, 4 bytes, TEX0}`, kinds 0-2 triangles and 4-7 quads (a quad a strip: 0-1-2,
   1-3-2): RGBA per corner first, then the vertex numbers (+0xc a triangle's, +0x10 a quad's); 2, 6 and 7 are

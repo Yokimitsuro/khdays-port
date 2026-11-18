@@ -307,6 +307,7 @@ struct Running final {
     std::array<float, 3> colour{}; // the colour / 128
     float opacity = 1.0F;          // `opacity`: its line's
     bool root = false;             // `root`: at the nearest character's node ending `root_node`
+    bool own_root = false;         // `own`: that character only one standing at the model's place
     std::string root_node;
     std::array<float, 3> heading{}, last_place{};
     bool placed_once = false;
@@ -318,6 +319,10 @@ struct Running final {
     bool moved_once = false;  // its way measured from a move: the first taken at once
     float game_scale = 1.0F;  // the scale the game drew its model at when it began (game_base_scale)
     float facing_size = 1.0F; // `facing`'s: its element's size (its record's scale, or `size`), facing the camera
+    bool facing = false;      // `facing`: on a body, at its joint's place facing the camera (`body_place`)
+    fx::Place body_place{};   // that joint's place in the view and the projection, as last seen
+    // `facing` with the line's `turn` (turned so in its own axes) or `place` (moved so on KH2's world axes)
+    bool facing_turned = false, facing_placed = false;
     // the animation's more elements (`<animation> <element> after <steps>`), each started once its steps have passed
     // since this one started, drawn at the same place (`children`)
     std::vector<khdays::kh2_effects::Settings::Later> later;
@@ -336,10 +341,14 @@ std::vector<std::unique_ptr<Running>> ending;                    // their models
 unsigned generation = 1;                                         // the 3D list being built
 std::uint32_t seeds = 0;
 
+Matrix element_turn(const std::array<float, 3> &rotate);
+
 void draw_at(Running &r, const fx::Place &p)
 {
     const float units = khdays::kh2_effects::effect_units(p.view, r.scale * r.facing_size);
-    const kh2::EffectCamera camera = khdays::kh2_effects::facing_camera(p.view, p.projection, units);
+    kh2::EffectCamera camera = khdays::kh2_effects::facing_camera(p.view, p.projection, units);
+    if (r.facing_turned) // `facing` with the line's `turn`: turned so in its own axes, facing the camera
+        camera.world = element_turn(r.element.rotate);
     fx::advance(r.fx, r.clock, camera, r.draws);
     if (r.fx.done())
         r.draws.clear();
@@ -392,11 +401,16 @@ kh2::EffectElement adjusted(const kh2::EffectElement &el, const Model *owner, in
 void draw_on_body(Running &r);
 
 // `facing`: the element drawn facing the camera at the model's place (draw_at), its world axes or frame let go, at its
-// size (its element's scale's mean: the record's, or `size`; draw_at otherwise takes none of it).
-void face_camera(Running &r)
+// size (its element's scale's mean: the record's, or `size`; draw_at otherwise takes none of it). The line's own
+// `turn` and `place` taken (facing_place), its record's not.
+void face_camera(Running &r, const khdays::kh2_effects::ElementOptions &o)
 {
     r.on_world = r.on_object = r.along = false;
-    r.facing_size = (r.element.scale[0] + r.element.scale[1] + r.element.scale[2]) / 3.0F;
+    r.facing = true;
+    r.facing_turned = o.turned;
+    r.facing_placed = o.placed;
+    r.facing_size =
+        (std::fabs(r.element.scale[0]) + std::fabs(r.element.scale[1]) + std::fabs(r.element.scale[2])) / 3.0F;
     if (!(r.facing_size > 0.0F) || !std::isfinite(r.facing_size))
         r.facing_size = 1.0F;
 }
@@ -460,11 +474,13 @@ const std::vector<std::string> &character_nodes(const void *resource)
 }
 
 // The place of the node ending `suffix` (weapons' `_w_` nodes aside) of the character drawn in the last frames
-// nearest `near` (within 4 of the game's units), in the world. False: none.
-bool character_root(const std::array<float, 3> &near, const std::string &suffix, std::array<float, 3> &out)
+// nearest `near` (within 4 of the game's units), in the world; `own`: nearest across (x and z, Days's y up), within
+// half a unit. False: none.
+bool character_root(const std::array<float, 3> &near, const std::string &suffix, std::array<float, 3> &out,
+                    bool own = false)
 {
     const unsigned now = khdays_link_frame();
-    float best = 16.0F;
+    float best = own ? 0.25F : 16.0F;
     bool found = false;
     for (auto it = characters.begin(); it != characters.end();) {
         if (now - it->second.frame > 120U) {
@@ -484,7 +500,8 @@ bool character_root(const std::array<float, 3> &near, const std::string &suffix,
             if (i < c.placed.size() && c.placed[i]) {
                 float d = 0.0F;
                 for (std::size_t j = 0; j < 3; ++j)
-                    d += (c.nodes[i][j] - near[j]) * (c.nodes[i][j] - near[j]);
+                    if (!own || j != 1)
+                        d += (c.nodes[i][j] - near[j]) * (c.nodes[i][j] - near[j]);
                 if (d < best) {
                     best = d;
                     out = c.nodes[i];
@@ -495,6 +512,30 @@ bool character_root(const std::array<float, 3> &near, const std::string &suffix,
         }
     }
     return found;
+}
+
+// Where a `facing` element with `root` or the line's `place` faces the camera from, the model drawn at `p` under the
+// camera `camera` (the world to the view): the model's place or its character's root (`root`), moved by the line's
+// place on KH2's world axes at the model's size (as world_frame's), the model's turn and size kept.
+fx::Place facing_place(const Running &r, const fx::Place &p, const float camera[16])
+{
+    static constexpr Matrix identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    Matrix cam;
+    std::copy(camera, camera + 16, cam.begin());
+    Matrix model = fx::multiply(p.view, fx::inverse_affine(cam));
+    std::array<float, 3> root{};
+    if (r.root && character_root({model[12], model[13], model[14]}, r.root_node, root, r.own_root))
+        std::copy(root.begin(), root.end(), model.begin() + 12);
+    if (r.facing_placed) {
+        float metre = 0.0F;
+        const Matrix axes = khdays::kh2_effects::world_frame(model, identity, r.scale, metre);
+        for (std::size_t c = 0; c < 3; ++c)
+            for (std::size_t k = 0; k < 3; ++k)
+                model[12 + c] += r.element.translate[k] * khdays::kh2_effects::kDaysPerKh2 * axes[k * 4 + c];
+    }
+    fx::Place q = p;
+    q.view = fx::multiply(model, cam);
+    return q;
 }
 
 // An unbound effect at its model's place `p`: on a character (`body <element>`), on the model's frame, on KH2's world
@@ -512,7 +553,7 @@ void draw_placed(Running &r, const fx::Place &p)
         Matrix model = fx::multiply(p.view, fx::inverse_affine(cam));
         // `root`: at the nearest character's root instead (its world axes and size the model's)
         std::array<float, 3> root{};
-        if (r.root && character_root({model[12], model[13], model[14]}, r.root_node, root)) {
+        if (r.root && character_root({model[12], model[13], model[14]}, r.root_node, root, r.own_root)) {
             model[12] = root[0];
             model[13] = root[1];
             model[14] = root[2];
@@ -522,6 +563,8 @@ void draw_placed(Running &r, const fx::Place &p)
                              : r.along   ? khdays::kh2_effects::heading_frame(model, r.heading, r.scale, metre)
                                          : khdays::kh2_effects::world_frame(model, identity, r.scale, metre);
         draw_framed(r, frame, metre, cam, p);
+    } else if (r.facing && (r.root || r.facing_placed) && khdays_g3d_camera(camera)) {
+        draw_at(r, facing_place(r, p, camera));
     } else {
         draw_at(r, p);
     }
@@ -559,6 +602,7 @@ void draw_placed(Running &r, const fx::Place &p)
                 c->colour = it->options.coloured ? it->options.colour : r.colour;
                 c->opacity = it->options.opacity;
                 c->root = it->options.root;
+                c->own_root = it->options.own;
                 c->root_node = it->options.root_node;
                 if (it->options.loop)
                     if (auto looped = looped_block(*from, el, it->options)) {
@@ -566,11 +610,12 @@ void draw_placed(Running &r, const fx::Place &p)
                         c->once = true;
                     }
                 c->fx.set_upright(it->options.upright);
+                c->clock.skip = static_cast<unsigned>(it->options.skip);
                 c->owner = r.owner;
                 c->waiting_since = khdays_link_frame();
                 choose_placement(*c, el, r.owner != nullptr && r.owner->settings.world);
                 if (it->options.facing)
-                    face_camera(*c);
+                    face_camera(*c, it->options);
                 bind_to_body(*c, r.owner, it->element, from->relative(), p.view);
                 if (tracing())
                     khdays_log("kh2 effects: %s plays %s's later element %d of %s at frame %u", r.model.c_str(),
@@ -955,6 +1000,18 @@ bool weapon_points(const kh2::EffectElement &e, const std::string &weapon, unsig
     return true;
 }
 
+// An element's turn as KH2's ryj::PAX::MANAGER::bind takes it (kn::FMatrix::rotateXYZ: x, then y, then z); the axes'
+// signs as pppGetRotMatrixX's and the sceVu0 ones (FMATRIX44::getRotMatrix* are VMX code, not read).
+Matrix element_turn(const std::array<float, 3> &rotate)
+{
+    const float sx = std::sin(rotate[0]), cx = std::cos(rotate[0]), sy = std::sin(rotate[1]), cy = std::cos(rotate[1]),
+                sz = std::sin(rotate[2]), cz = std::cos(rotate[2]);
+    const Matrix rx{1, 0, 0, 0, 0, cx, sx, 0, 0, -sx, cx, 0, 0, 0, 0, 1};
+    const Matrix ry{cy, 0, -sy, 0, 0, 1, 0, 0, sy, 0, cy, 0, 0, 0, 0, 1};
+    const Matrix rz{cz, sz, 0, 0, -sz, cz, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    return fx::multiply(fx::multiply(rx, ry), rz);
+}
+
 // An element bound to a weapon's bone (its record's flag 1), placed as KH2's ryj::PAX::MANAGER::bind does each frame:
 // the bone's matrix after the element's own turn (kn::FMatrix::rotateXYZ: x, then y, then z) and place, its axes made
 // unit and sized by the element's scale; the effect's world in KH2's centimetres on the weapon's camera (`held`
@@ -965,14 +1022,8 @@ void place_bound(const kh2::EffectElement &e, const float bone_f[16], const floa
 {
     units = held > 0.0F ? held : metre * khdays::kh2_effects::kDaysPerKh2;
     camera = weapon_camera(view, projection, units);
-    // the element's turn and place on the bone (its frame's units: metres, KH2's centimetres x 0.01); the axes' signs
-    // as pppGetRotMatrixX's and the sceVu0 ones (FMATRIX44::getRotMatrix* are VMX code, not read)
-    const float sx = std::sin(e.rotate[0]), cx = std::cos(e.rotate[0]), sy = std::sin(e.rotate[1]),
-                cy = std::cos(e.rotate[1]), sz = std::sin(e.rotate[2]), cz = std::cos(e.rotate[2]);
-    const Matrix rx{1, 0, 0, 0, 0, cx, sx, 0, 0, -sx, cx, 0, 0, 0, 0, 1};
-    const Matrix ry{cy, 0, -sy, 0, 0, 1, 0, 0, sy, 0, cy, 0, 0, 0, 0, 1};
-    const Matrix rz{cz, sz, 0, 0, -sz, cz, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    Matrix local = fx::multiply(fx::multiply(rx, ry), rz);
+    // the element's turn and place on the bone (its frame's units: metres, KH2's centimetres x 0.01)
+    Matrix local = element_turn(e.rotate);
     for (std::size_t c = 0; c < 3; ++c)
         local[12 + c] = e.translate[c] * khdays::kh2_effects::kDaysPerKh2;
     Matrix bone{};
@@ -1134,7 +1185,8 @@ bool draw_bound(Running &r)
 }
 
 // An effect on a character (`body`): bound to the joint carrying its node as the body was drawn in the last frames,
-// ticked to the game's frame and drawn; the body unseen since, where it was last (its camera kept).
+// ticked to the game's frame and drawn; the body unseen since, where it was last (its camera kept). With `facing`, at
+// the joint's place facing the camera (draw_at), the joint's turn and the record's place not taken.
 void draw_on_body(Running &r)
 {
     const unsigned now = khdays_link_frame();
@@ -1147,15 +1199,29 @@ void draw_on_body(Running &r)
         std::copy(joint, joint + 16, bone.begin());
         // ryj::PAX::MANAGER::bind: the record's flag 4 keeps the bone's place alone, else its whole frame
         float size = metre;
-        const Matrix frame = (r.element.flags & 4U) != 0 ? khdays::kh2_effects::bone_place_frame(bone, size) : bone;
-        kh2::EffectCamera camera{};
-        float units = 1.0F;
-        place_bound(r.element, frame.data(), view, projection, size * r.scale, 0.0F, camera, units);
-        r.bound_view = camera;
-        r.units = units;
+        const Matrix frame = (r.element.flags & 4U) != 0 || r.facing
+                                 ? khdays::kh2_effects::bone_place_frame(bone, size)
+                                 : bone;
+        if (r.facing) {
+            Matrix cam;
+            std::copy(view, view + 16, cam.begin());
+            r.body_place.view = fx::multiply(frame, cam);
+            std::copy(projection, projection + 16, r.body_place.projection.begin());
+            r.units = 1.0F;
+        } else {
+            kh2::EffectCamera camera{};
+            float units = 1.0F;
+            place_bound(r.element, frame.data(), view, projection, size * r.scale, 0.0F, camera, units);
+            r.bound_view = camera;
+            r.units = units;
+        }
     }
     if (!(r.units > 0.0F)) // its body never seen
         return;
+    if (r.facing) {
+        draw_at(r, r.body_place);
+        return;
+    }
     fx::advance(r.fx, r.clock, r.bound_view, r.draws);
     if (r.fx.done())
         r.draws.clear();
@@ -1929,6 +1995,7 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                 }
                 r->opacity = o->second.opacity;
                 r->root = o->second.root;
+                r->own_root = o->second.own;
                 r->root_node = o->second.root_node;
                 khdays::kh2_effects::apply_options(given, o->second);
                 r->along = o->second.along;
@@ -1941,10 +2008,11 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                         r->once = true;
                     }
                 r->fx.set_upright(o->second.upright);
+                r->clock.skip = static_cast<unsigned>(o->second.skip);
             }
             r->element = adjusted(given, m, chosen_element, effects->relative());
             if (const auto o = m->settings.options.find(animation); o != m->settings.options.end() && o->second.facing)
-                face_camera(*r);
+                face_camera(*r, o->second);
             r->waiting_since = now;
             r->owner = m;
             r->weapon_index = weapon_index;

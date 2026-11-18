@@ -1373,7 +1373,7 @@ ef_brzg_2 1 kh2fx/BLIZZARD_3.mag turn 1.57 0 0 place 0 -50 0   # KH2's turn (rad
 ef_brzg_1 continues ef_brzg_0   # the effect ef_brzg_0 started runs on through ef_brzg_1
 ef_earl_2 ends ef_earl_1   # the effect ef_earl_1 started closes (its loops' ends played out); nothing drawn
 ef_brzr_3 3 kh2fx/BLIZZARD_2.mag after 0 unscaled   # that element at KH2's size, the game's scale taken out
-ef_brzg_2 25 kh2fx/N_CM040_BTL.a.us size 3 facing   # facing the camera (with `world` on), at its size
+ef_brzg_2 25 kh2fx/N_CM040_BTL.a.us size 3 facing   # facing the camera (with `world` on; the line's turn, place, root taken), at its size
 ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model moves (at most 360 degrees a second);
                                                   # removed when its animation ends
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
@@ -1473,6 +1473,38 @@ frame (`object_frame`, kh2_effects_fit.h: its axes KH2's turned half a turn abou
 out where the model was. Inferred, not traced: the Days model sits at the character's feet (its two quads' box is
 0.13-1.61 units above its origin) with the character's turn; not yet compared with KH2 on screen.
 
+**The appearing.** `ba/ef/appe.p.z/mdl/ef_appe_0` and `ba/ef/mg.p.z/mdl/ef_appe_1` (each its one 24-frame animation of
+that name; the same effect, `ef_appe_1` without the node `thorn2`) are both `M_EX920.a.us`'s (kh2_fifth) elements 0 and
+35, the maintainer's choice, at sizes 1 and `2 1 2` (thick, not tall), 150 and 100 cm above the character's root (`root
+own place 0 -150 0`, `-100`) and 4 steps in (`skip 4`). Element 0 (record 0: bone 0x4000, flag 3, 108 cm up, scale 1.52;
+a 29-step one-shot) faces the camera with its back to it (`facing`, `turn 0 3.14 0`), so its white disc (model 0, page
+0x3040, the one model of its block whose header leaves its back faces culled, docs/FORMATS.md) is not drawn, as in KH2
+seen from behind; element 35 (record 35: bone 0x4001, flag 0xb; 9 steps) starts with it (`after 0`) twice, the second
+mirrored on its x (`size -2 1 2`: a size under 0 mirrors that axis), upside down (`turn 0 0 3.14`), coloured 180842. A
+`facing` element takes its line's `turn` (in its own axes, toward the camera), `place` (on KH2's world axes) and `root`
+(`facing_place`), not its record's; on a `body` joint it is at the joint's place (`draw_on_body`). The warping character
+is hidden while the effect starts, so the nearest root within 4 units was the leader's (seen in game with `body`, bound
+once at the start): `own` takes only a character within half a unit across of the model's place, else the model's place.
+`Ov022_BuildEffectSlots` loads `appe` as the second effect context of an actor with flag bit 16 (by its uses the story's
+computer partner; inferred), which `Ov022_StartGroundEffect` plays once at its feet, sized 1.0/1.5/2.0 by model, when it
+enters state 0x1c and when `Ov022_StepStuckRespawnState` puts it beside the leader. `mg` is loaded for the other actors
+in Mission Mode only (`data_0204c240` bit 2), as slot 4 and the actor's sequence (`Ov022_RegisterSequence`);
+`func_ov022_0209d3a0` draws it at the actor, turned half a turn, while +0x694 bit 4 is up, which `Ov022_PlayHitFeedback`
+holds while flags2 bit 51 is (raised by `Ov022_SelectStunState` on the host when the link context's byte `+0xf + id` is
+not negative) and drops 6.0 later, its animation done. What that byte means in play is not known. `skip <steps>` (a
+line's option) runs that many steps undrawn at the effect's first frame (`fx::Clock::skip`, `fx::advance`), at its place
+then: M_EX990's record 1, used here before, needed `skip 4` to show before the character had reappeared.
+
+**Burning and shocked.** `ba/ef/s_burn.p.z/mdl/ef_burns` and `ba/ef/s_shock.p.z/mdl/electric` are the actor's charge
+entries 0 and 1 (`Ov022_StartCharge`; the enemies' own in `Ov107_Region_Init`). `Ov022_StepChargeEntries` runs
+entry 0 (`ef_burns`, 12 frames) while the actor's menu state is 7, and entry 1 while flags2 bit 49 or 50 is up:
+`electric00` with bit 49 alone, `electric01` with bit 50, once (its end drops the charge's released bit 0). Burning is
+`FIRE_3.mag`'s element 0 (kh2_fifth; Firaga's cast glow, KH2's on the weapon's tip 0x4003, flag 0x2a1, a 9-step
+emitter repeating by its data) at size 1.5; `electric00` `THUNDER_3.mag`'s element 0 (the same kind, 30 steps) at
+size 1.5, both `once` so they repeat until the game stops drawing them; `electric01` its element 4 (unbound, an
+18-step one-shot) at size 1. Each on the pelvis of the character's KH2 model (`body <element> Bip01_Pelvis`); a
+character without one (the enemies) has it where the game draws the model. Sizes and choices the maintainer's.
+
 **A prize's glow.** `ba/ef/re_h.p.z/mdl/ef_prize00` (its one animation `ef_prize00`) is element 5 of KH2's system PAX,
 `00effect.bar` (kh2_first, beside `obj/`; its one entry `syst`, type 0x12; `YS::EFFECT::GetSystemPax`), the
 maintainer's choice: KH2's starter of it was not found (no `GetSystemPax` caller passes id 5 near the call). Element 5
@@ -1563,7 +1595,8 @@ the node ending `<suffix>` (unsaid `_R`, the root: `roxas_R` ...; or `_tg`) of t
 nearest the model (within 4 units), not at the model's place. Every Days character's model has a `<name>_R` first
 node and a `<name>_tg` last one (weapons' `ro_w_tg_R` ... aside); the port keeps those models' nodes where each draw
 places them (`khdays_kh2_effects_model_node` from models.cpp's NODEDESC hook: the position matrix into the world by
-the camera, or FlushP's base), whatever model a mod draws for it.
+the camera, or FlushP's base), whatever model a mod draws for it. With `own`, only a character whose node is within
+half a unit of the model's place across (x and z) counts; none, the model's place.
 
 **Dual-wield Roxas's Limit.** `ba/ch/r2`'s three (ov049 and its copies ov068, ov087, ov104). `li_e0.p.z/mdl/ef_ro2_Limit1`
 (its animations in `li_ea0`) is a column rising from the model's place, about 1.7 units across and 52 up:

@@ -1,0 +1,10 @@
+# Burning (ef_burns, its 12-frame animation ef_burns) as KH2's own: FIRE_3.mag's element 0 (Firaga's cast glow,
+# record 0: KH2's on the weapon's tip, 0x4003, a 9-step emitter repeating by its data) at size 1.5 (the
+# maintainer's), on the pelvis of the character's KH2 model (`body 0 Bip01_Pelvis`; one without, an enemy's, where
+# the game draws the model), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+# The game runs it while the actor's menu state is 7 (Ov022_StepChargeEntries, entry 0); `once`: started once, not
+# at each loop of the animation, it repeats until the game stops drawing it and closes with KH2's loop end.
+switch kh2_models
+pax kh2fx/FIRE_3.mag
+body 0 Bip01_Pelvis
+ef_burns 0 size 1.5 once

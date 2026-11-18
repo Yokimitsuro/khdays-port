@@ -86,6 +86,7 @@ struct Clock final {
     unsigned frame = 0;
     bool started = false;
     double owed = 0.0; // a part step carried
+    unsigned skip = 0; // steps run undrawn at the first advance (`skip`)
 };
 void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
              std::vector<kh2::EffectDraw> &draws);

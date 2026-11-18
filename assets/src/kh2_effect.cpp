@@ -5145,6 +5145,18 @@ struct EffectInstance::State {
                         *out, corrected ? &depth : nullptr);
     }
 
+    // Whether a triangle (clip space, x and y up the screen) shows its back: clockwise on the screen, by the sign of
+    // its corners' x, y, w determinant (right with a corner behind the eye too). KH2 culls the back faces of a model
+    // whose header flag 2 is clear: pppDrawMdl3_0 (PS3 0x5b746c; every pppDrawMdl*) sets OMD_IN flag 0x10, and
+    // MD_PACKET::send (0x6e6f34) draws it CULL_BACK (RSX GL_BACK, RSXDeviceImpl::applyCullMode 0x69e6ac). Front
+    // counter-clockwise is assumed (RSX's default; the front face is not set there).
+    static bool back_facing(const std::array<float, 4> &a, const std::array<float, 4> &b, const std::array<float, 4> &c)
+    {
+        const float det = a[0] * (b[1] * c[3] - b[3] * c[1]) - a[1] * (b[0] * c[3] - b[3] * c[0]) +
+                          a[3] * (b[0] * c[1] - b[1] * c[0]);
+        return det < 0.0F;
+    }
+
     // a primitive's depth bucket, one of KH2's 256 (FUN_1404b42b0 and its kinds' twins): from its corners' mean
     // z / w, 0 the farthest; 0xff when it is too near or a corner is behind the eye, 0x100 (not drawn) when all are
     static int depth_bucket(const EffectPrimitive &p, const std::vector<std::array<float, 4>> &clip)
@@ -5181,7 +5193,8 @@ struct EffectInstance::State {
     // a model through `m` (FUN_1404b6860's work): its vertices (`own` when given: pppVtMime's blend), each
     // primitive's corner colour x `tint` (0x80 = 1 both), the request's flags and depth bytes, its ALPHA (0: the
     // model's), the UV scroll (texels) added; the primitives in the model's order or by depth, a draw a page; the
-    // corners' depth from `depth` when given (a pppKeZCrct's: correct_depth), the buckets' too
+    // corners' depth from `depth` when given (a pppKeZCrct's: correct_depth), the buckets' too. A model whose header
+    // flag 2 is clear shows its front alone (back_facing).
     void draw_model_with(const std::vector<std::array<float, 3>> *own, const EffectModel &model, const M4 &m,
                          const std::array<float, 4> &tint,
                          unsigned flags, std::uint8_t only, std::uint8_t always, std::uint16_t alpha, float su,
@@ -5216,6 +5229,7 @@ struct EffectInstance::State {
         }
         if (by_depth)
             std::stable_sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+        const bool one_sided = (model.flags & 2) == 0;
         std::uint64_t tex = ~0ull;
         for (const auto &[z, p] : order) {
             if (p->tex0 != tex) {
@@ -5237,16 +5251,17 @@ struct EffectInstance::State {
                 return vertex(clip[p->vertex[std::size_t(q)]], p->uv[std::size_t(q)][0] + du,
                               p->uv[std::size_t(q)][1] + dv, col);
             };
-            if (p->corners == 4) {
-                for (const int q : {0, 1, 2, 1, 3, 2})
+            const auto triangle = [&](int a, int b, int c, std::uint32_t key) {
+                if (one_sided && back_facing(clip[p->vertex[std::size_t(a)]], clip[p->vertex[std::size_t(b)]],
+                                             clip[p->vertex[std::size_t(c)]]))
+                    return;
+                for (const int q : {a, b, c})
                     d.triangles.push_back(corner(q));
-                d.triangle_keys.push_back(primitive * 2);
-                d.triangle_keys.push_back(primitive * 2 + 1);
-            } else {
-                for (const int q : {0, 1, 2})
-                    d.triangles.push_back(corner(q));
-                d.triangle_keys.push_back(primitive * 2);
-            }
+                d.triangle_keys.push_back(key); // its identity from tick to tick (submit's)
+            };
+            triangle(0, 1, 2, primitive * 2);
+            if (p->corners == 4)
+                triangle(1, 3, 2, primitive * 2 + 1);
         }
         if (!d.triangles.empty())
             out.push_back(std::move(d));

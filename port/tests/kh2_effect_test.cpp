@@ -400,6 +400,33 @@ void test_uv_scroll()
     expect(near(v.u, 1.5F), "a texel's scroll on a page two texels wide");
 }
 
+// a model whose header flag 2 is clear shows its front alone (KH2's CULL_BACK): of two triangles, the one
+// counter-clockwise on the screen (x and y up) drawn, the clockwise one not; with flag 2 set, both
+void test_back_faces_culled()
+{
+    MadeModel m;
+    m.vertices = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    MadePrimitive front, back;
+    for (int q = 0; q < 3; ++q) {
+        front.vertex[q] = std::uint16_t(q);
+        back.vertex[q] = std::uint16_t((3 - q) % 3); // 0, 2, 1
+    }
+    m.primitives = {front, back};
+    for (const std::uint8_t flags : {std::uint8_t(5), std::uint8_t(7)}) {
+        m.flags = flags;
+        MadeLayer L;
+        L.commands = placed(0x57, 0, 0, 0, 0, 0);
+        EffectInstance fx(block_of(made_block({L}, {m}, {}, 10, false)), 0, 1);
+        std::vector<EffectDraw> draws;
+        const auto v = first_corner(fx, draws);
+        if (flags == 5)
+            expect(draws.size() == 1 && draws[0].triangles.size() == 3 && near(draws[0].triangles[1].x, 10),
+                   "one-sided: the front triangle alone");
+        else
+            expect(draws.size() == 1 && draws[0].triangles.size() == 6 && near(v.x, 0), "two-sided: both triangles");
+    }
+}
+
 // a model's primitives in its own order, or (0x80: the key's byte 8, bit 0) in depth buckets, far first: the near
 // triangle (z 0) first in the model, the far one (z 1, w 1: bucket 0) second
 void test_primitive_order()
@@ -563,6 +590,7 @@ int main()
         test_vt_mime();
         test_textured_triangle();
         test_primitive_order();
+        test_back_faces_culled();
         test_uv_scroll();
         test_lightning();
         test_game_matrices();

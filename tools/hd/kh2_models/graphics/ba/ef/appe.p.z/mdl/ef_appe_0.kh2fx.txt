@@ -1,0 +1,13 @@
+# The story partner's appearing beside the leader (ef_appe_0, its animation ef_appe_0) as KH2's own, from M_EX920.a.us
+# (kh2_fifth), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The game loads it for
+# flag-bit-16 actors (Ov022_BuildEffectSlots) and plays it once at their feet when they warp (Ov022_StartGroundEffect).
+# mg.p.z's ef_appe_1, Mission Mode's copy, is the same. The maintainer's choice: element 0 (a 29-step one-shot) facing
+# the camera with its back to it (`turn 0 3.14 0`), and with it element 35 (9 steps), twice at once, the second mirrored
+# on its x (`size -2 1 2`), upside down (`turn 0 0 3.14`) coloured 180842, thick but not tall (`size 2 1 2`); 150 and
+# 100 cm above the root of the character standing at the model's place (`root own`: none there, the model's place; the
+# warping character is hidden then), 4 steps in.
+switch kh2_models
+pax kh2fx/M_EX920.a.us
+ef_appe_0 0 root own place 0 -150 0 turn 0 3.14 0 size 1 facing skip 4
+ef_appe_0 35 after 0 root own place 0 -100 0 turn 0 0 3.14 size 2 1 2 colour 180842 skip 4
+ef_appe_0 35 after 0 root own place 0 -100 0 turn 0 0 3.14 size -2 1 2 colour 180842 skip 4

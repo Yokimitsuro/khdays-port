@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools e62cbb16c872493fb0c5c89587fc746bbff23ec3f5ebb09750fdda570d92733e
+# tools 371347f6480d67c403cec5555293fd14f6a5f547651433fe8b614c3b7a02a821
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -160,6 +160,7 @@ kh2_fifth magic/BLIZZARD_3.mag
 kh2_fifth magic/CURE_1.mag
 kh2_fifth magic/CURE_2.mag
 kh2_fifth magic/CURE_3.mag
+kh2_fifth magic/FIRE_3.mag
 kh2_fifth magic/THUNDER_1.mag
 kh2_fifth magic/THUNDER_2.mag
 kh2_fifth magic/THUNDER_3.mag
@@ -191,6 +192,7 @@ kh2_fifth obj/B_EX400.mset
 kh2_fifth obj/F_TT150.mdlx
 kh2_fifth obj/F_TT160.mdlx
 kh2_fifth obj/GAMEOVER.mset
+kh2_fifth obj/M_EX920.a.us
 kh2_fifth obj/N_CM000_BTL.mdlx
 kh2_fifth obj/N_CM000_BTL.mset
 kh2_fifth obj/N_CM020_BTL.mdlx

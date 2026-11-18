@@ -97,6 +97,7 @@ EFFECTS = {
     "W_EX010_30.a.us": SIXTH,
     "W_EX010_P0.a.us": SIXTH,
     "W_EX010_W0.a.us": FIRST,
+    "M_EX920.a.us": FIFTH,  # the appearing (ef_appe_0, ef_appe_1): its elements 0 and 35
     "W_EH000.a.us": SIXTH,
     "W_EX200.a.us": SIXTH,
     "P_EX100.a.us": SIXTH,
@@ -116,6 +117,7 @@ EFFECTS = {
     "../magic/BLIZZARD_1.mag": FIFTH,  # Blizzard, Blizzara and Blizzaga
     "../magic/BLIZZARD_2.mag": FIFTH,
     "../magic/BLIZZARD_3.mag": FIFTH,
+    "../magic/FIRE_3.mag": FIFTH,  # its element 0 on a burning character (ef_burns)
 }
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")

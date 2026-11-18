@@ -26,31 +26,33 @@ using Matrix = kh2::EffectMatrix; // row vectors (g3d.h khdays_g3d_matrices)
 inline constexpr float kDaysPerKh2 = 0.01F;
 
 // <model>.kh2fx.txt: `pax <file>` (from the mods' root: a PAX, or a BAR holding one), optional `switch <key>` (a
-// hud_settings.h key: drawn while it is on) and `scale <k>`, and lines `<animation> <element> [<pax>]`: while the
-// model plays that animation (its joints', or by name a material animation's: a texture pattern, a colour or a texture
-// move, names.cpp read_material_animations), KH2's element of that number (of that
-// PAX, else the settings') is drawn in its place; an animation named by its file too, `<file>/anm/<animation>`, is
-// that pack's alone (packs sharing a name), and wins over its bare name. Lines `weapon <model> [<pax> [<element>]]` name the game's weapon
-// models (<file>/mdl/<model>) the effect goes with, each with its own PAX and element (else the settings' own and the
+// hud_settings.h key: drawn while it is on) and `scale <k>`, and lines `<animation> <element> [<pax>]`: while the model
+// plays that animation (its joints', or by name a material animation's: a texture pattern, a colour or a texture move,
+// names.cpp read_material_animations), KH2's element of that number (of that PAX, else the settings') is drawn in its
+// place; an animation named by its file too, `<file>/anm/<animation>`, is that pack's alone (packs sharing a name), and
+// wins over its bare name. Lines `weapon <model> [<pax> [<element>]]` name the game's weapon models
+// (<file>/mdl/<model>) the effect goes with, each with its own PAX and element (else the settings' own and the
 // animation's), or `none`: the game's effect with that weapon. An element KH2 binds to a bone (its record's flag 1) is
-// drawn on that bone of the mod's model drawn for the weapon; another goes with the weapon drawn last. A weapon's
-// swing trail instead says `trail <element>` and one or more `weapon` lines: while a mod's model is drawn for one of
-// them, KH2's trail element runs on its bones while the game's trail shows. A trail model holding several weapons'
-// trails names each weapon's shape last (`weapon <model> <pax> <element> <shape>`): each runs while its shape shows.
-// Lines `otherwise <pattern> [<pax> [<element>]]` name the game's other weapons (`*` any characters, `?` one): with
-// none of the `weapon` ones drawn lately but one of these, the element is drawn: one KH2 binds to a bone on the blade
-// the hand holding that weapon would hold a KH2 keyblade's by, another at the model's place facing the camera.
-// `otherwise *` alone: an unbound element with none of the `weapon` ones drawn, whatever is. `<animation> <element>
-// [<pax>] after <steps>` adds an element (of that PAX, else the first's) started that many of KH2's steps after the
-// animation's first, at the same place (0: with it); `at <frame>` instead when the game's animation reaches that
-// frame. An animation's line may also say `size <k>` (the element's scale k in place of its record's), `turn <x> <y>
-// <z>` (KH2's radians) and `place <x> <y> <z>` (KH2's centimetres, y down) in place of its record's, and `times <n>`
-// (n of it at one place, each its own seed: denser), `along` (on the world's axes turned the way the model moves,
-// KH2's +z ahead), `kill` (removed at once when its animation ends, not played out), `once` (started once, running
-// on through its animation's loops as a repeating one does), `loop [<from> <to>]` (loop_emitter: its emitter made
-// to repeat, its layers looping; implies `once`), `unscaled` (that element at
-// KH2's size: the scale the game draws the model at taken out, as the animation's `unscaled` line does for all) and
-// `facing` (facing the camera at the model's place, `world` or not, sized by its record or `size`).
+// drawn on that bone of the mod's model drawn for the weapon; another goes with the weapon drawn last. A weapon's swing
+// trail instead says `trail <element>` and one or more `weapon` lines: while a mod's model is drawn for one of them,
+// KH2's trail element runs on its bones while the game's trail shows. A trail model holding several weapons' trails
+// names each weapon's shape last (`weapon <model> <pax> <element> <shape>`): each runs while its shape shows. Lines
+// `otherwise <pattern> [<pax> [<element>]]` name the game's other weapons (`*` any characters, `?` one): with none of
+// the `weapon` ones drawn lately but one of these, the element is drawn: one KH2 binds to a bone on the blade the hand
+// holding that weapon would hold a KH2 keyblade's by, another at the model's place facing the camera. `otherwise *`
+// alone: an unbound element with none of the `weapon` ones drawn, whatever is. `<animation> <element> [<pax>] after
+// <steps>` adds an element (of that PAX, else the first's) started that many of KH2's steps after the animation's
+// first, at the same place (0: with it); `at <frame>` instead when the game's animation reaches that frame. An
+// animation's line may also say `size <k>` (the element's scale k in place of its record's; under 0 mirrored), `turn
+// <x> <y> <z>` (KH2's radians) and `place <x> <y> <z>` (KH2's centimetres, y down) in place of its record's, and `times
+// <n>` (n of it at one place, each its own seed: denser), `along` (on the world's axes turned the way the model moves,
+// KH2's +z ahead), `kill` (removed at once when its animation ends, not played out), `once` (started once, running on
+// through its animation's loops as a repeating one does), `loop [<from> <to>]` (loop_emitter: its emitter made to
+// repeat, its layers looping; implies `once`), `unscaled` (that element at KH2's size: the scale the game draws the
+// model at taken out, as the animation's `unscaled` line does for all) and `facing` (facing the camera at the model's
+// place, `world` or not, sized by its record or `size`; the line's `turn`, `place` and `root` taken, its record's not),
+// `skip <steps>` (started that many of KH2's steps in: its first frame shows step n), `own` (`root` only on a character
+// standing at the model's place).
 // `<animation> continues <first>`: when the model goes from <first>
 // to it, the effect <first> started runs on (its repeating emitters too), closing when that animation ends.
 // `<animation> ends <first>`: when the model goes from <first> to it, <first>'s effect closes (its repeating emitters'
@@ -83,8 +85,8 @@ struct Weapon final {
 // (removed at once when its animation ends, not played out).
 inline constexpr float kAlongTurnRate = 360.0F; // `along`'s degrees a second unless its line says (the maintainer's)
 struct ElementOptions final {
-    float size = 0.0F;            // over 0: the scale on each axis
-    std::array<float, 3> sizes{}; // `size <x> <y> <z>` (all over 0; size 0): the scale per axis
+    float size = 0.0F;            // not 0: the scale on each axis (under 0: mirrored)
+    std::array<float, 3> sizes{}; // `size <x> <y> <z>` (none 0, under 0 mirrored on it; size 0): the scale per axis
     bool turned = false, placed = false;
     std::array<float, 3> turn{}, place{};
     bool along = false, kill = false;
@@ -101,13 +103,17 @@ struct ElementOptions final {
     // the model's place; on KH2's world axes there (kh2_effects.cpp character_root)
     bool root = false;
     std::string root_node = "_R";
+    // `own`: `root`'s character only one standing at the model's place (within half a unit across, the game's), else
+    // the model's place (a character hidden then: not the nearest other)
+    bool own = false;
     bool upright = false; // `upright`: its camera-facing models drawn upright (EffectInstance::set_upright)
+    int skip = 0;         // `skip <steps>`: started that many of KH2's steps in, the first drawn the next
 };
 inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
 {
-    if (o.size > 0.0F)
+    if (o.size != 0.0F)
         e.scale = {o.size, o.size, o.size};
-    else if (o.sizes[0] > 0.0F)
+    else if (o.sizes[0] != 0.0F)
         e.scale = o.sizes;
     if (o.turned)
         e.rotate = o.turn;
@@ -438,7 +444,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
     const long element = whole_number(word[1]);
     static const std::set<std::string> option_words{"after", "at",     "size",    "turn",     "place",
                                                     "times", "along",  "kill",    "once",     "loop",
-                                                    "colour", "opacity", "root",     "upright", "unscaled", "facing"};
+                                                    "colour", "opacity", "root",     "upright", "unscaled", "facing",
+                                                    "skip",  "own"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -466,8 +473,9 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             if (!number(frame) || frame < 0.0F)
                 bad = "`<animation> <element> [<pax>] at <frame>`, the frame the game's animation's, from 0";
         } else if (k == "size") {
-            if (!number(o.size) || !(o.size > 0.0F))
-                bad = "`size <k>` or `size <x> <y> <z>`, each over 0 (its scale in place of its record's)";
+            if (!number(o.size) || o.size == 0.0F)
+                bad = "`size <k>` or `size <x> <y> <z>`, each not 0 (its scale in place of its record's; under 0 "
+                      "mirrored)";
             // two more numbers: one a axis
             char *end = nullptr;
             if (bad.empty() && i < word.size())
@@ -475,8 +483,9 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             if (end != nullptr && end != word[i].c_str() && *end == '\0') {
                 o.sizes[0] = o.size;
                 o.size = 0.0F;
-                if (!number(o.sizes[1]) || !number(o.sizes[2]) || !(o.sizes[1] > 0.0F) || !(o.sizes[2] > 0.0F))
-                    bad = "`size <x> <y> <z>`, three numbers over 0 (its scale on each axis; z an element's length)";
+                if (!number(o.sizes[1]) || !number(o.sizes[2]) || o.sizes[1] == 0.0F || o.sizes[2] == 0.0F)
+                    bad = "`size <x> <y> <z>`, three numbers not 0 (its scale on each axis, under 0 mirrored on it; z "
+                          "an element's length)";
             }
         } else if (k == "turn" || k == "place") {
             auto &to = k == "turn" ? o.turn : o.place;
@@ -519,6 +528,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             o.root = true;
             if (i < word.size() && !word[i].empty() && word[i][0] == '_')
                 o.root_node = word[i++];
+        } else if (k == "own") {
+            o.own = true;
         } else if (k == "upright") {
             o.upright = true;
         } else if (k == "opacity") {
@@ -528,6 +539,12 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             o.facing = true;
         } else if (k == "unscaled") {
             o.unscaled = true;
+        } else if (k == "skip") {
+            const long steps = i < word.size() ? whole_number(word[i++]) : -1;
+            if (steps < 0)
+                bad = "`skip <steps>`, from 0 (KH2's steps, 30 a second, the effect starts that far in)";
+            else
+                o.skip = static_cast<int>(steps);
         } else if (k == "times") {
             times = i < word.size() ? whole_number(word[i++]) : -1;
             if (times < 1)
@@ -535,11 +552,14 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
         } else {
             bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
                   "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
-                  "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`";
+                  "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`, "
+                  "`skip <steps>`, `own`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)
         bad = "`after <steps>` or `at <frame>`, not both";
+    if (bad.empty() && o.own && !o.root)
+        bad = "`own` with `root` (its character only one standing at the model's place)";
     if (!bad.empty()) {
         problems.push_back(at + "write " + bad);
         return;

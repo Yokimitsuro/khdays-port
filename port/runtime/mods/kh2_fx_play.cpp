@@ -279,6 +279,8 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
     if (clock.started)
         ticks =
             steps_for(now >= clock.frame ? now - clock.frame : 1U, clock.owed); // the count started again: one frame
+    else
+        ticks += clock.skip;
     clock.started = true;
     clock.frame = now;
     for (unsigned i = 0; i < ticks; ++i) {

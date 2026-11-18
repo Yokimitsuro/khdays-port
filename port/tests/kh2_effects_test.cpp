@@ -280,6 +280,18 @@ void settings()
     }
     problems.clear();
     {
+        const Settings mirrored =
+            read_settings("pax kh2fx/M_EX920.a.us\nef_appe_0 35 after 0 size -2 1 2\nef_appe_0 35 after 0 size -1\n",
+                          problems);
+        kh2::EffectElement axis, all;
+        khdays::kh2_effects::apply_options(axis, mirrored.later.at("ef_appe_0")[0].options);
+        khdays::kh2_effects::apply_options(all, mirrored.later.at("ef_appe_0")[1].options);
+        expect(problems.empty() && near(axis.scale[0], -2.0F) && near(axis.scale[1], 1.0F) &&
+                   near(axis.scale[2], 2.0F) && near(all.scale[1], -1.0F),
+               "a size under 0: mirrored on that axis");
+    }
+    problems.clear();
+    {
         const Settings tinted = read_settings("pax kh2fx/W_EX010.a.us\ncolour 32d8ff\ntrail 4\nweapon w\nro_x 31 colour 800000\n"
                                               "ro_y 32 colour 12345\ncolour blue\n",
                                               problems);
@@ -339,6 +351,29 @@ void settings()
         expect(problems.empty() && holy.options.at("ef_ro2_Limit2_1").upright &&
                    holy.options.count("ef_ro2_Limit2_2") == 0,
                "`upright`: a line's camera-facing models drawn upright");
+        problems.clear();
+    }
+    {
+        const Settings skipped = read_settings(
+            "pax kh2fx/M_EX990.a.us\nef_appe_0 1 skip 4\nef_appe_0 2 after 3 skip 2\nef_appe_1 1\n", problems);
+        expect(problems.empty() && skipped.options.at("ef_appe_0").skip == 4 &&
+                   skipped.later.at("ef_appe_0")[0].options.skip == 2 && skipped.options.count("ef_appe_1") == 0,
+               "`skip <steps>`: a line's element started that many steps in");
+        problems.clear();
+        static_cast<void>(read_settings("pax kh2fx/M_EX990.a.us\nef_appe_0 1 skip\nef_appe_1 1 skip -2\n", problems));
+        expect(problems.size() == 2, "`skip` without a number from 0 is a problem");
+        problems.clear();
+        const Settings rooted = read_settings("pax kh2fx/M_EX920.a.us\nef_appe_0 0 root own place 0 -150 0 turn 0 3.14 0 "
+                                           "size 1 facing skip 4\nef_appe_0 35 after 0 root own\n",
+                                           problems);
+        const auto &first = rooted.options.at("ef_appe_0");
+        expect(problems.empty() && first.root && first.own && first.facing && first.turned && first.placed &&
+                   near(first.place[1], -150.0F) && near(first.turn[1], 3.14F) && first.root_node == "_R" &&
+                   rooted.later.at("ef_appe_0")[0].options.own,
+               "`root own`: the root of the character at the model's place, with `facing`'s turn and place");
+        static_cast<void>(read_settings("pax kh2fx/M_EX920.a.us\nef_appe_0 0 own\n", problems));
+        expect(problems.size() == 1 && problems[0].find("`own` with `root`") != std::string::npos,
+               "`own` without `root` is a problem");
         problems.clear();
     }
     const Settings looping = read_settings(
