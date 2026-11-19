@@ -354,6 +354,15 @@ void settings()
         problems.clear();
     }
     {
+        const Settings framed = read_settings(
+            "pax kh2fx/al00.map\nhexa 5 frame place 0 0 -45.5 turn -1.5708 0 0 size 0.47 0.47 0.01\nhexa_2 5\n",
+            problems);
+        expect(problems.empty() && framed.options.at("hexa").frame && framed.options.at("hexa").sizes[2] == 0.01F &&
+                   framed.options.count("hexa_2") == 0,
+               "`frame`: a line's element on the game model's own frame");
+        problems.clear();
+    }
+    {
         const Settings skipped = read_settings(
             "pax kh2fx/M_EX990.a.us\nef_appe_0 1 skip 4\nef_appe_0 2 after 3 skip 2\nef_appe_1 1\n", problems);
         expect(problems.empty() && skipped.options.at("ef_appe_0").skip == 4 &&

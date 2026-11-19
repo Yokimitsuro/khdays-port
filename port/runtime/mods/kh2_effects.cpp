@@ -50,6 +50,17 @@ bool tracing()
     return on;
 }
 
+// KHDAYS_TRACE_KH2FX=2: also each model drawn that has no settings, when it is first drawn and again after it went
+// unseen (what the game draws that no .kh2fx.txt replaces)
+bool tracing_unreplaced()
+{
+    static const bool on = [] {
+        const char *v = std::getenv("KHDAYS_TRACE_KH2FX");
+        return v != nullptr && std::strcmp(v, "2") == 0;
+    }();
+    return on;
+}
+
 // A model's settings (<model>.kh2fx.txt), read once: its own PAX and each `weapon` line's (null: none, or
 // `none`: the game's effect with that weapon).
 struct Model final {
@@ -98,6 +109,7 @@ const Model *model_of(const void *resource)
         std::unique_ptr<Model> model;
         std::size_t matched = 0;
         bool other = false;
+        unsigned last = 0; // the game's frame it was last drawn (tracing_unreplaced), 0 never
     };
     static std::unordered_map<std::string, Known> known;
     const char *file = nullptr;
@@ -183,6 +195,13 @@ const Model *model_of(const void *resource)
     }
     if (k.other)
         others_drawn[k.name] = khdays_link_frame();
+    if (k.model == nullptr && tracing_unreplaced()) {
+        const unsigned now = khdays_link_frame();
+        if (k.last == 0 || now - k.last > 120U)
+            khdays_log("kh2 effects: frame %u: drawn with no .kh2fx.txt: %s (%s)", now,
+                       k.name.empty() ? "a model not named" : k.name.c_str(), key);
+        k.last = now == 0U ? 1U : now;
+    }
     return k.model.get();
 }
 
@@ -291,7 +310,7 @@ struct Running final {
     // closes, `on_weapon` once the weapon has been found, its last camera kept
     bool bound = false, on_weapon = false;
     bool on_blade = false;  // bound to the holder's blade (blade_camera): one of the game's `otherwise` weapons
-    bool on_object = false; // bound to the object itself (bone 0x4000), no `weapon` lines: on the model's frame
+    bool on_object = false; // bound to its object (bone 0x4000), no `weapon` lines, or `frame`: on the model's frame
     bool on_world = false;  // on KH2's world axes at the model's place (world_frame): see world_placed
     // on a character's joint carrying the game node `body_node` (`body`), `body` the character's render object; with
     // the settings' `body <node>` one per character (its key in `live`), drawn as each 3D list closes (bound_view its
@@ -318,7 +337,7 @@ struct Running final {
     unsigned turned_at = 0;
     bool moved_once = false;  // its way measured from a move: the first taken at once
     float game_scale = 1.0F;  // the scale the game drew its model at when it began (game_base_scale)
-    float facing_size = 1.0F; // `facing`'s: its element's size (its record's scale, or `size`), facing the camera
+    float facing_size = 1.0F; // draw_at's: `facing`'s (its record's scale, or `size`), else its line's `size`
     bool facing = false;      // `facing`: on a body, at its joint's place facing the camera (`body_place`)
     fx::Place body_place{};   // that joint's place in the view and the projection, as last seen
     // `facing` with the line's `turn` (turned so in its own axes) or `place` (moved so on KH2's world axes)
@@ -400,19 +419,43 @@ void choose_placement(Running &r, const kh2::EffectElement &el, bool world)
 kh2::EffectElement adjusted(const kh2::EffectElement &el, const Model *owner, int number, const std::string &pax);
 void draw_on_body(Running &r);
 
+// `frame`: an element drawn on the game model's own frame (object_frame), its place and full turn, whatever its
+// record (`along` takes the model's +z alone, so a roll about it, a hexagon stood on a wall, is lost).
+void on_model_frame(Running &r, const khdays::kh2_effects::ElementOptions &o)
+{
+    if (o.frame) {
+        r.on_object = true;
+        r.on_world = r.along = false;
+    }
+}
+
+// The size an element drawn facing the camera at the model's place (draw_at) is drawn at: its element's scale's mean
+// (the record's, or `size`; draw_at draws at one scale).
+void take_size(Running &r)
+{
+    r.facing_size =
+        (std::fabs(r.element.scale[0]) + std::fabs(r.element.scale[1]) + std::fabs(r.element.scale[2])) / 3.0F;
+    if (!(r.facing_size > 0.0F) || !std::isfinite(r.facing_size))
+        r.facing_size = 1.0F;
+}
+
+// A line's `size` drawn where the element faces the camera at the model's place too (draw_at takes no record's
+// scale otherwise: an unbound element, a .dpx's, without `world`).
+void take_line_size(Running &r, const khdays::kh2_effects::ElementOptions &o)
+{
+    if (o.size != 0.0F || o.sizes[0] != 0.0F)
+        take_size(r);
+}
+
 // `facing`: the element drawn facing the camera at the model's place (draw_at), its world axes or frame let go, at its
-// size (its element's scale's mean: the record's, or `size`; draw_at otherwise takes none of it). The line's own
-// `turn` and `place` taken (facing_place), its record's not.
+// size (take_size). The line's own `turn` and `place` taken (facing_place), its record's not.
 void face_camera(Running &r, const khdays::kh2_effects::ElementOptions &o)
 {
     r.on_world = r.on_object = r.along = false;
     r.facing = true;
     r.facing_turned = o.turned;
     r.facing_placed = o.placed;
-    r.facing_size =
-        (std::fabs(r.element.scale[0]) + std::fabs(r.element.scale[1]) + std::fabs(r.element.scale[2])) / 3.0F;
-    if (!(r.facing_size > 0.0F) || !std::isfinite(r.facing_size))
-        r.facing_size = 1.0F;
+    take_size(r);
 }
 void bind_to_body(Running &r, const Model *owner, int number, const std::string &pax, const Matrix &view);
 
@@ -614,6 +657,8 @@ void draw_placed(Running &r, const fx::Place &p)
                 c->owner = r.owner;
                 c->waiting_since = khdays_link_frame();
                 choose_placement(*c, el, r.owner != nullptr && r.owner->settings.world);
+                on_model_frame(*c, it->options);
+                take_line_size(*c, it->options);
                 if (it->options.facing)
                     face_camera(*c, it->options);
                 bind_to_body(*c, r.owner, it->element, from->relative(), p.view);
@@ -2011,6 +2056,10 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                 r->clock.skip = static_cast<unsigned>(o->second.skip);
             }
             r->element = adjusted(given, m, chosen_element, effects->relative());
+            if (const auto o = m->settings.options.find(animation); o != m->settings.options.end()) {
+                on_model_frame(*r, o->second);
+                take_line_size(*r, o->second);
+            }
             if (const auto o = m->settings.options.find(animation); o != m->settings.options.end() && o->second.facing)
                 face_camera(*r, o->second);
             r->waiting_since = now;

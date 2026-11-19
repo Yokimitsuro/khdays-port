@@ -39,7 +39,8 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
         target.write_bytes(name.encode())
         pages = places[archive] / "remastered" / "obj" / name
         pages.mkdir(parents=True)
-        (pages / "-0.dds").write_bytes(f"{name} 0".encode())
+        for n in models.EFFECT_PAGES.get(name, range(1)):
+            (pages / f"-{n}.dds").write_bytes(f"{name} {n}".encode())
     return first, fifth, sixth
 
 
@@ -71,6 +72,9 @@ class Models(unittest.TestCase):
             # KH2's effect files into kh2fx/, their HD pages under their stem, named by the effect models' settings
             self.assertEqual((mod / "kh2fx/W_EX010.a.us").read_bytes(), b"W_EX010.a.us")
             self.assertEqual((mod / "kh2fx/W_EX010/-0.dds").read_bytes(), b"W_EX010.a.us 0")
+            # a room's PAX's pages renumbered from -0 (EFFECT_PAGES)
+            self.assertEqual((mod / "kh2fx/al00/-0.dds").read_bytes(), b"../map/al00.map 114")
+            self.assertEqual((mod / "kh2fx/al00/-2.dds").read_bytes(), b"../map/al00.map 116")
             hits = (mod / "graphics/ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit.kh2fx.txt").read_text(encoding="utf-8")
             self.assertIn("pax kh2fx/W_EX010.a.us", hits)
             for source in (models.SETTINGS / "graphics").rglob("*"):
@@ -130,6 +134,62 @@ class Models(unittest.TestCase):
             with self.assertRaises(SystemExit) as stop:
                 models.make(first, fifth, sixth, root / "mod2", recom)
             self.assertIn("holds no texcommon.dpd", str(stop.exception))
+
+    def test_kh1_files(self):
+        # KH1's into kh1fx/: texcommon.dpd's block (from 0x10, its size from +0xc) with its 2x pages renumbered by
+        # tbp, an effect's .dpx (a part of its file) with its pages named by their pixels' offset in that file
+        def picture(tbp: int) -> bytes:
+            return struct.pack("<8H", tbp, 0x3D40, 2, 0x13, 0, 0, 64, 64).ljust(32, b"\0")
+
+        lists = struct.pack("<I", 0) + struct.pack("<3I", 2, 0x20, 0x40) + struct.pack("<3I", 0, 0, 0)
+        block = (b"\x96\0\0\0" + lists).ljust(0x20, b"\0") + picture(0x3640) + picture(0x3600)
+        common = bytes(12) + struct.pack("<I", 0x50000000 | len(block) // 16) + block + bytes(0x40)
+        directory = struct.pack("<4I", 0x82, 0, 0, 1) + struct.pack("<3I", 0x38, 0, 0).ljust(32, b"\0")
+        dpx = directory + struct.pack("<2I", 1, 0x38) + block
+
+        def parts(part: int) -> bytes:  # the .dpx at 0x80 as part `part` of a file of parts
+            starts = [0x60] * part + [0x80, 0x80 + len(dpx), 0x200]
+            return struct.pack(f"<{len(starts) + 1}I", len(starts) - 1, *starts).ljust(0x80, b"\0") + dpx + b"model"
+
+        def room(part: int) -> bytes:  # likewise as entry `part` of a room's .bin, (offset, size) pairs from 0x10
+            pairs = [(0x70, 4)] * part + [(0x80, len(dpx)), (0x80 + len(dpx), 5)]
+            table = struct.pack("<I", len(pairs)).ljust(0x10, b"\0") + b"".join(struct.pack("<2I", *p) for p in pairs)
+            return table.ljust(0x80, b"\0") + dpx + b"model"
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first, fifth, sixth = collection(root)
+            kh1 = root / "kh1_first.hed_out"
+            (kh1 / "original").mkdir(parents=True)
+            (kh1 / "original" / models.KH1_COMMON).write_bytes(common)
+            (kh1 / "remastered" / models.KH1_COMMON).mkdir(parents=True)
+            for pixels in (0x40, 0x60):  # the block's pictures' pixels (+0x20 past each), the block at 0x10
+                (kh1 / "remastered" / models.KH1_COMMON / f"-{0x10 + pixels:x}.dds").write_bytes(b"%x" % pixels)
+            for file, (archive, part) in models.KH1_EFFECTS.items():
+                folder = root / f"{archive}.hed_out"
+                (folder / "original").mkdir(parents=True, exist_ok=True)
+                (folder / "original" / file).write_bytes(room(part) if file.endswith(".bin") else parts(part))
+                (folder / "remastered" / file).mkdir(parents=True)
+                for pixels in (0x78, 0x98):  # in the .dpx, which starts at 0x80
+                    (folder / "remastered" / file / f"-{0x80 + pixels:x}.dds").write_bytes(b"%x" % pixels)
+            kh1s = sorted({kh1, *(root / f"{a}.hed_out" for a, _ in models.KH1_EFFECTS.values())})
+            mod = root / "mod"
+            models.make(first, fifth, sixth, mod, kh1=kh1s)
+            self.assertEqual((mod / "kh1fx/texcommon.dpd").read_bytes(), block)
+            self.assertEqual((mod / "kh1fx/texcommon/-0.dds").read_bytes(), b"60")  # tbp 0x3600 first
+            self.assertEqual((mod / "kh1fx/texcommon/-1.dds").read_bytes(), b"40")
+            for file in models.KH1_EFFECTS:
+                stem = Path(file).stem
+                self.assertEqual((mod / f"kh1fx/{stem}.dpx").read_bytes(), dpx)
+                self.assertEqual((mod / f"kh1fx/{stem}/-0.dds").read_bytes(), b"98")
+                self.assertEqual((mod / f"kh1fx/{stem}/-1.dds").read_bytes(), b"78")
+            with self.assertRaises(SystemExit) as stop:
+                models.make(first, fifth, sixth, root / "mod2", kh1=[kh1])
+            self.assertIn("--kh1 lacks", str(stop.exception))
+            (kh1 / "original" / models.KH1_COMMON).write_bytes(bytes(0x40))
+            with self.assertRaises(SystemExit) as stop:
+                models.make(first, fifth, sixth, root / "mod2", kh1=kh1s)
+            self.assertIn("is not KH1's texcommon.dpd", str(stop.exception))
 
     def test_a_missing_file_is_named(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -307,7 +367,11 @@ class Models(unittest.TestCase):
 
     def test_wiring(self):
         self.assertIn(
-            ("kh2_models.py", ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}"]), setup.HD_MENU_TOOLS
+            (
+                "kh2_models.py",
+                ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}", "--kh1", "{kh1}", "{kh1_third}"],
+            ),
+            setup.HD_MENU_TOOLS,
         )
         self.assertIn("tools/hd/kh2_models.py", installer.TOOLS)
         self.assertEqual(
@@ -318,6 +382,9 @@ class Models(unittest.TestCase):
         for name, archive in models.SOURCES.items():
             self.assertIn(f"obj/{name}", inputs[f"kh2_{archive}"])
         self.assertIn(models.RECOM_COMMON, inputs["Recom"])
+        self.assertIn(models.KH1_COMMON, inputs["kh1_first"])
+        for file, (archive, _) in models.KH1_EFFECTS.items():
+            self.assertIn(file, inputs[archive])
 
 
 if __name__ == "__main__":

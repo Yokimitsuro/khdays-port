@@ -1,0 +1,9 @@
+# A critical hit (ef_crit00, its one 15-frame animation ef_crit00) as KINGDOM HEARTS's own, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The game loads critical.p.z as every actor's
+# effect slot 2 (Ov022_BuildEffectSlots); which hit plays it is not traced. The maintainer's choice: KH1's
+# xw_di_5000.wpn's .dpx (its part 0, at 0x80; kh1_first) element 2 (block 0, emitter 2: no records, so unbound, facing
+# the camera at the model's place), at size 2 (a line's `size` taken there too). It draws KH1's resident pictures
+# (kh1fx/texcommon.dpd).
+switch kh2_models
+pax kh1fx/xw_di_5000.dpx
+ef_crit00 2 size 2

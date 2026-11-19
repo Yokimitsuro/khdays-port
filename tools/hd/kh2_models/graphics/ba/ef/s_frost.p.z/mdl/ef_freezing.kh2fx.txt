@@ -1,0 +1,9 @@
+# A frozen character (ef_freezing, its one 15-frame animation ef_freezing) as KH2's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov022_StartCharge registers s_frost as the actor's charge entry
+# 2, which Ov022_StepChargeEntries animates while its menu state is 3 (frozen: inferred from its use); the enemies' copy
+# is loaded in Ov107_Region_Init. The maintainer's choice: N_CM040_BTL.a.us's element 9 (record 9, effect number 8;
+# kh2_fifth), a 45-step one-shot KH2 binds to the object (flag 1, bone 0x4000), at its record's place and size, made to
+# repeat (`loop`, which implies `once`) while the game draws the model, closing with KH2's loop end when it stops.
+switch kh2_models
+pax kh2fx/N_CM040_BTL.a.us
+ef_freezing 9 loop

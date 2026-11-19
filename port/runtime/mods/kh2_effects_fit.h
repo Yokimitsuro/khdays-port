@@ -108,6 +108,9 @@ struct ElementOptions final {
     bool own = false;
     bool upright = false; // `upright`: its camera-facing models drawn upright (EffectInstance::set_upright)
     int skip = 0;         // `skip <steps>`: started that many of KH2's steps in, the first drawn the next
+    // `frame`: on the game model's own frame as the game draws it (object_frame: its heading and its roll about z,
+    // Scene_DrawNode's angleY and angleX), as an element bound to its object
+    bool frame = false;
 };
 inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
 {
@@ -445,7 +448,7 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
     static const std::set<std::string> option_words{"after", "at",     "size",    "turn",     "place",
                                                     "times", "along",  "kill",    "once",     "loop",
                                                     "colour", "opacity", "root",     "upright", "unscaled", "facing",
-                                                    "skip",  "own"};
+                                                    "skip",  "own",     "frame"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -532,6 +535,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             o.own = true;
         } else if (k == "upright") {
             o.upright = true;
+        } else if (k == "frame") {
+            o.frame = true;
         } else if (k == "opacity") {
             if (!number(o.opacity) || !(o.opacity >= 0.0F && o.opacity <= 1.0F))
                 bad = "`opacity <k>`, k from 0 to 1 (times its alpha)";
@@ -553,7 +558,7 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
                   "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
                   "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`, "
-                  "`skip <steps>`, `own`";
+                  "`skip <steps>`, `own`, `frame`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)

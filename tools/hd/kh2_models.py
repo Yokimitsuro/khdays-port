@@ -1,11 +1,11 @@
 """KH2's models over Days' characters: the models, motions and HD pictures from the player's own copy of KINGDOM
 HEARTS HD 1.5+2.5 ReMIX, with the port's settings for them (bone mappings, motions, cloth) from kh2_models/
-beside this tool, and Re:Chain of Memories' resident effect pictures for its effects (recomfx/). Nothing of the
-games is in the repository; each file is copied as the collection holds it, Re:COM's unwrapped from its header.
-docs/KH2_MODELS.md, "In the HD pack".
+beside this tool, and Re:Chain of Memories' and KINGDOM HEARTS's effects with their resident pictures (recomfx/,
+kh1fx/). Nothing of the games is in the repository; each file is copied as the collection holds it, Re:COM's and
+KH1's unwrapped from their headers. docs/KH2_MODELS.md, "In the HD pack".
 
     python tools/hd/kh2_models.py <kh2_first.hed_out> <kh2_fifth.hed_out> <kh2_sixth.hed_out> [--recom
-        <Recom.hed_out>] [--mod "HD PACK"]
+        <Recom.hed_out>] [--kh1 <kh1_first.hed_out> <kh1_third.hed_out>] [--mod "HD PACK"]
 """
 
 import argparse
@@ -118,7 +118,11 @@ EFFECTS = {
     "../magic/BLIZZARD_2.mag": FIFTH,
     "../magic/BLIZZARD_3.mag": FIFTH,
     "../magic/FIRE_3.mag": FIFTH,  # its element 0 on a burning character (ef_burns)
+    "../map/al00.map": FIFTH,  # a room (a BAR holding one PAX): its element 5 for the hexagon (hexa)
 }
+# An effect file whose HD pages are not all its PAX's (a room's: its map's, sky's and radar's too): the PAX's, in its
+# order, renumbered from -0 (al00.map's -114 to -116, seen: its pictures' shapes, at 2x, and what they show).
+EFFECT_PAGES = {"../map/al00.map": range(114, 117)}
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")
 RIKU_FILES = ("P_EH000.mset", "P_EH000.mdlx", "W_EH000.mset", "W_EH000.mdlx")
@@ -283,33 +287,78 @@ def recom_unwrapped(source: Path, name: str) -> bytes:
     sys.exit(f"kh2_models: {source} holds no {name} in its table: extract it again from your 1.5+2.5 ReMIX")
 
 
+def block_pages(data: bytes, block: int) -> list[int]:
+    """The offsets in `data` of the pixels of each HD picture's first picture of the {0x96} block at `block`, in the
+    port's numbering (kh2_effects_fit.h hd_numbers): its pictures by tbp, a page one HD picture unless a picture lies
+    over another of it."""
+    u32 = lambda o: struct.unpack_from("<I", data, o)[0]  # noqa: E731
+    at = block + 4
+    at += 4 + 4 * u32(at)  # its emitters' list, then its pictures'
+    pictures = []
+    for k in range(u32(at)):
+        o = block + u32(at + 4 + 4 * k)
+        tbp, _, _, _, x, y, w, h = struct.unpack_from("<8H", data, o)
+        pictures.append((tbp, x, y, w, h, o + 0x20))
+    out: list[int] = []
+    page: list = []
+    for p in sorted(pictures, key=lambda p: p[0]):
+        over = any(
+            p[1] < q[1] + q[3] and q[1] < p[1] + p[3] and p[2] < q[2] + q[4] and q[2] < p[2] + p[4] for q in page
+        )
+        if not page or page[0][0] != p[0] or over:
+            page = []
+            out.append(p[5])
+        page.append(p)
+    return out
+
+
 def recom_pages(dpx: bytes) -> list[int]:
-    """The offsets of the pixels of each HD picture's first picture in a .dpx, in the port's numbering
-    (kh2_effects_fit.h hd_numbers): block by block, a block's pictures by tbp, a page one HD picture unless a
-    picture lies over another of it."""
+    """The offsets of the pixels of each HD picture's first picture in a .dpx, in the port's numbering: block by
+    block (block_pages)."""
     u32 = lambda o: struct.unpack_from("<I", dpx, o)[0]  # noqa: E731
     count = u32(0xC)
     blocks = [u32(0x14 + 32 * count + 4 * k) for k in range(u32(0x10 + 32 * count))]
-    out = []
-    for block in blocks:
-        at = block + 4
-        u32(at)  # its emitters' list, then its pictures'
-        at += 4 + 4 * u32(at)
-        pictures = []
-        for k in range(u32(at)):
-            o = block + u32(at + 4 + 4 * k)
-            tbp, _, _, _, x, y, w, h = struct.unpack_from("<8H", dpx, o)
-            pictures.append((tbp, x, y, w, h, o + 0x20))
-        page: list = []
-        for p in sorted(pictures, key=lambda p: p[0]):
-            over = any(
-                p[1] < q[1] + q[3] and q[1] < p[1] + p[3] and p[2] < q[2] + q[4] and q[2] < p[2] + p[4] for q in page
-            )
-            if not page or page[0][0] != p[0] or over:
-                page = []
-                out.append(p[5])
-            page.append(p)
-    return out
+    return [pixels for block in blocks for pixels in block_pages(dpx, block)]
+
+
+# KINGDOM HEARTS's files (docs/FORMATS.md, "KINGDOM HEARTS's effects"), in kh1_first. Its resident pictures,
+# texcommon.dpd: a 16-byte header (+0xc the block's size in 16 bytes, its low 28 bits; the top nibble's 5 not known),
+# the block at 0x10, its HD pages -<hex>.dds (2x) named by the file's offset of each page's first picture's pixels.
+# An effect file's parts: +0 their count, then their offsets (the last the end); a room's .bin: +0 the count, from
+# 0x10 (offset, size) pairs. A part's HD pages are named likewise. Each effect: its archive and its part.
+KH1_COMMON = "texcommon.dpd"
+KH1_EFFECTS = {
+    "xw_di_5000.wpn": ("kh1_first", 0),  # its .dpx (at 0x80): the critical hit (ef_crit00, element 2)
+    "pp00_02.bin": ("kh1_third", 5),  # its first .dpx (at 0x1bddd0): the splash (ef_shibuki, element 2)
+}
+
+
+def kh1_common(source: Path) -> bytes:
+    """KH1's texcommon.dpd's block, its header checked."""
+    data = source.read_bytes()
+    size = (struct.unpack_from("<I", data, 0xC)[0] & 0xFFFFFFF) * 16 if len(data) >= 0x14 else 0
+    if size == 0 or 0x10 + size > len(data) or data[0x10:0x14] != b"\x96\0\0\0":
+        sys.exit(f"kh2_models: {source} is not KH1's texcommon.dpd: extract it again from your 1.5+2.5 ReMIX")
+    return data[0x10 : 0x10 + size]
+
+
+def kh1_part(source: Path, part: int) -> tuple[int, bytes]:
+    """Part `part` of a KH1 file of parts or room's .bin (its offset, its bytes), a .dpx (its directory's 0x82 or
+    0x83) checked."""
+    data = source.read_bytes()
+    count = struct.unpack_from("<I", data, 0)[0] if len(data) >= 4 else 0
+    room = source.suffix == ".bin"
+    table = 0x10 + 8 * count if room else 8 + 4 * count
+    if part < count < 64 and table <= len(data):
+        if room:
+            start, size = struct.unpack_from("<2I", data, 0x10 + 8 * part)
+            end = start + size
+        else:
+            start, end = struct.unpack_from("<2I", data, 4 + 4 * part)
+        end = min(end, len(data))
+        if table <= start < end and struct.unpack_from("<I", data, start)[0] in (0x82, 0x83):
+            return start, data[start:end]
+    sys.exit(f"kh2_models: {source} holds no effect as its part {part}: extract it again from your 1.5+2.5 ReMIX")
 
 
 def put(source: Path, target: Path) -> None:
@@ -319,8 +368,36 @@ def put(source: Path, target: Path) -> None:
     shutil.copyfile(source, target)
 
 
-def make(first: Path, fifth: Path, sixth: Path, mod: Path, recom: Path | None = None) -> None:
+def kh1_files(folders: list[Path], mod: Path) -> None:
+    """KH1's resident pictures and KH1_EFFECTS' .dpx, with their HD pages, into the mod's kh1fx/, from the
+    archives' folders (`kh1_<x>.hed_out`)."""
+    archives = {f.name.removesuffix(".hed_out"): f for f in folders}
+    missing = sorted({"kh1_first", *(a for a, _ in KH1_EFFECTS.values())} - archives.keys())
+    if missing:
+        sys.exit(f"kh2_models: --kh1 lacks {missing[0]}.hed_out: extract it from your 1.5+2.5 ReMIX")
+    kh1 = archives["kh1_first"]
+    source = kh1 / "original" / KH1_COMMON
+    put(source, mod / "kh1fx" / "texcommon.dpd")
+    block = kh1_common(source)
+    (mod / "kh1fx" / "texcommon.dpd").write_bytes(block)
+    for n, pixels in enumerate(block_pages(block, 0)):
+        put(kh1 / "remastered" / KH1_COMMON / f"-{0x10 + pixels:x}.dds", mod / "kh1fx" / "texcommon" / f"-{n}.dds")
+    for file, (archive, part) in KH1_EFFECTS.items():
+        kh1 = archives[archive]
+        source, stem = kh1 / "original" / file, Path(file).stem
+        put(source, mod / "kh1fx" / f"{stem}.dpx")
+        start, dpx = kh1_part(source, part)
+        (mod / "kh1fx" / f"{stem}.dpx").write_bytes(dpx)
+        for n, pixels in enumerate(recom_pages(dpx)):
+            put(kh1 / "remastered" / file / f"-{start + pixels:x}.dds", mod / "kh1fx" / stem / f"-{n}.dds")
+
+
+def make(
+    first: Path, fifth: Path, sixth: Path, mod: Path, recom: Path | None = None, kh1: list[Path] | None = None
+) -> None:
     archives = {FIRST: first, FIFTH: fifth, SIXTH: sixth}
+    if kh1:
+        kh1_files(kh1, mod)
     if recom is not None:
         source = recom / "original" / RECOM_COMMON
         put(source, mod / "recomfx" / "texcommon.dpd")
@@ -359,6 +436,10 @@ def make(first: Path, fifth: Path, sixth: Path, mod: Path, recom: Path | None = 
         file = Path(name).name
         put(archives[archive] / "original" / "obj" / name, mod / "kh2fx" / file)
         pages = archives[archive] / "remastered" / "obj" / name
+        if name in EFFECT_PAGES:
+            for n, number in enumerate(EFFECT_PAGES[name]):
+                put(pages / f"-{number}.dds", mod / "kh2fx" / file.split(".")[0] / f"-{n}.dds")
+            continue
         for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
             put(page, mod / "kh2fx" / file.split(".")[0] / page.name)
     for source in sorted((SETTINGS / "graphics").rglob("*")):
@@ -382,9 +463,12 @@ def main() -> None:
     p.add_argument("fifth", type=Path, help="kh2_fifth.hed_out")
     p.add_argument("sixth", type=Path, help="kh2_sixth.hed_out")
     p.add_argument("--recom", type=Path, help="Recom.hed_out: Re:Chain of Memories' resident effect pictures")
+    p.add_argument(
+        "--kh1", type=Path, nargs="+", help="kh1_first.hed_out kh1_third.hed_out: KINGDOM HEARTS's pictures and effects"
+    )
     p.add_argument("--mod", default="HD PACK")
     a = p.parse_args()
-    make(a.first, a.fifth, a.sixth, HERE.parents[1] / "mods" / a.mod, a.recom)
+    make(a.first, a.fifth, a.sixth, HERE.parents[1] / "mods" / a.mod, a.recom, a.kh1)
 
 
 if __name__ == "__main__":

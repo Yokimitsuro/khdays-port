@@ -28,6 +28,8 @@ namespace {
 constexpr const char *kCommon = "kh2fx/texcommon.dpd"; // KH2's effect/texcommon.dpd: the pictures it keeps resident
 // Re:Chain of Memories' (EFFECT/0001/EF0001.EFF from its 0x40-byte header: KH1's twelve pictures, at tbp 0xc00 lower)
 constexpr const char *kRecomCommon = "recomfx/texcommon.dpd";
+// KINGDOM HEARTS's (texcommon.dpd from its 16-byte header: the same twelve pictures at KH1's own tbp, 0x3600-0x37e0)
+constexpr const char *kKh1Common = "kh1fx/texcommon.dpd";
 constexpr std::uint32_t kPaxEntry = 0x12; // a BAR's PAX (obj/<weapon>.a.us)
 
 // `relative`'s HD pages' folder: kh2fx/<its name up to the first dot>
@@ -157,7 +159,9 @@ std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why)
 
 std::string common_file(const std::string &relative)
 {
-    return relative.rfind("recomfx/", 0) == 0 ? kRecomCommon : kCommon;
+    if (relative.rfind("recomfx/", 0) == 0)
+        return kRecomCommon;
+    return relative.rfind("kh1fx/", 0) == 0 ? kKh1Common : kCommon;
 }
 
 std::unique_ptr<Effects> Effects::load(const std::string &relative, const char *log, std::string &why)

@@ -1376,6 +1376,8 @@ ef_brzr_3 3 kh2fx/BLIZZARD_2.mag after 0 unscaled   # that element at KH2's size
 ef_brzg_2 25 kh2fx/N_CM040_BTL.a.us size 3 facing   # facing the camera (with `world` on; the line's turn, place, root taken), at its size
 ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model moves (at most 360 degrees a second);
                                                   # removed when its animation ends
+hexa 5 frame               # on the game model's own frame as the game draws it (its heading and its roll), as a
+                           # bound object's: `along` takes the model's +z alone
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
 lift 0 87.5                # element 0 raised 87.5 of KH2's centimetres (on the world's or the model's axes)
 scale 2 0.355              # element 2 (of any of the PAXes) sized x 0.355, its place kept (likewise)
@@ -1391,7 +1393,8 @@ effect block and its emitter. The
 pictures it cuts come from the file and from KH2's resident ones, `kh2fx/texcommon.dpd` (the KH2 Prizes mod's copy
 in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<n>.dds` and `kh2fx/texcommon/`.
 Re:Chain of Memories' effects, under `recomfx/`, draw from that game's resident pictures instead,
-`recomfx/texcommon.dpd` and `recomfx/texcommon/` (docs/FORMATS.md; the HD tool's `--recom`).
+`recomfx/texcommon.dpd` and `recomfx/texcommon/` (docs/FORMATS.md; the HD tool's `--recom`), and KINGDOM HEARTS's,
+under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD tool's `--kh1`).
 
 The port (`port/runtime/mods/kh2_effects.cpp`, sharing `kh2_fx_play.cpp` with the corridors) takes the model's
 draw when it plays an animation its settings name (its joints', or a texture pattern's by name), leaves its shapes
@@ -1504,6 +1507,57 @@ emitter repeating by its data) at size 1.5; `electric00` `THUNDER_3.mag`'s eleme
 size 1.5, both `once` so they repeat until the game stops drawing them; `electric01` its element 4 (unbound, an
 18-step one-shot) at size 1. Each on the pelvis of the character's KH2 model (`body <element> Bip01_Pelvis`); a
 character without one (the enemies) has it where the game draws the model. Sizes and choices the maintainer's.
+
+**Frozen.** `ba/ef/s_frost.p.z/mdl/ef_freezing` (its one 15-frame animation `ef_freezing`) is the actor's charge entry 2
+(`Ov022_StartCharge`), which `Ov022_StepChargeEntries` animates while its menu state is 3 (frozen: inferred from its
+use); the enemies' copy is loaded in `Ov107_Region_Init`. It plays `N_CM040_BTL.a.us`'s element 9 (record 9, effect
+number 8; kh2_fifth), the maintainer's choice: a 45-step one-shot KH2 binds to the object (flag 1, bone 0x4000), drawn
+on the model's frame at its record's place and size. Made to repeat (`loop`, implying `once`), it runs while the game
+draws the model and closes with KH2's loop end when the game stops (`ryj::EFFECT::loop_end`).
+
+**A critical hit.** `ba/ef/critical.p.z/mdl/ef_crit00` (its one 15-frame animation `ef_crit00`) is every actor's effect
+slot 2 (`Ov022_BuildEffectSlots`); which hit plays it is not traced. It plays KINGDOM HEARTS's `xw_di_5000.wpn`'s `.dpx`
+(part 0, at 0x80; `kh1fx/xw_di_5000.dpx`) element 2, the maintainer's choice: block 0's emitter 2, with no records
+unbound, facing the camera at the model's place, at size 2 (`size 2`). Such an element is drawn by `draw_at`, which
+takes no record's scale; a line's `size` is taken there (`take_line_size`, its axes' mean), as `facing`'s is: before, it
+was not, so the effect kept its own size whatever the line said. Its shapes draw KH1's resident pictures (tbp 0x3760,
+`kh1fx/texcommon/-5.dds`).
+
+**A splash.** `ba/ef/sh.p.z/mdl/ef_shibuki` (its one 15-frame animation `ef_shibuki`) is the object
+`Ov022_SetUpDustEffect` builds from `sh.p.z` for an actor whose flags hold bit 36 (beside its nine `ag.p.z` blocks);
+which moment plays it is not traced. It plays KINGDOM HEARTS's room `pp00_02.bin`'s first `.dpx` (kh1_third; its entry
+5, at 0x1bddd0; `kh1fx/pp00_02.dpx`) element 2, the maintainer's choice: block 1's emitter 0, with no records unbound,
+at its own size, on KH2's world axes turned to the game model's +z (`world`, `along`, the model standing still): the
+game turns its splash model by where the character crossed the water, and the splash turns with it (camera-facing it
+kept one turn); 10 cm up (`place 0 -10 0`), as its ring lies flat at its origin and went partly through the ground: a crown of water and a flat ring spreading over the ground to
+about 2.6 metres across, with two small sprays, all from its own pictures (tbp 0x3820-0x3940); gone by frame 30.
+
+**Hexagons.** `ba/ef/hx.p.z/mdl/hexa` (its one 24-frame animation `hexa`: seven flat 0.6-unit quads in a hexagonal
+cluster 1.42 units across, lying at its origin, each an 8x8 light-blue hexagon picture whose alpha its BMA0 fades in
+and out; its material white, no vertex colours) is an actor's effect E, which `Ov022_BuildEffectSlots` loads when the
+slot table's byte 0 is MODE_SPECIAL; which moment plays it is not traced. It plays KH2's room `map/al00.map`
+(kh2_fifth; a BAR whose one PAX is its entry 11) element 5, the maintainer's choice: block 1's emitter 0, its record
+unbound (flags 0, scale 1), a one-shot of about 20 steps: seven hexagons (its page 0x3080, each about 100 cm across, the
+cluster 302 by 271 cm) over a faint plate, with texcommon's 0x2a00 sparks. The game's pool slots are drawn by
+`Scene_DrawNode`, which turns a slot's node by its heading (`angleY`, slot +0x80, `Ov022_DispatchSpawnRecord`'s) and,
+when not 0, a roll about its own z (`angleX`, +0x82; who sets it for these slots not traced): the roll stands the
+hexagons on a wall. `along` turns an element by the model's +z alone, which a roll about z keeps level, so the wall's
+tilt was lost; the line's `frame` draws it on the model's own frame as drawn (`object_frame`, as an element bound to
+its object), the same axes as `along`'s on a floor. KH2's hexagons lie in the element's xy plane but tip 10-28 cm
+out of it frame by frame; flattened on z (`size ... 0.01`) and turned a quarter about x (`turn -1.5708 0 0`; a turn
+past it, -1.75, slanted them 10 degrees on floors and walls alike) they lie on the model's ground plane. Sized x 0.8
+(`size 0.8 0.8 0.01`, the maintainer's; 0.47 would match Days's cluster, 142 cm against KH2's 302, a model unit KH2's
+metre on this frame) and coloured as
+Days's picture (`colour 475d80`: its alpha-weighted 142 186 255 times 128/255; the material's texture matrix, flag
+0x1fc5, scales its 8x8 picture 2x, mirrored and repeated, over each 0.6-unit quad). A line's `place` is not scaled by
+its `size` (`place_bound` scales a point on the element's axes, turns it, then places it), so the maintainer's `place
+0 0 -80`, which put the cluster's centre (element (0, -65, 0)) at (0, 0, -14.9) at full size, became `place 0 0
+-67` at 0.8. The game draws its hexagons smaller on floors than on walls (seen in game without KH2 models; not
+traced: its slots' scale is 1 on each axis, `Ov022_SetupAnimationSlots`, and no other writer of it was found); KH2's
+player draws the element alike under both frames (a floor's and a wall's: 142 cm, flat). The maintainer's choice is
+one size: the line's `unscaled` divides the game's scale at the draw out (`game_base_scale`), `place` with it. A room's HD pages are
+its map's, sky's and radar's too: `EFFECT_PAGES` in `tools/hd/kh2_models.py` names the PAX's (al00.map's `-114` to
+`-116`, told by their shapes at 2x and what they show) and renumbers them from `-0`.
 
 **A prize's glow.** `ba/ef/re_h.p.z/mdl/ef_prize00` (its one animation `ef_prize00`) is element 5 of KH2's system PAX,
 `00effect.bar` (kh2_first, beside `obj/`; its one entry `syst`, type 0x12; `YS::EFFECT::GetSystemPax`), the

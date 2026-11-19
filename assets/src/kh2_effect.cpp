@@ -296,6 +296,12 @@ EffectBlock read_effect_block(const std::uint8_t *data, std::size_t size, std::s
         r.need(at + o + 12, std::size_t(n) * 2);
         for (std::uint32_t k = 0; k < n; ++k)
             v.vertices.push_back(r.u16(at + o + 12 + 2 * std::size_t(k)));
+        // KINGDOM HEARTS's xw_di_5000.wpn names model 1 of a block of one, its 121 vertices model 0's (130): taken as
+        // counted from 1 when the one before holds them all (inferred from that file alone)
+        if (v.model == b.models.size() && v.model > 0 &&
+            std::all_of(v.vertices.begin(), v.vertices.end(),
+                        [&](std::uint16_t i) { return i < b.models[v.model - 1].vertices.size(); }))
+            --v.model;
         if (v.model >= lists[3].size())
             fail("a vertex list of a model not there");
         b.vertex_lists.push_back(std::move(v));

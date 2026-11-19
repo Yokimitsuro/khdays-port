@@ -1,0 +1,20 @@
+# Hexagons (hexa, its one 24-frame animation hexa: seven flat 0.6-unit quads in a hexagonal cluster 1.42 units across,
+# lying at its origin, each an 8x8 hexagon picture in light blue fading in and out) as KH2's own,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov022_BuildEffectSlots loads
+# hx.p.z as an actor's effect E when the slot table's byte 0 is MODE_SPECIAL; which moment plays it is not traced.
+# The maintainer's choice: map/al00.map's PAX (kh2_fifth) element 5 (block 1, emitter 0; its record unbound, flags 0),
+# on the game model's own frame as the game draws it (`frame`: Scene_DrawNode turns a pool slot by its heading,
+# angleY at +0x80, and a roll about its z, angleX at +0x82, which stands it on a wall; `along` takes +z alone and
+# lost the roll), turned a quarter about x (`turn`: its hexagons' plane onto the model's ground), flattened on its z
+# (KH2's hexagons tip 10-28 cm out of it, frame by frame). Sized x 0.8 on x and y (the maintainer's; KH2's cluster of
+# seven hexagons is 302 cm across on its x, Days's 142: x 0.47 would match it) and coloured as Days's: its colour its picture's (alpha-weighted 142 186 255, its
+# material white, no vertex colours, its BMA0 alpha alone), x 128/255: `colour 475d80`. `place` is not scaled by
+# `size` (place_bound: scaled, turned, then placed): the maintainer's `place 0 0 -80` put the cluster's centre (its
+# middle hexagon, element (0, -65, 0)) at (0, 0, -14.9) at full size; at 0.8 the same centre needs `place 0 0 -67`.
+# The game draws them smaller on floors than on walls (seen in game, the maintainer; cause not traced: its slots' scale
+# is 1 on each axis, Ov022_SetupAnimationSlots); the maintainer's choice is one size: the game's scale taken out
+# (`unscaled`: G3D's base scale at the draw divided out).
+# Its pictures: its own page 0x3080 and texcommon's 0x2a00.
+switch kh2_models
+pax kh2fx/al00.map
+hexa 5 frame place 0 0 -67 turn -1.5708 0 0 size 0.8 0.8 0.01 colour 475d80 unscaled

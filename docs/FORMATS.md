@@ -342,6 +342,20 @@ same layout's first effect, read only as far as its pictures and shapes.
   effect's own HD pages are `<name>_dpx<hex>.dds` alone (twice the size), named by the offset of the page's first
   picture's pixels in the `.dpx`; the HD tool puts them as `recomfx/EF<n>/-<n>.dds` in the port's order
   (`recom_pages`, as `hd_numbers`).
+- **KINGDOM HEARTS's effects** (kh1_first, kh1_third): `texcommon.dpd` is a 16-byte header, +0xc the block's size in 16 bytes
+  (its low 28 bits: 0x225f, the top nibble's 5 not known), and the block at 0x10: the twelve pictures above at KH1's
+  own tbps. Its HD pages are `-<hex>.dds` (twice the size), named by the file's offset of each page's first picture's
+  pixels; all nine match the port's numbering by tbp. An effect may sit in a file of parts: `xw_di_5000.wpn` opens
+  with a count (2) and the parts' offsets (0x80, 0x8580; then 0xe500, past the file's 0xe490 end), its `.dpx` part 0
+  (directory 0x82, nine elements in two blocks) and a weapon model after; its HD pages are named by the offset in that
+  whole file (`-4f80.dds`: the `.dpx`'s 0x4f00 + 0x80). Its block 1's vertex list names model 1 of a block of one,
+  its 121 vertex numbers model 0's (130 vertices): the reader takes such a list as counted from 1 (inferred from that
+  file alone). A room's `.bin` (e.g. kh1_third's `pp00_02.bin`) opens with a count, 12 zero bytes and (offset, size)
+  pairs from 0x10; of 23 rooms seen, the 18 with ten entries (nine in `pp00_02.bin`) hold a `.dpx` as entries 5 and 7
+  but two of them (`di00_01`, `pi00_01`) not as 7, and rooms with five or seven entries have no entry 7: which entry
+  holds the effects is not known, so `KH1_EFFECTS` names it per file. Its HD pages are named by the offset in the
+  whole `.bin`. The port keeps them under `kh1fx/` (`texcommon.dpd` unwrapped, `texcommon/-<n>.dds`; the HD tool's
+  `--kh1`, `KH1_EFFECTS`), and effects there draw KH1's resident pictures at their own tbps (`common_file`).
 - **An emitter's header** (its first 0x110 bytes): +0x00-0x7f the eight corners of its box (x, y, z, 1 each), +0x80
   its own place, +0x90 its turn (three ints, 0x10000 a turn), +0xa0 its size per axis. PS3 `pppSetMatrix` makes a
   matrix of them (the turn by `pppGetRotMatrixXYZ`: x, then y, then z; each row times its size; the place) and puts

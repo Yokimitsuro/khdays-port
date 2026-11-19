@@ -400,6 +400,24 @@ void test_uv_scroll()
     expect(near(v.u, 1.5F), "a texel's scroll on a page two texels wide");
 }
 
+// a vertex list naming the model one past the block's (KINGDOM HEARTS's xw_di_5000.wpn): read as counted from 1 when
+// the one before holds its vertices, else refused
+void test_vertex_list_counted_from_one()
+{
+    MadeLayer L;
+    L.commands = placed(0x57, 0, 0, 0, 0, 0);
+    MadeVertexList fits{1, {0, 1, 2}}, past{1, {0, 1, 3}};
+    const auto block = block_of(made_block({L}, {triangle(1, 0, 0)}, {fits}, 10, false));
+    expect(block->vertex_lists.size() == 1 && block->vertex_lists[0].model == 0, "model 1 of one read as model 0");
+    bool refused = false;
+    try {
+        static_cast<void>(block_of(made_block({L}, {triangle(1, 0, 0)}, {past}, 10, false)));
+    } catch (const std::runtime_error &) {
+        refused = true;
+    }
+    expect(refused, "a vertex past model 0's: refused");
+}
+
 // a model whose header flag 2 is clear shows its front alone (KH2's CULL_BACK): of two triangles, the one
 // counter-clockwise on the screen (x and y up) drawn, the clockwise one not; with flag 2 set, both
 void test_back_faces_culled()
@@ -591,6 +609,7 @@ int main()
         test_textured_triangle();
         test_primitive_order();
         test_back_faces_culled();
+        test_vertex_list_counted_from_one();
         test_uv_scroll();
         test_lightning();
         test_game_matrices();

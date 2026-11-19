@@ -45,7 +45,8 @@ std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why);
 // A PAX of the mods (`relative`, kh2fx/<file>: a PAX, or a BAR whose entry of type 0x12 is one) with the pictures
 // KH2 keeps resident (kh2fx/texcommon.dpd), and their HD pages kh2fx/<stem>/-<n>.dds -- the stem the file's name
 // up to its first dot; one a page, in the order of a block's pictures' pages (their tbp, ascending). A Re:Chain of
-// Memories .dpx (recomfx/<file>) plays with that game's resident pictures, recomfx/texcommon.dpd (common_file()).
+// Memories .dpx (recomfx/<file>) plays with that game's resident pictures, recomfx/texcommon.dpd, and a KINGDOM
+// HEARTS one (kh1fx/<file>) with KH1's, kh1fx/texcommon.dpd (common_file()).
 std::string common_file(const std::string &relative);
 class Effects final {
 public:
