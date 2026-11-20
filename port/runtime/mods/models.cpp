@@ -1234,15 +1234,19 @@ void read_playing(const void *render_obj)
     playing.clear();
     materials_playing.clear();
     materials_paths.clear();
+    materials_frames.clear();
     if (render_obj == nullptr)
         return;
-    u32 mat = 0; // anmMat (+0x08): the material animations, the eyes' pattern among them
+    u32 mat = 0;  // anmMat (+0x08): the material animations, the eyes' pattern among them (NNSG3dAnmObj, as anmJnt's)
     std::memcpy(&mat, static_cast<const unsigned char *>(render_obj) + 0x08, 4);
     each_linked(mat, 0x10U, 0x14U, [&](KhdaysRef at) {
         u32 anm = 0;
+        s32 frame = 0;
         std::memcpy(&anm, KHDAYS_W(at + 8U), 4);
+        std::memcpy(&frame, KHDAYS_W(at), 4);
         materials_playing.push_back(animation_name(anm));
         materials_paths.push_back(animation_path(anm));
+        materials_frames.push_back(static_cast<float>(frame) / 4096.0F);
         return true;
     });
     u32 obj = 0;
@@ -2035,6 +2039,7 @@ extern "C" int khdays_models_draw_placed(const char *path, const float place[16]
     playing.clear();
     materials_playing.clear();
     materials_paths.clear();
+    materials_frames.clear();
     saved_joints.clear();
     node_matrix.assign(1, kIdentity);
     std::copy(place, place + 16, node_matrix[0].begin());

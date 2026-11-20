@@ -300,14 +300,13 @@ void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDr
 {
     const bool hd = khdays_textures_hd() != 0;
     for (const kh2::EffectDraw &d : draws) {
-        if (d.screen) // the screen behind as its picture: not drawn by the port yet
-            continue;
-        const int id = d.tex0 != 0 ? effects.page(block, d.tex0, hd, trace, colour != nullptr) : -1;
+        // the screen behind as its picture (the 3D drawn the frame before: KHDAYS_G3D_EFFECT_SCREEN), else its page
+        const int id = d.tex0 != 0 && !d.screen ? effects.page(block, d.tex0, hd, trace, colour != nullptr) : -1;
         if (d.tex0 != 0 && id < 0)
             continue; // its picture not made: not drawn as bare colour
-        const uint32_t flags = (d.depth_write ? KHDAYS_G3D_EFFECT_DEPTH_WRITE : 0u) |
-                               (d.depth_only ? KHDAYS_G3D_EFFECT_DEPTH_ONLY : 0u) |
-                               (d.depth_test ? 0u : KHDAYS_G3D_EFFECT_NO_DEPTH_TEST);
+        const uint32_t flags =
+            (d.depth_write ? KHDAYS_G3D_EFFECT_DEPTH_WRITE : 0u) | (d.depth_only ? KHDAYS_G3D_EFFECT_DEPTH_ONLY : 0u) |
+            (d.depth_test ? 0u : KHDAYS_G3D_EFFECT_NO_DEPTH_TEST) | (d.screen ? KHDAYS_G3D_EFFECT_SCREEN : 0u);
         for (std::size_t t = 0; t + 2 < d.triangles.size(); t += 3) {
             KhdaysG3dClipVertex tri[3];
             for (std::size_t k = 0; k < 3; ++k) {
@@ -324,7 +323,7 @@ void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDr
                 o.g = g * 63.0F;
                 o.b = b * 63.0F;
                 o.a = e.a * opacity;
-                o.s = e.u * 16384.0F; // the page as a mod model's 1024 x 1024 texture
+                o.s = e.u * 16384.0F;  // the page as a mod model's 1024 x 1024 texture (or the screen, 0..1)
                 o.t = e.v * 16384.0F;
             }
             // its identity from tick to tick: the pictures between two game frames place it between

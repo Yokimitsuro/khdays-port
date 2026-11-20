@@ -16,6 +16,8 @@ ByteAddressBuffer vram : register(t3, space0);         // the texture slots (512
 ByteAddressBuffer hd : register(t4, space0); // the replacements (host/render/gpu_hd.h): 4 words each, then their texels (RGBA8, red low)
 ByteAddressBuffer sequences : register(t5, space0); // retained native sequences in this 3D list
 ByteAddressBuffer shadow_mask : register(t6, space0); // declared in register order: MSL numbers them as declared
+ByteAddressBuffer previous3d : register(t7, space0);  // the 3D drawn the frame before (gpu_raster3d.c)
+#define G3D_SCREEN_PICTURE
 #define KSI_SHADER
 #include "../gfx/sequence_image.h"
 uint seq_word(uint program, uint at) { return sequences.Load((program*KSI_WORDS+at)*4u); }
@@ -36,7 +38,8 @@ cbuffer Params : register(b0, space2) {
     uint alpha_ref;   // ALPHA_TEST_REF
     uint clear_color; // CLEAR_COLOR
     uint clear_depth; // CLEAR_DEPTH, CLRIMAGE_OFFSET << 16
-    uint smooth;      // bit 0: texture smoothing (not the DS's); bit 1: screen space stretched to the target
+    uint smooth;      // bit 0: texture smoothing (not the DS's); bit 1: screen space stretched to the target;
+                      // bit 2: previous3d holds the 3D drawn the frame before (g3d_polygon.hlsli screen_color)
     int origin_x;     // the DS column of the target's first column (0 at 4:3)
     uint fine;        // 1: colours in 8 bits a channel (HD textures drawn), not the DS's 6
     uint npolys;      // what the host uploaded: no polygon, vertex or tile entry past them is read
@@ -180,7 +183,10 @@ void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
         const bool textured = ((p.tex >> 26) & 7u) != 0u && p.replacement >= 0;
         const int4 texels = textured ? polygon_texels(p) : int4(0, 0, 0, 0); // read as the GS does (effect_texel)
         const float4 c =
-            effect_color(p, float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f, texels);
+            (flags & G3D_EFFECT_SCREEN) != 0u
+                ? screen_color(float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f)
+                : effect_color(p, float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f,
+                               texels);
         if (c.a <= 0.0f) {
             return; // ATST GREATER, AREF 0
         }

@@ -299,6 +299,7 @@ struct Running final {
     kh2::EffectInstance fx;
     std::string model, animation; // what it stands for (traces) and the animation it plays for
     float frame = 0.0F;           // the animation's frame at its last draw
+    int alpha = -1;               // the model's alpha at its last draw (`alpha_restart`, model_alpha), -1 unread
     float scale = 1.0F;
     fx::Place place; // the model's last
     Matrix world{};  // the model's space to the world, once it is gone (the camera may move)
@@ -1843,7 +1844,27 @@ float game_base_scale()
     return s > 1e-4F && std::isfinite(s) ? s : 1.0F;
 }
 
-// The animation the model plays that its settings name, and its frame (-1: a texture pattern's, no frame read).
+// The alpha the game last set on the model `resource` (an NNSG3dResMdl), 0..31: NNS_G3dMdlSetMdlAlphaAll writes it to
+// every material's polygon attributes (NNSG3dResMatData +0xc, bits 16-20). The materials: ofsMat (+8), an
+// NNSG3dResMat, its dictionary at +4 (numEntry +1, ofsEntry +6: a u16 entry size, then each material's offset from
+// the NNSG3dResMat); the first one's read. -1 when it has none.
+int model_alpha(const void *resource)
+{
+    const auto *mdl = static_cast<const unsigned char *>(resource);
+    std::uint32_t mat_at = 0, material = 0, poly = 0;
+    std::uint16_t entries_at = 0;
+    std::memcpy(&mat_at, mdl + 8, 4);
+    const unsigned char *mat = mdl + mat_at;
+    if (mat[4 + 1] == 0)
+        return -1;
+    std::memcpy(&entries_at, mat + 4 + 6, 2);
+    std::memcpy(&material, mat + 4 + entries_at + 4, 4);
+    std::memcpy(&poly, mat + material + 0xc, 4);
+    return static_cast<int>((poly >> 16) & 31U);
+}
+
+// The animation the model plays that its settings name, and its frame (a joint animation's or a material one's: the
+// miss's text, one widget the game starts again while it shows, Ov002_StepPanelPointer).
 bool chosen(const Model &m, const void *render_obj, std::string &animation, float &frame, int &element)
 {
     if (render_obj == nullptr)
@@ -1867,9 +1888,10 @@ bool chosen(const Model &m, const void *render_obj, std::string &animation, floa
         }
     const auto &names = khdays::model_parts::materials_playing;
     const auto &paths = khdays::model_parts::materials_paths;
+    const auto &frames = khdays::model_parts::materials_frames;
     for (std::size_t i = 0; i < names.size(); ++i)
         if (line(i < paths.size() ? paths[i] : std::string(), names[i])) {
-            frame = -1.0F;
+            frame = i < frames.size() ? frames[i] : -1.0F;
             return true;
         }
     return false;
@@ -1964,8 +1986,12 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         }
     }
     // (a body's copies each at their own frame: only another animation ends it)
-    if (it != live.end() && (it->second->animation != animation || (frame >= 0.0F && frame + 0.5F < it->second->frame &&
-                                                                    !repeats(*it->second) && body == nullptr))) {
+    // `alpha_restart`: the model's alpha raised by the game, started again while drawn (as a frame going back)
+    const int alpha = m->settings.alpha_restart ? model_alpha(resource) : -1;
+    const bool raised = it != live.end() && alpha >= 0 && it->second->alpha >= 0 && alpha > it->second->alpha;
+    if (it != live.end() &&
+        (it->second->animation != animation || ((raised || (frame >= 0.0F && frame + 0.5F < it->second->frame)) &&
+                                                !repeats(*it->second) && body == nullptr))) {
         end_one(std::move(it->second), "ended");
         live.erase(it);
         it = live.end();
@@ -2092,6 +2118,7 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
     Running &r = *it->second;
     r.generation = generation;
     r.frame = frame;
+    r.alpha = alpha;
     r.place = fx::place_now();
     float camera[16];
     if (khdays_g3d_camera(camera)) {
@@ -2143,7 +2170,9 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
     }
     if (!r.bound && !r.one_per_character) // a bound one (or a body's) is drawn on its weapon as the list closes
         draw_placed(r, r.place);
-    return 1;
+    // `keep`: the game's own model drawn as well
+    const auto line = m->settings.options.find(animation);
+    return line != m->settings.options.end() && line->second.keep ? 0 : 1;
 }
 
 extern "C" int khdays_kh2_effects_shape(const void *list)

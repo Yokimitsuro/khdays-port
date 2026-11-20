@@ -16,6 +16,7 @@
 #include "generated/compose_cs.h"
 #include "generated/fxaa3d_cs.h"
 #include "generated/trail3d_cs.h"
+#include "generated/previous3d_cs.h"
 #include "generated/raster3d_cs.h"
 
 #include <math.h>
@@ -91,6 +92,13 @@ static SDL_GPUTexture *trail_tex[2];
 static int trail_width, trail_height, trail_which, trail_had;
 static Uint64 trail_ns;
 static SDL_GPUBuffer *polys, *verts, *tiles, *vram, *records, *sequences;
+/* The 3D drawn the list before, for KH2's screen distortions (gfx/g3d.h KHDAYS_G3D_EFFECT_SCREEN): kept by
+ * previous3d.hlsl, a texel a word, only after a list that has them; `previous_none` bound while there is none. It
+ * is the list before's when `previous_list` is the count of lists drawn but one (the HUD's own pass not counted). */
+static SDL_GPUComputePipeline *keep_previous; /* NULL: the card could not make it (no distortions drawn) */
+static SDL_GPUBuffer *previous3d, *previous_none;
+static int previous_w, previous_h;
+static uint32_t lists_drawn, previous_list;
 static uint32_t polys_capacity, verts_capacity; /* entries in `polys` and `verts`: the most any list has had */
 static int fine;                                /* draw the 3D in 8 bits per channel (khdays_raster3d_set_fine) */
 static int native;                              /* the card's rasterizer draws the 3D (gpu_native3d.c) */
@@ -205,6 +213,68 @@ static SDL_GPUBuffer *make_buffer(Uint32 size)
     return SDL_CreateGPUBuffer(device, &info);
 }
 
+/* A buffer the compute shaders write and every stage reads (previous3d) */
+static SDL_GPUBuffer *make_written_buffer(Uint32 size)
+{
+    SDL_GPUBufferCreateInfo info;
+    SDL_zero(info);
+    info.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE |
+                 SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+    info.size = size;
+    return SDL_CreateGPUBuffer(device, &info);
+}
+
+/* Whether the list has a screen distortion's polygon (KHDAYS_G3D_EFFECT_SCREEN) */
+static int has_screen_effect(const KhdaysG3dList *list)
+{
+    const int32_t both = KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_SCREEN;
+    for (int i = 0; i < list->npolys; ++i) {
+        if ((list->polys[i].flags & both) == both) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The 3D just drawn (color3d, finished: before the antialiasing) kept for the next list's distortions. The buffer is
+ * cycled, so what this list's distortions read earlier in the command buffer stays the list before's. */
+static void keep_picture(SDL_GPUCommandBuffer *cmd, int w, int h)
+{
+    struct {
+        uint32_t width, height, unused0, unused1;
+    } kp = {(uint32_t)w, (uint32_t)h, 0u, 0u};
+    SDL_GPUStorageTextureReadWriteBinding in;
+    SDL_GPUStorageBufferReadWriteBinding out;
+    SDL_GPUComputePass *pass;
+    if (keep_previous == NULL) {
+        return;
+    }
+    if (previous3d == NULL || previous_w != w || previous_h != h) {
+        if (previous3d != NULL) {
+            SDL_ReleaseGPUBuffer(device, previous3d);
+        }
+        previous3d = make_written_buffer((Uint32)w * (Uint32)h * 4u);
+        previous_w = previous3d != NULL ? w : 0;
+        previous_h = previous3d != NULL ? h : 0;
+        if (previous3d == NULL) {
+            fprintf(stderr, "host: no room for the 3D's copy at %dx%d (%s): KH2's screen distortions not drawn\n", w, h,
+                    SDL_GetError());
+            return;
+        }
+    }
+    SDL_zero(in);
+    in.texture = color3d; /* read only here */
+    SDL_zero(out);
+    out.buffer = previous3d;
+    out.cycle = true;
+    pass = SDL_BeginGPUComputePass(cmd, &in, 1, &out, 1);
+    SDL_BindGPUComputePipeline(pass, keep_previous);
+    SDL_PushGPUComputeUniformData(cmd, 0, &kp, sizeof(kp));
+    SDL_DispatchGPUCompute(pass, (Uint32)(w + 7) / 8, (Uint32)(h + 7) / 8, 1);
+    SDL_EndGPUComputePass(pass);
+    previous_list = lists_drawn;
+}
+
 /* Room for `n` shadow masks (KHDAYS_SHADOW_SIZE squared, 4 bytes a texel) in shadow_raw and shadow_soft, grown as a
  * list has more casters: the new ones made before the old go, so the raster always has a mask to bind. 0: no memory
  * for them (this list's casters keep their native shadows). */
@@ -244,7 +314,7 @@ int khdays_raster3d_open(SDL_GPUDevice *d)
 {
     device = d;
     raster = make_pipeline(raster3d_cs_dxil, raster3d_cs_dxil_size, raster3d_cs_spirv, raster3d_cs_spirv_size,
-                           raster3d_cs_msl, raster3d_cs_msl_size, RASTER3D_CS_ENTRY, 0, 7, 2, 0);
+                           raster3d_cs_msl, raster3d_cs_msl_size, RASTER3D_CS_ENTRY, 0, 8, 2, 0);
     compose = make_pipeline(compose_cs_dxil, compose_cs_dxil_size, compose_cs_spirv, compose_cs_spirv_size,
                             compose_cs_msl, compose_cs_msl_size, COMPOSE_CS_ENTRY, 0, 1, 3, 0);
     /* the character shadows' (an enhancement): without them the 3D still draws, with the native shadows */
@@ -268,6 +338,7 @@ int khdays_raster3d_open(SDL_GPUDevice *d)
     sequences = make_buffer((Uint32)sizeof(((KhdaysFramePackage *)0)->sequence3d_images));
     tiles_capacity = 1u << 18;
     tiles = make_buffer(tiles_capacity * 4u);
+    previous_none = make_buffer(16u);
     vram_valid = 0;
     target_usage = SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
     /* The following compose pass reads the raster color and attributes. */
@@ -278,13 +349,21 @@ int khdays_raster3d_open(SDL_GPUDevice *d)
         target_usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE;
     }
     if (raster == NULL || compose == NULL || polys == NULL || verts == NULL || vram == NULL || records == NULL ||
-        tiles == NULL || sequences == NULL || (shadow_soft == NULL && !shadow_masks_for(1)) ||
+        tiles == NULL || sequences == NULL || previous_none == NULL || (shadow_soft == NULL && !shadow_masks_for(1)) ||
         !khdays_gpu_hd_open(device)) {
         char why[256];
         SDL_strlcpy(why, SDL_GetError(), sizeof(why));
         khdays_raster3d_close();
         SDL_SetError("%s", why);
         return 0;
+    }
+    /* KH2's screen distortions' copy of the 3D: without it they are not drawn */
+    keep_previous =
+        make_pipeline(previous3d_cs_dxil, previous3d_cs_dxil_size, previous3d_cs_spirv, previous3d_cs_spirv_size,
+                      previous3d_cs_msl, previous3d_cs_msl_size, PREVIOUS3D_CS_ENTRY, 0, 0, 1, 1);
+    if (keep_previous == NULL) {
+        fprintf(stderr, "host: the 3D's copy cannot be made (%s): KH2's screen distortions not drawn\n",
+                SDL_GetError());
     }
     fxaa = make_pipeline(fxaa3d_cs_dxil, fxaa3d_cs_dxil_size, fxaa3d_cs_spirv, fxaa3d_cs_spirv_size, fxaa3d_cs_msl,
                          fxaa3d_cs_msl_size, FXAA3D_CS_ENTRY, 0, 0, 2, 0);
@@ -389,6 +468,15 @@ void khdays_raster3d_close(void)
         SDL_ReleaseGPUComputePipeline(device, compose);
     if (fxaa != NULL)
         SDL_ReleaseGPUComputePipeline(device, fxaa);
+    if (keep_previous != NULL)
+        SDL_ReleaseGPUComputePipeline(device, keep_previous);
+    if (previous3d != NULL)
+        SDL_ReleaseGPUBuffer(device, previous3d);
+    if (previous_none != NULL)
+        SDL_ReleaseGPUBuffer(device, previous_none);
+    keep_previous = NULL;
+    previous3d = previous_none = NULL;
+    previous_w = previous_h = 0;
     if (fxaa_out != NULL)
         SDL_ReleaseGPUTexture(device, fxaa_out);
     fxaa = NULL;
@@ -1379,6 +1467,18 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     for (int i = 0; i < 16; ++i) {
         frame.toon[i] = io32(io3d, 0x80 + 4u * (unsigned)i);
     }
+    /* KH2's screen distortions: they show the list before's 3D (kept after a list that has them); on a list whose
+     * before had none, or another size, they are left out (the shaders' smooth bit 2 clear) */
+    const int distorting = !drawing_hud && has_screen_effect(list);
+    if (!drawing_hud) {
+        ++lists_drawn;
+    }
+    const int previous_ready =
+        previous3d != NULL && previous_w == w && previous_h == h && previous_list + 1u == lists_drawn;
+    if (previous_ready) {
+        frame.smooth |= 4u;
+    }
+    SDL_GPUBuffer *const previous = previous3d != NULL ? previous3d : previous_none;
     if (drawing_hud) {
         /* the HUD's polygons alone, over nothing: no clear colour's alpha or fog, no rear plane */
         frame.clear_color &= ~(0x1fu << 16 | 0x8000u);
@@ -1518,12 +1618,12 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     }
     draw_shadows(cmd, list);
     if (native) {
-        khdays_native3d_draw(cmd, &frame, polys, verts, vram, khdays_gpu_hd_buffer(), color3d, attr3d);
+        khdays_native3d_draw(cmd, &frame, polys, verts, vram, khdays_gpu_hd_buffer(), previous, color3d, attr3d);
     }
     if (rest) {
         RasterParams rp;
         SDL_GPUStorageTextureReadWriteBinding out[2];
-        SDL_GPUBuffer *in[7] = {polys, verts, tiles, vram, khdays_gpu_hd_buffer(), sequences, shadow_soft};
+        SDL_GPUBuffer *in[8] = {polys, verts, tiles, vram, khdays_gpu_hd_buffer(), sequences, shadow_soft, previous};
         SDL_GPUComputePass *pass;
         SDL_zero(rp);
         rp.scale = (uint32_t)scale;
@@ -1536,7 +1636,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         rp.alpha_ref = io3d[0x40];
         rp.clear_color = frame.clear_color;
         rp.clear_depth = io32(io3d, 0x54);
-        rp.smooth = (uint32_t)(texture_smoothing != 0) | (stretched ? 2u : 0u); /* the shader's pixel_art flags */
+        rp.smooth = (uint32_t)(texture_smoothing != 0) | (stretched ? 2u : 0u) | (frame.smooth & 4u); /* above */
         rp.origin_x = origin_x;
         rp.fine = (uint32_t)fine;
         rp.npolys = (uint32_t)list->npolys;
@@ -1565,10 +1665,13 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         out[1].cycle = !native;
         pass = SDL_BeginGPUComputePass(cmd, out, 2, NULL, 0);
         SDL_BindGPUComputePipeline(pass, raster);
-        SDL_BindGPUComputeStorageBuffers(pass, 0, in, 7);
+        SDL_BindGPUComputeStorageBuffers(pass, 0, in, 8);
         SDL_PushGPUComputeUniformData(cmd, 0, &rp, sizeof(rp));
         SDL_DispatchGPUCompute(pass, (Uint32)(w + 7) / 8, (Uint32)(h + 7) / 8, 1);
         SDL_EndGPUComputePass(pass);
+    }
+    if (distorting) {
+        keep_picture(cmd, w, h);
     }
     /* the antialiasing: the 3D's edges smoothed before anything reads it (the HUD drawn apart left sharp) */
     if (fxaa_on && fxaa != NULL && !drawing_hud && !smooth_edges(cmd, w, h)) {

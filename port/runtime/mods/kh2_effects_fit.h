@@ -52,11 +52,13 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // model at taken out, as the animation's `unscaled` line does for all) and `facing` (facing the camera at the model's
 // place, `world` or not, sized by its record or `size`; the line's `turn`, `place` and `root` taken, its record's not),
 // `skip <steps>` (started that many of KH2's steps in: its first frame shows step n), `own` (`root` only on a character
-// standing at the model's place).
+// standing at the model's place), `keep` (the game's own model drawn as well, not left out).
 // `<animation> continues <first>`: when the model goes from <first>
 // to it, the effect <first> started runs on (its repeating emitters too), closing when that animation ends.
 // `<animation> ends <first>`: when the model goes from <first> to it, <first>'s effect closes (its repeating emitters'
 // ends played out) and nothing more is drawn, neither KH2's nor the game's model.
+// `alpha_restart`: the effect starts again when the game raises the model's alpha while it is still drawn
+// (NNS_G3dMdlSetMdlAlphaAll: the wind, started again at full strength by the next air slide while it fades).
 // `world`: unbound elements drawn on KH2's world axes at the model's place (as KH2 starts them), not facing the
 // camera. `lift <element> <cm> [<pax>]` raises an element drawn on the world's or the model's axes by KH2's
 // centimetres; `scale <element> <k> [<pax>]` sizes one drawn so (its record's scale times k, its place kept). Without
@@ -111,6 +113,7 @@ struct ElementOptions final {
     // `frame`: on the game model's own frame as the game draws it (object_frame: its heading and its roll about z,
     // Scene_DrawNode's angleY and angleX), as an element bound to its object
     bool frame = false;
+    bool keep = false; // `keep`: the game's own model drawn as well, not left out (ef_miss's text under KH2's miss)
 };
 inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
 {
@@ -157,6 +160,7 @@ struct Settings final {
     // `<animation> <element> [<pax>] after <steps>` or `at <frame>`, and a line's `times` past the first: more elements
     std::map<std::string, std::vector<Later>> later;
     bool world = false; // `world`: unbound elements on KH2's world axes at the model's place, not facing the camera
+    bool alpha_restart = false; // `alpha_restart`: started again when the game raises the model's alpha
     bool coloured = false; // `colour <rrggbb>`: every effect of the file (its trail too) grey, times the colour / 128
     std::array<float, 3> colour{};
     // `lift <element> <cm> [<pax>]`: that element raised by KH2's centimetres (KH2's up); `scale <element> <k> [<pax>]`
@@ -222,7 +226,8 @@ inline void grey_texels(std::vector<std::uint8_t> &rgba)
 inline bool keyword(const std::string &w)
 {
     static const std::set<std::string> words{"pax",  "switch", "trail", "scale",    "weapon", "otherwise", "lift",
-                                             "body", "unless", "world", "unscaled", "colour", "with",      "top"};
+                                             "body", "unless", "world", "unscaled", "colour", "with",      "top",
+                                             "alpha_restart"};
     return words.count(w) != 0;
 }
 
@@ -264,6 +269,8 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
         const std::string at = "line " + std::to_string(number) + ": ";
         if (word.size() == 1 && a == "world") {
             s.world = true;
+        } else if (word.size() == 1 && a == "alpha_restart") {
+            s.alpha_restart = true;
         } else if (a == "colour") {
             if (word.size() != 2 || !effect_colour(b, s.colour))
                 problems.push_back(at + "write `colour <rrggbb>`, six hexadecimal digits (KH2's: 80 a channel unchanged)");
@@ -448,7 +455,7 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
     static const std::set<std::string> option_words{"after", "at",     "size",    "turn",     "place",
                                                     "times", "along",  "kill",    "once",     "loop",
                                                     "colour", "opacity", "root",     "upright", "unscaled", "facing",
-                                                    "skip",  "own",     "frame"};
+                                                    "skip",  "own",     "frame",   "keep"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -537,6 +544,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             o.upright = true;
         } else if (k == "frame") {
             o.frame = true;
+        } else if (k == "keep") {
+            o.keep = true;
         } else if (k == "opacity") {
             if (!number(o.opacity) || !(o.opacity >= 0.0F && o.opacity <= 1.0F))
                 bad = "`opacity <k>`, k from 0 to 1 (times its alpha)";
@@ -558,7 +567,7 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
                   "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
                   "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`, "
-                  "`skip <steps>`, `own`, `frame`";
+                  "`skip <steps>`, `own`, `frame`, `keep`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)

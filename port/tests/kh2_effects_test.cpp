@@ -363,6 +363,19 @@ void settings()
         problems.clear();
     }
     {
+        const Settings drawn_too = read_settings("pax kh2fx/00effect.bar\nef_miss 14 keep\nef_hit 3\n", problems);
+        expect(problems.empty() && drawn_too.options.at("ef_miss").keep && drawn_too.options.count("ef_hit") == 0,
+               "`keep`: a line's game model drawn as well");
+        problems.clear();
+    }
+    {
+        const Settings faded = read_settings("pax kh2fx/B_EX390.a.us\nalpha_restart\nef_ro_air00 53\n", problems);
+        expect(problems.empty() && faded.alpha_restart && faded.elements.at("ef_ro_air00") == 53 &&
+                   !read_settings("pax kh2fx/B_EX390.a.us\nef_ro_air00 53\n", problems).alpha_restart,
+               "`alpha_restart`: started again when the game raises the model's alpha");
+        problems.clear();
+    }
+    {
         const Settings skipped = read_settings(
             "pax kh2fx/M_EX990.a.us\nef_appe_0 1 skip 4\nef_appe_0 2 after 3 skip 2\nef_appe_1 1\n", problems);
         expect(problems.empty() && skipped.options.at("ef_appe_0").skip == 4 &&

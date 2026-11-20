@@ -23,6 +23,8 @@ ByteAddressBuffer polys : register(t0, space2);
 ByteAddressBuffer verts : register(t1, space2);
 ByteAddressBuffer vram : register(t2, space2); // the texture slots (512 KB), then the palette slots (96 KB)
 ByteAddressBuffer hd : register(t3, space2);   // the replacements (host/render/gpu_hd.h)
+ByteAddressBuffer previous3d : register(t4, space2); // the 3D drawn the frame before (gpu_raster3d.c)
+#define G3D_SCREEN_PICTURE
 #endif
 
 #include "native3d_params.hlsli"
@@ -136,7 +138,9 @@ Targets ps_main(Corner i)
 #endif
         o.depth24 = (float)depth;
         if (((uint)p.flags & G3D_EFFECT_DEPTH_ONLY) == 0u) {
-            const float4 c = effect_color(p, i.shade.xyz, i.shade.w, st.x, st.y, i.texels);
+            const float4 c = ((uint)p.flags & G3D_EFFECT_SCREEN) != 0u
+                                 ? screen_color(i.shade.xyz, i.shade.w, st.x, st.y)
+                                 : effect_color(p, i.shade.xyz, i.shade.w, st.x, st.y, i.texels);
             if (c.a <= 0.0f) {
                 discard; // ATST GREATER, AREF 0
             }

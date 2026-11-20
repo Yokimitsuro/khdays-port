@@ -47,7 +47,7 @@ void khdays_native3d_upload(SDL_GPUCopyPass *copy, SDL_GPUTransferBuffer *upload
 /* Records the drawing of the prepared polygons into `cmd`, from the list's buffers (raster3d's), into
  * `color3d` and `attr3d`. */
 void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *frame, SDL_GPUBuffer *polys,
-                          SDL_GPUBuffer *verts, SDL_GPUBuffer *vram, SDL_GPUBuffer *hd, SDL_GPUTexture *color3d,
-                          SDL_GPUTexture *attr3d);
+                          SDL_GPUBuffer *verts, SDL_GPUBuffer *vram, SDL_GPUBuffer *hd, SDL_GPUBuffer *previous3d,
+                          SDL_GPUTexture *color3d, SDL_GPUTexture *attr3d);
 
 #endif

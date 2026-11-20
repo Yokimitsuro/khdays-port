@@ -568,6 +568,7 @@ inline std::vector<int> *offline_bones = nullptr;
 inline std::vector<Playing> playing;
 inline std::vector<std::string> materials_playing; // the texture pattern animations on its anmMat chain (the eyes)
 inline std::vector<std::string> materials_paths;   // each by its file too (animation_path), in the same order
+inline std::vector<float> materials_frames;        // each one's frame (its NNSG3dAnmObj's +0, fx32), in the same order
 // by the J0AC's DS address, with the file and place it was named from: the game loads another character's file over it
 struct AnimationName {
     std::string file;

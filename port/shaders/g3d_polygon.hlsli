@@ -12,6 +12,7 @@ static const uint G3D_EFFECT = 0x1000000u;
 static const uint G3D_EFFECT_DEPTH_WRITE = 0x2000000u;
 static const uint G3D_EFFECT_DEPTH_ONLY = 0x4000000u;
 static const uint G3D_EFFECT_NO_DEPTH_TEST = 0x8000000u;
+static const uint G3D_EFFECT_SCREEN = 0x200u; // its picture the 3D drawn the frame before (screen_color)
 // gfx/g3d.h KHDAYS_G3D_MOD_FLASH: a mod's model in a colour's flash, F and the colour in its pltt
 static const uint G3D_MOD_FLASH = 0x10000000u;
 
@@ -317,6 +318,42 @@ float4 effect_color(Polygon p, float3 shade, float valpha, float s, float t, int
     }
     return float4(saturate(rgb * shade / 63.0f), saturate(a * valpha));
 }
+
+#if defined(G3D_SCREEN_PICTURE)
+// A KH2 screen distortion's pixel (KHDAYS_G3D_EFFECT_SCREEN): the 3D drawn the frame before (`previous3d`, its texels
+// as raster3d.hlsl packs them, a word each; `smooth` bit 2 when it is the frame before's) at the DS pixel (x, y) its
+// coordinates give, between its four nearest texels by their coverage, times the vertex colour as a factor; its alpha
+// the vertex's times that coverage, so an empty 3D pixel (the 2D behind it) has nothing drawn over it.
+float4 screen_color(float3 shade, float valpha, float x, float y)
+{
+    if ((smooth & 4u) == 0u) {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    const float2 at = float2((x - (float)origin_x) * (float)scale, y * (float)scale) - 0.5f;
+    const float2 base = floor(at), f = at - base;
+    const float cmax = fine != 0u ? 255.0f : 63.0f;
+    float3 rgb = float3(0.0f, 0.0f, 0.0f);
+    float cover = 0.0f;
+    for (int k = 0; k < 4; ++k) {
+        const int2 q = clamp((int2)base + int2(k & 1, k >> 1), int2(0, 0), int2((int)width - 1, (int)height - 1));
+        const uint c = previous3d.Load(((uint)q.y * width + (uint)q.x) * 4u);
+        const float share = ((k & 1) != 0 ? f.x : 1.0f - f.x) * ((k >> 1) != 0 ? f.y : 1.0f - f.y);
+        const float a = (float)((c >> 24) & 31u) / 31.0f * share;
+        rgb += float3((float)(c & 0xffu), (float)((c >> 8) & 0xffu), (float)((c >> 16) & 0xffu)) / cmax * a;
+        cover += a;
+    }
+    if (cover <= 0.0f) {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    return float4(saturate(rgb / cover * shade / 63.0f), saturate(cover * valpha));
+}
+#else
+// a stage without the picture (native3d.hlsl's vertex shader, which never colours a pixel)
+float4 screen_color(float3 shade, float valpha, float x, float y)
+{
+    return float4(0.0f, 0.0f, 0.0f, 0.0f);
+}
+#endif
 
 // The GS's blend of an effect's pixel (`alpha` its ALPHA byte): (A - B) * C + D, A, B and D the source colour,
 // the colour there or 0, C the source alpha, the colour there's alpha or FIX (0 here: no effect sets it).

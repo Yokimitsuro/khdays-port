@@ -169,6 +169,9 @@ EffectModel read_model(const Reader &r, std::size_t at)
                     e.colour[std::size_t(c)][std::size_t(k)] = r.u8(it + 4 * std::size_t(c) + std::size_t(k));
                 e.vertex[std::size_t(c)] = r.u16(it + vertices + 2 * std::size_t(c));
             }
+            if (kind == 1)  // its corners' normals (+0x14): the screen distortion's (pppSnoMdlDttNormDraw)
+                for (int c = 0; c < 3; ++c)
+                    e.normal[std::size_t(c)] = r.u16(it + 0x14 + 2 * std::size_t(c));
             if (kind == 2 || kind == 6 || kind == 7) {
                 e.tex0 = tex0;
                 for (int c = 0; c < e.corners; ++c)
@@ -181,6 +184,19 @@ EffectModel read_model(const Reader &r, std::size_t at)
             m.primitives.push_back(e);
         }
         p += 0x10 + size * std::size_t(n);
+    }
+    // the normals kind 1 names (header +0xc: 3 x s16 each, 4.12 fixed)
+    std::size_t normals = 0;
+    for (const auto& e : m.primitives)
+        if (e.kind == 1)
+            for (const auto n : e.normal)
+                normals = std::max(normals, std::size_t(n) + 1);
+    const std::int32_t at_normals = normals > 0 ? r.s32(h + 0xc) : 0;
+    if (normals > 0 && at_normals <= 0)
+        fail("a model's normals");
+    for (std::size_t k = 0; k < normals; ++k) {
+        const std::size_t v = h + std::size_t(at_normals) + 6 * k;
+        m.normals.push_back({float(r.s16(v)) / 4096.0F, float(r.s16(v + 2)) / 4096.0F, float(r.s16(v + 4)) / 4096.0F});
     }
     return m;
 }
@@ -569,6 +585,29 @@ M4 rigid_inverse(const M4 &m)
         o[std::size_t(12 + j)] =
             -(m[12] * o[std::size_t(j)] + m[13] * o[std::size_t(4 + j)] + m[14] * o[std::size_t(8 + j)]);
     return o;
+}
+
+// any matrix's inverse (the projection's: the screen's distortions take it back out of a draw), false if it has none
+bool inverse(const M4& m, M4& out) {
+    // the cofactors of each entry, by rows of 2 x 2 determinants
+    const float a0 = m[0] * m[5] - m[1] * m[4], a1 = m[0] * m[6] - m[2] * m[4], a2 = m[0] * m[7] - m[3] * m[4],
+                a3 = m[1] * m[6] - m[2] * m[5], a4 = m[1] * m[7] - m[3] * m[5], a5 = m[2] * m[7] - m[3] * m[6],
+                b0 = m[8] * m[13] - m[9] * m[12], b1 = m[8] * m[14] - m[10] * m[12], b2 = m[8] * m[15] - m[11] * m[12],
+                b3 = m[9] * m[14] - m[10] * m[13], b4 = m[9] * m[15] - m[11] * m[13],
+                b5 = m[10] * m[15] - m[11] * m[14];
+    const float det = a0 * b5 - a1 * b4 + a2 * b3 + a3 * b2 - a4 * b1 + a5 * b0;
+    if (!(std::fabs(det) > 1e-20F) || !std::isfinite(det))
+        return false;
+    const float k = 1.0F / det;
+    out = {(m[5] * b5 - m[6] * b4 + m[7] * b3) * k,     (-m[1] * b5 + m[2] * b4 - m[3] * b3) * k,
+           (m[13] * a5 - m[14] * a4 + m[15] * a3) * k,  (-m[9] * a5 + m[10] * a4 - m[11] * a3) * k,
+           (-m[4] * b5 + m[6] * b2 - m[7] * b1) * k,    (m[0] * b5 - m[2] * b2 + m[3] * b1) * k,
+           (-m[12] * a5 + m[14] * a2 - m[15] * a1) * k, (m[8] * a5 - m[10] * a2 + m[11] * a1) * k,
+           (m[4] * b4 - m[5] * b2 + m[7] * b0) * k,     (-m[0] * b4 + m[1] * b2 - m[3] * b0) * k,
+           (m[12] * a4 - m[13] * a2 + m[15] * a0) * k,  (-m[8] * a4 + m[9] * a2 - m[11] * a0) * k,
+           (-m[4] * b3 + m[5] * b1 - m[6] * b0) * k,    (m[0] * b3 - m[1] * b1 + m[2] * b0) * k,
+           (-m[12] * a3 + m[13] * a1 - m[14] * a0) * k, (m[8] * a3 - m[9] * a1 + m[10] * a0) * k};
+    return true;
 }
 
 void scale_rows(M4 &m, const std::array<float, 3> &s)
@@ -3166,11 +3205,11 @@ struct EffectInstance::State {
     }
 
     // ---------------------------------------------------------------------------------- the screen's distortions
-    // pppKeMdlDtt (FUN_1404ca9e0), pppKeShpDtt (FUN_1404cfa90), pppSnoMdlDttNorm (FUN_1404cbba0): the screen behind
-    // drawn again through a model or a sprite, moved by a strength (slot 0, with its rate and the rate's, keyed):
-    // the picture KH2's frame buffer (a TEX0 of its own), the model's corners moved along their normals
-    // (FUN_1404cad20) or by the strength alone (FUN_1404c9e90, a sprite's FUN_1404e0330). Given here as draws
-    // marked `screen`, each corner's u, v where it lies on the screen; the movement is not worked out here.
+    // pppKeMdlDtt (0x91), pppKeShpDtt (0xa0), pppSnoMdlDttNorm (0xee): the screen behind drawn again through a model
+    // or a sprite, each corner showing the screen where a point moved from it lies, moved by a strength (slot 0, with
+    // its rate and the rate's, keyed). Given here as draws marked `screen`, each corner drawn at its own place, its
+    // u, v that point's place on the screen (0..1 across the view, beyond it outside; KH2 keeps it on its screen, the
+    // renderer on its picture). KH2's Page (its frame so far or the last) is not told apart.
     void distortion(Obj &o, const EffectCommand &c, const Key &k, std::vector<EffectDraw> *out)
     {
         const std::int32_t s = c.slots[0];
@@ -3189,58 +3228,119 @@ struct EffectInstance::State {
         }
         if (out == nullptr)
             return;
+        const float strength = o.f(s, 0);
         std::array<std::uint8_t, 4> colour{};
         std::memcpy(colour.data(), o.at(c.slots[1] + 8, 4), 4);
-        const auto screen_uv = [](const std::array<float, 4> &clip) {
+        // a point in the view to its place on the screen (0..1 from the top left)
+        const auto screen_uv = [&](const std::array<float, 4>& view_point) {
+            const auto clip = transformed(view_point, proj);
             const float w = clip[3] != 0 ? clip[3] : 1e-6F;
             return std::pair<float, float>{clip[0] / w * 0.5F + 0.5F, 0.5F - clip[1] / w * 0.5F};
         };
         EffectDraw d;
         d.screen = true;
         d.alpha = 0x44;
-        if (sprite) { // a quad across the view at the place pppKeDMat kept (or slot 3's x and y)
+        if (sprite) {
+            // KeDttSpr_MkGifPk_Pre / KeDttSpr_MkGifPk: a disc on the screen at the place pppKeDMat kept (FEdg 2:
+            // slot 3's x and y), SzX by SzY across its middle (x the effect's size), its middle and eight corners
+            // round it every 45 degrees. The strength turned by that matrix, (0, -t, 0): each corner shows the
+            // screen moved back by its x and y, the eight round it moved out by its z; their alpha 0 (a soft edge)
+            // unless FEdg 1; FEdg 4 not depth tested. Its blend 0x44.
+            const std::uint8_t edge = k.b(0x19);
             std::array<float, 4> centre{};
-            if (k.b(0x19) & 2) {
+            if (edge & 2) {
                 centre = {o.f(c.slots[3], 0), o.f(c.slots[3], 1), 0, 1};
             } else {
                 for (int j = 0; j < 4; ++j)
                     centre[std::size_t(j)] = o.f(c.slots[2] + 0x30, j);
             }
-            const float w = world_scale[0] * k.f32(0x10), h = world_scale[1] * k.f32(0x14);
+            const float rx = world_scale[0] * k.f32(0x10), ry = world_scale[1] * k.f32(0x14);
+            std::array<float, 3> moved{};
+            for (int j = 0; j < 3; ++j)
+                moved[std::size_t(j)] = -strength * o.f(c.slots[2] + 0x10, j);
+            d.depth_test = (edge & 4) == 0;
             const std::array<float, 4> tint{colour[0] / 128.0F, colour[1] / 128.0F, colour[2] / 128.0F,
                                             colour[3] / 128.0F};
-            std::array<EffectVertex, 4> q;
-            const float dx[4] = {-0.5F, 0.5F, -0.5F, 0.5F}, dy[4] = {-0.5F, -0.5F, 0.5F, 0.5F};
-            for (int i = 0; i < 4; ++i) {
-                const auto clip = transformed({centre[0] + dx[i] * w, centre[1] + dy[i] * h, centre[2], 1}, proj);
-                const auto [u, v] = screen_uv(clip);
-                q[std::size_t(i)] = vertex(clip, u, v, tint);
+            std::array<float, 4> rim_tint = tint;
+            if ((edge & 1) == 0)
+                rim_tint[3] = 0.0F;
+            const auto corner = [&](float dx, float dy, const std::array<float, 4>& c4) {
+                const std::array<float, 4> p{centre[0] + dx * rx, centre[1] + dy * ry, centre[2], centre[3]};
+                const std::array<float, 4> seen{p[0] - moved[0] + dx * moved[2], p[1] - moved[1] + dy * moved[2], p[2],
+                                                p[3]};
+                const auto [u, v] = screen_uv(seen);
+                return vertex(transformed(p, proj), u, v, c4);
+            };
+            const EffectVertex middle = corner(0.0F, 0.0F, tint);
+            constexpr float diagonal = 0.70710678F;
+            const float ring[9][2] = {{1, 0},  {diagonal, diagonal},   {0, 1},  {-diagonal, diagonal},
+                                      {-1, 0}, {-diagonal, -diagonal}, {0, -1}, {diagonal, -diagonal},
+                                      {1, 0}};
+            for (int i = 0; i < 8; ++i) {
+                d.triangles.push_back(middle);
+                d.triangles.push_back(corner(ring[i][0], ring[i][1], rim_tint));
+                d.triangles.push_back(corner(ring[i + 1][0], ring[i + 1][1], rim_tint));
             }
-            for (const int i : {0, 1, 2, 1, 3, 2})
-                d.triangles.push_back(q[std::size_t(i)]);
             out->push_back(std::move(d));
             return;
         }
-        if (k.s32(4) == 0xffff || colour[3] == 0)
+        // drawn with a model, while the object's colour shows (0xee its alpha, pppKeMdlDttDraw its first byte)
+        if (k.s32(4) == 0xffff || (c.code == 0xee ? colour[3] : colour[0]) == 0)
             return;
         const auto &model = block->models.at(std::size_t(k.s32(4)));
         const auto &vertices = o.morphed ? o.morph : model.vertices;
-        const std::array<float, 4> tint{colour[0] / 128.0F, colour[1] / 128.0F, colour[2] / 128.0F,
-                                        colour[3] / 128.0F};
+        // the object's place in the view: its draw without the projection
+        M4 unprojected{};
+        if (!inverse(proj, unprojected))
+            return;
+        const M4 to_view = mul(o.draw, unprojected);
+        const std::array<float, 4> middle = transformed({0, 0, 0, 1}, to_view);
+        const auto unit = [](std::array<float, 4> v) {
+            const float n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            if (n > 0)
+                v = {v[0] / n, v[1] / n, v[2] / n, 0};
+            return v;
+        };
+        const bool normals = c.code == 0xee;
+        // pppSnoMdlDttNormDraw: Mode +0x15, Normal +0x16 (moved away from the object's middle, the strength x
+        // the effect's size; else along each corner's normal through its draw), ztest +0x17 (set: not tested),
+        // its blend +0x1c (0: 0x44); its colour the corners' x the object's / 128. pppKeMdlDttDraw: moved away
+        // from the middle across the screen alone (the strength x the effect's size), Mode +0x15; the corners'
+        // colour x the object's / 255. Mode: the move's x and y times its z (how far it faces the view).
+        const bool mode = k.b(0x15) != 0, from_middle = !normals || k.b(0x16) != 0;
+        const float by = from_middle ? strength * world_scale[0] : strength;
+        if (normals) {
+            d.depth_test = k.b(0x17) == 0;
+            d.alpha = k.b(0x1c) != 0 ? k.b(0x1c) : 0x44;
+        }
+        const float scale = normals ? 1.0F / 128.0F : 1.0F / 255.0F;
+        const std::array<float, 4> tint{colour[0] * scale, colour[1] * scale, colour[2] * scale, colour[3] * scale};
         for (const auto &pr : model.primitives) {
-            std::array<EffectVertex, 4> q;
-            for (int i = 0; i < pr.corners; ++i) {
+            // KH2 draws the model's first run alone: lit triangles (kind 1) for 0xee, plain ones (kind 0) for 0x91
+            if (pr.kind != (normals ? 1 : 0))
+                break;
+            for (int i = 0; i < 3; ++i) {
                 const auto &v = vertices.at(pr.vertex[std::size_t(i)]);
-                const auto clip = transformed({v[0], v[1], v[2], 1}, o.draw);
-                const auto [u, vv] = screen_uv(clip);
-                q[std::size_t(i)] = vertex(clip, u, vv, tint);
-            }
-            if (pr.corners == 4) {
-                for (const int i : {0, 1, 2, 1, 3, 2})
-                    d.triangles.push_back(q[std::size_t(i)]);
-            } else {
-                for (const int i : {0, 1, 2})
-                    d.triangles.push_back(q[std::size_t(i)]);
+                const std::array<float, 4> p = transformed({v[0], v[1], v[2], 1}, to_view);
+                std::array<float, 4> way{};
+                if (from_middle) {
+                    way = unit({p[0] - middle[0], p[1] - middle[1], p[2] - middle[2], 0});
+                } else if (pr.normal[std::size_t(i)] < model.normals.size()) {
+                    const auto& n = model.normals[pr.normal[std::size_t(i)]];
+                    way = transformed({n[0], n[1], n[2], 0}, to_view);
+                }
+                if (mode) {
+                    const float facing = unit(way)[2];
+                    way[0] *= facing;
+                    way[1] *= facing;
+                }
+                if (!normals)
+                    way[2] = 0.0F;  // across the screen alone
+                const auto [u, vv] = screen_uv({p[0] + way[0] * by, p[1] + way[1] * by, p[2] + way[2] * by, 1});
+                const auto& cc = pr.colour[std::size_t(i)];
+                d.triangles.push_back(vertex(transformed(p, proj), u, vv,
+                                             {cc[0] / 128.0F * tint[0], cc[1] / 128.0F * tint[1],
+                                              cc[2] / 128.0F * tint[2], cc[3] / 128.0F * tint[3]}));
             }
         }
         if (!d.triangles.empty())

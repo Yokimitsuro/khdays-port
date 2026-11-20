@@ -593,6 +593,91 @@ void test_shape_line()
                "each the length over the count further, from half the length behind");
 }
 
+// the screen's distortions: a camera 100 in front (w the depth: x / w the screen's -1..1), a model's corner at x 10
+EffectCamera looking_from_100() {
+    EffectCamera c{identity(), identity(), identity()};
+    c.view[14] = 100.0F;
+    c.projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, -1, 0};
+    return c;
+}
+
+// pppSnoMdlDttNorm (0xee) of model 0: its strength `t`, ztest and blend bytes
+MadeCommand dtt_norm(float t, std::uint8_t ztest = 0, std::uint8_t blend = 0) {
+    return command(0xee, 0x20, {0x60, 0x50}, [&](auto& k) {
+        put(k, 4, std::int32_t(0));  // the model
+        put(k, 8, t);                // DttX
+        k[0x14] = 1;                 // Page: the last frame
+        k[0x17] = ztest;
+        k[0x1c] = blend;
+    });
+}
+
+// a lit triangle (kind 1) whose corners' normals all point along z (away from the camera)
+MadeModel lit_triangle() {
+    MadeModel m;
+    m.vertices = {{10, 0, 0}, {0, 0, 0}, {0, 1, 0}};
+    m.normals = {{0, 0, 4096}};
+    MadePrimitive p;
+    p.kind = 1;
+    p.vertex[0] = 0;
+    p.vertex[1] = 1;
+    p.vertex[2] = 2;
+    m.primitives.push_back(p);
+    return m;
+}
+
+void test_model_normals() {
+    const auto block = block_of(made_block({}, {lit_triangle()}, {}, 10, false));
+    const auto& m = block->models.at(0);
+    expect(m.normals.size() == 1 && near(m.normals[0][2], 1.0F) && near(m.normals[0][0], 0.0F) &&
+               m.primitives.at(0).normal[0] == 0,
+           "a lit triangle's normals read (4.12 fixed)");
+}
+
+// each corner drawn at its own place, showing the screen where it lies moved along its normal by the strength
+void test_screen_distortion_along_normals() {
+    for (const float t : {0.0F, 50.0F}) {
+        MadeLayer L;
+        L.commands = placed(0x57, 0, 0, 0, 0, 0);
+        L.commands.back() = dtt_norm(t);
+        EffectInstance fx(block_of(made_block({L}, {lit_triangle()}, {}, 10, false)), 0, 1);
+        std::vector<EffectDraw> draws;
+        fx.tick(looking_from_100(), &draws);
+        expect(draws.size() == 1 && draws[0].screen && draws[0].triangles.size() == 3, "a screen draw");
+        const auto& v = draws.at(0).triangles.at(0);
+        // drawn at x 10 / 100; showing x 10 / (100 + t): moved away, nearer the middle
+        expect(near(v.x / v.w, 0.1F) && near(v.u, 0.5F + 0.5F * 10.0F / (100.0F + t)) && near(v.v, 0.5F),
+               "a corner showing the screen where it lies moved along its normal");
+        expect(draws[0].depth_test && draws[0].alpha == 0x44, "depth tested, blended 0x44 by default");
+    }
+    MadeLayer L;
+    L.commands = placed(0x57, 0, 0, 0, 0, 0);
+    L.commands.back() = dtt_norm(0.0F, 1, 0x48);
+    EffectInstance fx(block_of(made_block({L}, {lit_triangle()}, {}, 10, false)), 0, 1);
+    std::vector<EffectDraw> draws;
+    fx.tick(looking_from_100(), &draws);
+    expect(draws.size() == 1 && !draws[0].depth_test && draws[0].alpha == 0x48, "ztest set: not tested; its blend");
+}
+
+// pppKeMdlDtt (0x91): a plain triangle's corners moved away from the object's middle, across the screen alone
+void test_screen_distortion_from_middle() {
+    MadeLayer L;
+    L.commands = placed(0x57, 0, 0, 0, 0, 0);
+    L.commands.back() = command(0x91, 0x18, {0x60, 0x50}, [](auto& k) {
+        put(k, 4, std::int32_t(0));  // the model
+        put(k, 8, 10.0F);            // DttX
+        k[0x14] = 1;                 // Page
+    });
+    // the colour slot's first byte shows it (pppKeMdlDttDraw)
+    EffectInstance fx(block_of(made_block({L}, {triangle(10, 0, 0)}, {}, 10, false)), 0, 1);
+    std::vector<EffectDraw> draws;
+    fx.tick(looking_from_100(), &draws);
+    expect(draws.size() == 1 && draws[0].screen, "a screen draw");
+    const auto& v = draws.at(0).triangles.at(0);
+    expect(near(v.x / v.w, 0.1F) && near(v.u, 0.5F + 0.5F * 20.0F / 100.0F) && near(v.v, 0.5F),
+           "a corner moved 10 away from the middle, at its own depth");
+}
+
 int main()
 {
     try {
@@ -614,6 +699,9 @@ int main()
         test_lightning();
         test_game_matrices();
         test_shape_line();
+        test_model_normals();
+        test_screen_distortion_along_normals();
+        test_screen_distortion_from_middle();
     } catch (const std::exception &e) {
         std::fprintf(stderr, "kh2 effect: %s\n", e.what());
         return 1;

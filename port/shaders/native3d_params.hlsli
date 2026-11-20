@@ -18,7 +18,8 @@ cbuffer Params : PARAMS_REGISTER {
     uint alpha_ref;   // ALPHA_TEST_REF
     uint clear_color; // CLEAR_COLOR
     uint clear_depth; // CLEAR_DEPTH, CLRIMAGE_OFFSET << 16
-    uint smooth;      // bit 0: texture smoothing (not the DS's); bit 1: screen space stretched to the target
+    uint smooth;      // bit 0: texture smoothing (not the DS's); bit 1: screen space stretched to the target;
+                      // bit 2: previous3d holds the 3D drawn the frame before (g3d_polygon.hlsli screen_color)
     int origin_x;     // the DS column of the target's first column (0 at 4:3)
     uint fine;        // 1: colours in 8 bits a channel (HD textures drawn), not the DS's 6
     uint outputs;     // the targets written besides 0 and 4 (gpu_native3d.c OUT_*): 1 first, 2 fog, 4 IDs, 8 depth

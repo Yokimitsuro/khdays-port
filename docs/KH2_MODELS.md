@@ -1378,6 +1378,8 @@ ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model mov
                                                   # removed when its animation ends
 hexa 5 frame               # on the game model's own frame as the game draws it (its heading and its roll), as a
                            # bound object's: `along` takes the model's +z alone
+ef_miss 14 keep            # the game's own model drawn as well (by default the effect is drawn in its place)
+alpha_restart              # started again when the game raises the model's alpha while it is drawn (a fade restarted)
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
 lift 0 87.5                # element 0 raised 87.5 of KH2's centimetres (on the world's or the model's axes)
 scale 2 0.355              # element 2 (of any of the PAXes) sized x 0.355, its place kept (likewise)
@@ -1397,7 +1399,8 @@ Re:Chain of Memories' effects, under `recomfx/`, draw from that game's resident 
 under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD tool's `--kh1`).
 
 The port (`port/runtime/mods/kh2_effects.cpp`, sharing `kh2_fx_play.cpp` with the corridors) takes the model's
-draw when it plays an animation its settings name (its joints', or a texture pattern's by name), leaves its shapes
+draw when it plays an animation its settings name (its joints', or a material one's by name, each with its frame:
+the `NNSG3dAnmObj`'s +0 on anmJnt or anmMat), leaves its shapes
 out and draws the effect at its place at 60 ticks a second of the game's frames: KH2's centimetres x 0.01 times
 the model's own scale and the camera's, its axes the camera's as the model's billboards are (`NNSi_G3dFuncSbc_BB`;
 the effect's front toward the viewer, KH2's up the screen's up). A new animation, or the same started again (its
@@ -1558,6 +1561,55 @@ player draws the element alike under both frames (a floor's and a wall's: 142 cm
 one size: the line's `unscaled` divides the game's scale at the draw out (`game_base_scale`), `place` with it. A room's HD pages are
 its map's, sky's and radar's too: `EFFECT_PAGES` in `tools/hd/kh2_models.py` names the PAX's (al00.map's `-114` to
 `-116`, told by their shapes at 2x and what they show) and renumbers them from `-0`.
+
+**A miss.** `ba/ef/mi_<lang>.p.z/mdl/ef_miss` (one pack a language, de, en, es, fr, it; its one 15-frame material
+animation `ef_miss`, which the matcher reads as a texture pattern's) is placed by the game from `ba/ef/mi_&.p.z`
+(`Ov002_ResetTitleWidget`, ov106); which moment plays it is not traced. It plays KH2's system PAX (`00effect.bar`)
+id 18, the maintainer's choice: record 14 (its No 17: block 0's emitter 12; unbound, scale 1.396), facing the camera
+at the model's place at its own size, 20 frames on four layers: 0 and 2 pictures, 1 and 3 screen distortions
+(`pppSnoMdlDttNorm`, Page 1, ztest 0: models 18 and 17, flat discs 1600 cm across whose normals all point along
+their z, 6 long, so each corner moves toward or away from the view and the screen behind swells and shrinks; layer
+1 Mode 1). The screen it shows is the 3D drawn the frame before (docs/RENDERING.md, "KH2's effects"). The game's
+own model, the word, is drawn as well (the line's `keep`, the maintainer's choice; `khdays_kh2_effects_begin`
+returns 0 after drawing the effect). The text is one widget (`Ov002_StepPanelPointer` draws it with
+`Scene_DrawNode` until `Sequence_UpdateTracks` says its tracks are done), started again while it still shows when
+misses come close together (a combo), so the model is never undrawn between them: the effect starts again by its
+material animation's frame going back (with no frame read, only a combo's first miss had it). mi_en's settings, the
+others' taken from them (`SAME_SETTINGS`).
+
+**A death.** `ba/ef/dead.p.z/mdl/ef_pcdie` (its one 27-frame animation `ef_pcdie`) is every actor's effect slot 3,
+loaded under global bit 2 (`Ov022_BuildEffectSlots`); which moment plays it is not traced. Days's model is one
+billboard (its root node's `BB`), centred on its origin: rings 2.35 units across at its start, 4.7 to 4.9 at their
+widest by frame 24. It plays KH2's `N_EX610_BTL2.a.us` (kh2_fifth) element 5, the maintainer's choice: block 2's
+emitter 0, its record bound to the object (bone 0x4000) with flag 5, so on KH2's world axes at the model's place,
+57 cm up at scale 0.861. Unscaled it draws camera-facing flashes and a disc 110 to 124 cm across (one flash 222 cm
+at step 4), sparks out to 232 cm and a ring flat on the world's axes 126 cm across, ending by about step 40. Its
+line's `size 2.1` matches Days's rings at 100 cm a unit (both the core and the widest give 2.1), and `place 0 0 0`
+centres it on the model's place, as Days's is on its origin, in place of the record's 57 cm.
+
+**The wind.** `ba/ef/as.p.z/mdl/ef_air00` is the wind of an air slide (`Ov022_SetUpWindEffect`): one model, a
+funnel of two rings (`ef_wind_B00` small, `ef_wind_B01` large, `Ov022_PlaceWindNode` putting the large one at the
+effect's place), posed by each character's one-frame animation from `ba/ef/as.p2` (`ef_ro_air00` to `ef_go_air00`,
+19 names; picked by the actor's container index). The game draws it at a point on the actor
+(`Ov022_GetEffectAnchor`: a slot's place turned as the actor faces) turned about the world's y as the actor faces
+(`Ov022_StepSpinEffect` turns it by -sin and -cos of the actor's angle less a half turn, which is the angle's own
+turn; an earlier reading took it for facing back) and fades it over about 15 frames (`Ov022_TearDownNode`): the
+model's x is the wind's width, its y the height, its z its length. Its colour is its texture's (eight purples,
+41 0 255 to 214 189 255; the material white, no vertex colours). It plays KH2's `P_LK100.a.us` record 2 (Id 2, No 2:
+block 1's emitter 1), the maintainer's choice, bound to the object (0x4000, flag 0xa41, no flag 4), so on the
+model's frame and turned as the character, a half turn about its y (`turn 0 3.14159 0`: unturned, it ran the wrong
+way in game), on the character's root (`root`, its `_R` node, not the anchor) 100 cm up (`place 0 -100 0`,
+the maintainer's, after -50, -150 and 50 on its z; a line's `place` is not turned by its `turn`), in the texture's alpha-weighted purple (`colour 513e80`; its
+darkest, 150080, was tried). An air slide starts it (`Ov022_RotateAboutAxis` from `Ov022_SetAnimState`, animation
+0x13: its state 1, full strength, the large ring fixed at the slide's start), and the game draws it only while that
+state is not 0, about 15 frames: slides chained within them start it again while it is still drawn, and its pose is
+one held frame, so the effect did not start again. What changes is its alpha, which the game sets on the whole model
+each step from its strength (`NNS_G3dMdlSetMdlAlphaAll`, `Ov022_StepSpinEffect`): the settings' `alpha_restart`
+starts the effect again when it rises (`model_alpha`: the first material's polygon attributes, bits 16-20). KH2's
+element is a tube along its z, at its widest (steps 4-8) 205 cm across and 212 tall, running from -80 to 240 cm
+along z by step 12, gone by step 16. Each character's line sizes it alike on every axis (`size <k>`), k 1.5 times
+the smaller of the pose's width and height over the tube's at 100 cm a unit (the maintainer's 1.5, after seeing it at
+1; all but Demyx's set by the width). `B_EX390.a.us` record 53 (its Id 53, No 35), sized to each pose by axis, came first.
 
 **A prize's glow.** `ba/ef/re_h.p.z/mdl/ef_prize00` (its one animation `ef_prize00`) is element 5 of KH2's system PAX,
 `00effect.bar` (kh2_first, beside `obj/`; its one entry `syst`, type 0x12; `YS::EFFECT::GetSystemPax`), the

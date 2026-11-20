@@ -37,11 +37,14 @@ struct EffectPrimitive final {
     std::array<std::uint16_t, 4> vertex{}; // the model's vertices
     std::array<std::array<std::uint8_t, 4>, 4> colour{}; // RGBA each corner, 0x80 = 1
     std::array<std::array<float, 2>, 4> uv{};            // fractions of the page (textured kinds)
+    std::array<std::uint16_t, 3> normal{};               // kind 1: each corner's in the model's normals
 };
 
 struct EffectModel final {
     std::uint8_t flags = 0, alpha = 0x44, fix = 0; // its header's flags, GS ALPHA_1 byte and FIX
     std::vector<std::array<float, 3>> vertices;
+    // its normals (header +0xc, 4.12 fixed: x 1/4096, as pppSnoMdlDttNormDraw scales them), those kind 1 names
+    std::vector<std::array<float, 3>> normals;
     std::vector<EffectPrimitive> primitives;
 };
 
@@ -141,7 +144,7 @@ struct EffectDraw final {
     bool depth_write = false;    // the ZBUF's ZMSK clear
     bool depth_only = false;     // TEST 0x72001: the depth alone, no colour
     // the picture is the screen behind it (KH2's frame buffer: pppKeMdlDtt, pppKeShpDtt, pppSnoMdlDttNorm), each
-    // corner's u, v its own place on the screen (0..1); the port's renderer cannot draw these yet
+    // corner's u, v the place on the screen it shows (0..1 across the view, from the top left)
     bool screen = false;
     std::vector<EffectVertex> triangles;
     // Its identity from one tick to the next, for pictures drawn between two ticks (0: none; EffectInstance::tick

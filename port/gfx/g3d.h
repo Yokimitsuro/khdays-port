@@ -73,6 +73,10 @@ typedef struct KhdaysG3dPreInfo {
 #define KHDAYS_G3D_EFFECT_DEPTH_WRITE 0x2000000   /* writes its depth (the GS's ZBUF without ZMSK) */
 #define KHDAYS_G3D_EFFECT_DEPTH_ONLY 0x4000000    /* its depth alone, no colour (the GS's TEST 0x72001) */
 #define KHDAYS_G3D_EFFECT_NO_DEPTH_TEST 0x8000000 /* drawn whatever lies nearer (TEST 0x3000d) */
+/* Its picture the 3D drawn the frame before, each corner showing it at the place its s, t give: sent as the screen's
+ * 0..1 times 16384 (x left to right, y top to bottom), kept as the DS's pixel there in 16ths, as its corners are. KH2's
+ * screen distortions (pppSnoMdlDttNorm and the others). Bit 9: bits 8-15 are a sky's layer only with KHDAYS_G3D_SKY. */
+#define KHDAYS_G3D_EFFECT_SCREEN 0x200
 /* A mod's model's polygon in a colour's flash (khdays_g3d_mod_flash): its pixels' colour mixed with that colour as
  * the PS2 GS's fog mixes, F / 255 the pixel's and the rest the colour's, F in its `pltt`'s bits 0-7 and the colour's
  * red, green and blue in bits 8-15, 16-23 and 24-31 (KH2's object fog: a weapon appearing, YS::WEAPON::appear). */

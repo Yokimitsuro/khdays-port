@@ -572,10 +572,10 @@ int khdays_native3d_open(SDL_GPUDevice *d)
                     native3d_vs_msl_size, NATIVE3D_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 4, 1);
     polygon_ps =
         make_shader(native3d_ps_dxil, native3d_ps_dxil_size, native3d_ps_spirv, native3d_ps_spirv_size, native3d_ps_msl,
-                    native3d_ps_msl_size, NATIVE3D_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 4, 1);
+                    native3d_ps_msl_size, NATIVE3D_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1);
     polygon_ps_z =
         make_shader(native3d_z_ps_dxil, native3d_z_ps_dxil_size, native3d_z_ps_spirv, native3d_z_ps_spirv_size,
-                    native3d_z_ps_msl, native3d_z_ps_msl_size, NATIVE3D_Z_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 4, 1);
+                    native3d_z_ps_msl, native3d_z_ps_msl_size, NATIVE3D_Z_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1);
     rear_vs = make_shader(native3d_rear_vs_dxil, native3d_rear_vs_dxil_size, native3d_rear_vs_spirv,
                           native3d_rear_vs_spirv_size, native3d_rear_vs_msl, native3d_rear_vs_msl_size,
                           NATIVE3D_REAR_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
@@ -901,8 +901,8 @@ void khdays_native3d_upload(SDL_GPUCopyPass *copy, SDL_GPUTransferBuffer *upload
 }
 
 void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *frame, SDL_GPUBuffer *polys,
-                          SDL_GPUBuffer *verts, SDL_GPUBuffer *vram, SDL_GPUBuffer *hd, SDL_GPUTexture *color3d,
-                          SDL_GPUTexture *attr3d)
+                          SDL_GPUBuffer *verts, SDL_GPUBuffer *vram, SDL_GPUBuffer *hd, SDL_GPUBuffer *previous3d,
+                          SDL_GPUTexture *color3d, SDL_GPUTexture *attr3d)
 {
     Params pr;
     SDL_GPUColorTargetInfo colours[TARGETS];
@@ -975,14 +975,15 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
     SDL_PushGPUFragmentUniformData(cmd, 0, &pr, sizeof(pr));
     pass = SDL_BeginGPURenderPass(cmd, colours, TARGETS, &ds);
     if (pass != NULL) {
-        SDL_GPUBuffer *buffers[4] = {polys, verts, vram, hd};
+        /* the polygons' pixel shaders read a fifth: the 3D drawn the list before (KH2's screen distortions) */
+        SDL_GPUBuffer *buffers[5] = {polys, verts, vram, hd, previous3d};
         SDL_GPUBufferBinding binding;
         SDL_GPUGraphicsPipeline *bound = NULL;
         int reference = -1; /* the stencil reference set, -1 none: set again only when it or the pipeline changes */
         binding.buffer = corner_buffer;
         binding.offset = 0;
         SDL_BindGPUVertexStorageBuffers(pass, 0, buffers, 4);
-        SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 4);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 5);
         if (frame->disp3dcnt & 0x4000u) {
             bound = rears[outputs];
             SDL_BindGPUGraphicsPipeline(pass, bound);

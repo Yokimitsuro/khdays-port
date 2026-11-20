@@ -102,8 +102,10 @@ EFFECTS = {
     "W_EX200.a.us": SIXTH,
     "P_EX100.a.us": SIXTH,
     "P_EX330.a.us": SIXTH,
+    "P_LK100.a.us": SIXTH,  # its element 2, the wind of an air slide (ef_air00)
     "P_EX100_KH1F.a.us": SIXTH,  # its weapon glows (records 31 and 32) on the Limit's trail
     "N_CM040_BTL.a.us": FIFTH,  # its element 25 in Blizzaga's burst
+    "N_EX610_BTL2.a.us": FIFTH,  # its element 5 for a character's death (ef_pcdie)
     "B_EX130.a.us": FIFTH,  # Aero and Aerora
     "B_EX390.a.us": FIFTH,  # Roxas's Limit: the lasers
     "B_EX100.a.us": FIFTH,  # the Limits' shared effect (ef_lim00_04)
@@ -252,6 +254,11 @@ SAME_SETTINGS = {
     ("graphics/mi/ob/B7.z/mdl", "ro_w00600"): KEYBLADE,
     ("graphics/mi/ob/B0.z/mdl", "ro_w13600"): KEYBLADE,
     ("graphics/mi/ob/B1.z/mdl", "ro_w14600"): KEYBLADE,
+    # the miss: one pack a language, the same KH2 effect (ba/ef/mi_en.p.z's settings)
+    ("graphics/ba/ef/mi_de.p.z/mdl", "ef_miss"): ("graphics/ba/ef/mi_en.p.z/mdl", "ef_miss"),
+    ("graphics/ba/ef/mi_es.p.z/mdl", "ef_miss"): ("graphics/ba/ef/mi_en.p.z/mdl", "ef_miss"),
+    ("graphics/ba/ef/mi_fr.p.z/mdl", "ef_miss"): ("graphics/ba/ef/mi_en.p.z/mdl", "ef_miss"),
+    ("graphics/ba/ef/mi_it.p.z/mdl", "ef_miss"): ("graphics/ba/ef/mi_en.p.z/mdl", "ef_miss"),
 }
 
 

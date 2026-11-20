@@ -556,6 +556,19 @@ kept) into a second texture, which is the next trail and is copied back over the
 60 a second: a picture `dt` such frames after the last takes the alpha and the quad's size to the power of `dt` and
 the turn `dt` times. The HUD drawn apart is left out; a frame without a trail starts the next one afresh.
 
+KH2's screen distortions (`KHDAYS_G3D_EFFECT_SCREEN`, docs/FORMATS.md 0x91, 0xa0, 0xee) take as their picture the
+3D drawn the list before, each corner at the place its texture coordinates give (the player's 0..1 across the view,
+through the viewport as its corners into the DS's pixels, `g3d_geometry.c`). After a list that has one,
+`previous3d.hlsl` copies the finished 3D (`color3d`, before the antialiasing) into a buffer, a texel a word as
+`raster3d.hlsl` packs it (`gpu_raster3d.c keep_picture`); the next list's native and raster3d pixel shaders read it
+(the native polygons' fifth fragment buffer, raster3d's eighth), between the four nearest texels by their coverage
+(`screen_color`): the colour times the vertex colour, the alpha the vertex's times that coverage, so the 2D showing
+through an empty 3D pixel has nothing drawn over it. The buffer is cycled, so a list's distortions read the list
+before's while its own is kept. Only lists with a distortion copy (a compute pass the size of the 3D), so nothing
+costs while none plays; on the first list of one, and after a change of size, there is no copy of the list before
+(`smooth` bit 2 clear) and its distortions are left out that frame. KH2's Page 0 (its frame so far) is drawn from
+the list before too; the DS's 2D layers, composed after the 3D, are not distorted.
+
 ## Mods' graphics
 
 What a mod may replace and how it is named is in `README.md` and

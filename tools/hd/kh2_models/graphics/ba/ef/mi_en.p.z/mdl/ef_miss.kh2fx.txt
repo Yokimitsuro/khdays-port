@@ -1,0 +1,11 @@
+# A miss (ef_miss, its one 15-frame material animation ef_miss; one pack a language, mi_<lang>.p.z: these settings
+# mi_en's, the others' taken from them, SAME_SETTINGS) as KH2's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The game places it from "ba/ef/mi_&.p.z" (Ov002_ResetTitleWidget, ov106); which
+# moment plays it is not traced. The maintainer's choice: 00effect.bar's id 18 (record 14, its No 17: block 0's
+# emitter 12; unbound, its scale 1.396), facing the camera at the model's place, at its own size. Its layers 1 and 3
+# are screen distortions (pppSnoMdlDttNorm: the 3D drawn the frame before, through two discs, each corner moved
+# along its normal); the HD pack's 00effect.bar (the system PAX) already holds it. The game's own model, the word,
+# drawn as well (`keep`, the maintainer's choice).
+switch kh2_models
+pax kh2fx/00effect.bar
+ef_miss 14 keep

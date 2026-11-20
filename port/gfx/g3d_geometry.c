@@ -1085,6 +1085,11 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
             o->b = a[i].b;
             o->s = a[i].s;
             o->t = a[i].t;
+            if (in->flags & KHDAYS_G3D_EFFECT_SCREEN) {
+                /* the screen's place it shows, through the viewport as its corners: the DS's pixel, in 16ths */
+                o->s = ((a[i].s / 16384.0f) * vw + x1) * 16.0f;
+                o->t = (192.0f - ((1.0f - a[i].t / 16384.0f) * vh + y1)) * 16.0f;
+            }
             o->a = a[i].a;
             if (o->y < p->ymin)
                 p->ymin = o->y;
@@ -1183,7 +1188,7 @@ void khdays_g3d_effect_polygon(const KhdaysG3dClipVertex *v, int n, int32_t repl
     const uint32_t tex = replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) | (1u << 17) | (1u << 16) : 0u;
     const int flags =
         KHDAYS_G3D_EFFECT | (int)(effect_flags & (KHDAYS_G3D_EFFECT_DEPTH_WRITE | KHDAYS_G3D_EFFECT_DEPTH_ONLY |
-                                                  KHDAYS_G3D_EFFECT_NO_DEPTH_TEST));
+                                                  KHDAYS_G3D_EFFECT_NO_DEPTH_TEST | KHDAYS_G3D_EFFECT_SCREEN));
     mod_polygon(v, n, 0xc0u | (31u << 16), tex, gs_alpha & 0xffu, replacement, 1, 0, flags);
     g.effect_key = 0; /* (one triangle's) */
 }
