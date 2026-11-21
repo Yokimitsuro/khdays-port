@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 690b343fe85d134de0451f877539893f9aab72945e10abe8136de4582b1c507c
+# tools 8f70fa0821b01581c05c25e1ee910e84744996817791e623695cbaf72a5a2c86
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -133,7 +133,9 @@ Recom EFFECT/0001/EF0001.EFF
 Recom EFFECT/2000/EF2000.EFF
 Recom EFFECT/2050/EF2050.EFF
 Recom EFFECT/2060/EF2060.EFF
+Recom EFFECT/2073/EF2073.EFF
 Recom EFFECT/2079/EF2079.EFF
+Recom EFFECT/4013/EF4013.EFF
 SettingMenu fr/font/menufont.cod
 SettingMenu fr/font/menufont.tm2
 SettingMenu fr/l2d/setting_1525.l2d
@@ -152,6 +154,7 @@ SettingMenu uk/l2d/setting_1525.l2d
 kh1_first texcommon.dpd
 kh1_first xw_di_5000.wpn
 kh1_third pp00_02.bin
+kh1_fifth xa_ex_2140.mdls
 kh2_fifth field2d/fr/zz0field.2dd
 kh2_fifth field2d/gr/zz0field.2dd
 kh2_fifth field2d/it/zz0field.2dd
@@ -196,6 +199,10 @@ kh2_fifth obj/B_EX400.mset
 kh2_fifth obj/F_TT150.mdlx
 kh2_fifth obj/F_TT160.mdlx
 kh2_fifth obj/GAMEOVER.mset
+kh2_fifth obj/M_EX010.a.us
+kh2_fifth obj/M_EX020.a.us
+kh2_fifth obj/M_EX420.a.us
+kh2_fifth obj/M_EX910.a.us
 kh2_fifth obj/M_EX920.a.us
 kh2_fifth obj/N_CM000_BTL.mdlx
 kh2_fifth obj/N_CM000_BTL.mset
@@ -212,6 +219,7 @@ kh2_first menu/fm/title.2ld
 kh2_first msg/us/fontimage.bar
 kh2_first msg/us/fontinfo.bar
 kh2_first obj/F_TT580.mdlx
+kh2_first obj/M_EX990.a.us
 kh2_first obj/P_EX110.mdlx
 kh2_first obj/P_EX110.mset
 kh2_first obj/W_EX010.a.us

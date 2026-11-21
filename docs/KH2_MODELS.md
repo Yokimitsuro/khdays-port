@@ -1372,6 +1372,7 @@ ef_brzr_3 0 kh2fx/BLIZZARD_2.mag size 5 times 2   # its scale 5 (in place of its
 ef_brzg_2 1 kh2fx/BLIZZARD_3.mag turn 1.57 0 0 place 0 -50 0   # KH2's turn (radians) and place (cm, y down)
 ef_brzg_1 continues ef_brzg_0   # the effect ef_brzg_0 started runs on through ef_brzg_1
 ef_earl_2 ends ef_earl_1   # the effect ef_earl_1 started closes (its loops' ends played out); nothing drawn
+E02 none                   # while the model plays E02 nothing is drawn, neither KH2's nor the game's (no pax needed)
 ef_brzr_3 3 kh2fx/BLIZZARD_2.mag after 0 unscaled   # that element at KH2's size, the game's scale taken out
 ef_brzg_2 25 kh2fx/N_CM040_BTL.a.us size 3 facing   # facing the camera (with `world` on; the line's turn, place, root taken), at its size
 ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model moves (at most 360 degrees a second);
@@ -1610,6 +1611,50 @@ element is a tube along its z, at its widest (steps 4-8) 205 cm across and 212 t
 along z by step 12, gone by step 16. Each character's line sizes it alike on every axis (`size <k>`), k 1.5 times
 the smaller of the pose's width and height over the tube's at 100 cm a unit (the maintainer's 1.5, after seeing it at
 1; all but Demyx's set by the width). `B_EX390.a.us` record 53 (its Id 53, No 35), sized to each pose by axis, came first.
+
+**The Nobodies.** The Dusk (`Ms/42.p`, ov239) and the Samurai (`Ms/43.p`, ov240) start their effects by a kind-5
+message (`func_ov107_020c0b90`, `Ov239_HandleMessage`) naming one of their items: their appearing (`Start_N_50`,
+`Start_N_51`: sub-state 1, the framework's action 1, `Ov239_RecoverEntry`), their defeat (`END_N_50`, `END_N_51`:
+sub-state 3, action 3, `Ov239_GuardBreakEntry`), their leaving (`Ms/NBShare.p` entry 1, `Return_N_50` with its
+animations `Return_N_50` and `Return_N_51`: `Ov239_BeginPushAway` and its ov240 copy, when `func_ov107_020c73a0`'s
+event 2 tells the enemy to go through its +0x1e0 hook), their hits (`NBShare.p` entry 0, `E01`: `Ov239_ContactSweep`,
+at the target's side along the push) and the Samurai's lunge (`43.p` entry 2, `E02`, `Ov240_LungeTick`). The
+maintainer's choices: KH2's `M_EX990.a.us` (kh2_first) record 0 for the Dusk's appearing, 2 for its defeat, 1 for the
+leaving and 4 for the hits; `M_EX910.a.us` (kh2_fifth) record 0 for the Samurai's appearing and 2 for its defeat; each
+placed as its record says (no `size` or `place`: records 0-2 bound to the object, the defeats and the leaving 107-116
+cm up on the model's frame; the hit unbound, facing the camera at size 1). The lunge is left out (`E02 none`: KH2's
+Samurai effect already holds it). The leaving, the Dusk's appearing and both defeats start a few of KH2's steps in
+(`skip 4`, `1`, `4`: the first at a fifth of their brightest).
+
+**The enemies' shared effects.** `Ms/SharedEffect.p2f`'s models are the enemy framework's attach slots
+(`data_ov107_020cb9a4`, `Ov107_Actor_SetAttachSlot`: each enemy's constructor picks a variant and a size, which the
+game draws them at): the appearing, `S_ST-DE_A_001`/`_A_002` (slot 0, when the enemy's action becomes 1), the
+vanishing, `S_ST-DE_B_001`/`_B_002` (slot 4, message 8/4), the defeats, `S_END_A`'s four (slot 1, message 8/9 or 8/8
+from `Ov107_AiState_OnDefeat`) and `S_END_C`'s two with `S_END_D` or `S_END_B` (slots 2 and 3, action 3), a heal,
+`S_Recovery` (slot 7), and the drain and halving attacks landing on the player, `ef_attribute_01` and `_02` (slots 5
+and 6, drawn at the player's sphere by `Ov107_RenderAtOwnerSphere`). The maintainer's choices: KH2's `M_EX010.a.us`
+records 0 (the A animations) and 1 (B), `M_EX020.a.us` record 0 (`S_END_C_001`) and `M_EX420.a.us` record 0
+(`S_END_C_002`), each placed as its record says and sized to Days's: the animation's widest or tallest over its
+frames, its nodes' visibility applied (measured offline by posing the dumped glTF with the BCA and BVA tracks), over
+KH2's from step 4 (M_EX010's 182 and 244 cm, M_EX020's 147, M_EX420's 272), at 100 cm a unit; `S_END_B` and
+`S_END_D` left out (`none`); KH1's `xa_ex_2140.mdls` (kh1_fifth: a file of parts, its `.dpx` part 1 at 0x22400)
+element 0 for `S_END_A` (its G animations grey: `colour 808080`, the effect's own brightness without its hue) and
+elements 7 and 10 together for `S_Recovery` (10 recoloured to 7's green, `colour 33bb17`: 7's alpha-weighted vertex
+colour over its grey); Re:COM's `EF4013.dpx` entry 12 (`ef_attribute_01`) and `EF2073.dpx` entry 0
+(`ef_attribute_02`) at size 1. The KH1 and Re:COM ones have no records, so face the camera at the model's place.
+Each starts at its first visible step (`skip`: the first at a fifth of its brightest, its draws' alpha times colour
+in the effect dump; KH1's element 7 at step 5, 10 at step 1), and the KH2 ones stand where Days's do (`place`): the
+middle of the KH2 effect's bounds over its life at the middle of the Days animation's, in height only (KH2's records
+hold them 36-78 cm up; Days's models stand at the enemy's point). `S_END_A` is sized by its heart at 1.5 times, not
+the whole model (whose sparkles made the hearts far too big): Days's heart (the END01 or END08 quad) grows to 0.40
+units in `_001` and 1.35 in `_002`, KH1's (texcommon's 37e0 picture at u 0.5) is a quad of 51-59 cm, so sizes 1.02
+and 3.43; `_001` is the ordinary enemies' (kind 1, the game drawing it 1.2 to 3 times: Bad Dog 1.2, Soldier 1.5,
+Destroyer 3), `_002` the armors', blades' and lizards' (kind 2, 0.8 times). Both hearts start at the enemy's point
+and rise, so no `place`: Days's by 4.3 and 7.6 units over 60 frames, KH1's by 3.4 metres times the size over 25 steps
+(KH2's `M_EX010` record 2, used before, rose only about 150 cm from step 8). `S_ST-DE` is sized by its dark orb (the
+ST_003b picture: 1.20, 6.03, 1.78 and 5.13 units at most) against KH2's disc and quad (180 cm in record 0, 206 in
+record 1), both centred on the point. `S_END_C` stays cloud against cloud: Days's puffs are camera-facing sprites
+the dumped model holds as points, their own size not measured.
 
 **A prize's glow.** `ba/ef/re_h.p.z/mdl/ef_prize00` (its one animation `ef_prize00`) is element 5 of KH2's system PAX,
 `00effect.bar` (kh2_first, beside `obj/`; its one entry `syst`, type 0x12; `YS::EFFECT::GetSystemPax`), the

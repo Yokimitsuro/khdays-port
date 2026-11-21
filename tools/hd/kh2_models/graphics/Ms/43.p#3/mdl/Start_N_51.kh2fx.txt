@@ -1,0 +1,8 @@
+# The Samurai's appearing (Ms/43.p entry 3, Start_N_51, its one animation Start_N_51: its sub-state 1,
+# Ov240_RecoverEntry, the framework's action 1, starts it at the actor) as KH2's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: KH2's M_EX910.a.us record 0 (its Id 0,
+# No 0: block 0, emitter 0; bound to the object, 0x4000, flag 3: on the model's frame, scale 0.996), placed as its
+# record says.
+switch kh2_models
+pax kh2fx/M_EX910.a.us
+Start_N_51 0

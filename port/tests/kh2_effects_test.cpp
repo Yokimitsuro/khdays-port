@@ -376,6 +376,15 @@ void settings()
         problems.clear();
     }
     {
+        const Settings hidden = read_settings("switch kh2_models\nE02 none\n", problems);
+        expect(problems.empty() && hidden.hidden.count("E02") == 1 && hidden.elements.empty() && hidden.pax.empty(),
+               "`<animation> none`: the model left out, no pax needed");
+        problems.clear();
+        read_settings("E02 none\nE03 1\n", problems);
+        expect(!problems.empty(), "`none` beside an element still needs a pax");
+        problems.clear();
+    }
+    {
         const Settings skipped = read_settings(
             "pax kh2fx/M_EX990.a.us\nef_appe_0 1 skip 4\nef_appe_0 2 after 3 skip 2\nef_appe_1 1\n", problems);
         expect(problems.empty() && skipped.options.at("ef_appe_0").skip == 4 &&

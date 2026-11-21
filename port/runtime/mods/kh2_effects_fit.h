@@ -57,6 +57,8 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // to it, the effect <first> started runs on (its repeating emitters too), closing when that animation ends.
 // `<animation> ends <first>`: when the model goes from <first> to it, <first>'s effect closes (its repeating emitters'
 // ends played out) and nothing more is drawn, neither KH2's nor the game's model.
+// `<animation> none`: while the model plays it nothing is drawn, neither KH2's nor the game's model (a Days effect
+// another's KH2 effect already shows); a file of such lines alone needs no `pax`.
 // `alpha_restart`: the effect starts again when the game raises the model's alpha while it is still drawn
 // (NNS_G3dMdlSetMdlAlphaAll: the wind, started again at full strength by the next air slide while it fades).
 // `world`: unbound elements drawn on KH2's world axes at the model's place (as KH2 starts them), not facing the
@@ -135,6 +137,7 @@ struct Settings final {
     std::map<std::string, ElementOptions> options; // animation -> its element's (`size`, `turn`, `place`)
     std::map<std::string, std::string> continues;  // `<animation> continues <animation>`: the first's effect runs on
     std::map<std::string, std::string> ends;       // `<animation> ends <animation>`: the first's effect closes
+    std::set<std::string> hidden; // `<animation> none`: that animation's model left out, no effect drawn (needs no pax)
     int trail = -1;                                // `trail`: the element of the swing trail, -1 none
     float trail_opacity = 1.0F;                    // `trail <element> opacity <k>`: its alpha times k
     // `with <element> [<pax>]`: elements played on the trail's weapon while its trail shows, closed with it (KH2's
@@ -337,6 +340,8 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
             s.continues[a] = word[2];
         } else if (word.size() == 3 && b == "ends" && !keyword(a)) {
             s.ends[a] = word[2];
+        } else if (word.size() == 2 && b == "none" && !keyword(a)) {
+            s.hidden.insert(a);
         } else if (word.size() >= 3 && !keyword(a) && whole_number(b) >= 0) {
             animation_line(s, word, at, problems);
         } else if (a == "otherwise" && word.size() >= 2 && word.size() <= 4) {
@@ -413,7 +418,7 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                 problems.push_back(at + "write `<animation> <element>`, the element a number from 0 (the PAX's)");
         }
     }
-    if (s.pax.empty())
+    if (s.pax.empty() && (s.hidden.empty() || !s.elements.empty() || s.trail >= 0))
         problems.push_back("no `pax <file>` line: name the KH2 file the effects are in (kh2fx/<file>)");
     if (s.trail >= 0 && s.weapons.empty())
         problems.push_back("a `trail` with no `weapon <model>` line: name the game's weapon model whose mod model "

@@ -493,7 +493,10 @@ HD_MENU_TOOLS = [
     ("kh2_gauge.py", ["{kh2_gauge}", "--settings", "{gauge_settings}"]),
     ("heart_points.py", ["--settings", "{gauge_settings}"]),
     ("minimap_icons.py", ["--settings", "{minimap_settings}", "--kh2", "{kh2}"]),
-    ("kh2_models.py", ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}", "--kh1", "{kh1}", "{kh1_third}"]),
+    (
+        "kh2_models.py",
+        ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}", "--kh1", "{kh1}", "{kh1_third}", "{kh1_fifth}"],
+    ),
 ]
 HD_MENU_SUPPORT = (
     "port/tools/kh2_center_gauge.py",
@@ -778,6 +781,7 @@ COLLECTION_ARCHIVES = {
         "kh2_sixth": "Image/dt/kh2_sixth",
         "kh1_first": "Image/dt/kh1_first",
         "kh1_third": "Image/dt/kh1_third",
+        "kh1_fifth": "Image/dt/kh1_fifth",
         # (the port's own mods': mod_inputs.txt -- kh2_fourth holds KH2's areas, ard/us)
         "kh2_fourth": "Image/dt/kh2_fourth",
         "bbs_first": "Image/dt/bbs_first",
@@ -1108,6 +1112,7 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
             "recom": src / "Recom.hed_out",
             "kh1": src / "kh1_first.hed_out",
             "kh1_third": src / "kh1_third.hed_out",
+            "kh1_fifth": src / "kh1_fifth.hed_out",
             "gauge_settings": install / "mods" / HD_MOD / "layouts" / "gauge",
             "minimap_settings": install / "mods" / HD_MOD / "layouts" / "minimap",
         }

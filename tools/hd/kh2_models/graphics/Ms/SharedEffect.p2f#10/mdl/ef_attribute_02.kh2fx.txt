@@ -1,0 +1,9 @@
+# An enemy's attack halving the player's HP landing (Ms/SharedEffect.p2f entry 10, ef_attribute_02, its one animation
+# ef_attribute_02; attach slot 6, data_ov107_020cb9a4: Ov107_AiState_OnMessage plays it on the player hit, message
+# 8/6, at the player's sphere, Ov107_RenderAtOwnerSphere; the halving Ov022_SpendGuardOnHit's) as Re:Chain of
+# Memories' own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's
+# choice: EFFECT/2073/EF2073.EFF's dision.dpx entry 0 (block 0, emitter 0; unbound), facing the camera at the model's
+# place, at size 1.
+switch kh2_models
+pax recomfx/EF2073.dpx
+ef_attribute_02 0 size 1

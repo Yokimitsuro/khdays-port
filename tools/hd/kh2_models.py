@@ -5,7 +5,7 @@ kh1fx/). Nothing of the games is in the repository; each file is copied as the c
 KH1's unwrapped from their headers. docs/KH2_MODELS.md, "In the HD pack".
 
     python tools/hd/kh2_models.py <kh2_first.hed_out> <kh2_fifth.hed_out> <kh2_sixth.hed_out> [--recom
-        <Recom.hed_out>] [--kh1 <kh1_first.hed_out> <kh1_third.hed_out>] [--mod "HD PACK"]
+        <Recom.hed_out>] [--kh1 <kh1_first.hed_out> <kh1_third.hed_out> <kh1_fifth.hed_out>] [--mod "HD PACK"]
 """
 
 import argparse
@@ -97,6 +97,11 @@ EFFECTS = {
     "W_EX010_30.a.us": SIXTH,
     "W_EX010_P0.a.us": SIXTH,
     "W_EX010_W0.a.us": FIRST,
+    "M_EX010.a.us": FIFTH,  # its elements 0-2 for the shared appearing, vanishing and defeat (SharedEffect)
+    "M_EX020.a.us": FIFTH,  # its element 0 for the shared defeat S_END_C_001
+    "M_EX420.a.us": FIFTH,  # its element 0 for the shared defeat S_END_C_002
+    "M_EX910.a.us": FIFTH,  # its elements 0 and 2 for the Samurai's appearing and defeat (Ms/43.p)
+    "M_EX990.a.us": FIRST,  # its elements 0, 1, 2 and 4 for the Dusk's (Ms/42.p) and the Nobodies' shared (NBShare)
     "M_EX920.a.us": FIFTH,  # the appearing (ef_appe_0, ef_appe_1): its elements 0 and 35
     "W_EH000.a.us": SIXTH,
     "W_EX200.a.us": SIXTH,
@@ -274,7 +279,9 @@ RECOM_EFFECTS = {
     "EFFECT/2000/EF2000.EFF": "fire_all.dpx",  # Fire, Fira, Firaga
     "EFFECT/2050/EF2050.EFF": "stop_all.dpx",  # Stop, Stopra, Stopga
     "EFFECT/2060/EF2060.EFF": "airo_all.dpx",  # Aeroga
+    "EFFECT/2073/EF2073.EFF": "dision.dpx",  # an enemy's halving attack landing (ef_attribute_02)
     "EFFECT/2079/EF2079.EFF": "holy.dpx",  # dual Roxas's Limit (ef_ro2_Limit2)
+    "EFFECT/4013/EF4013.EFF": "ex_2230.dpx",  # an enemy healing and its drain landing (S_Recovery, ef_attribute_01)
 }
 
 
@@ -337,6 +344,8 @@ KH1_COMMON = "texcommon.dpd"
 KH1_EFFECTS = {
     "xw_di_5000.wpn": ("kh1_first", 0),  # its .dpx (at 0x80): the critical hit (ef_crit00, element 2)
     "pp00_02.bin": ("kh1_third", 5),  # its first .dpx (at 0x1bddd0): the splash (ef_shibuki, element 2)
+    # its .dpx (at 0x22400): an enemy's heart (S_END_A, element 0), the healing (S_Recovery, elements 7 and 10)
+    "xa_ex_2140.mdls": ("kh1_fifth", 1),
 }
 
 
@@ -471,7 +480,10 @@ def main() -> None:
     p.add_argument("sixth", type=Path, help="kh2_sixth.hed_out")
     p.add_argument("--recom", type=Path, help="Recom.hed_out: Re:Chain of Memories' resident effect pictures")
     p.add_argument(
-        "--kh1", type=Path, nargs="+", help="kh1_first.hed_out kh1_third.hed_out: KINGDOM HEARTS's pictures and effects"
+        "--kh1",
+        type=Path,
+        nargs="+",
+        help="kh1_first.hed_out kh1_third.hed_out kh1_fifth.hed_out: KINGDOM HEARTS's pictures and effects",
     )
     p.add_argument("--mod", default="HD PACK")
     a = p.parse_args()

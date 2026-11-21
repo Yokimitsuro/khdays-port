@@ -1,0 +1,16 @@
+# An enemy's defeat (Ms/SharedEffect.p2f entry 1, S_END_A; attach slot 1, data_ov107_020cb9a4: Ov107_AiState_OnDefeat
+# sends message 8/9, or 8/8 when the killer's +0x18c hook says so, and Ov107_AiState_OnMessage plays _001P or _001G,
+# _002P or _002G by the enemy's variant) as KINGDOM HEARTS's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: KH1's xa_ex_2140.mdls's .dpx (its part 1, at
+# 0x22400; kh1_fifth) element 0 (block 0, emitter 0: no records, so facing the camera at the enemy's point), the G
+# animations grey (`colour 808080`: its own brightness, no hue), sized by the heart at 1.5 times: Days's (the END01 or
+# END08 picture's quad, node 11 or 02; in comments, Days's units) grows to 0.40 in _001 and 1.35 in _002 (the game
+# draws _001 1.2 to 3 times, ordinary enemies, and _002 0.8 times, armors and blades), KH1's (texcommon's 37e0 picture
+# at u 0.5) holds 51-59 cm, at 100 cm a unit. Both hearts start at the enemy's point and rise (Days's 4.3 and 7.6
+# units over 60 frames, KH1's 3.4 metres times the size over 25 steps), so no place.
+switch kh2_models
+pax kh1fx/xa_ex_2140.dpx
+S_END_A_001P 0 size 1.02                # heart 0.12 to 0.40, rising to 4.5
+S_END_A_001G 0 size 1.02 colour 808080  # heart 0.12 to 0.40, rising to 4.5
+S_END_A_002P 0 size 3.43                # heart 0.73 to 1.35, rising to 8.4
+S_END_A_002G 0 size 3.43 colour 808080  # heart 0.73 to 1.35, rising to 8.4

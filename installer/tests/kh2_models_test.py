@@ -369,7 +369,17 @@ class Models(unittest.TestCase):
         self.assertIn(
             (
                 "kh2_models.py",
-                ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}", "--kh1", "{kh1}", "{kh1_third}"],
+                [
+                    "{kh2}",
+                    "{kh2_gauge}",
+                    "{kh2_sixth}",
+                    "--recom",
+                    "{recom}",
+                    "--kh1",
+                    "{kh1}",
+                    "{kh1_third}",
+                    "{kh1_fifth}",
+                ],
             ),
             setup.HD_MENU_TOOLS,
         )

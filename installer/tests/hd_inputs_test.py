@@ -16,6 +16,7 @@ ARCHIVES = {
     "Recom",
     "kh1_first",
     "kh1_third",
+    "kh1_fifth",
     "kh2_first",
     "kh2_fifth",
     "kh2_sixth",

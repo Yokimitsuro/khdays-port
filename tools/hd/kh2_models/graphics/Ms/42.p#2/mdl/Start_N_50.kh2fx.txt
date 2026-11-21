@@ -1,0 +1,9 @@
+# The Dusk's appearing (Ms/42.p entry 2, Start_N_50, its one animation Start_N_50: its sub-state 1,
+# Ov239_RecoverEntry, the framework's action 1, starts it at the actor) as KH2's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: KH2's M_EX990.a.us record 0 (its Id 0,
+# No 0: block 0, emitter 0; bound to the object, 0x4000, flag 7: by its place alone, on KH2's world axes, scale
+# 1.27), placed as its record says.
+# Started at its first visible step (`skip`: the first at a fifth of its brightest, alpha x colour, effect dump).
+switch kh2_models
+pax kh2fx/M_EX990.a.us
+Start_N_50 0 skip 1

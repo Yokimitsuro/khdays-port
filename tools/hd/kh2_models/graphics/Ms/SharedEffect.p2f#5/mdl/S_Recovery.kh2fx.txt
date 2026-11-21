@@ -1,0 +1,12 @@
+# An enemy healing (Ms/SharedEffect.p2f entry 5, S_Recovery, its one animation S_Recovery; attach slot 7,
+# data_ov107_020cb9a4: Ov107_AiState_OnMessage plays it on the enemy when its drain lands, message 8/5, or a hit heals
+# it, 8/7 from Ov107_AiState_ApplyHit) as KINGDOM HEARTS's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: KH1's xa_ex_2140.mdls's .dpx (its part 1, at
+# 0x22400; kh1_fifth) elements 7 (block 1, emitter 3: green) and 10 (block 4, emitter 0: gold), together (`after 0`;
+# no records: each facing the camera at the model's place), at size 1. 10 recoloured to 7's green (`colour 33bb17`:
+# 7's alpha-weighted vertex colour over its grey, so 10 keeps its own brightness). Each started where it shows:
+# 7 at its step 5, 10 at its step 1 (`skip`).
+switch kh2_models
+pax kh1fx/xa_ex_2140.dpx
+S_Recovery 7 size 1 skip 5
+S_Recovery 10 after 0 size 1 skip 1 colour 33bb17

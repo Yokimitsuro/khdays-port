@@ -133,13 +133,15 @@ const Model *model_of(const void *resource)
                 auto settings = khdays::kh2_effects::read_settings(std::string(bytes.begin(), bytes.end()), problems);
                 for (const auto &p : problems)
                     khdays_log("kh2 effects: %s: %s", path, p.c_str());
-                if (!settings.pax.empty() && (!settings.elements.empty() || settings.trail >= 0)) {
+                // (`<animation> none` lines alone: no pax, nothing to play)
+                if ((!settings.pax.empty() && (!settings.elements.empty() || settings.trail >= 0)) ||
+                    !settings.hidden.empty()) {
                     m = std::make_unique<Model>();
                     m->name = name;
                     m->settings = std::move(settings);
                     m->setting = khdays::model_parts::setting_named(m->name, m->settings.setting);
-                    m->effects = effects_of(m->settings.pax);
-                    if (m->effects == nullptr)
+                    m->effects = m->settings.pax.empty() ? nullptr : effects_of(m->settings.pax);
+                    if (m->effects == nullptr && !m->settings.pax.empty())
                         m.reset();
                     for (const auto &[animation, pax] :
                          m != nullptr ? m->settings.paxes : std::map<std::string, std::string>{})
@@ -1875,8 +1877,15 @@ bool chosen(const Model &m, const void *render_obj, std::string &animation, floa
         auto it = path.empty() ? m.settings.elements.end() : m.settings.elements.find(path);
         if (it == m.settings.elements.end())
             it = m.settings.elements.find(name);
-        if (it == m.settings.elements.end())
-            return false;
+        if (it == m.settings.elements.end()) {
+            // `<animation> none`: named, no element
+            const auto &hidden = m.settings.hidden;
+            if (hidden.count(path) == 0 && hidden.count(name) == 0)
+                return false;
+            animation = hidden.count(path) != 0 ? path : name;
+            element = -1;
+            return true;
+        }
         animation = it->first;
         element = it->second;
         return true;
@@ -1922,6 +1931,9 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
             khdays_log("kh2 effects: %s plays none of its settings' animations: Days's drawn", m->name.c_str());
         return 0;
     }
+    // `<animation> none`: neither the game's model nor an effect drawn
+    if (element < 0 && m->settings.hidden.count(animation) != 0)
+        return 1;
     // the animation's own PAX (`<animation> <element> <pax>`), else the settings'
     fx::Effects *base = m->effects;
     if (const auto own = m->animation_effects.find(animation); own != m->animation_effects.end())
