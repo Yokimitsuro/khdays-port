@@ -40,7 +40,8 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
         pages = places[archive] / "remastered" / "obj" / name
         pages.mkdir(parents=True)
         for n in models.EFFECT_PAGES.get(name, range(1)):
-            (pages / f"-{n}.dds").write_bytes(f"{name} {n}".encode())
+            page = models.EFFECT_PAGE_NAMES.get(name, "-{}.dds").format(n)
+            (pages / page).write_bytes(f"{name} {n}".encode())
     return first, fifth, sixth
 
 
@@ -75,6 +76,8 @@ class Models(unittest.TestCase):
             # a room's PAX's pages renumbered from -0 (EFFECT_PAGES)
             self.assertEqual((mod / "kh2fx/al00/-0.dds").read_bytes(), b"../map/al00.map 114")
             self.assertEqual((mod / "kh2fx/al00/-2.dds").read_bytes(), b"../map/al00.map 116")
+            # a Limit's pages named by its BAR (EFFECT_PAGE_NAMES), renamed in their order
+            self.assertEqual((mod / "kh2fx/riku/-12.dds").read_bytes(), b"../limit/us/riku.bar 12")
             hits = (mod / "graphics/ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit.kh2fx.txt").read_text(encoding="utf-8")
             self.assertIn("pax kh2fx/W_EX010.a.us", hits)
             for source in (models.SETTINGS / "graphics").rglob("*"):
@@ -90,6 +93,16 @@ class Models(unittest.TestCase):
         def eff(name: bytes, data: bytes, at: int = 0x40) -> bytes:
             entry = struct.pack("<I", at) + name.ljust(24, b"\0") + struct.pack("<I", 0x80000000 | len(data))
             return entry.ljust(at, b"\0") + data
+
+        def effs(names: list[str], data: bytes) -> bytes:  # a Re:COM file holding `data` under each name
+            at = 0x20 * len(names) + 0x20
+            table = b"".join(
+                struct.pack("<I", at + k * len(data))
+                + n.encode().ljust(24, b"\0")
+                + struct.pack("<I", 0x80000000 | len(data))
+                for k, n in enumerate(names)
+            )
+            return table.ljust(at, b"\0") + data * len(names)
 
         def picture(tbp: int) -> bytes:
             return struct.pack("<8H", tbp, 0x3D40, 2, 0x13, 0, 0, 64, 64).ljust(32, b"\0")
@@ -112,13 +125,15 @@ class Models(unittest.TestCase):
             for n in range(models.RECOM_COMMON_PAGES):
                 (pages / f"texcommon_dpd{n}.dds").write_bytes(f"page {n}".encode())
             (pages / "texcommon_dpd90.dds").write_bytes(b"2x")
-            for file, name in models.RECOM_EFFECTS.items():
+            for file in models.RECOM_EFFECTS:
+                names = [name for name, _ in models.recom_dpx(file)]
                 (recom / "original" / file).parent.mkdir(parents=True, exist_ok=True)
-                (recom / "original" / file).write_bytes(eff(name.encode(), dpx, 0x60))
+                (recom / "original" / file).write_bytes(effs(names, dpx))
                 (recom / "remastered" / file).mkdir(parents=True)
-                for pixels in (0x78, 0x98):
-                    page = f"{name.replace('.', '_')}{pixels:x}.dds"
-                    (recom / "remastered" / file / page).write_bytes(f"pixels {pixels:x}".encode())
+                for name in names:
+                    for pixels in (0x78, 0x98):
+                        page = f"{name.replace('.', '_')}{pixels:x}.dds"
+                        (recom / "remastered" / file / page).write_bytes(f"pixels {pixels:x}".encode())
             mod = root / "mod"
             models.make(first, fifth, sixth, mod, recom)
             self.assertEqual((mod / "recomfx/texcommon.dpd").read_bytes(), block)
@@ -126,10 +141,12 @@ class Models(unittest.TestCase):
             self.assertFalse((mod / "recomfx/texcommon/-9.dds").exists())
             self.assertEqual(models.recom_pages(dpx), [0x98, 0x78])
             for file in models.RECOM_EFFECTS:
-                stem = Path(file).stem
-                self.assertEqual((mod / f"recomfx/{stem}.dpx").read_bytes(), dpx)
-                self.assertEqual((mod / f"recomfx/{stem}/-0.dds").read_bytes(), b"pixels 98")
-                self.assertEqual((mod / f"recomfx/{stem}/-1.dds").read_bytes(), b"pixels 78")
+                for _, stem in models.recom_dpx(file):
+                    self.assertEqual((mod / f"recomfx/{stem}.dpx").read_bytes(), dpx)
+                    self.assertEqual((mod / f"recomfx/{stem}/-0.dds").read_bytes(), b"pixels 98")
+                    self.assertEqual((mod / f"recomfx/{stem}/-1.dds").read_bytes(), b"pixels 78")
+            # a file giving several .dpx: each as EF<n>_<its stem>
+            self.assertTrue((mod / "recomfx/EF1500_transform.dpx").is_file())
             source.write_bytes(eff(b"elsewhere.dpd", block))
             with self.assertRaises(SystemExit) as stop:
                 models.make(first, fifth, sixth, root / "mod2", recom)

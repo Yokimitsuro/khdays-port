@@ -1,0 +1,12 @@
+# The boss Riku's slam (Ms/54.p entry 46, B13E006_01: Ov260_Construct's part 4, mode 4 of Ov260_ActorMessageHandler,
+# sent by Ov260_SlamEntry at his feet) as Re:Chain of Memories' own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: EFFECT/1500/EF1500.EFF's ex_1580.dpx effect 10 (block
+# 8, emitter 0; entry 13; no records: unbound), facing the camera at its place, at its own size.
+# ex_1580.dpx lists some emitters twice, so its entries (what a line names) run ahead of the emitters counted in order
+# (docs/KH2_MODELS.md, "The boss Riku").
+# On KH2's world axes at its place (`world`: its turned models, pppMatrix, are laid out in the world, its sprites
+# facing the camera themselves; drawn facing the camera whole it tilted as the camera did).
+switch kh2_models
+pax recomfx/EF1500_ex_1580.dpx
+world
+B13E006_01 13

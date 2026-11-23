@@ -1,0 +1,8 @@
+# The boss Riku's orb breaking (Ms/54.p entry 38's part's item 0, B13E002_03: Ov260_PartMessageHandler's mode 0, on
+# the orb's place, sent by Ov260_HomingShotTick when it hits someone, meets a wall in its sweep or runs out after 5.0,
+# and by Ov260_SubPartBHitFilter when it is struck back) as KH2's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: KH2's P_EH000.a.us record 3 (block 0, emitter 3:
+# unbound, scale 1.613), on the model's own frame (`frame`: placed and turned as Days draws it).
+switch kh2_models
+pax kh2fx/P_EH000.a.us
+B13E002_03 3 frame

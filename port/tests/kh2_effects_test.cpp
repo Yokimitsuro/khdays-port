@@ -97,6 +97,19 @@ void settings()
     expect(problems.empty() && dual.weapons.size() == 2 && dual.weapons[0].shape == "tra_b" &&
                dual.weapons[1].shape == "tra_a" && dual.weapons[1].element == 4,
            "each weapon's trail shape");
+    // a trail's own colour and points after its shape (the boss Riku's energy sword trail)
+    const Settings energy = read_settings("pax kh2fx/W_EX010_20.a.us\ntrail 4\nweapon x kh2fx/W_EX010.a.us 4 1_2 "
+                                          "colour 7eedff points -0.76 -10.57\nweapon y kh2fx/W_EX010_20.a.us 4 1_1\n",
+                                          problems);
+    expect(problems.empty() && energy.weapons.size() == 2 && energy.weapons[0].shape == "1_2" &&
+               energy.weapons[0].coloured && energy.weapons[0].pointed &&
+               std::fabs(energy.weapons[0].points[1] + 10.57F) < 1e-4F &&
+               std::fabs(energy.weapons[0].colour[0] - 126.0F / 128.0F) < 1e-4F && !energy.weapons[1].coloured &&
+               !energy.weapons[1].pointed,
+           "a trail's own colour and points");
+    read_settings("pax p\ntrail 4\nweapon x p 4 s points 1\nweapon x p 4 s colour red\n", problems);
+    expect(problems.size() == 2, "a trail's bad points and colour said");
+    problems.clear();
     expect(dual.elements.at("ro_w14600_hit00") == 1 && dual.paxes.at("ro_w14600_hit00") == "kh2fx/W_EX010_20.a.us" &&
                dual.paxes.count("ro_w13600_hit00") == 0,
            "an animation's own PAX");
@@ -382,6 +395,35 @@ void settings()
         problems.clear();
         read_settings("E02 none\nE03 1\n", problems);
         expect(!problems.empty(), "`none` beside an element still needs a pax");
+        problems.clear();
+    }
+    {
+        // an animation of `at` lines alone: its earliest is its first, waiting for its frame; the rest later ones
+        const Settings timed =
+            read_settings("pax kh2fx/P_EH000.a.us\nB13E002_01 1 at 28 frame\nB13E002_01 0 at 10 frame\n", problems);
+        expect(problems.empty() && timed.elements.at("B13E002_01") == 0 &&
+                   timed.options.at("B13E002_01").from == 10.0F && timed.options.at("B13E002_01").frame &&
+                   timed.later.at("B13E002_01").size() == 1 && timed.later.at("B13E002_01")[0].element == 1 &&
+                   timed.later.at("B13E002_01")[0].at == 28.0F,
+               "`at` lines alone: the earliest the first element, from its frame");
+        problems.clear();
+        const Settings sword =
+            read_settings("pax kh2fx/riku.bar\nB13E011_001 4 node EF_B13E01 size 1 0.411 1 loop 10 17\n", problems);
+        expect(problems.empty() && sword.options.at("B13E011_001").node == "EF_B13E01" &&
+                   sword.options.at("B13E011_001").sizes[1] == 0.411F && sword.options.at("B13E011_001").loop,
+               "`node <name>`: drawn along a weapon_model node");
+        problems.clear();
+        read_settings("pax kh2fx/riku.bar\nB13E011_001 4 node\n", problems);
+        expect(!problems.empty(), "`node` without its name: said");
+        problems.clear();
+        const Settings closing =
+            read_settings("pax recomfx/EF1500_transform.dpx\nB13E0010_01 0 until 30\nB13E0010_01 2 at 34\n", problems);
+        expect(problems.empty() && closing.options.at("B13E0010_01").until == 30.0F &&
+                   closing.later.at("B13E0010_01")[0].at == 34.0F,
+               "`until <frame>`: its loop closed at that frame");
+        problems.clear();
+        read_settings("pax recomfx/EF1500_transform.dpx\nB13E0010_01 0 until -1\n", problems);
+        expect(!problems.empty(), "`until` below 0: said");
         problems.clear();
     }
     {

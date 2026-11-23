@@ -825,7 +825,17 @@ model's own root. The boss Riku's sword object (Ms/54.p's `B13_02w`, `Ov260_Cons
 base, its own animation keeping its grip node `wA` on his right hand (offline: 7.4-11.1 cm from `Bip01_R_Hand` and at
 most 6 degrees off one grip in all 30 of his animations; nothing reads `sa_h_R`, the node under his hand that his
 `weapon` line names). So his KH2 hand holds his keyblade (W_EX010_20, posed by W_EH000.mset) as the player's does, its motions and
-keychain included.
+keychain included. The model is drawn only while its body is: the body must have drawn since the
+model's draw in an earlier game frame (`hold_current`, either draw order), so when Days stops drawing him (his burst,
+`Ov260_BurstEntry` to `Ov260_SettleTick`) the keyblade goes with him instead of staying on his last hold, and comes
+back with him rather than at his old place. A `weapon_model ... weapon` node (his energy sword's) is placed by the same
+rule, and a KH2 effect along it (`node`) is drawn only on a node placed in the latest frame drawn.
+
+`game_visibility off` draws the model even when the game's visibility animation (its BVA) hides every shape of the
+game's model, its nodes still placed (`khdays_models_draw_end`: a mod's model is otherwise drawn only when the game drew
+a shape of its own). Days hides the boss Riku's sword object once he powers up (`B13_02w_002`, 91 frames, played on its
+track 1 by pose 0xc in `Ov260_SetPose`, hides nodes 1-4 by its end; pose 0x1e plays `_001` again), his energy sword
+(`B13E011`) taking its place; with the line his KH2 keyblade stays, the energy sword's KH2 effect drawn along it.
 
 **Fingers under the game's animations.** Days' models have no fingers, so a
 KH2 model's unpaired bones ride their parents at rest (an open hand) whenever
@@ -1340,7 +1350,7 @@ models drawn while it is off. A new model's settings carry the same line.
 | `A_W00`, `A_W01` | `Ms/53.p#61`, `#63/mdl` | B_EX160 | Mission Mode's: `W00`'s and `W01`'s settings |
 | `B13_01body` | `Ms/54.p#0/mdl` | N_EX950 | the boss Riku's body (his skeleton is the player's node for node at rest, the hands 7.3 degrees off, its root `B13_01body`): `riku_h`'s bones and cloth; his own motions.txt with only P_EH000's idle (0), run (8), damage (42 front `005`, 50 back `006`), aerial damage (66, 74) and its landings (70, 78) by `air_floor`; the 6-frame run start `002` and stop `004` play KH2's run and idle (carried on by `003` and `001`, `start_loop`); the rest Days' own, every cut faded over 8 frames (`cut_blend`) but into his damage (`cut_blend_except`); KH2's readying and idle after his damage and its landing (`after 24 0`); his energy sword on the keyblade (`weapon_model ... weapon`); `weapon sa_h_R 262` (on `riku_h`'s bone with his turn) and W_EH000's `weapon_motions`. ov260 plays pose p as `B13_01body_<p + 1>` (`Ov260_SetPose`: clip p + 2) |
 | `A_B13_01body` | `Ms/54.p#1/mdl` | N_EX950 | Mission Mode's body: `B13_01body`'s settings |
-| `B13_02w`, `A_B13_02w` | `Ms/54.p#32`, `#33/mdl` | W_EX010_20 | his sword object as `ri_w14600`'s keyblade: `held kh2_2 body` on his KH2 hand, posed by his W_EH000.mset, `ri_w01600`'s keychain. `B13_03K` (#34: a 15-bone chain `Ov260_SetPose` shows in combat poses only, assumed his swing trail) and the effects are left to the game |
+| `B13_02w`, `A_B13_02w` | `Ms/54.p#32`, `#33/mdl` | W_EX010_20 | his sword object as `ri_w14600`'s keyblade: `held kh2_2 body` on his KH2 hand, posed by his W_EH000.mset, `ri_w01600`'s keychain. `B13_03K` (#34, his swing trails) is KH2's ("The boss Riku"); drawn when the game hides it in his stance (`game_visibility off`); his effects are KH2's ("The boss Riku") |
 
 `SAME_SETTINGS` in the tool gives a model another's settings under its own name; what it has of its own stays, and
 what the other takes from a third comes along (`A_016` from `016`, `016`'s cloth from `saix_h`).
@@ -1368,6 +1378,8 @@ otherwise ba/ch/ro/w_.p2#*/mdl/ro_w?????   # the game's other weapons (`*` any c
 ef_item_01 1 after 15      # one more element for the animation, started 15 of KH2's steps (30 a second) later
 ef_carg_1 2 kh2fx/CURE_2.mag after 0   # one more of another PAX, started with the first (0 steps)
 ef_brzg_2 4 kh2fx/BLIZZARD_3.mag at 9   # one more, started at the game's animation's frame 9
+B13E002_01 0 at 10         # an animation of `at` lines alone: its earliest its first element, nothing drawn (KH2's
+B13E002_01 1 at 28         # nor the game's) before that frame
 ef_brzr_3 0 kh2fx/BLIZZARD_2.mag size 5 times 2   # its scale 5 (in place of its record's), twice at one place
 ef_brzg_2 1 kh2fx/BLIZZARD_3.mag turn 1.57 0 0 place 0 -50 0   # KH2's turn (radians) and place (cm, y down)
 ef_brzg_1 continues ef_brzg_0   # the effect ef_brzg_0 started runs on through ef_brzg_1
@@ -1380,6 +1392,9 @@ ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model mov
 hexa 5 frame               # on the game model's own frame as the game draws it (its heading and its roll), as a
                            # bound object's: `along` takes the model's +z alone
 ef_miss 14 keep            # the game's own model drawn as well (by default the effect is drawn in its place)
+B13E011_001 4 node EF_B13E01   # along that `weapon_model` node as the port places it (the game's own scale of the
+                               # node left out); one effect through every animation drawn along the same node
+B13E0010_01 0 until 30         # its loop closed (its ends played out) once the game's animation reaches frame 30
 alpha_restart              # started again when the game raises the model's alpha while it is drawn (a fade restarted)
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
 lift 0 87.5                # element 0 raised 87.5 of KH2's centimetres (on the world's or the model's axes)
@@ -1443,7 +1458,10 @@ keyblades' trails, each its own shape and material: `tra_a` (picture `ri_w14600_
 names its shape last (`weapon <model> <pax> <element> <shape>`), and each keyblade's KH2 trail runs while the game
 sends its shape: the shape the SHP command sends is told by its display list (NNSG3dResShpData's ofsDL, the list
 NNSi_G3dFuncSbcSHP passes on; the nodes' descriptions all come before the shapes, so the node is no guide). A
-shape whose keyblade has no KH2 model drawn stays the game's.
+shape whose keyblade has no KH2 model drawn stays the game's. After its shape a trail's `weapon` line may say
+`colour <rrggbb>` (that trail's colour, in place of the file's) and `points <a> <b>` (its two points along their
+bones in place of its record's BonePos ratios, as KH2 writes them: W_EX010's -0.65 -3.7 of bone 2, 21.1 cm; a longer
+or shorter trail on the same bones).
 
 **Riku and Mickey.** Their KH2 keyblades take their KH2 files' effects (all in kh2_sixth), each trail and hit model
 its own settings: Riku's Way to the Dawn (`ba/ch/ri/w_.p2#1 ri_w01600`, `W_EH000`: 0 appearing, 1 and 2 the hits, 3
@@ -1656,6 +1674,72 @@ ST_003b picture: 1.20, 6.03, 1.78 and 5.13 units at most) against KH2's disc and
 record 1), both centred on the point. `S_END_C` stays cloud against cloud: Days's puffs are camera-facing sprites
 the dumped model holds as points, their own size not measured.
 
+**The boss Riku.** `Ms/54.p` is ov260's: `Ov260_Construct` loads twelve parts (`data_ov260_020d2a3c`: entries 36,
+37, 41, 45-48, 50-54) that its kind-5 messages (`func_ov107_020c0b90`, its mode the part) place
+(`Ov260_ActorMessageHandler`): modes 1 and 8 on his left hand turned as he faces (`Ov260_ModelNodeCallback`'s +0x3e4,
+`Bip01_L_Hand`; 8 looped), 9 at the message's point turned as he faces, 0xb on his sword's `wA`, 0xd releasing one.
+`B13E002_01` (37, mode 1) gathers his orb as `Ov260_ThrowTick` and `Ov260_LobTick` reach 0xaa0; the orb is a part of its
+own (`Ov260_New_3`, `Ov260_SubPartBConstruct`: model 38 `B13E002_02` at 0.625, its items 39 and 40 on its own place by
+`Ov260_PartMessageHandler`), released from his hand and flown by `Ov260_HomingShotTick`, which plays `B13E002_03` (mode
+0) when it hits someone, meets a wall in its sweep or runs out after 5.0 (and `Ov260_SubPartBHitFilter` when it is
+struck back) and `B13E002_04` (mode 1) when the ray of its step hits the room. `B13E009_01` (51, mode 8) loops in his
+left hand from `Ov260_TickRecovery` until `Ov260_DashEntryTick` releases it and plays `B13E009_02` (52, mode 9) at the
+dash's start; `B13E0010_02` (54, mode 0xb) is `Ov260_BlastTick`'s. His energy sword `B13E011` (55, the +0x38c part)
+plays his pose while in his stance (+0x470, toggled by pose 0x1f) or powering up (pose 0xc), its node `EF_B13E01`
+scaled up to 2 along and across in his attacks (animations 011 and 014-030), a flat glow 0.37 units behind the node to
+1.27 ahead. The maintainer's choices: KH2's P_EH000.a.us (kh2_sixth) records 0 at `B13E002_01`'s frames 10 and 32 (Days's
+gathering plays twice) and 1 at its frame 56 (Days's beam), 2 for the orb, 3 for its burst, 4 for it meeting the
+room, 5 looped (`loop`) and turned a half turn for the charge (the guard in front of his hand) and 11 (Id 12) for
+the dash; his lobbed orb (42, `B13E004_03`: his other part's model, `Ov260_SubPartAConstruct` at 0.5, lobbed from
+his hand by `Ov260_LobTick` at 0x2a80 toward a spot near his target) as Re:COM's EF1620.EFF (`holy_burst.dpx`) entry
+11 (repeating, facing the camera at its own size: 168 cm across, drawn at the orb's 0.5 about 84; Days's orb 0.64
+units, at 0.5 about 32 cm); each on the Days model's own frame (`frame`), the bound records' offsets left out (`place 0 0 0`) and
+each at its record's size; `B13E0010_02` left out (`none`); the sword as riku.bar's (kh2_fifth `limit/us/riku.bar`,
+its BAR entry 2; its HD pages `US_riku_bar0`-`12` the PAX's in order, matched by size, `EFFECT_PAGE_NAMES`) Id 4
+(record 4: block 1, emitter 1) along `EF_B13E01` where `weapon_model` puts it on the KH2 keyblade (`node`), at its
+own size (Days's doubles in his stance and attacks; the maintainer's: not followed). Its blade (a core along its -y
+from y -57.4 to -322 under its bright blade from +27) turned along the node's +z at 0.7 on every axis, the bright
+blade's base at the keyblade's hilt (W_EX010_20's bone 2: the guard 2-18 cm along its -x, measured on the mesh; its
+hand-side edge, the maintainer's mark); its start played (steps 0-9), steps 10-17 looped (its sparkles steady, 138 draws; its texture's
+scroll running on), its end (from 17, faded by 29) never reached. It is drawn as the 3D list closes, on the node the
+sword's draw placed that frame. The sword object is drawn by Gfx_ApplyBaseTransform (its place in the world in the
+position matrix, the camera in the projection), which `draw_space` took for the view at first: what the sword left in
+the world (its sparkles) turned with the camera. The keyblade stays (`game_visibility off`).
+
+**The boss Riku's trails and hit.** His trail model (`B13_03K`, 34: `Ov260_Construct`'s +0x388 part, which
+`Ov260_SetPose` drives in his combat poses and hides in the others) holds both his trails, each its own shape (shapes
+`1_1` and `1_2`, materials `M_kiseki1` and `2`, pictures `EFF001`, dark blue, and `EFF002`, bright; bones 1-15 at
+scale 1). `1_1`, his keyblade's, is W_EX010_20's trail (element 4) as the playable Riku's `ri_w14600`'s; `1_2`, with
+his energy sword, W_EX010's (element 4) coloured 7eedff with `points -0.76 -10.57` (16 to 223 cm along bone 2),
+each on his KH2 keyblade (`B13_02w`, Mission Mode's `A_B13_02w`). The length is Days's: at rest the trail's bones,
+his sword object and his energy sword (`B13E011`) share one frame, the blade along z (the sword object from -0.82 at
+its handle's end to 0.96 at its tip; KH2's from +22 to -104 cm along bone 2, 70.8 cm a unit, which puts `1_1`'s outer
+edge, 0.857, at 96.7 cm where W_EX010_20's trail ends at 95.6), and `1_2` spans -0.283 to 2.641 at its newest bone
+(the energy sword at rest -0.44 to 1.20: the trail is as long as the sword Days grows as he attacks, which the KH2
+sword no longer does). Its colour: EFF002's alpha-weighted 0.40 0.85 1.0 against Roxas's Limit trail picture's
+0.47 0.92 1.0, which W_EX010's trail draws at 94ffff (the maintainer's). His hit (`B13E001`, 36: part 0, mode 0,
+`Ov260_AttackSweep`'s impact where a swing strikes, and his thrown orb's) is W_EX010_20's second hit, element 2.
+
+**The boss Riku's Re:COM effects.** The rest of his parts as Re:Chain of Memories' (the maintainer's choices, each
+at the Days model's place at its own size unless said, on KH2's world axes, `world`: their turned models (pppMatrix,
+0x57) are laid out in the world and their sprites face the camera themselves, so drawn facing the camera whole they
+tilted as it did): his lobbed orb (a flat sprite, facing the camera; removed with Days's orb, `kill`: played out it
+lingered where it struck) ending in the air
+(`B13E004_05`, 44: `Ov260_HelperFlightTick`'s mode 1 when its sweep is blocked or it has flown 5.0, and
+`Ov260_SubPartAHitFilter` when it is struck back) EF1620's entry 13; its landing (`B13E004_04`, 43: mode 0 when the
+ray of its step meets the room, before `Ov260_ShockwaveTick`) EF1601.EFF's `impals.dpx` entry 6; from EF1500.EFF's
+`ex_1580.dpx` his recoil's landing (`B13E003`, 41, `Ov260_TickRecoilFall`) effect 7, his burst (`B13E005`, 45,
+`Ov260_BurstEntry`, `Ov260_SettleTick`) 29 from its fullest step (`skip 3`, as he vanishes when it is sent), his slam (`B13E006_01`, 46, `Ov260_SlamEntry`) 10, his turn (`B13E006_02`,
+47, `Ov260_TickTurn`, Days's on `Bip01`) left out (`none`), his fall's landing (`B13E007_01`, 48, `Ov260_TickFall`) 7 and 8 together, his stomp's shards (`B13E007_02`, 49,
+`Ov260_HelperInitTail`'s model) 8, his parts striking (`B13E008`, 50, `Ov260_AttackHitTest`, `Ov260_BeamTick`) 1, a
+hit; and his powering up (`B13E0010_01`, 53, `Ov260_BlastEntry`, Days's on `Bip01`) EF1500's `transform.dpx` entry 0,
+repeating, its loop closed at Days's frame 30 (`until 30`), then entry 2 at frame 34, both on `Bip01_Spine1`. The
+effect numbers are its emitters counted in order through its blocks; `ex_1580.dpx`'s directory names some emitters
+twice (entries 0 and 1 both block 0's emitter 0, the trail; 2 and 3 block 1's), so a line names its directory's
+entry: 7 is entry 10, 8 entry 11, 10 entry 13, 12 entry 15, 29 entry 32, 1 entry 2 (in EF1601, EF1620 and
+`transform.dpx` the two agree). EF1500.EFF holds seven `.dpx` (and its `.ese`): `RECOM_EFFECTS` names the two taken,
+installed as `recomfx/EF1500_ex_1580.dpx` and `EF1500_transform.dpx` (`recom_dpx`).
+
 **A prize's glow.** `ba/ef/re_h.p.z/mdl/ef_prize00` (its one animation `ef_prize00`) is element 5 of KH2's system PAX,
 `00effect.bar` (kh2_first, beside `obj/`; its one entry `syst`, type 0x12; `YS::EFFECT::GetSystemPax`), the
 maintainer's choice: KH2's starter of it was not found (no `GetSystemPax` caller passes id 5 near the call). Element 5
@@ -1862,7 +1946,9 @@ each loop, as KH2's loops); when its animation ends it stops looping and plays o
 `<to>` on: those are the ending the data plays as the effect would end (Fira's and Firaga's trails thrown 50 up,
 Firaga's also 50 aside, at step 60), which looping would otherwise show mid-flight. `loop` alone loops the
 longest-lived layers over their whole life (0 to it). A `loop` that would loop no layer is logged and the element
-played as it is.
+played as it is. The model draws' UV scrolls run on through such a loop (`EffectLayer::keep_scroll`: pppDrawMdlTs3's
+and pppDrawMdlLoop's scroll slots kept through the reset; the boss Riku's sword's texture otherwise started over
+each loop); KH2's own loops reset them, as its player does.
 
 An element drawn at a model's place on its frame or on KH2's world axes is placed in the world, under the game's
 camera (`draw_framed`): what it leaves in its world (a tail's places, kept by the record's world flag; particles)

@@ -108,6 +108,7 @@ EFFECTS = {
     "P_EX100.a.us": SIXTH,
     "P_EX330.a.us": SIXTH,
     "P_LK100.a.us": SIXTH,  # its element 2, the wind of an air slide (ef_air00)
+    "P_EH000.a.us": SIXTH,  # Riku's: its records 0-3, 5 and 11 for the boss Riku's (Ms/54.p)
     "P_EX100_KH1F.a.us": SIXTH,  # its weapon glows (records 31 and 32) on the Limit's trail
     "N_CM040_BTL.a.us": FIFTH,  # its element 25 in Blizzaga's burst
     "N_EX610_BTL2.a.us": FIFTH,  # its element 5 for a character's death (ef_pcdie)
@@ -126,10 +127,14 @@ EFFECTS = {
     "../magic/BLIZZARD_3.mag": FIFTH,
     "../magic/FIRE_3.mag": FIFTH,  # its element 0 on a burning character (ef_burns)
     "../map/al00.map": FIFTH,  # a room (a BAR holding one PAX): its element 5 for the hexagon (hexa)
+    "../limit/us/riku.bar": FIFTH,  # Riku's Limit (a BAR holding one PAX): its record 4, the boss's sword
 }
 # An effect file whose HD pages are not all its PAX's (a room's: its map's, sky's and radar's too): the PAX's, in its
 # order, renumbered from -0 (al00.map's -114 to -116, seen: its pictures' shapes, at 2x, and what they show).
-EFFECT_PAGES = {"../map/al00.map": range(114, 117)}
+EFFECT_PAGES = {"../map/al00.map": range(114, 117), "../limit/us/riku.bar": range(13)}
+# An effect file whose HD pages are named otherwise (a Limit's BAR's, by the BAR: riku.bar's US_riku_bar0-12 its PAX's
+# 13 pages in order, matched by size; 13 and 14 the BAR's other pictures).
+EFFECT_PAGE_NAMES = {"../limit/us/riku.bar": "US_riku_bar{}.dds"}
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")
 RIKU_FILES = ("P_EH000.mset", "P_EH000.mdlx", "W_EH000.mset", "W_EH000.mdlx")
@@ -276,6 +281,10 @@ SAME_SETTINGS = {
 RECOM_COMMON = "EFFECT/0001/EF0001.EFF"
 RECOM_COMMON_PAGES = 9
 RECOM_EFFECTS = {
+    # the boss Riku's (Ms/54.p): its parts' effects (ex_1580.dpx) and his powering up (transform.dpx)
+    "EFFECT/1500/EF1500.EFF": ("ex_1580.dpx", "transform.dpx"),
+    "EFFECT/1601/EF1601.EFF": "impals.dpx",  # the boss Riku's lobbed orb landing (B13E004_04, element 6)
+    "EFFECT/1620/EF1620.EFF": "holy_burst.dpx",  # the boss Riku's lobbed orb (B13E004_03, 11; B13E004_05, 13)
     "EFFECT/2000/EF2000.EFF": "fire_all.dpx",  # Fire, Fira, Firaga
     "EFFECT/2050/EF2050.EFF": "stop_all.dpx",  # Stop, Stopra, Stopga
     "EFFECT/2060/EF2060.EFF": "airo_all.dpx",  # Aeroga
@@ -283,6 +292,16 @@ RECOM_EFFECTS = {
     "EFFECT/2079/EF2079.EFF": "holy.dpx",  # dual Roxas's Limit (ef_ro2_Limit2)
     "EFFECT/4013/EF4013.EFF": "ex_2230.dpx",  # an enemy healing and its drain landing (S_Recovery, ef_attribute_01)
 }
+
+
+def recom_dpx(file: str) -> list[tuple[str, str]]:
+    """Each .dpx RECOM_EFFECTS takes from `file` and the stem it is installed as in recomfx/: the file's own (EF<n>),
+    or where it gives several, EF<n>_<the .dpx's own stem> each (EF1500_ex_1580)."""
+    names = RECOM_EFFECTS[file]
+    stem = Path(file).stem
+    if isinstance(names, str):
+        return [(names, stem)]
+    return [(name, f"{stem}_{Path(name).stem}") for name in names]
 
 
 def recom_unwrapped(source: Path, name: str) -> bytes:
@@ -423,15 +442,15 @@ def make(
                 recom / "remastered" / RECOM_COMMON / f"texcommon_dpd{n}.dds",
                 mod / "recomfx" / "texcommon" / f"-{n}.dds",
             )
-        for file, name in RECOM_EFFECTS.items():
+        for file in RECOM_EFFECTS:
             source = recom / "original" / file
-            stem = Path(file).stem
-            put(source, mod / "recomfx" / f"{stem}.dpx")
-            dpx = recom_unwrapped(source, name)
-            (mod / "recomfx" / f"{stem}.dpx").write_bytes(dpx)
-            for n, pixels in enumerate(recom_pages(dpx)):
-                page = f"{name.replace('.', '_')}{pixels:x}.dds"
-                put(recom / "remastered" / file / page, mod / "recomfx" / stem / f"-{n}.dds")
+            for name, stem in recom_dpx(file):
+                put(source, mod / "recomfx" / f"{stem}.dpx")
+                dpx = recom_unwrapped(source, name)
+                (mod / "recomfx" / f"{stem}.dpx").write_bytes(dpx)
+                for n, pixels in enumerate(recom_pages(dpx)):
+                    page = f"{name.replace('.', '_')}{pixels:x}.dds"
+                    put(recom / "remastered" / file / page, mod / "recomfx" / stem / f"-{n}.dds")
 
     def original(name: str) -> Path:
         return archives[SOURCES[name]] / "original" / "obj" / name
@@ -454,7 +473,8 @@ def make(
         pages = archives[archive] / "remastered" / "obj" / name
         if name in EFFECT_PAGES:
             for n, number in enumerate(EFFECT_PAGES[name]):
-                put(pages / f"-{number}.dds", mod / "kh2fx" / file.split(".")[0] / f"-{n}.dds")
+                page = EFFECT_PAGE_NAMES.get(name, "-{}.dds").format(number)
+                put(pages / page, mod / "kh2fx" / file.split(".")[0] / f"-{n}.dds")
             continue
         for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
             put(page, mod / "kh2fx" / file.split(".")[0] / page.name)

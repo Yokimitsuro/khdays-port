@@ -1,0 +1,12 @@
+# The boss Riku's lobbed orb ending in the air (Ms/54.p entry 44, B13E004_05: his first part's item 1,
+# data_ov260_020d2a80; Ov260_MessageHandler's mode 1 at the orb's place, sent by Ov260_HelperFlightTick when its sweep
+# is blocked or it has flown 5.0, and by Ov260_SubPartAHitFilter when it is struck back) as Re:Chain of Memories' own,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice:
+# EFFECT/1620/EF1620.EFF's holy_burst.dpx entry 13 (block 0, emitter 13; no records: unbound), facing the camera at its
+# place, at its own size.
+# On KH2's world axes at its place (`world`: its turned models, pppMatrix, are laid out in the world, its sprites
+# facing the camera themselves; drawn facing the camera whole it tilted as the camera did).
+switch kh2_models
+pax recomfx/EF1620.dpx
+world
+B13E004_05 13

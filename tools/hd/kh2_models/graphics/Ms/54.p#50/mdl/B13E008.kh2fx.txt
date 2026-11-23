@@ -1,0 +1,13 @@
+# The boss Riku's parts hitting (Ms/54.p entry 50, B13E008: Ov260_Construct's part 7, mode 7 of
+# Ov260_ActorMessageHandler at the point the message carries, sent by Ov260_AttackHitTest when his lobbed orb strikes
+# and Ov260_BeamTick when his shards' beam does) as Re:Chain of Memories' own, while Settings, Enhancements, KH2 models
+# is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: EFFECT/1500/EF1500.EFF's ex_1580.dpx effect 1
+# (a hit: block 1, emitter 0; entry 2; no records: unbound), facing the camera at its place, at its own size.
+# ex_1580.dpx lists some emitters twice, so its entries (what a line names) run ahead of the emitters counted in order
+# (docs/KH2_MODELS.md, "The boss Riku").
+# On KH2's world axes at its place (`world`: its turned models, pppMatrix, are laid out in the world, its sprites
+# facing the camera themselves; drawn facing the camera whole it tilted as the camera did).
+switch kh2_models
+pax recomfx/EF1500_ex_1580.dpx
+world
+B13E008 2

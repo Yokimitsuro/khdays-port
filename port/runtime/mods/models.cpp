@@ -391,6 +391,32 @@ void hold_on_bone(Model &m, const Mat &root, const HoldingBone &holding_bone)
     }
 }
 
+// The space the draw now going on places its matrices in, into the world (`to_world`), with the camera (the world to
+// the view) and the view's own projection (`proj` the draw's): after Flush the position started at camera x base (the
+// view), after FlushP at identity with camera and base in the projection (the base's space; g3d.h khdays_g3d_base),
+// after Gfx_ApplyBaseTransform at the model's place in the world with the camera in the projection (the boss Riku's
+// sword object: taken as the view, what a KH2 effect along it left in the world turned with the camera)
+void draw_space(const Mat &proj, Mat &to_world, Mat &camera, Mat &projection)
+{
+    float base_f[16], camera_f[16];
+    Mat base;
+    camera = kIdentity;
+    const int flushed = khdays_g3d_base(base_f);
+    std::copy(base_f, base_f + 16, base.begin());
+    if (khdays_g3d_camera(camera_f) != 0)
+        std::copy(camera_f, camera_f + 16, camera.begin());
+    if (khdays_g3d_camera_in_projection() != 0) {
+        to_world = kIdentity;
+        projection = mul(proj, inverse(camera));
+    } else if (flushed == 2) {
+        to_world = base;
+        projection = mul(proj, inverse(mul(camera, base)));
+    } else {
+        to_world = inverse(camera);
+        projection = proj;
+    }
+}
+
 void draw(Model &m)
 {
     const unsigned long long pose_at = khdays_phase_start(); // KHDAYS_PROFILE (phases.h)
@@ -747,24 +773,9 @@ void draw(Model &m)
     }
     khdays_phase_end(KHDAYS_PHASE_MODEL_CLOTH, cloth_at);
     const unsigned long long pose_more = khdays_phase_start();
-    // the draw's space to the world: after Flush the position started at camera x base (the view), after FlushP at
-    // identity with camera and base in the projection (the base's space; g3d.h khdays_g3d_base); the camera (the world
-    // to the view) and the view's own projection, the draw's without them
+    // the draw's space to the world, its camera and projection (draw_space)
     const auto draw_world = [&](Mat &to_world, Mat &camera, Mat &projection) {
-        float base_f[16], camera_f[16];
-        Mat base;
-        camera = kIdentity;
-        const int flushed = khdays_g3d_base(base_f);
-        std::copy(base_f, base_f + 16, base.begin());
-        if (khdays_g3d_camera(camera_f) != 0)
-            std::copy(camera_f, camera_f + 16, camera.begin());
-        if (flushed == 2) {
-            to_world = base;
-            projection = mul(proj, inverse(mul(camera, base)));
-        } else {
-            to_world = inverse(camera);
-            projection = proj;
-        }
+        draw_space(proj, to_world, camera, projection);
     };
     // a joint's frame as drawn, without bones.txt's `scale`: what the game attaches to it keeps the game's size
     Mat unscale = kIdentity;
@@ -794,6 +805,7 @@ void draw(Model &m)
         held_weapon.vblank = khdays_events_vblank_count();
         draw_world(held_weapon.to_world, held_weapon.camera, held_weapon.projection);
         held_weapon.link_frame = khdays_link_frame();
+        held_weapon.serial = ++hold_count;
         return held_weapon.frame;
     };
     // a joint placed on its weapon's own node is already the weapon's frame in every mix, as KH2 hangs a weapon on the
@@ -1310,6 +1322,7 @@ void light_tint(const float rgb[3])
 extern "C" void khdays_models_draw_begin(const void *resource, const void *render_obj)
 {
     khdays_kh2_effects_trace_draw(resource, depth);
+    last_draw_frame = khdays_link_frame();
     if (render_obj != nullptr)
         drawn_lately[KHDAYS_REF(render_obj)] = khdays_events_vblank_count();
     if (depth == 0) {
@@ -1339,28 +1352,17 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
     if (resource == nullptr) {
         return;
     }
-    corridor_drawn = khdays_kh2_corridors_begin(resource, render_obj) != 0;
-    if (corridor_drawn) {
-        if (lit)
-            khdays_g3d_set_tint(1.0F, 1.0F, 1.0F);
-        return; /* KH2's corridor drawn in its place, with or without HD graphics */
-    }
     kh2_enemy_drawn = khdays_kh2_enemies_draw_begin(resource, render_obj) != 0;
     if (kh2_enemy_drawn) {
         return; /* a KH2 enemy drawn in its place */
     }
-    effect_drawn = khdays_kh2_effects_begin(resource, render_obj) != 0;
-    if (effect_drawn) {
-        return; /* a KH2 effect drawn in its place */
-    }
     const char *file = nullptr;
     u32 offset = 0, run = 0;
-    if (!khdays_origin_of_ram(KHDAYS_REF(resource), &file, &offset, &run)) { // its DS address
-        return;
-    }
-    // a `weapon_model` line's weapon, its body drawn lately: its node of the line's name, placed in khdays_models_node_placed
+    const bool known = khdays_origin_of_ram(KHDAYS_REF(resource), &file, &offset, &run) != 0; // its DS address
+    // a `weapon_model` line's weapon, its body drawn lately: its node of the line's name, placed in
+    // khdays_models_node_placed (a KH2 effect drawn in its place too: one drawn along the node, `node`)
     weapon_model_nodes.clear();
-    for (std::size_t h = 0; h < weapon_model_holds.size(); ++h) {
+    for (std::size_t h = 0; known && h < weapon_model_holds.size(); ++h) {
         const WeaponModelHold &hold = weapon_model_holds[h];
         if (khdays_events_vblank_count() - hold.vblank >= 60U || std::strstr(file, hold.file.c_str()) == nullptr)
             continue;
@@ -1393,6 +1395,17 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
                        index >= 0
                            ? ("node " + hold.node + " is " + std::to_string(index) + ": placed by the body").c_str()
                            : ("no node " + hold.node + ": left as the game draws it").c_str());
+    }
+    corridor_drawn = khdays_kh2_corridors_begin(resource, render_obj) != 0;
+    if (corridor_drawn) {
+        weapon_model_nodes.clear();
+        if (lit)
+            khdays_g3d_set_tint(1.0F, 1.0F, 1.0F);
+        return; /* KH2's corridor drawn in its place, with or without HD graphics */
+    }
+    effect_drawn = khdays_kh2_effects_begin(resource, render_obj) != 0;
+    if (effect_drawn || !known) {
+        return; /* a KH2 effect drawn in its place */
     }
     if (std::strstr(file, "mi/wd/wd_") != nullptr && khdays_kh2_enemies_map_hidden() != 0) {
         room_hidden = true;
@@ -1519,6 +1532,24 @@ void load_position(const Mat &m)
     khdays_g3d_command(0x16, words);
 }
 
+// Each `weapon_model` line's node as last placed (place_weapon_model), in the world: khdays_models_weapon_model_node
+struct PlacedNode final {
+    Mat world = kIdentity, camera = kIdentity, projection = kIdentity;
+    unsigned frame = 0;
+};
+std::unordered_map<std::string, PlacedNode> placed_nodes;
+
+// `place` loaded as the node's position matrix in the draw now going on (projection `proj`): kept in the world
+void remember_placed(const std::string &node, const Mat &place, const float proj_f[16])
+{
+    Mat proj, to_world;
+    std::copy(proj_f, proj_f + 16, proj.begin());
+    PlacedNode &n = placed_nodes[node];
+    draw_space(proj, to_world, n.camera, n.projection);
+    n.world = mul(to_world, place);
+    n.frame = khdays_link_frame();
+}
+
 // A `weapon_model` weapon's node as the game has just placed it (NNSi_G3dFuncSbc_NODEDESC, before its matrix is stored
 // for what hangs from it): the game's grip (that matrix) and KH2's (the bone on the hand in the KH2 motions), both on the
 // body's hand as drawn, mixed by KH2's share so a fade turns it once from one to the other; its own scale kept. A paired
@@ -1527,8 +1558,8 @@ void place_weapon_model(const WeaponModelHold &hold)
 {
     if (hold.on_weapon) { // the KH2 weapon's bone as the body last drew it, the line's turn on it
         const Holder *body = holder_of_body(hold.owner);
-        if (body == nullptr)
-            return;
+        if (body == nullptr || !hold_current(body->weapon.serial, hold.seen))
+            return; // (its body hidden: the node not placed, what is drawn along it hidden too)
         float pos[16], vecm[16], proj[16];
         khdays_g3d_matrices(pos, vecm, proj);
         Mat out = mul(body->weapon.blade, hold.grip);
@@ -1539,6 +1570,7 @@ void place_weapon_model(const WeaponModelHold &hold)
                 out[c * 4 + e] *= has > 1e-9F ? own / has : 1.0F;
         }
         load_position(out);
+        remember_placed(hold.node, out, proj);
         return;
     }
     const float share = hold.kh2_share;
@@ -1571,6 +1603,7 @@ void place_weapon_model(const WeaponModelHold &hold)
         game = carried;
         if (!kh2) {
             load_position(game);
+            remember_placed(hold.node, game, proj);
             return;
         }
     }
@@ -1597,6 +1630,7 @@ void place_weapon_model(const WeaponModelHold &hold)
         for (std::size_t e = 0; e < 3; ++e)
             out[c * 4 + e] *= own[c];
     load_position(out);
+    remember_placed(hold.node, out, proj);
 }
 
 extern "C" void khdays_models_node_placed(unsigned node, int sent)
@@ -1872,6 +1906,21 @@ extern "C" int khdays_models_held_blade(const char *model, float blade[16], floa
     return 1;
 }
 
+extern "C" int khdays_models_weapon_model_node(const char *node, float world[16], float camera[16],
+                                               float projection[16], unsigned *frame)
+{
+    if (node == nullptr)
+        return 0;
+    const auto it = placed_nodes.find(node);
+    if (it == placed_nodes.end() || it->second.frame != last_draw_frame) // (not placed in the frame drawn last)
+        return 0;
+    std::copy(it->second.world.begin(), it->second.world.end(), world);
+    std::copy(it->second.camera.begin(), it->second.camera.end(), camera);
+    std::copy(it->second.projection.begin(), it->second.projection.end(), projection);
+    *frame = it->second.frame;
+    return 1;
+}
+
 extern "C" void khdays_models_flash(const char *model, unsigned rgb, float frames)
 {
     if (model == nullptr || !(frames > 0.0F))
@@ -1908,6 +1957,17 @@ extern "C" void khdays_models_draw_end(void)
     // its polygons inside the game model's draw: keyed by the draw for the
     // pictures between lists (g3d_interp.c), not among the loose ones, whose
     // number moves with every effect's
+    // (`game_visibility off`: also when the game's visibility animation hid every shape, its nodes still placed)
+    if (active != nullptr && shapes == 0 && !active->game_visibility) {
+        khdays_g3d_material(&material);
+        shapes = 1;
+    }
+    // `held <joint> body`: hidden while its body is, not drawn where the body was last seen
+    if (active != nullptr && shapes > 0 && active->held_body && !active->held_rest) {
+        const Holder *h = holder_for(*active);
+        if (h != nullptr && !h->weapon.pose.empty() && !hold_current(h->weapon.serial, active->held_seen))
+            shapes = 0;
+    }
     if (active != nullptr && shapes > 0) {
         draw(*active);
     } else if (active == nullptr) {

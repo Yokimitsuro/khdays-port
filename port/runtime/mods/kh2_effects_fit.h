@@ -36,13 +36,16 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // drawn on that bone of the mod's model drawn for the weapon; another goes with the weapon drawn last. A weapon's swing
 // trail instead says `trail <element>` and one or more `weapon` lines: while a mod's model is drawn for one of them,
 // KH2's trail element runs on its bones while the game's trail shows. A trail model holding several weapons' trails
-// names each weapon's shape last (`weapon <model> <pax> <element> <shape>`): each runs while its shape shows. Lines
+// names each weapon's shape last (`weapon <model> <pax> <element> <shape>`): each runs while its shape shows, after it
+// `colour <rrggbb>` (that trail's colour) and `points <a> <b>` (its two points along their bones: its record's BonePos
+// ratios, W_EX010's -0.65 -3.7 of bone 2, in place of the record's). Lines
 // `otherwise <pattern> [<pax> [<element>]]` name the game's other weapons (`*` any characters, `?` one): with none of
 // the `weapon` ones drawn lately but one of these, the element is drawn: one KH2 binds to a bone on the blade the hand
 // holding that weapon would hold a KH2 keyblade's by, another at the model's place facing the camera. `otherwise *`
 // alone: an unbound element with none of the `weapon` ones drawn, whatever is. `<animation> <element> [<pax>] after
 // <steps>` adds an element (of that PAX, else the first's) started that many of KH2's steps after the animation's
-// first, at the same place (0: with it); `at <frame>` instead when the game's animation reaches that frame. An
+// first, at the same place (0: with it); `at <frame>` instead when the game's animation reaches that frame (an
+// animation of `at` lines alone starts its earliest as its first, nothing drawn before its frame). An
 // animation's line may also say `size <k>` (the element's scale k in place of its record's; under 0 mirrored), `turn
 // <x> <y> <z>` (KH2's radians) and `place <x> <y> <z>` (KH2's centimetres, y down) in place of its record's, and `times
 // <n>` (n of it at one place, each its own seed: denser), `along` (on the world's axes turned the way the model moves,
@@ -82,6 +85,12 @@ struct Weapon final {
     std::string pax;   // empty: the settings' own; "none": no KH2 effect with this weapon
     int element = -1;  // -1: the animation's (or the `trail`'s)
     std::string shape; // a trail's: the trail model's shape that shows this weapon's trail, empty any
+    // a trail's, after its other words: `colour <rrggbb>` its own colour (the file's otherwise) and `points <a> <b>`
+    // its two points along their bones in place of its record's ratios (BonePos, as KH2 writes them)
+    bool coloured = false;
+    std::array<float, 3> colour{};
+    bool pointed = false;
+    std::array<float, 2> points{};
 };
 // What an animation's line puts in place of its element's record: `size <k>` (or `size <x> <y> <z>`, each axis its
 // own: z an element's length) its scale, `turn <x> <y> <z>` its turn (KH2's radians), `place <x> <y> <z>` its place
@@ -116,6 +125,13 @@ struct ElementOptions final {
     // Scene_DrawNode's angleY and angleX), as an element bound to its object
     bool frame = false;
     bool keep = false; // `keep`: the game's own model drawn as well, not left out (ef_miss's text under KH2's miss)
+    // `node <name>`: along that node of a `weapon_model` line (motions.txt) as the port places it on the KH2 weapon, the
+    // game's own scale of the node left out (models.h khdays_models_weapon_model_node); its record's binding not
+    std::string node;
+    // `until <frame>`: its loop closed (its ends played out) once the game's animation reaches that frame
+    float until = -1.0F;
+    // the first element's frame when an animation's lines are all `at` (its earliest): nothing drawn until then
+    float from = -1.0F;
 };
 inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
 {
@@ -361,11 +377,14 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                 problems.push_back(at + "an `otherwise` line with `none` does nothing: leave the line out");
             else
                 s.others.push_back(w);
-        } else if (a == "weapon" && word.size() >= 2 && word.size() <= 5) {
+        } else if (a == "weapon" && word.size() >= 2) {
             Weapon w;
             w.model = b;
-            w.pax = word.size() > 2 ? word[2] : std::string();
-            if (word.size() > 3) {
+            std::size_t n = 2; // its own words, up to its shape; then its trail's options
+            while (n < word.size() && n < 5 && word[n] != "colour" && word[n] != "points")
+                ++n;
+            w.pax = n > 2 ? word[2] : std::string();
+            if (n > 3) {
                 char *end = nullptr;
                 const long element = std::strtol(word[3].c_str(), &end, 10);
                 if (end != word[3].c_str() && *end == '\0' && element >= 0 && w.pax != "none")
@@ -374,8 +393,28 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                     problems.push_back(at + "write `weapon <model> [<pax> [<element> [<shape>]]]`, the element a "
                                             "number from 0");
             }
-            if (word.size() > 4)
+            if (n > 4)
                 w.shape = word[4];
+            const auto ratio = [](const std::string &v, float &out) {
+                char *end = nullptr;
+                out = std::strtof(v.c_str(), &end);
+                return end != v.c_str() && *end == '\0' && std::isfinite(out);
+            };
+            for (std::size_t i = n; i < word.size();) {
+                if (word[i] == "colour" && i + 1 < word.size() && effect_colour(word[i + 1], w.colour)) {
+                    w.coloured = true;
+                    i += 2;
+                } else if (word[i] == "points" && i + 2 < word.size() && ratio(word[i + 1], w.points[0]) &&
+                           ratio(word[i + 2], w.points[1])) {
+                    w.pointed = true;
+                    i += 3;
+                } else {
+                    problems.push_back(at + "after a `weapon` line's shape write `colour <rrggbb>` (six hexadecimal "
+                                            "digits) or `points <a> <b>` (its trail's two points along their bones, "
+                                            "as its record's ratios)");
+                    break;
+                }
+            }
             s.weapons.push_back(w);
         } else if (word.size() == 3 && a != "pax" && a != "switch" && a != "trail" && a != "scale" && a != "weapon" &&
                    a != "otherwise") {
@@ -423,6 +462,24 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
     if (s.trail >= 0 && s.weapons.empty())
         problems.push_back("a `trail` with no `weapon <model>` line: name the game's weapon model whose mod model "
                            "the trail follows (<file>/mdl/<model>)");
+    // an animation of `at` lines alone: its earliest is its first element, nothing drawn before that frame (begin)
+    for (auto &[animation, more] : s.later) {
+        if (s.elements.count(animation) != 0 || s.hidden.count(animation) != 0)
+            continue;
+        auto first = more.end();
+        for (auto l = more.begin(); l != more.end(); ++l)
+            if (l->at >= 0.0F && (first == more.end() || l->at < first->at))
+                first = l;
+        if (first == more.end())
+            continue; // (`after` lines alone: as before, none of them a first)
+        s.elements[animation] = first->element;
+        if (!first->pax.empty())
+            s.paxes[animation] = first->pax;
+        ElementOptions o = first->options;
+        o.from = first->at;
+        s.options[animation] = o;
+        more.erase(first);
+    }
     // `<animation> continues <first>`: played as the first's line says, its effect not started again
     for (const auto &[animation, first] : s.continues) {
         const auto element = s.elements.find(first);
@@ -457,10 +514,9 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
 {
     const std::string &animation = word[0];
     const long element = whole_number(word[1]);
-    static const std::set<std::string> option_words{"after", "at",     "size",    "turn",     "place",
-                                                    "times", "along",  "kill",    "once",     "loop",
-                                                    "colour", "opacity", "root",     "upright", "unscaled", "facing",
-                                                    "skip",  "own",     "frame",   "keep"};
+    static const std::set<std::string> option_words{
+        "after",   "at",   "size",    "turn",     "place",  "times", "along", "kill",  "once", "loop", "colour",
+        "opacity", "root", "upright", "unscaled", "facing", "skip",  "own",   "frame", "keep", "node", "until"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -551,6 +607,13 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             o.frame = true;
         } else if (k == "keep") {
             o.keep = true;
+        } else if (k == "until") {
+            if (!number(o.until) || o.until < 0.0F)
+                bad = "`until <frame>`, the game's animation's frame from 0 its loop closes at";
+        } else if (k == "node") {
+            o.node = i < word.size() ? word[i++] : std::string();
+            if (o.node.empty())
+                bad = "`node <name>`, the node of a `weapon_model` line (its motions.txt) the element is drawn along";
         } else if (k == "opacity") {
             if (!number(o.opacity) || !(o.opacity >= 0.0F && o.opacity <= 1.0F))
                 bad = "`opacity <k>`, k from 0 to 1 (times its alpha)";
@@ -569,10 +632,11 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             if (times < 1)
                 bad = "`times <n>`, n from 1 (that many of the element at one place)";
         } else {
-            bad = "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
-                  "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
-                  "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`, "
-                  "`skip <steps>`, `own`, `frame`, `keep`";
+            bad =
+                "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
+                "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
+                "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`, "
+                "`skip <steps>`, `own`, `frame`, `keep`, `node <name>`, `until <frame>`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)
@@ -838,6 +902,7 @@ inline bool loop_emitter(kh2::EffectEmitter &e, float from, float to)
         if (L.life < never && L.life >= end && L.loop_start >= never) {
             L.loop_start = start;
             L.loop_end = end;
+            L.keep_scroll = true; // its texture's scroll not started over each loop
             any = true;
         }
     if (!any)

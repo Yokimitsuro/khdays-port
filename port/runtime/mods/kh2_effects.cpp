@@ -331,6 +331,9 @@ struct Running final {
     bool root = false;             // `root`: at the nearest character's node ending `root_node`
     bool own_root = false;         // `own`: that character only one standing at the model's place
     std::string root_node;
+    std::string node; // `node`: drawn along that `weapon_model` node as the port places it (draw_on_node)
+    float until = -1.0F; // `until`: its loop closed once its animation reaches that frame (`closed` then)
+    bool closed = false;
     std::array<float, 3> heading{}, last_place{};
     bool placed_once = false;
     // `along`'s: the way the model last moved (`heading` turns toward it, at most `turn_rate` radians a second) and
@@ -584,12 +587,61 @@ fx::Place facing_place(const Running &r, const fx::Place &p, const float camera[
     return q;
 }
 
+kh2::EffectCamera weapon_camera(const float camera[16], const float projection[16], float units);
+
+// `node`: the element drawn along a `weapon_model` node as the port last placed it (models.h
+// khdays_models_weapon_model_node): its line's turn and place on the node's axes, in KH2's centimetres at the model's
+// size (100 a unit); the game's own scale of the node left out (the boss Riku's sword doubles in his stance and
+// attacks: the maintainer's, KH2's sword kept at its size). False: no such node placed in the last two frames, nothing
+// drawn (its clock held).
+bool draw_on_node(Running &r)
+{
+    float world[16], view[16], projection[16];
+    unsigned frame = 0;
+    if (!r.in_world || !khdays_models_weapon_model_node(r.node.c_str(), world, view, projection, &frame) ||
+        frame + 2U < khdays_link_frame())
+        return false;
+    const Matrix &m = r.world; // the model's size: a node's unit at the game's scale 1
+    const float size = std::cbrt(std::fabs(m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) +
+                                           m[2] * (m[4] * m[9] - m[5] * m[8])));
+    if (!(size > 0.0F) || !std::isfinite(size))
+        return false;
+    const float units = size * khdays::kh2_effects::kDaysPerKh2;
+    Matrix local = element_turn(r.element.rotate);
+    for (std::size_t row = 0; row < 3; ++row)
+        for (std::size_t c = 0; c < 3; ++c)
+            local[row * 4 + c] *= r.element.scale[row];
+    for (std::size_t c = 0; c < 3; ++c)
+        local[12 + c] = r.element.translate[c];
+    // the node's axes made unit (its own scale, Days's sword growing, left out)
+    Matrix axes{};
+    axes[15] = 1.0F;
+    for (std::size_t a = 0; a < 3; ++a) {
+        const float n = std::sqrt(world[a * 4] * world[a * 4] + world[a * 4 + 1] * world[a * 4 + 1] +
+                                  world[a * 4 + 2] * world[a * 4 + 2]);
+        for (std::size_t c = 0; c < 3; ++c)
+            axes[a * 4 + c] = n > 0.0F ? world[a * 4 + c] / n : 0.0F;
+    }
+    Matrix placed = fx::multiply(local, axes);
+    for (std::size_t c = 0; c < 3; ++c)
+        placed[12 + c] += world[12 + c] / units;
+    kh2::EffectCamera camera = weapon_camera(view, projection, units);
+    camera.world = placed;
+    fx::advance(r.fx, r.clock, camera, r.draws);
+    if (r.fx.done())
+        r.draws.clear();
+    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing(), r.coloured ? &r.colour : nullptr, r.opacity);
+    return true;
+}
+
 // An unbound effect at its model's place `p`: on a character (`body <element>`), on the model's frame, on KH2's world
 // axes there, or facing the camera; then its animation's later elements, those due started.
 void draw_placed(Running &r, const fx::Place &p)
 {
     float camera[16];
-    if (r.body != nullptr) {
+    if (!r.node.empty()) {
+        draw_on_node(r);
+    } else if (r.body != nullptr) {
         draw_on_body(r);
     } else if ((r.on_object || r.on_world) && khdays_g3d_camera(camera)) {
         // the model in the world: its frame, KH2's world axes at its place, or (`along`) those turned its way
@@ -650,6 +702,8 @@ void draw_placed(Running &r, const fx::Place &p)
                 c->root = it->options.root;
                 c->own_root = it->options.own;
                 c->root_node = it->options.root_node;
+                c->node = it->options.node;
+                c->until = it->options.until;
                 if (it->options.loop)
                     if (auto looped = looped_block(*from, el, it->options)) {
                         c->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
@@ -827,6 +881,7 @@ struct Glow final {
 // `game`: the game's own weapon (`weapon game`), its points from the trail model's draw (Blade).
 struct TrailLane final {
     std::string weapon;
+    std::size_t line = 0; // its `weapon` line (its `colour` and `points`)
     fx::Effects *effects = nullptr;
     int element = -1;
     std::uint32_t list = 0;
@@ -1547,8 +1602,12 @@ void trails_closing()
                     lane.running = std::make_unique<Trail>(*lane.effects, element, ++seeds);
                     lane.running->model = tm.model->name;
                     lane.running->weapon = lane.weapon;
-                    lane.running->coloured = tm.model->settings.coloured;
-                    lane.running->colour = tm.model->settings.colour;
+                    // its `weapon` line's colour, else the file's; its `points` in place of its record's ratios
+                    const auto &line = tm.model->settings.weapons[lane.line];
+                    lane.running->coloured = line.coloured || tm.model->settings.coloured;
+                    lane.running->colour = line.coloured ? line.colour : tm.model->settings.colour;
+                    if (line.pointed)
+                        lane.running->element.point_ratio = line.points;
                     lane.running->opacity = tm.model->settings.trail_opacity;
                     lane.running->game = lane.game;
                     if (tracing())
@@ -1757,6 +1816,7 @@ int trail_begin(const Model &m, const void *object, const void *resource)
     for (const Found &f : found) {
         TrailLane &lane = tm.lanes[f.key];
         lane.weapon = m.settings.weapons[f.w].model;
+        lane.line = f.w;
         lane.effects = f.effects;
         lane.element = f.element;
         lane.list = f.list;
@@ -1778,6 +1838,13 @@ void list_closing()
         if (r.generation == generation) {
             if (r.one_per_character) {
                 draw_on_body(r);
+                ++it;
+                continue;
+            }
+            // one along a `node`: now that the list's draws have placed it (this frame's node and camera, not the last's:
+            // drawn with the last's, what it leaves in the world swam as the camera moved)
+            if (!r.node.empty()) {
+                draw_on_node(r);
                 ++it;
                 continue;
             }
@@ -1807,6 +1874,13 @@ void list_closing()
         if (r.one_per_character) { // played out on its character
             draw_on_body(r);
             if (r.fx.done() || !(r.units > 0.0F))
+                it = ending.erase(it);
+            else
+                ++it;
+            continue;
+        }
+        if (!r.node.empty()) { // played out along its node
+            if (!draw_on_node(r) || r.fx.done())
                 it = ending.erase(it);
             else
                 ++it;
@@ -1989,7 +2063,13 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
     // the animation that comes next continuing the one playing (`continues`): its effect runs on, not started again
     if (it != live.end() && it->second->animation != animation) {
         const auto next = m->settings.continues.find(animation);
-        if (next != m->settings.continues.end() && next->second == it->second->animation) {
+        // (or both drawn along the same `node`: a weapon's own effect, through every animation its model plays)
+        const auto o = m->settings.options.find(animation);
+        const auto e = m->settings.elements.find(animation);
+        const bool same_node = !it->second->node.empty() && o != m->settings.options.end() &&
+                               o->second.node == it->second->node && e != m->settings.elements.end() &&
+                               e->second == it->second->base_element;
+        if (same_node || (next != m->settings.continues.end() && next->second == it->second->animation)) {
             if (tracing())
                 khdays_log("kh2 effects: %s's %s continues %s at frame %u", m->name.c_str(), animation.c_str(),
                            it->second->animation.c_str(), khdays_link_frame());
@@ -2009,6 +2089,10 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         it = live.end();
     }
     if (it == live.end()) {
+        // its lines all `at` a frame: nothing drawn, neither KH2's nor the game's model, until the earliest's
+        if (const auto o = m->settings.options.find(animation);
+            o != m->settings.options.end() && frame >= 0.0F && o->second.from > frame + 1e-3F)
+            return 1;
         // with `weapon` lines, the effect of the weapon it goes with: an element bound to a bone (its record's flag 1)
         // the one drawn in the last frames, else one a mod has until one is drawn (it may be drawn after this effect;
         // draw_bound), another the one drawn last this second; none, or `none`: the game's own effect. One of the
@@ -2080,6 +2164,8 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                 r->root = o->second.root;
                 r->own_root = o->second.own;
                 r->root_node = o->second.root_node;
+                r->node = o->second.node;
+                r->until = o->second.until;
                 khdays::kh2_effects::apply_options(given, o->second);
                 r->along = o->second.along;
                 r->turn_rate = o->second.turn_rate * 0.017453292F;
@@ -2130,6 +2216,16 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
     Running &r = *it->second;
     r.generation = generation;
     r.frame = frame;
+    // `until`: its loop (or a later element's) closed once the game's animation reaches that frame, its ends played out
+    const auto close_due = [&](Running &x) {
+        if (x.until >= 0.0F && !x.closed && frame + 1e-3F >= x.until) {
+            x.fx.stop();
+            x.closed = true;
+        }
+    };
+    close_due(r);
+    for (auto &c : r.children)
+        close_due(*c);
     r.alpha = alpha;
     r.place = fx::place_now();
     float camera[16];
@@ -2180,7 +2276,8 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         r.last_place = here;
         r.placed_once = true;
     }
-    if (!r.bound && !r.one_per_character) // a bound one (or a body's) is drawn on its weapon as the list closes
+    // a bound one (or a body's, or one along a `node`) is drawn on its weapon as the list closes: the frame's own place
+    if (!r.bound && !r.one_per_character && r.node.empty())
         draw_placed(r, r.place);
     // `keep`: the game's own model drawn as well
     const auto line = m->settings.options.find(animation);

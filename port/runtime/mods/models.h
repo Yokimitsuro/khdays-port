@@ -101,6 +101,14 @@ int khdays_models_body_node(const char *node, const float near[3], float within,
 int khdays_models_held_blade(const char *model, float blade[16], float camera[16], float projection[16], float *metre,
                              unsigned *frame);
 
+/* The node `node` of a `weapon_model` line (motions.txt) as the port last placed it on the KH2 weapon or hand, in the
+ * world: its frame with the game's own scale of it kept (the boss Riku's energy sword growing as he attacks), the
+ * camera and projection of that draw, and the game's frame it was placed in. 0: none placed in the latest frame drawn
+ * (its weapon or body hidden). A KH2 effect drawn along
+ * it (kh2_effects.cpp, `node`). */
+int khdays_models_weapon_model_node(const char *node, float world[16], float camera[16], float projection[16],
+                                    unsigned *frame);
+
 /* The mod's model drawn for the game's model `model` (<file>/mdl/<model>) in a flash from now: wholly the colour `rgb`
  * (red in the low byte) at first, its own colour coming back over `frames` of KH2's frames (60 a second), as KH2's
  * object fog (YS::OBJ::set_fog: a weapon appearing, YS::WEAPON::appear). */

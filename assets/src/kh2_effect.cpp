@@ -5616,6 +5616,20 @@ struct EffectInstance::State {
             Obj &o = *po;
             const EffectLayer &L = *o.layer;
             if (!stopping && L.loop_end <= o.age && L.loop_start < kNever && L.loop_end < kNever) {
+                // a loop the port made (`keep_scroll`): the model draws' UV scrolls kept through it (a scroll
+                // starting over each loop showed), as the scrolling draws keep them (pppDrawMdlTs3's u, du, ddu, v,
+                // dv, ddv; pppDrawMdlLoop's handle and the same)
+                std::vector<std::pair<std::int32_t, std::vector<std::uint8_t>>> scrolls;
+                if (L.keep_scroll)
+                    for (const auto &c : L.commands) {
+                        const std::size_t n = c.code == 0x85 || c.code == 0x88 || c.code == 0x8b   ? 24
+                                              : c.code == 0xda || c.code == 0xdb ? 28
+                                                                                 : 0;
+                        if (n != 0) {
+                            const std::uint8_t *from = o.at(c.slots[2], n);
+                            scrolls.emplace_back(c.slots[2], std::vector<std::uint8_t>(from, from + n));
+                        }
+                    }
                 o.age = 0;
                 reset(o);
                 fastforward = true;
@@ -5627,6 +5641,8 @@ struct EffectInstance::State {
                         step_one(o);
                 }
                 fastforward = false;
+                for (const auto &[slot, bytes] : scrolls)
+                    std::memcpy(o.at(slot, bytes.size()), bytes.data(), bytes.size());
             } else {
                 lives |= L.life;
                 o.gone = L.life <= o.age;

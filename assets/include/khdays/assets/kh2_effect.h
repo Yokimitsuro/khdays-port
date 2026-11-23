@@ -27,6 +27,7 @@ struct EffectCommand final {
 struct EffectLayer final {
     std::int32_t start = 0, life = 0, loop_start = 0, loop_end = 0; // in 1/4096 frames; 0x70000000 = never
     std::uint16_t order = 0;                                         // the drawing order among the layers
+    bool keep_scroll = false; // its loop made by the port (not KH2's own): its UV scrolls run on through it
     std::vector<EffectCommand> commands;
 };
 

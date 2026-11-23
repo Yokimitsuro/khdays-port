@@ -314,6 +314,13 @@ BonesFile read_bones(const std::string &model_file)
                              "toward joint>]]`; the line is ignored\n",
                              path.c_str());
             }
+        } else if (a == "game_visibility") { // game_visibility off: drawn whatever the game's visibility hides
+            if (b == "off" || b == "on") {
+                bones.game_visibility = b == "on";
+            } else {
+                std::fprintf(stderr, "models: %s: write `game_visibility off` (or `on`); the line is ignored\n",
+                             path.c_str());
+            }
         } else if (a == "held") { // held <joint>: a weapon posed by the weapon motions of the body holding it
             bones.held = b;
             std::string how;

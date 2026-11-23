@@ -325,6 +325,26 @@ struct FaceConfig {
     std::vector<int> closed; // `face closed <slot>...`: eyes already closed, which `face ds` leaves as they are
 };
 
+// A weapon drawn on its body's hold: whether the body was drawn since the weapon's draw in an earlier game frame (in
+// either order the game draws the two), so a body the game stops drawing hides the weapon with it (the boss Riku
+// vanishing, Ov260_BurstEntry) and it comes back with the body; another draw in the same frame keeps that answer
+struct HoldSeen {
+    u32 holds = 0;      // the bodies' holds made before the weapon's first draw in that frame
+    unsigned frame = 0; // that game frame (khdays_link_frame)
+    bool current = true;
+};
+inline u32 hold_count = 0; // the bodies' holds made so far (HeldWeapon::serial)
+inline bool hold_current(u32 body_serial, HoldSeen &seen)
+{
+    const unsigned now = khdays_link_frame();
+    if (seen.holds == 0 || seen.frame != now) {
+        seen.current = body_serial > seen.holds;
+        seen.holds = hold_count;
+        seen.frame = now;
+    }
+    return seen.current;
+}
+
 struct Model {
     std::string name;
     std::string path; // its file
@@ -386,6 +406,10 @@ struct Model {
     // `held <joint> body`: on the frame the holding body's `weapon` line last gave its weapon, not where the game draws
     // this model (the boss Riku's sword object: drawn at his base, its own animation keeping it in his hand)
     bool held_body = false;
+    HoldSeen held_seen; // `held <joint> body`: hidden while its body is (hold_current)
+    // `game_visibility off`: drawn even when the game's visibility animation hides every shape of its model (the
+    // boss Riku's sword object, hidden by B13_02w_002 as his energy sword takes its place)
+    bool game_visibility = true;
     std::vector<int> held_bone;
     // motions.txt's `weapon_motions <mset> <mdlx> <bone>`: what this body holds plays that mset's slots as its
     // own motions play theirs, on that mdlx's bones; <bone> is the weapon itself. Its held pose under the game's
@@ -585,6 +609,7 @@ inline const void *begun_resource = nullptr; // its model (NNSG3dResMdl), for KH
 // every render object the game draws, replaced or not, and the vblank it was last drawn: whether what is attached
 // to a hand shows, whatever the path that draws it
 inline std::unordered_map<KhdaysRef, u32> drawn_lately;
+inline unsigned last_draw_frame = 0; // the game frame of the latest model draw (khdays_models_draw_begin)
 
 inline Mat drawn_start = kIdentity; // the position matrix as the draw starts: the view times the actor's world matrix
 // the latest flush's base transform (khdays_g3d_base) and camera as the draw starts, and the base's kind
@@ -778,6 +803,7 @@ struct BonesFile {
     std::vector<TwistLine> twists;
     std::string held;
     bool held_rest = false, held_own_turn = false, held_onto = false, held_body = false;
+    bool game_visibility = true;
     std::array<float, 3> held_turn{};
     std::vector<CuffLine> cuffs;
     std::vector<CuffPoseLine> cuff_pose;
@@ -851,6 +877,7 @@ struct HeldWeapon {
     // the body's draw's space to the world, its camera and the view's projection then, and the game's frame (0 none)
     Mat to_world = kIdentity, camera = kIdentity, projection = kIdentity;
     unsigned link_frame = 0;
+    u32 serial = 0; // this hold's number (hold_count)
 };
 // the last bone a `weapon` line held something on (`held <joint> rest`): the turn from it to the game's weapon frame,
 // its rest (metres) and the vblank of that body's draw
@@ -939,6 +966,7 @@ struct WeaponModelHold {
     Mat game_hand = kIdentity, hand_node = kIdentity;
     float reach = 0.0F;
     bool on_weapon = false; // `weapon_model ... weapon`: the node on its body's HeldWeapon::blade times `grip`
+    mutable HoldSeen seen;  // (on_weapon: placed only while its body is drawn, hold_current)
 };
 inline std::vector<WeaponModelHold> weapon_model_holds; // each such body's, one a `weapon_model` line
 // the weapon model being drawn: each of its nodes a line names, and that line's hold

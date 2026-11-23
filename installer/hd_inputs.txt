@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 8f70fa0821b01581c05c25e1ee910e84744996817791e623695cbaf72a5a2c86
+# tools adbbf784e53287c7342fcbad9f10b63454606d1010a17c271365dd22ef0e8478
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -130,6 +130,9 @@ Mare uk/font/menufont.tm2
 Mare uk/l2d/days_theatre.l2d
 Mare uk/l2d/launcher.l2d
 Recom EFFECT/0001/EF0001.EFF
+Recom EFFECT/1500/EF1500.EFF
+Recom EFFECT/1601/EF1601.EFF
+Recom EFFECT/1620/EF1620.EFF
 Recom EFFECT/2000/EF2000.EFF
 Recom EFFECT/2050/EF2050.EFF
 Recom EFFECT/2060/EF2060.EFF
@@ -160,6 +163,7 @@ kh2_fifth field2d/gr/zz0field.2dd
 kh2_fifth field2d/it/zz0field.2dd
 kh2_fifth field2d/sp/zz0field.2dd
 kh2_fifth field2d/us/zz0field.2dd
+kh2_fifth limit/us/riku.bar
 kh2_fifth magic/BLIZZARD_1.mag
 kh2_fifth magic/BLIZZARD_2.mag
 kh2_fifth magic/BLIZZARD_3.mag
@@ -228,6 +232,7 @@ kh2_first obj/W_EX010_RX.mset
 kh2_first obj/W_EX010_W0.a.us
 kh2_first obj/W_EX010_W0.mdlx
 kh2_first radar.tm2
+kh2_sixth obj/P_EH000.a.us
 kh2_sixth obj/P_EH000.mdlx
 kh2_sixth obj/P_EH000.mset
 kh2_sixth obj/P_EX020.mdlx
