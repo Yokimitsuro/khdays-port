@@ -321,6 +321,11 @@ struct Running final {
     const void *body = nullptr;
     std::string body_node;
     bool one_per_character = false;
+    // a `body <element>` line's element no character was near when it started: looked for again as it is drawn (its
+    // body not drawn yet, or the model not yet where the game puts it), its owner, element and PAX
+    const Model *body_owner = nullptr;
+    int body_element = -1;
+    std::string body_pax;
     // its line's `along` (KH2's +z the way its model moves in the world: `heading`, unit, zero not known yet) and
     // `kill` (removed at once when its animation ends, as KH2's ryj::EFFECT::kill); the model's place last seen
     bool along = false, kill = false;
@@ -639,6 +644,8 @@ bool draw_on_node(Running &r)
 void draw_placed(Running &r, const fx::Place &p)
 {
     float camera[16];
+    if (r.body == nullptr && r.body_element >= 0) // its `body` character looked for again
+        bind_to_body(r, r.body_owner, r.body_element, r.body_pax, p.view);
     if (!r.node.empty()) {
         draw_on_node(r);
     } else if (r.body != nullptr) {
@@ -1363,11 +1370,15 @@ void bind_to_body(Running &r, const Model *owner, int number, const std::string 
         return;
     const void *body = body_near(*node, view);
     if (body == nullptr) {
-        if (tracing())
-            khdays_log("kh2 effects: %s's element %d of %s: no character's %s near, placed as the model",
+        if (tracing() && r.body_element < 0)
+            khdays_log("kh2 effects: %s's element %d of %s: no character's %s near, placed as the model until one is",
                        r.model.c_str(), number, pax.c_str(), node->c_str());
+        r.body_owner = owner;
+        r.body_element = number;
+        r.body_pax = pax;
         return;
     }
+    r.body_element = -1;
     r.body = body;
     r.body_node = *node;
     r.scale = owner->settings.scale;
@@ -1724,6 +1735,15 @@ std::uint32_t shape_list(const void *resource, const std::string &name)
 int trail_begin(const Model &m, const void *object, const void *resource)
 {
     const unsigned now = khdays_link_frame();
+    // drawn at no size: hidden, its trails ending (the boss Saix's K, Ov259_OnMessage's 16 and 17 scaling it to 0 and
+    // back to 1 around his hit windows, Ov259_HitWindowStep; its shape is still sent)
+    {
+        const Matrix v = fx::place_now().view;
+        const float det = v[0] * (v[5] * v[10] - v[6] * v[9]) - v[1] * (v[4] * v[10] - v[6] * v[8]) +
+                          v[2] * (v[4] * v[9] - v[5] * v[8]);
+        if (!(std::fabs(det) > 1e-12F))
+            return 0;
+    }
     bool shaped = false;
     for (const auto &w : m.settings.weapons)
         shaped = shaped || !w.shape.empty();

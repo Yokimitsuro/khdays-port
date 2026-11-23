@@ -1720,6 +1720,34 @@ sword no longer does). Its colour: EFF002's alpha-weighted 0.40 0.85 1.0 against
 0.47 0.92 1.0, which W_EX010's trail draws at 94ffff (the maintainer's). His hit (`B13E001`, 36: part 0, mode 0,
 `Ov260_AttackSweep`'s impact where a swing strikes, and his thrown orb's) is W_EX010_20's second hit, element 2.
 
+**The boss Saix.** `Ms/53.p` is ov259's: `Ov259_Construct` loads thirteen parts (`data_ov259_020d2f2c`: entries 64-75
+and 73 again) that its kind-5 messages place by their slot (`Ov259_OnMessage`): 0, 6, 10 and 11 at the message's point;
+9 and 12 there scaled 3.0; 1-4 on his own place and turn (+0xa0; 1 and 4 also swap his shells on and off), 14 part 2 at
+the point turned to the claymore's ground normal; 5 and 7 on the claymore's `tag00_1` (+0x410, `Ov259_HelperInit`:
+the node of the claymore object's second model), 8 looped on his place; 16 and 17 scale his trail model (`K`, entry
+32, +0x390, animated by entry 33's `K_000`) to 0 and 1 around his hit windows (`Ov259_HitWindowStep`). All from KH2's
+`B_EX160.a.us` (kh2_fifth; its records' ids are their places) unless said: `K` its record 19 on his KH2 claymore
+(`W00`, `W01`, `A_W00`, `A_W01`; bone 379, 165 cm, the points at 0.22 and 1.21 of it) -- of its trails (16-20, 23-25:
+flag 0x10000, one emitter's layer each) the one that repeats (steps 3-5) until closed, as W_EX010's does; 16-18 and 20
+are one-shots of 31-46 steps, 23-25 the same repeating emitter to 1.01. A trail model drawn at no size counts as
+hidden (`trail_begin`: its position's determinant 0), as its shape is still sent. `016_hit00` (64, slot 0: the thrown
+claymore striking, `Ov259_HelperFlightStep`) record 1, `016_hit01` (70, slot 6: the same in his moves 3-7) record 2,
+`hit` (75, slot 11: his sweeps' hits) record 1, each facing the camera; `016_hatudo` (65, slot 1, `Ov259_LandingTick`:
+going berserk) record 21 from Days's frame 50 on `Bip01_Spine1` (`body`, his kh2_98); `016_buki` (66, slot 2,
+`Ov259_TickDive`) record 4 on the model's frame (`frame`) at `size 1.2`: Days's ground ring (`buki_01`) widens to 8.4
+of its units while whole (8.55 fading), KH2's to 708 cm; `016_shogeki` (67, slot 3) record 3 on the model's frame at
+`size 1.42`: Days's front (`syougeki_03`) runs along the model's +z (`object_frame` puts KH2's +z there) from 1.1 to
+9.0 units by frame 20, KH2's along +z to 635 cm by step 16; `016_kaijo` (68, slot 4, `Ov259_DownEntry`: the berserk
+ending) and `016_weapon` (71, slot 7, `Ov259_HelperReleaseEntry`, `Ov259_RecoilTick`) records 8 and 7 bound by their
+records to bone 379 of his KH2 claymore (`weapon` lines); `016_electric` (72, slot 8, `Ov259_TickWindUp`) record 9 (it
+repeats: on while Days draws it) on `Bip01_Head` (a `body <element>` element with no character near when it
+starts is looked for again as it is drawn: his first was at his feet at the model's size, his body not found then); `warp` (73) the player's `ef_appe_0` (M_EX920's 0 and 35) at KH2's
+size (`unscaled`, Days's 3.0 left out); `016_ref` (74, slot 10, `Ov259_OnHit`) the player's `ef_ref00` (00effect.bar's
+7). Left to the game: `016_kiseki` (69, slot 5), a flat pale streak (picture `kiseki_01`) 4.7 units long and 0.74
+wide along its node's -z, no animation, that `Ov259_HelperLatchEntry` puts on the claymore's `tag00_1` when his slam
+lands (`Ov259_SlamTick` at 0xc38: `Ov259_ReleaseRig`, `Ov259_Helper_Grab`, the claymore's move 3, driven down while
+latched); how long it stays (`Ov107_CreateNodeBodyTask` kind 1) is not traced.
+
 **The boss Riku's Re:COM effects.** The rest of his parts as Re:Chain of Memories' (the maintainer's choices, each
 at the Days model's place at its own size unless said, on KH2's world axes, `world`: their turned models (pppMatrix,
 0x57) are laid out in the world and their sprites face the camera themselves, so drawn facing the camera whole they

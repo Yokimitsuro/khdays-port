@@ -109,6 +109,7 @@ EFFECTS = {
     "P_EX330.a.us": SIXTH,
     "P_LK100.a.us": SIXTH,  # its element 2, the wind of an air slide (ef_air00)
     "P_EH000.a.us": SIXTH,  # Riku's: its records 0-3, 5 and 11 for the boss Riku's (Ms/54.p)
+    "B_EX160.a.us": FIFTH,  # Saix's: his trail (19), hits and berserk effects for the boss Saix's (Ms/53.p)
     "P_EX100_KH1F.a.us": SIXTH,  # its weapon glows (records 31 and 32) on the Limit's trail
     "N_CM040_BTL.a.us": FIFTH,  # its element 25 in Blizzaga's burst
     "N_EX610_BTL2.a.us": FIFTH,  # its element 5 for a character's death (ef_pcdie)

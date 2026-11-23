@@ -74,7 +74,7 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // effect, bound as KH2 binds its record (flag 4: by its place alone, on KH2's world axes) to the joint of that model
 // carrying the game's node <node>, running while any copy is drawn; no such character near, the game's own; no
 // `after` lines. `body <element> <node> [<pax>]`: that element alone bound so to the character near the model (within
-// 4 units), at KH2's size; none near, placed as it would be.
+// 4 units), at KH2's size; none near, placed as it would be until one is (looked for again as it is drawn).
 // `#` at a line's start or after a space starts a comment. Problems go into `problems`, each saying how to write it.
 // `weapon game`: the trail on the game's own weapon (one with no mod model drawn for the other `weapon` lines, or
 // none): its points the game's weapon model's blade, from where it is held to the far end of its box

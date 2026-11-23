@@ -1,0 +1,7 @@
+# The boss Saix's sweep hit (Ms/53.p entry 75, hit: Ov259_Construct's part 11, placed by Ov259_OnMessage at the point
+# its message carries: Ov259_SlamSweepTick, Ov259_BurrowBurstTick, Ov259_TailLashTick, Ov259_HelperSweepTick striking)
+# as KH2's own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's
+# choice: B_EX160.a.us's record 1 (unbound), facing the camera.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+hit 1
