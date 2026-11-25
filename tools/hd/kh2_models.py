@@ -1,8 +1,9 @@
 """KH2's models over Days' characters: the models, motions and HD pictures from the player's own copy of KINGDOM
 HEARTS HD 1.5+2.5 ReMIX, with the port's settings for them (bone mappings, motions, cloth) from kh2_models/
 beside this tool, and Re:Chain of Memories' and KINGDOM HEARTS's effects with their resident pictures (recomfx/,
-kh1fx/). Nothing of the games is in the repository; each file is copied as the collection holds it, Re:COM's and
-KH1's unwrapped from their headers. docs/KH2_MODELS.md, "In the HD pack".
+kh1fx/), and KH2's HD pictures in place of some of Days's textures (TEXTURES). Nothing of the games is in the
+repository; each file is copied as the collection holds it, Re:COM's and KH1's unwrapped from their headers, the
+pictures turned as TEXTURES says. docs/KH2_MODELS.md, "In the HD pack".
 
     python tools/hd/kh2_models.py <kh2_first.hed_out> <kh2_fifth.hed_out> <kh2_sixth.hed_out> [--recom
         <Recom.hed_out>] [--kh1 <kh1_first.hed_out> <kh1_third.hed_out> <kh1_fifth.hed_out>] [--mod "HD PACK"]
@@ -137,6 +138,20 @@ EFFECT_PAGES = {"../map/al00.map": range(114, 117), "../limit/us/riku.bar": rang
 # An effect file whose HD pages are named otherwise (a Limit's BAR's, by the BAR: riku.bar's US_riku_bar0-12 its PAX's
 # 13 pages in order, matched by size; 13 and 14 the BAR's other pictures).
 EFFECT_PAGE_NAMES = {"../limit/us/riku.bar": "US_riku_bar{}.dds"}
+# KH2's HD pictures in place of Days's textures (the mods' graphics/<file>/tex/<texture>@<palette>.png): the file
+# under obj/, its HD picture, its archive, the quarter turns clockwise it takes and the textures it replaces. The
+# thorn that bars a world's closed rooms (mi/wd/wd_<world>, the entry before each lightwall) is KH2's Xemnas's
+# B_EX170_LAST_LV99's -10.dds turned a quarter clockwise, 64 x 128 for Days's 32 x 64 (the maintainer's choice)
+THORN_ROOMS = ("al#30", "aw#26", "bb#48", "eh#39", "he#15", "nm#21", "pp#14", "tt#45", "tw#5", "zz#6")
+TEXTURES = (
+    (
+        "B_EX170_LAST_LV99.a.us",
+        "-10.dds",
+        FIFTH,
+        1,
+        tuple(f"graphics/mi/wd/wd_{room}/tex/thorn@thorn_pl.png" for room in THORN_ROOMS),
+    ),
+)
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")
 RIKU_FILES = ("P_EH000.mset", "P_EH000.mdlx", "W_EH000.mset", "W_EH000.mdlx")
@@ -480,6 +495,18 @@ def make(
             continue
         for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
             put(page, mod / "kh2fx" / file.split(".")[0] / page.name)
+    for name, page, archive, turns, textures in TEXTURES:
+        source = archives[archive] / "remastered" / "obj" / name / page
+        if not source.is_file():
+            sys.exit(f"kh2_models: {source} is missing: extract obj/{name} from your 1.5+2.5 ReMIX")
+        from PIL import Image  # (here: the rest of the tool copies files alone)
+
+        with Image.open(source) as picture:
+            turned = picture.convert("RGBA").rotate(-90 * turns, expand=True)
+        for texture in textures:
+            target = mod / texture
+            target.parent.mkdir(parents=True, exist_ok=True)
+            turned.save(target)
     for source in sorted((SETTINGS / "graphics").rglob("*")):
         if source.is_file():
             put(source, mod / source.relative_to(SETTINGS))

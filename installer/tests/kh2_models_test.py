@@ -42,6 +42,13 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
         for n in models.EFFECT_PAGES.get(name, range(1)):
             page = models.EFFECT_PAGE_NAMES.get(name, "-{}.dds").format(n)
             (pages / page).write_bytes(f"{name} {n}".encode())
+    for name, page, archive, _, _ in models.TEXTURES:  # a picture 4 x 2, its top-left corner red, else blue
+        from PIL import Image
+
+        picture = Image.new("RGBA", (4, 2), (0, 0, 255, 255))
+        picture.putpixel((0, 0), (255, 0, 0, 255))
+        (places[archive] / "remastered" / "obj" / name).mkdir(parents=True, exist_ok=True)
+        picture.save(places[archive] / "remastered" / "obj" / name / page, format="PNG")
     return first, fifth, sixth
 
 
@@ -78,6 +85,16 @@ class Models(unittest.TestCase):
             self.assertEqual((mod / "kh2fx/al00/-2.dds").read_bytes(), b"../map/al00.map 116")
             # a Limit's pages named by its BAR (EFFECT_PAGE_NAMES), renamed in their order
             self.assertEqual((mod / "kh2fx/riku/-12.dds").read_bytes(), b"../limit/us/riku.bar 12")
+            # KH2's pictures as Days's textures, turned: a quarter clockwise puts the top-left corner top-right
+            from PIL import Image
+
+            for *_, textures in models.TEXTURES:
+                for texture in textures:
+                    with Image.open(mod / texture) as turned:
+                        self.assertEqual(turned.size, (2, 4))
+                        self.assertEqual(turned.getpixel((1, 0)), (255, 0, 0, 255))
+                        self.assertEqual(turned.getpixel((0, 0)), (0, 0, 255, 255))
+            self.assertTrue((mod / "graphics/mi/wd/wd_al#30/tex/thorn@thorn_pl.png").is_file())
             hits = (mod / "graphics/ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit.kh2fx.txt").read_text(encoding="utf-8")
             self.assertIn("pax kh2fx/W_EX010.a.us", hits)
             for source in (models.SETTINGS / "graphics").rglob("*"):

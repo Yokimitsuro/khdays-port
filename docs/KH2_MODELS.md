@@ -1279,6 +1279,11 @@ as `installer/hd_inputs.txt` lists them. The settings are the port's own, in the
 copied beside each model: **change them there**, as a rebuild overwrites the mod's copies (to try a
 change, edit the mod's copy in game, then bring it back).
 
+`TEXTURES` puts some of KH2's HD pictures in place of Days's textures, as the mods'
+`graphics/<file>/tex/<texture>@<palette>.png` (docs/RUNTIME_MAP.md, the replaced textures): each the picture of a
+file under `obj/` (its remastered `-<n>.dds`), turned by quarter turns clockwise, written as a PNG to every texture
+its line names.
+
 Each model's `bones.txt` says `switch kh2_models`: the player turns them all off and on in Settings,
 Enhancements, **KH2 models** (`kh2_models` in the settings file, on by default), at once, the game's own
 models drawn while it is off. A new model's settings carry the same line.
@@ -1759,6 +1764,12 @@ placed and turned where KH2's room has it), drawn on the model's frame (`frame`)
 `size 0.869` (the wall's width at a model scale of 1), so the gate's scale stretches it as it does Days's. The event's
 start adds record 0 once (`until 0`: its repeat closed at once), the loop runs on (`continues`), and its end closes it
 (`ends`). KH2's is taller for its width than Days's (582 against 900 cm; Days's 1.74 against 7.82).
+
+**The thorn.** The thorn that bars a world's closed rooms is a texture of its own in each world's archive (`thorn`,
+palette `thorn_pl`, 32 x 64: `mi/wd/wd_al` entry 30, `wd_aw` 26, `wd_bb` 48, `wd_eh` 39, `wd_he` 15, `wd_nm` 21,
+`wd_pp` 14, `wd_tt` 45, `wd_tw` 5, `wd_zz` 6, the entry before each `lightwall`). Its replacement is KH2's own,
+`B_EX170_LAST_LV99.a.us`'s `-10.dds` (kh2_fifth; 128 x 64, DXT5) turned a quarter clockwise to 64 x 128, which lies
+as Days's does (its loop at the top, its zigzag down); `TEXTURES` writes it to all ten.
 
 **The boss Riku's Re:COM effects.** The rest of his parts as Re:Chain of Memories' (the maintainer's choices, each
 at the Days model's place at its own size unless said, on KH2's world axes, `world`: their turned models (pppMatrix,
