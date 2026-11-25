@@ -2165,6 +2165,10 @@ Hades's flame is ten particle spawners (`0xc9`) on his head's bone 103, at its t
 the bone), each sprite moved 30 toward the camera in view space (the key's + 0xe, + 0x10 to + 0x18): KH2's PC build,
 in the rooms that take that offset as a depth bias, raises the sprite's GS depth by it (larger is nearer), so the
 flame shows in front of his hair's mesh. Pushed away instead (the port's first reading), it hid behind his head.
+The PS3 build's `pppRyjDrawMegaBirth_0` takes that offset two ways: under its event patch (`g_EventPatch` 1) its z
+alone as a depth bias on the projected sprite, otherwise the whole offset added to the sprite's place for its depth
+alone (W_EX010's hits, z -80, drawn nearer). The KH2 enemies' effects take the first, as above
+(`EffectInstance::set_event_depth`, set in `shell/enemies.cpp`); the `.kh2fx.txt` effects and the corridor the second.
 Its ten layers stand 8 to 12 along the bone's -y, back over his swept hair: an element on a bone is placed in the
 bone's own frame, which KH2 never turns (`FUN_1401a7af0` turns the bone matrix's columns alone, its y and z by -1
 into its world); turning the frame's y too (the port's first reading) put them at his forehead.

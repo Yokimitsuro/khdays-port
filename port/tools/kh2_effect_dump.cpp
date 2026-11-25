@@ -342,13 +342,13 @@ int main(int argc, char **argv)
         ++argv;
     }
     if (argc < 5) {
-        std::fprintf(stderr,
-                     "usage: khdays-kh2-effect-dump [--extent [--moved] | --vertices] <file.pax> <block> <emitter> <frame> "
-                     "[stop "
-                     "frame]\n       khdays-kh2-effect-dump --survey <frames> <file.pax>...\n"
-                     "       khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>\n"
-                     "       khdays-kh2-effect-dump --hd <file.pax>\n"
-                     "       khdays-kh2-effect-dump --hd-pages <file.pax> <texcommon.dpd> <hd dir> <texcommon hd dir>\n");
+        std::fprintf(
+            stderr,
+            "usage: khdays-kh2-effect-dump [--extent [--moved] | --vertices] <file.pax> <block> <emitter> <frame> "
+            "[stop frame]\n       khdays-kh2-effect-dump --survey <frames> <file.pax>...\n"
+            "       khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>\n"
+            "       khdays-kh2-effect-dump --hd <file.pax>\n"
+            "       khdays-kh2-effect-dump --hd-pages <file.pax> <texcommon.dpd> <hd dir> <texcommon hd dir>\n");
         return 2;
     }
     try {

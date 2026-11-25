@@ -131,10 +131,10 @@ static struct {
     int clip_owner;            /* mod polygons sent are a clip volume's owner's (khdays_g3d_set_clip_owner) */
     int tinted;                /* the polygons' colours multiplied by `tint` (khdays_g3d_set_tint) */
     float tint[3];
-    uint64_t effect_key;       /* the next KH2 effect triangle's identity, 0 none (khdays_g3d_set_effect_key) */
+    uint64_t effect_key; /* the next KH2 effect triangle's identity, 0 none (khdays_g3d_set_effect_key) */
     uint32_t effect_index;
-    uint32_t mod_flash;        /* mod polygons sent are in a flash (khdays_g3d_mod_flash), 0 none */
-    uintptr_t draw;            /* the model draw the polygons come from (khdays_g3d_draw_begin) */
+    uint32_t mod_flash; /* mod polygons sent are in a flash (khdays_g3d_mod_flash), 0 none */
+    uintptr_t draw;     /* the model draw the polygons come from (khdays_g3d_draw_begin) */
     uint32_t occurrence, draw_ordinal;
     /* the polygons outside model draws, numbered per material (stream_key):
      * open addressing, keys + 1 (0 free), cleared with each list */
