@@ -1,0 +1,10 @@
+# A scripted fight's light wall across a gate (mi/wd/wd_eh entry 40, lightwall, its one animation lightwall01, a
+# 30-frame loop: a gate's model slot, Ov002_BuildModelSlot, placed, turned and scaled by the world's gate descriptor in
+# entry 1; the scale fits it to its exit: Twilight Town's are 4.0 and 2.2) as KH2's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "The light walls"). The maintainer's choice: F_HE010.a.us's record 1 (a
+# repeating barrier, 900 cm wide along its x, standing up its -y) on the model's own frame (`frame`: its place, turn and
+# the gate's scale, so it stretches with its exit as Days's does), not where KH2's room has it (its `place` and `turn`
+# 0), its width Days's (`size 0.869`: the wall is 7.82 of its units across, 900 cm x 0.869 at a model scale of 1).
+switch kh2_models
+pax kh2fx/F_HE010.a.us
+lightwall01 1 frame place 0 0 0 turn 0 0 0 size 0.869

@@ -1748,6 +1748,18 @@ wide along its node's -z, no animation, that `Ov259_HelperLatchEntry` puts on th
 lands (`Ov259_SlamTick` at 0xc38: `Ov259_ReleaseRig`, `Ov259_Helper_Grab`, the claymore's move 3, driven down while
 latched); how long it stays (`Ov107_CreateNodeBodyTask` kind 1) is not traced.
 
+**The light walls.** A scripted fight closes its gates with `lightwall`, one model in each world's archive
+(`mi/wd/wd_al` entry 31, `wd_aw` 27, `wd_bb` 49, `wd_eh` 40, `wd_he` 16, `wd_nm` 22, `wd_pp` 15, `wd_tt` 46, `wd_tw`
+6, `wd_zz` 7; its one animation `lightwall01`, a 30-frame loop) and an event's (`mi/ob/3C.z`: `lightwall00` its
+start, 60 frames, `lightwall01` the loop, `lightwall02` its end). Days stretches it to an exit by the gate
+descriptor's scale (`Ov002_BuildModelSlot`, docs/RUNTIME_MAP.md: Twilight Town's at 4.0 and 2.2), the model itself
+always 7.82 of its units across, its loop rippling only its height (0.7 to 1.74 up, posed from its BCA). KH2's is
+`F_HE010.a.us`'s record 1 (kh2_fifth; a repeating barrier 900 cm along its x, up to 582 cm up its -y, its record
+placed and turned where KH2's room has it), drawn on the model's frame (`frame`) with its place and turn 0 and at
+`size 0.869` (the wall's width at a model scale of 1), so the gate's scale stretches it as it does Days's. The event's
+start adds record 0 once (`until 0`: its repeat closed at once), the loop runs on (`continues`), and its end closes it
+(`ends`). KH2's is taller for its width than Days's (582 against 900 cm; Days's 1.74 against 7.82).
+
 **The boss Riku's Re:COM effects.** The rest of his parts as Re:Chain of Memories' (the maintainer's choices, each
 at the Days model's place at its own size unless said, on KH2's world axes, `world`: their turned models (pppMatrix,
 0x57) are laid out in the world and their sprites face the camera themselves, so drawn facing the camera whole they

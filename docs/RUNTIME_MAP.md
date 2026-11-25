@@ -4411,9 +4411,13 @@ movement rows in the game (the native build, `KHDAYS_TRACE_PLAYER`).
 - **A world's gate models** (entry 1: a count, then 0x90 each, keyed by a link row's key): five
   descriptors of 0x1c as `Ov002_BuildModelSlot` uses them -- kind, the archive entry it loads (0
   none, 255 the gate itself, 45 and 46 Twilight Town's `gate_lock2` and `lightwall`), a turn in
-  65536ths, the position (three words, the pointer `Render_SubmitNode` takes) and a scale equal on
-  the three axes. `wd_tt` key 6's first is at (4.78, 0.03, -0.82) turned 90 degrees, on room 0's
-  `gate06` wall (x 4.51).
+  65536ths, the position (three words, the pointer `Render_SubmitNode` takes) and a scale on each
+  axis (+0 kind, +1 entry, +2 the turn's u16 -- the decomp's `hTint` --, +4 x, y, z, +0x10 the
+  three scales, fx32; mostly equal, not always: key 6's `gate_lock2` 0.57, 0.6, 0.6). `wd_tt` key
+  6's first is at (4.78, 0.03, -0.82) turned 90 degrees, on room 0's `gate06` wall (x 4.51). The
+  `lightwall` (a scripted fight's barrier) is one model for every exit, its scale fitting it to
+  its gate: `wd_tt`'s at keys 1 (4.0) and 17 (2.2); the model's own loop (`lightwall01`) only
+  ripples its height (docs/KH2_MODELS.md, "The light walls").
 - **The planes** on disk are only the face's: its normal (v1 - v0) x (v2 - v0) normalised to
   4096, its distance at v0; the four edge planes are zero and made at load by
   `RoomPoly_BuildPlanes` (`RoomPoly_BuildPlanesVertical` for grounds: the edges stand vertical).
