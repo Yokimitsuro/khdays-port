@@ -254,9 +254,9 @@ void DaysEnvironment::gather(const Aabb &box, std::vector<Triangle> &out)
         hits_.clear();
         r.bvh.query(world, hits_);
         for (const int i : hits_) {
-            // a KH2 map's: as it stops the player; else opened since it was read
+            // a KH2 map's: its real floors alone (KH2's kind FLOOR a body stands on); else opened since it was read
             const std::uint32_t face = r.face[static_cast<std::size_t>(i)];
-            const int stops = khdays_kh2_collision_face_stops(r.blob, face, KHDAYS_KH2_CAST_PLAYER);
+            const int stops = khdays_kh2_collision_face_stops(r.blob, face, KHDAYS_KH2_CAST_CLOTH);
             if (stops == 0 || (stops < 0 && (u16(face + 0x10) & kFaceDisabled)))
                 continue;
             Triangle t = r.bvh.triangles()[static_cast<std::size_t>(i)];

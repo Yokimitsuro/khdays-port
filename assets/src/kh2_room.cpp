@@ -612,9 +612,9 @@ std::string days_collision_material(const CollisionFace& f, bool chosen) {
     // floor it would go under it)
     if (wall && characters != 0 && !attacks)
         material += " nohit";
-    // a ground of KH2's kind WALL (no body rests on it there): Days's own tag for that, no jump lands on it
-    // (Ov022_StepJumpState) and a body slides off
-    if (ground && (f.surface & kSurfaceKind) == kSurfaceWall)
+    // a ground of KH2's kind WALL (no body rests on it there): Days's own tag for a ground to slide off -- not in a
+    // room picking faces by caster, whose bodies meet KH2's faces as KH2's do (port/runtime/rooms/kh2_body.cpp)
+    if (ground && (f.surface & kSurfaceKind) == kSurfaceWall && !chosen)
         material += " slide";
     return material;
 }

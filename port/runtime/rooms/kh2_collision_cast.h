@@ -14,7 +14,11 @@ enum {
     KHDAYS_KH2_CAST_ENEMY = 0,  /* outside any scope: KH2's enemies' faces (0x20) */
     KHDAYS_KH2_CAST_PLAYER = 1, /* a party member, a scene's actor (0x10) */
     KHDAYS_KH2_CAST_ATTACK = 2, /* a shot, a thrown part (0x80) */
-    KHDAYS_KH2_CAST_CAMERA = 3  /* CH_'s faces alone */
+    KHDAYS_KH2_CAST_CAMERA = 3, /* CH_'s faces alone */
+    KHDAYS_KH2_CAST_GAME = 4,   /* none of KH2's, the game's own alone (a gate's, a col_wall's): Days's casts beside
+                                   KH2's body collision (kh2_body.cpp) */
+    KHDAYS_KH2_CAST_CLOTH = 5   /* khdays_kh2_collision_face_stops alone: a cloth's floors, KH2's grounds of kind FLOOR
+                                   a body stands on (no wall, ceiling, invisible wall nor the game's own) */
 };
 
 /* Who casts from now, the one before returned for khdays_kh2_collision_scope_end. Per thread. */

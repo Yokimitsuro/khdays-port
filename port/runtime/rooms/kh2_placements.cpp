@@ -5,6 +5,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -13,6 +15,8 @@
 #include <vector>
 
 extern "C" {
+#include "../core/game_memory.h"
+#include "../core/rom.h"
 #include "../core/session_log.h"
 #include "kh2_collision_cast.h"
 int khdays_room_slot(int room);         // rooms/slots.c
@@ -61,17 +65,20 @@ bool slot_fit(int slot, days::Similarity &out)
     return true;
 }
 
-// The fit of room `room` of the world held: the slot it is loaded in, else the world's table
-bool room_fit(int room, days::Similarity &out)
+// The fit of room `room` of the world held: the slot it is loaded in, else the world's table; of `world`'s table alone
+// when given (the world the field's mission loads)
+bool room_fit(int room, days::Similarity &out, int world = -1)
 {
     if (room < 0)
         return false;
-    if (slot_fit(khdays_room_slot(room), out))
+    if (world < 0 && slot_fit(khdays_room_slot(room), out))
         return true;
-    if (world_held < 0 || world_held >= static_cast<int>(std::size(kWorlds)))
+    if (world < 0)
+        world = world_held;
+    if (world < 0 || world >= static_cast<int>(std::size(kWorlds)))
         return false;
     std::lock_guard<std::mutex> hold(lock);
-    const auto w = fits.find(kWorlds[world_held]);
+    const auto w = fits.find(kWorlds[world]);
     if (w == fits.end())
         return false;
     const auto r = w->second.find(room);
@@ -209,6 +216,43 @@ std::int32_t fx(const Slot &s)
     return s.mode == 1 ? s.value * 4096 : s.value;
 }
 
+// The world the field's mission loads (its archive's step 2.25, Ov002_ScriptCmd_LoadWorldLinkResources: operand 0
+// the world, a literal; Ov002_LoadWorldLinkResources). A fresh load's opening script spawns its rooms' pieces before
+// any world is loaded, the mission already named: the field record data_0204c240 +2, the archive mi/mi/%04d
+// Ov002_ConstructGameplayScene opens. Read from the card once per mission; -1 none found, or two worlds named.
+int mission_world()
+{
+    const int mission = rd16(0x0204c242);
+    static std::map<int, int> known;
+    if (const auto f = known.find(mission); f != known.end())
+        return f->second;
+    char path[16];
+    std::snprintf(path, sizeof(path), "mi/mi/%04d", mission);
+    static KhdaysRomReader *reader = khdays_rom_reader_new();
+    int found = -1;
+    bool two = false;
+    for (int e = 0; reader != nullptr && e < 0x200 && !two; ++e) {
+        u8 *data = nullptr;
+        u32 size = 0;
+        if (khdays_rom_file_data(reader, path, e, &data, &size) == 0)
+            break;
+        for (u32 i = 0; i + 4 + sizeof(Slot) <= size; i += 4) {
+            const u8 *at = data + i;
+            if (at[0] != 2 || at[1] != 25 || ((at[2] | (at[3] << 8)) & 0x7ff) != 5) // (its header, two operands)
+                continue;
+            Slot world;
+            std::memcpy(&world, at + 4, sizeof(world));
+            if (world.mode != 1 || world.value < 0 || world.value >= static_cast<int>(std::size(kWorlds)))
+                continue;
+            two = found >= 0 && found != world.value;
+            found = world.value;
+        }
+        std::free(data);
+    }
+    known[mission] = two ? -1 : found;
+    return known[mission];
+}
+
 bool same(const Slot &a, const Slot &b)
 {
     return a.mode == b.mode && a.sel == b.sel && a.value == b.value;
@@ -325,6 +369,12 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
     }
     if (layout == nullptr)
         return;
+    // KHDAYS_TRACE_KH2_PLACES: each step of the table met, and why one is left as it is
+    static const bool trace = std::getenv("KHDAYS_TRACE_KH2_PLACES") != nullptr;
+    const auto skip = [&](const char *why, int value) {
+        if (trace)
+            khdays_log("kh2 placements: step %u.%u at %p left as it is: %s (%d)", cmd[0], cmd[1], step, why, value);
+    };
     auto *args = static_cast<unsigned char *>(step) + 4;
     const int words = (cmd[2] | (cmd[3] << 8)) & 0x7ff; // the step's length in words, its header's too
     const int slots = (words - 1) / 2;
@@ -338,19 +388,34 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
         known = kp::slot_fit(kp::local_slot(), fit);
     } else if (in_step(layout->frame)) {
         const kp::Slot r = kp::read_slot(args, layout->frame);
-        if (r.mode != 1)
+        if (r.mode != 1) {
+            skip("its room or slot reckoned by the script, mode", r.mode);
             return; // (a room the script reckons: not moved)
-        known = layout->by == kp::FrameBy::room ? kp::room_fit(r.value, fit) : kp::slot_fit(r.value, fit);
+        }
+        // (a room of the world the field's mission loads: that world's, not the one loaded before)
+        const int world = layout->by == kp::FrameBy::room ? kp::mission_world() : -1;
+        known = layout->by == kp::FrameBy::room ? kp::room_fit(r.value, fit, world) : kp::slot_fit(r.value, fit);
+        if (!known) {
+            skip(layout->by == kp::FrameBy::room ? "no fit known for room" : "no fit known for slot", r.value);
+            skip("(the world its mission loads)", world);
+        }
+    } else {
+        skip("no frame operand in the step", slots);
     }
-    if (!known)
+    if (!known) {
+        if (layout->by != kp::FrameBy::room && layout->by != kp::FrameBy::slot)
+            skip("no fit known for the local or first slot", kp::local_slot());
         return;
+    }
     // once: the slots as moved last time are kept as they are
     auto &record = kp::moved_steps[step];
     bool moved = !record.after.empty();
     for (const auto &[k, s] : record.after)
         moved = moved && kp::same(kp::read_slot(args, k), s);
-    if (moved)
+    if (moved) {
+        skip("moved before", 0);
         return;
+    }
     bool as_read = !record.before.empty();
     for (const auto &[k, s] : record.before)
         as_read = as_read && kp::same(kp::read_slot(args, k), s);

@@ -63,7 +63,12 @@ fixed point (one unit 4096); headings are in degrees in scripts and tables (`fun
   slots kept as read and as moved: run again, resumed or loaded again, it is moved once). The table `kLayouts` names,
   per command, where its room is (a room index, a slot, slot 0, the local player's), its points, the offsets that
   are only scaled and turned (a point given from a marker or an anchor), its heading in degrees, its lengths (radii,
-  spreads, half sizes, speeds: scaled) and absolute heights. Read from each handler:
+  spreads, half sizes, speeds: scaled) and absolute heights. A room's fit is that of the world the field's mission
+  loads: its archive's step 2.25 (`Ov002_ScriptCmd_LoadWorldLinkResources`, operand 0 the world), the archive
+  `mi/mi/%04d` of the field record's mission (`data_0204c240` +2, what `Ov002_ConstructGameplayScene` opens), read
+  from the card once per mission. A fresh load's opening script spawns its rooms' pieces (4.14, 4.17: the examine
+  prompts) before any world is loaded, the world's step in a later script (verified on a fresh load into wd_tt's
+  room 6, mission 10001: world 0); with no world named, the world loaded last. Read from each handler:
 
   | Step | What | Room | Points | Heading | Lengths |
   | --- | --- | --- | --- | --- | --- |
@@ -133,6 +138,7 @@ KH2's dangle faces (`nocatch` on every other ground: `Ov022_FindClimbTarget` ref
 2. Add the `fit` line to the room's settings, install them into the HD pack.
 3. `KHDAYS_LOG=1`: the session log says `kh2 placements: wd_<code> held; its rooms <n> (x <scale>) moved ...` as the
    world is held, `kh2 collision: wd_<code> #<member> held ...` as the room is, and `kh2 placements: step <g>.<c>
-   moved onto its room's map` for the first steps moved.
+   moved onto its room's map` for the first steps moved; `KHDAYS_TRACE_KH2_PLACES` each step of the table left as it
+   is, and why (no fit for its room, the world its mission loads, its room reckoned by the script).
 4. In game: walk out through each exit and back; start a mission set in the room (its start, spawners, chests,
    emblems, examine points).

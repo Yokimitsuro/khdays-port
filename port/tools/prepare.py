@@ -3987,8 +3987,8 @@ HOOKS["ov107@020ca414"] = [
 ]
 
 
-def kh2_cast_scope(header: str, who: int) -> tuple[str, str]:
-    """A routine's header replaced by a wrapper of its name that runs it, renamed, with `who` casting."""
+def kh2_cast_scope(header: str, who: int, after: str = "") -> tuple[str, str]:
+    """A routine's header replaced by a wrapper of its name that runs it, renamed, with `who` casting (then `after`)."""
     m = re.fullmatch(r"(?s)(\w[\w \t\*]*?)\s*\b([A-Za-z_]\w*)\((.*)\)\n\{", header)
     if m is None:
         raise SystemExit(f"kh2 cast scope: not a function's header: {header!r}")
@@ -3997,10 +3997,10 @@ def kh2_cast_scope(header: str, who: int) -> tuple[str, str]:
     inner = f"khdays_scoped_{name}"
     call = f"{inner}({args})"
     if ret.strip() == "void":
-        body = f"    {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n"
+        body = f"    {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n{after}"
     else:
         body = (
-            f"    const {ret} khdays_result = {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n"
+            f"    const {ret} khdays_result = {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n{after}"
             "    return khdays_result;\n"
         )
     return header, (
@@ -4020,6 +4020,35 @@ HOOKS["ov022@020a0008"].append(  # Ov022_ActorUpdate: a party member's
 )
 HOOKS.setdefault("ov022@0208aa28", []).append(  # Ov022_CastMove: a thrown or flying part's
     kh2_cast_scope("int Ov022_CastMove(struct ReactionCtx *pCtx, struct MoveProbe *pProbe)\n{", 2)
+)
+# A room made from a KINGDOM HEARTS II map: its movers' and enemies' moves resolved by KH2's body collision
+# (runtime/rooms/kh2_body.h, docs/KH2_MAPS.md "The body"); the game's own rooms go on as they are.
+HOOKS["main@0202da08"].append(
+    (  # Mover_Step: the move made, its collision, fall and landing KH2's
+        "    if (collide) {\n        Actor_ResolveMove(&owner->pos, &disp, mover);\n    }\n",
+        "    { extern int khdays_kh2_mover_step(void *mover, void *disp, void *pos, int collide);\n"
+        "      if (khdays_kh2_mover_step(mover, &disp, pos, collide)) {\n"
+        "          mover->flags &= ~0x40;\n"
+        "          mover->flags &= ~0x1000;\n"
+        "          return 1;\n"
+        "      } }\n"
+        "    if (collide) {\n        Actor_ResolveMove(&owner->pos, &disp, mover);\n    }\n",
+    )
+)
+HOOKS.setdefault("ov107@020c3e50", []).append(
+    (  # Ov107_AiState_IntegrateVelocity: an enemy's tick's move, its walls, ceiling and ground KH2's
+        "    if ((((u32)(self->flags60 << 24) >> 24) & 4) == 0) {\n        position = self->field_74;\n",
+        "    { extern int khdays_kh2_enemy_step(void *self);\n"
+        "      if (khdays_kh2_enemy_step(self)) break; }\n"
+        "    if ((((u32)(self->flags60 << 24) >> 24) & 4) == 0) {\n        position = self->field_74;\n",
+    )
+)
+HOOKS.setdefault("ov107@020c41e4", []).append(  # Ov107_AiState_ResolveContacts: the game's own faces, then KH2's
+    kh2_cast_scope(
+        "void Ov107_AiState_ResolveContacts(Actor *self, unsigned int tick)\n{",
+        4,
+        "    { extern void khdays_kh2_enemy_contacts(void *self); khdays_kh2_enemy_contacts(self); }\n",
+    )
 )
 HOOKS.setdefault("ov002@0204ea58", []).append(  # Ov002_ResolveCameraAgainstCollision: the game's camera
     kh2_cast_scope(

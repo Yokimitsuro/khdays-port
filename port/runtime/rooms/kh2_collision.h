@@ -6,7 +6,9 @@
 
 #include <cstddef>
 #include <functional>
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -24,5 +26,31 @@ replacements(const std::string &code, std::size_t members,
 // The `fit` of each collision of world `code` replacements made (by member): the room's own frame onto its map's
 // (docs/KH2_MAP_ROOMS.md); none for a collision with no `fit`.
 std::map<std::size_t, khdays::assets::days::Similarity> fits(const std::string &code);
+
+// A room of ours as KH2's body pass reads it (kh2_body.cpp): its faces in the room model's space (Days's units, y up),
+// with their keys; what a place adds to be in that space.
+struct BodyFace final {
+    std::uint32_t ref = 0; // the face in the game's blob (what the game's hit records name)
+    int list = 0;          // ground, wall, ceiling
+    std::uint16_t key = 0;
+    int count = 0; // corners
+    double n[3]{}, d = 0.0;
+    double v[4][3]{};
+    double lo[3]{}, hi[3]{};
+};
+struct BodyRoom final {
+    std::uint32_t model = 0;
+    double offset[3]{};
+    std::vector<BodyFace> faces;
+};
+// The room the world `world` (a ModelGroup: GetTrackEntryBase's) holds when it is one of ours; none for the game's own.
+// Game thread.
+std::shared_ptr<const BodyRoom> body_room(std::uint32_t world);
+// Whether KH2's body pass takes a face of this key for `who` (KHDAYS_KH2_CAST_PLAYER, _ENEMY): not the game's own
+// faces, which Days's own casts keep; whether it is of KH2's kind WALL.
+bool body_stops(std::uint16_t key, int who);
+bool wall_kind(std::uint16_t key);
+// whether a face of the room is KH2's kind FLOOR (1)
+bool floor_kind(std::uint16_t key);
 
 } // namespace khdays::kh2_collision

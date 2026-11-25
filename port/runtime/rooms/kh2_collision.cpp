@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -33,6 +34,9 @@ constexpr float kDaysPerKh2 = 0.01F; // as the map is drawn (kh2_map.cpp)
 // A face's key: who it stops, KH2's bits (kh2::kStopsPlayer ...), or CH_'s, the camera's; or the game's alone (a gate's,
 // a wall's that opens: on and off as Days turns it)
 constexpr std::uint16_t kStops = 0xF0, kCamera = 0x100, kAlways = 0x200;
+// KH2's own, kept for the body's pass (kh2_body.cpp): a face of kind WALL (its attribute's low four bits 2); one the
+// body's pass skips (attribute bit 0x100000, `nohit_floor`: dk::OctCollFile::collideWithWorld); one of kind FLOOR (1)
+constexpr std::uint16_t kWallKind = 0x800, kNoBody = 0x1000, kFloorKind = 0x2000;
 
 std::filesystem::path u8(const std::string &path)
 {
@@ -155,6 +159,12 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                 continue;
             }
             std::uint32_t key = for_camera ? kCamera : (f.surface & kStops);
+            if (!for_camera && (f.surface & kh2::kSurfaceKind) == kh2::kSurfaceWall)
+                key |= kWallKind;
+            if (!for_camera && (f.surface & kh2::kSurfaceKind) == 1U)
+                key |= kFloorKind;
+            if (!for_camera && (f.surface & 0x100000U) != 0)
+                key |= kNoBody;
             if (!for_camera && material.rfind("ground", 0) == 0) {
                 bool near_dangle = (f.surface & kh2::kSurfaceDangle) != 0;
                 for (const auto &c : f.corners)
@@ -251,6 +261,7 @@ struct Held final {
     // a face turned off for it, still off while the blob is the one we chose in (the room loaded again at the same
     // place has every face on): list, index; -1 none
     int off_list = -1, off_index = -1;
+    std::shared_ptr<const BodyRoom> body; // its faces as the body's pass reads them, made at first ask
 };
 
 std::mutex lock;
@@ -316,6 +327,7 @@ bool stops(std::uint16_t key, int who)
     case KHDAYS_KH2_CAST_PLAYER: return (key & kh2::kStopsPlayer) != 0;
     case KHDAYS_KH2_CAST_ATTACK: return (key & kh2::kStopsAttack) != 0;
     case KHDAYS_KH2_CAST_CAMERA: return (key & kCamera) != 0;
+    case KHDAYS_KH2_CAST_GAME: return false;
     default: return (key & kh2::kStopsEnemy) != 0;
     }
 }
@@ -325,6 +337,83 @@ bool stops(std::uint16_t key, int who)
 namespace {
 std::map<std::string, std::map<std::size_t, days::Similarity>> made_fits; // by world, member
 } // namespace
+
+std::shared_ptr<const BodyRoom> body_room(std::uint32_t world)
+{
+    // a ModelGroup: +4 its models, the first the room's blob (Collision_RunSphereCast's); a blob's +0x64 what a cast
+    // adds to a place (CollCast_SetupModelSpace), its face lists +0xa0.. (a face: +0x12 its corner count, +0x14 its
+    // normal s16 4096 = 1, +0x1c its distance n . p >> 12, +0x50 its corners)
+    if (world == 0 || !khdays_game_ram(world + 8))
+        return nullptr;
+    const KhdaysRef models = rd32(world + 4);
+    if (models == 0 || !khdays_game_ram(models))
+        return nullptr;
+    const KhdaysRef model = rd32(models);
+    if (model == 0 || !khdays_game_ram(model + 0xb0))
+        return nullptr;
+    std::lock_guard<std::mutex> hold(lock);
+    if (rooms.empty())
+        return nullptr;
+    Held *h = find_held(model);
+    if (h->room == nullptr)
+        return nullptr;
+    if (h->body != nullptr)
+        return h->body;
+    auto made = std::make_shared<BodyRoom>();
+    made->model = model;
+    for (unsigned k = 0; k < 3; ++k)
+        made->offset[k] = static_cast<std::int32_t>(rd32(model + 0x64 + 4 * k)) / 4096.0;
+    for (std::size_t l = 0; l < 3; ++l) {
+        const KhdaysRef list = checked_rd32(model + kListAt[l]);
+        const auto &keys = h->room->keys[l];
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            const KhdaysRef at = list + static_cast<unsigned>(i) * kFaceSize[l];
+            if (!khdays_game_ram(at + kFaceSize[l] - 1))
+                break;
+            BodyFace f;
+            f.ref = at;
+            f.list = static_cast<int>(l);
+            f.key = keys[i];
+            f.count = std::clamp(static_cast<int>(rd16(at + 0x12)), 0, 4);
+            for (unsigned k = 0; k < 3; ++k)
+                f.n[k] = static_cast<short>(rd16(at + 0x14 + 2 * k)) / 4096.0;
+            f.d = static_cast<std::int32_t>(rd32(at + 0x1c)) / 4096.0;
+            for (int c = 0; c < f.count; ++c) {
+                for (unsigned k = 0; k < 3; ++k) {
+                    const double v =
+                        static_cast<std::int32_t>(rd32(at + kFaceCorners + 12 * static_cast<unsigned>(c) + 4 * k)) /
+                        4096.0;
+                    f.v[c][k] = v;
+                    f.lo[k] = c == 0 ? v : std::min(f.lo[k], v);
+                    f.hi[k] = c == 0 ? v : std::max(f.hi[k], v);
+                }
+            }
+            if (f.count >= 3)
+                made->faces.push_back(f);
+        }
+    }
+    khdays_log("kh2 collision: %s's %zu faces taken for KH2's body collision", h->room->name.c_str(),
+               made->faces.size());
+    h->body = made;
+    return made;
+}
+
+bool body_stops(std::uint16_t key, int who)
+{
+    // the body's pass (dk::OctCollFile::collisionSphere, collisionDown): KH2's faces that stop `who` but those it
+    // skips; the game's own (a gate's, a col_wall's) are Days's, as the game turns them
+    return (key & (kAlways | kNoBody | kCamera)) == 0 && stops(key, who);
+}
+
+bool wall_kind(std::uint16_t key)
+{
+    return (key & kWallKind) != 0;
+}
+
+bool floor_kind(std::uint16_t key)
+{
+    return (key & kFloorKind) != 0;
+}
 
 std::map<std::size_t, days::Similarity> fits(const std::string &code)
 {
@@ -469,6 +558,8 @@ extern "C" int khdays_kh2_collision_face_stops(KhdaysRef model, KhdaysRef face, 
         if (face < list || face >= list + static_cast<unsigned>(keys.size()) * kc::kFaceSize[l])
             continue;
         const std::uint16_t key = keys[(face - list) / kc::kFaceSize[l]];
+        if (who == KHDAYS_KH2_CAST_CLOTH)
+            return l == 0 && kc::floor_kind(key) && kc::body_stops(key, KHDAYS_KH2_CAST_PLAYER) ? 1 : 0;
         return (key & kc::kAlways) != 0 ? -1 : kc::stops(key, who) ? 1 : 0;
     }
     return -1;

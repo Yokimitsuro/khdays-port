@@ -648,6 +648,7 @@ add_executable(khdays-native
     runtime/rooms/kh2_map.cpp          # ... and KH2's maps drawn in a room model's place
     runtime/rooms/kh2_collision.cpp    # ... and their collision made the room's
     runtime/rooms/kh2_placements.cpp   # ... and the room's own places moved onto them
+    runtime/rooms/kh2_body.cpp         # ... and KH2's body collision in them
     runtime/missions/missions.c        # ... and all of it in the game
     runtime/characters/registry.c      # the mods' characters: read and numbered,
     runtime/characters/rules.c         # ... their forms' rules

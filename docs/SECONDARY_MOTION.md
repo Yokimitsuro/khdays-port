@@ -560,7 +560,11 @@ reuse an address). Room boxes (vtable 0x02042928) are snapshotted each frame fro
 the quadtree's object lists (+0x9c, nodes +0x7a, 0x20 each, list +8, next +4):
 position +0x2c, size +0x38/+0x3c/+0x40 (half extents width/2 and depth/2,
 `RoomBox_UpdateBounds`), angle +0x44 (its sense not verified). Characters'
-cylinders are not cloth colliders. Nothing calls the game's casts.
+cylinders are not cloth colliders. Nothing calls the game's casts. In a room made
+from a KH2 map only its real floors are taken: grounds of KH2's kind FLOOR that a
+body stands on (`khdays_kh2_collision_face_stops` with `KHDAYS_KH2_CAST_CLOTH`), no
+wall, ceiling, invisible wall, kind-WALL top (a planter's) nor the game's own gate
+or `col_wall` faces (docs/KH2_MAPS.md, "The body").
 
 Only the player's room is taken, as an actor's own ground casts take only its
 room's group (`Actor_ResolveGround`: `GetTrackEntryBase` of its link's +0x46):

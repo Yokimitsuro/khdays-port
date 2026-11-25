@@ -234,28 +234,69 @@ Days turns on and off with gate 0 (`Ov002_ConfigureGateFromPeerRow`); the exits 
 (`models.cpp`'s floor ray) casts into the map's own `ik` faces of the groups shown (`kh2_map::ik_ray`, as
 `dk::Octree::intersectLineIk`).
 
-**Landing and ledges.** KH2 finds what a body stands on through every face but a step (`dk::OctCollFile::collisionDown`:
-mask 0xf, value 4, inverted), but `calcOnPos` sets it in the air (OutStatus bit 31) on a face of kind WALL (2): it is
-placed on the face, keeps falling, cannot jump, and the sphere's push takes it off down the slope. tt08's faces of
-kind WALL facing up include 25 sloped 0.4-0.7 (the invisible pyramids about its planters and bushes), the leaning
-front (0.40) and sides (0.23, 0.35) of the "5" sign over the second exit, and flat ones (a beam's top). Days sorts a
-face by its facing alone, so these are grounds, and they carry Days's own tag for a ground no body should rest on,
-`slide` (6). What the tag does (read 2026-11-25): a jump that lands on one stays in its landing
-(`Ov022_StepJumpState`, mode 3: the land timer held, no follow-up attack), but the jump button there still starts a
-new jump (`Ov022_ResetTimersAndMaybeSignal`, state 1: no tag asked), as the maintainer found in game; and while the
-player stands on one (`Ov022_ApplySurfaceReactions`, tag 6: the local player, input bit 2) it is pushed along the
-face's normal flattened, scaled by 1 - its y (at least half) -- nothing on a flat one, whose flattened normal is
-none. That is the game's behaviour, not KH2's: a body can land there, stand on a flat one and jump off. Kept so, by the maintainer's choice (2026-11-25), over three tries at KH2's own:
-- a copy of each among the walls, with the port putting what rests on one back in the air and pushing it off: it
-  jittered, sank into walls and walked up them;
-- the faces as walls alone: Days's falls cast rays at grounds alone (`Mover_ResolveFloor`, `Actor_ResolveGround`:
-  `Collision_RunRayCast`; ceilings `Collision_CastNearest`), and its walls' sweep measures across x and z alone
-  (`Coll_TestSweptSphereFace`: `DOT_XZ`, every wall taken as upright), so a fall went through them;
-- with the port's own test of a fall against those walls' planes: the falls were still not caught in game (not
-  traced further).
-As grounds they have one known fault: `Mover_ResolveFloor` casts five rays down from 0.7 above the feet, in a ring
-0.56 around the body, and keeps the highest ground hit below the head, so a body next to a steep one can be stepped
-up it (the user got into the "5" sign's box so, and into a planter's column). A ledge is caught in KH2 only on faces of the `dangle` bit
+**The body.** In a room made from a KH2 map, the game's movers (the player, party members, a guest's replay, a field
+piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2's characters do
+(`port/runtime/rooms/kh2_body.cpp`, read from the PS3 build): the game's own rooms keep Days's code untouched.
+- The body (`YS::OBJ::set_clsn`): the first record of type 0 or 4 of the model's collision (`.mdlx` BAR entry 0x17:
+  a 64-byte header, then 20-byte records: +0 group, +4 type, +5 shape, +6 bone, +8 x y z, +0xE Hofs, +0x10 Radius,
+  +0x12 Height, s16) is one sphere of `Radius`, its centre `Hofs` above the feet. P_EX110 (and P_EX100): type 4,
+  Radius 90, Height 90, Hofs 115 -- in the port 0.90 and 1.15 (a KH2 unit is 0.01): the sphere's bottom 0.25 above
+  the feet, which is what lets a body land on a slope up to about 38 degrees (cos < 90 / 115 the sphere meets the
+  face before the feet do and pushes the body off it: why a bigger player collision makes KH2's own player slide off
+  stairs). It is taken for every character mover: the player (owner radius +0x148 0xd00) and party members (0x900),
+  Days's own ring for one (`Mover_ResolveFloor`: a radius past 0xd00 is a bigger piece's). Type other than 0 sets
+  `CollisionParam::InStatus` bits 29-30 to 1 (`set_clsn`), the capsule mode. A larger piece and an enemy (a Days
+  enemy's sphere, a KH2 enemy's too) keep their own sphere, centred its radius above the feet, without the capsule:
+  floors stay in its pass, as Days's sphere contacts keep an enemy out of them (`Ov107_QuerySphereContacts_2`), but one
+  of kind FLOOR facing up lifts it straight up, as Days lifts one onto its floor ray's ground
+  (`Ov107_AiState_ResolveContacts`), so it does not slide down a slope -- the port's choice, as no body record says.
+  (Left to the ground ray alone, KH2's mode 2, a Shadow sliding flat along the station's steps went into them: the
+  ray starts at the centre, which the ramp rose over.)
+- The walls (`dk::OctCollFile::collisionSphere`, `collideWithWorld`): the move swept in steps of at most the radius;
+  each step, up to five passes, every face the body meets from its front (0 <= n.c - d <= r, its foot inside it)
+  pushes the centre out to r + 0.008 KH2 units along its normal, in 3D; then the edges of those it overlaps past
+  their corners. Every face but a step's, floors and ceilings too, falling or not: walls block a fall, a ceiling a
+  jump. Ten hits on the ground give the step up; a path that ends through a face undoes the move. In mode 1 a face not
+  of kind FLOOR first meets the capsule's second sphere, as low as `collideWithWorld` puts it: in the air Hofs less
+  half the Height below the centre (0.45 above the feet), on the ground the radius below (0.25 above), at an edge
+  (in the air only) Hofs less 1.02 Heights; its push moves the body, it is not counted as a hit.
+- The ground (`collisionDown`, `calcOnPos`): a ray down at the feet from the centre (and the move's drop, at most 1.0
+  for the player) above them to three centres below, the first face facing up. In the air the body lands only when
+  moving down and its feet reach the face's plane -- on a face of KH2's kind WALL it stays in the air, and the wall
+  pass takes it down the slope; on the ground it follows a face no lower than Hofs - Height - 0.01 (0.24) below the
+  move, whatever its kind. No slope limit: what is stood on is the face's kind and facing. On the ground the move
+  is laid along the floor, its length kept (`YS::OBJ::calc_land_movement`).
+- The hooks (`prepare.py`): `Mover_Step` hands the move it made (walk, push, slide) to `khdays_kh2_mover_step`, which
+  first runs Days's `Actor_ResolveMove` with only the game's own faces on (`KHDAYS_KH2_CAST_GAME`: a gate's, the
+  shutter's `col_wall`; objects) so an exit's press works as before, then integrates the fall as `Mover_Step` does
+  and resolves it, writing what the game reads: the place, the floor flag 4 and resting speed 0x80000000, the floor's
+  hit record (+0x48, the face of the room's blob), its point (+0xe0) and +0xec 2, flag 2 on a wall, 8 under a
+  ceiling (upward speed stopped). An enemy's `Ov107_AiState_IntegrateVelocity` hands its tick's move to
+  `khdays_kh2_enemy_step` (its +0xfc clipped, its contacts +0x114 ... +0x180 and +0x17a bits written); its
+  `Ov107_AiState_ResolveContacts` runs with the game's own faces alone, then `khdays_kh2_enemy_contacts` pushes it out
+  of KH2's and writes its ground (+0x13c, +0x140, +0x124, a sunk one lifted onto a floor not of kind WALL). As
+  `Mover_ResolveFloor` would, the step tells the models' feet of the mover under gravity
+  (`khdays_models_actor_ground`): KH2's IKAdjust follows only movers heard of lately (before it the feet stood off
+  in these rooms).
+  The KH2 walls it meets go into the mover's two wall blocks (+0x198, +0x240: the actor's `collWallA`/`collWallB`, a
+  hit record with the model +0, the face +4, the contact point +0x98 and +0xa4 2), those the game's own pass left
+  free (cleared before it): a swing's wall hit (`Ov022_MayActOnHit`'s wall case, a face within about 47 degrees of
+  the facing) and the wall press (`Ov022_TrackWallPress`) read them; Days's own sweep, KH2's faces off, wrote none.
+- Faces carry KH2's kind WALL (key bit 0x800), kind FLOOR (0x2000) and `nohit_floor` (0x100000: the body's pass
+  skips it, key 0x1000); the
+  room's grounds of kind WALL carry no Days `slide` tag (the studio's import still gives it).
+- `KHDAYS_TRACE_KH2_BODY` says, every 15th move, a mover's place, its move as asked and as resolved, its ground and
+  contacts, and any move undone or landing not taken (with the sphere it used).
+- Not done: KH2's moving objects (`ObjOcc`; Days's objects are met by Days's casts, its floors not),
+  the ride drop (30 on a moving object), flying enemies told from others (KH2's 0x40: they take the enemies' faces).
+
+Before this (2026-11-25) the room's grounds of kind WALL carried Days's `slide` (6): its landing held
+(`Ov022_StepJumpState` mode 3), the jump button still starting a new jump, a grounded body pushed along the flattened
+normal (`Ov022_ApplySurfaceReactions`), nothing on a flat one; and three tries at KH2's landing alone on top of Days's
+own collision failed (a wall copy with a push; walls alone, which Days's falls never meet: its rays cast at grounds,
+its walls' sweep across x and z alone, `Coll_TestSweptSphereFace`'s `DOT_XZ`; a port fall test). Days's ground
+rays (`Mover_ResolveFloor`: five, in a ring 0.56 round the body from 0.7 up, the highest kept) stepped a body up such
+a steep ground into a sign's box. A ledge is caught in KH2 only on faces of the `dangle` bit
 (0x400; `dk::OctCollFile::getDanglePoint`, `colldangle.cpp`: their nearest edge, any kind); tt08 has none. Days's climb
 (`Ov022_FindClimbTarget`) takes any wall with a ground above it unless that ground's slots 1-2 name a record of tag 3
 (`nocatch`), so every ground of the room not a dangle face nor touching one is `nocatch`.
