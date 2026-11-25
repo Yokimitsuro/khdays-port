@@ -15,6 +15,47 @@ static const uint G3D_EFFECT_NO_DEPTH_TEST = 0x8000000u;
 static const uint G3D_EFFECT_SCREEN = 0x200u; // its picture the 3D drawn the frame before (screen_color)
 // gfx/g3d.h KHDAYS_G3D_MOD_FLASH: a mod's model in a colour's flash, F and the colour in its pltt
 static const uint G3D_MOD_FLASH = 0x10000000u;
+// gfx/g3d.h KHDAYS_G3D_SKY_DISTANCE: a sky's pixel at its distance, tested less or equal; its depth the log of w (the
+// DS's 0x1000 a unit) from 1 to 2^20 units over the depth past the mod skies' layers (g3d_geometry.c MOD_SKY_END),
+// short of z = 1's
+static const uint G3D_SKY = 0x10u;
+bool sky_at_distance(Polygon p)
+{
+    return ((uint)p.flags & G3D_SKY) != 0u && (((uint)p.flags >> 8) & 0xffu) == 0xfcu;
+}
+// gfx/g3d.h KHDAYS_G3D_KH2_FOG: polygon `p`'s colour (0..1) at distance `w` (the DS's 0x1000 one) fogged as KH2 fogs
+// with the frame's fog (the includer's kh2_fog0: on, near, far, min; kh2_fog1: max, colour): F = 255 (far - w) /
+// (far - near) between min and max, the colour F / 255 its own and the rest the fog's (kn::VU1Draw, the GS's FOG)
+// (kh2_fog0.x 2: the whole world's, as KH2 fogs all it draws: every polygon but the HUD's, a sky's, a sequence's, a
+// marker's and a screen distortion's)
+static const uint G3D_KH2_FOG = 0x80000000u;
+bool kh2_fog_applies(Polygon p)
+{
+    const uint f = (uint)p.flags;
+    const bool screen = (f & G3D_EFFECT) != 0u && (f & G3D_EFFECT_SCREEN) != 0u;
+    // HUD 0x1, sky 0x10 (fogged only when marked: dk::Sky's sky 0 has none), sequence 0x20, marker 0x40
+    const bool world = kh2_fog0.x >= 2.0f && (f & 0x71u) == 0u && !screen;
+    return kh2_fog0.x != 0.0f && ((f & G3D_KH2_FOG) != 0u || world);
+}
+// The polygon's DS fog bit (POLYGON_ATTR bit 15), none where KH2's fog takes its place
+uint ds_fog_bit(Polygon p)
+{
+    return kh2_fog_applies(p) ? 0u : (p.attr >> 15) & 1u;
+}
+float3 kh2_fogged(Polygon p, float3 rgb, float w)
+{
+    if (!kh2_fog_applies(p)) {
+        return rgb;
+    }
+    const float f = clamp(255.0f * (kh2_fog0.z - w) / max(kh2_fog0.z - kh2_fog0.y, 1.0f), kh2_fog0.w, kh2_fog1.x);
+    return lerp(kh2_fog1.yzw, rgb, f / 255.0f);
+}
+
+uint sky_depth(float w)
+{
+    const float octaves = clamp(log2(max(w, 4096.0f)) - 12.0f, 0.0f, 20.0f);
+    return 16776286u + (uint)(octaves * (417.0f / 20.0f));
+}
 
 // The texels polygon `p` maps: its vertices' coordinates bound what any of
 // its pixels reads (an interpolation stays between them). x, y the first
@@ -301,6 +342,31 @@ float4 effect_texel(Polygon p, float s, float t, int4 b)
         c += texel * ((kx != 0 ? du : 1.0f - du) * (ky != 0 ? dv : 1.0f - dv));
     }
     return c;
+}
+
+// gfx/g3d.h KHDAYS_G3D_GLOW, KHDAYS_G3D_GLOW_TEXELS: whether polygon p's pixel at (s, t) glows -- all of it, or where
+// its replacement's texel (the nearest of its largest picture) has the alpha 255 (kh2_map.cpp marks KH2's glare so);
+// none for a shadow's (its receiver in these bits: character_shadow.h)
+static const uint G3D_GLOW = 0x200000u;
+static const uint G3D_GLOW_TEXELS = 0x400000u;
+uint glow_at(Polygon p, float s, float t)
+{
+    const uint f = (uint)p.flags;
+    if ((f & 0x10000u) != 0u || (f & (G3D_GLOW | G3D_GLOW_TEXELS)) == 0u) {
+        return 0u;
+    }
+    if ((f & G3D_GLOW) != 0u) {
+        return 1u;
+    }
+    if (p.replacement < 0) {
+        return 0u;
+    }
+    const uint4 e = hd.Load4((uint)p.replacement * 16u);
+    const float ss = (float)(8 << ((p.tex >> 20) & 7u)), ts = (float)(8 << ((p.tex >> 23) & 7u));
+    const uint rs = (p.tex >> 16) & 1u, rt = (p.tex >> 17) & 1u, fs = (p.tex >> 18) & 1u, ft = (p.tex >> 19) & 1u;
+    const int x = clamp((int)floor(wrapf(s, ss, rs, fs) * (float)e.y / ss), 0, (int)e.y - 1);
+    const int y = clamp((int)floor(wrapf(t, ts, rt, ft) * (float)e.z / ts), 0, (int)e.z - 1);
+    return (hd.Load((e.x + (uint)y * e.y + (uint)x) * 4u) >> 24) == 255u ? 1u : 0u;
 }
 
 // A KH2 effect's pixel before its blend (the GS's MODULATE): its picture's texel (a replacement: effect_texel) times

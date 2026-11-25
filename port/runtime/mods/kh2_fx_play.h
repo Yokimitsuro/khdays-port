@@ -51,7 +51,10 @@ std::string common_file(const std::string &relative);
 class Effects final {
 public:
     // Null, `why` saying what is missing or broken; `log` names who reads it in the session log.
-    static std::unique_ptr<Effects> load(const std::string &relative, const char *log, std::string &why);
+    // `page_offset`: its HD pages numbered after that many others (a map's PAX: after the map's models' pictures, in
+    // the same folder, kh2map/<name>/).
+    static std::unique_ptr<Effects> load(const std::string &relative, const char *log, std::string &why,
+                                         int page_offset = 0);
 
     const std::string &relative() const
     {
@@ -73,6 +76,7 @@ public:
 
 private:
     std::string relative_, stem_, log_, common_file_;
+    int page_offset_ = 0;
     std::vector<std::shared_ptr<const kh2::EffectBlock>> blocks_;
     std::vector<kh2::EffectElement> elements_;
     kh2::EffectBlock common_;

@@ -21,6 +21,7 @@ typedef struct KhdaysNative3dFrame {
     uint32_t smooth; /* raster3d's: bit 0 texture smoothing, bit 1 screen space stretched */
     uint32_t fine;   /* colours in 8 bits a channel */
     uint32_t toon[16];
+    float kh2_fog[8]; /* KH2's fog (runtime/display/frame_package.h kh2_fog) */
 } KhdaysNative3dFrame;
 
 /* Keeps the targets of a second size aside (1) while the 3D is drawn at two sizes a frame (the HUD apart,

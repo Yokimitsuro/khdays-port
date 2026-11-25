@@ -42,6 +42,17 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
         for n in models.EFFECT_PAGES.get(name, range(1)):
             page = models.EFFECT_PAGE_NAMES.get(name, "-{}.dds").format(n)
             (pages / page).write_bytes(f"{name} {n}".encode())
+    for name, archive in models.MAPS.items():  # a map, its area and two HD pictures
+        for target in (
+            places[archive] / "original" / "map" / f"{name}.map",
+            places[archive] / "original" / "ard" / "us" / f"{name}.ard",
+        ):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(target.name.encode())
+        pages = places[archive] / "remastered" / "map" / f"{name}.map"
+        pages.mkdir(parents=True)
+        for n in range(2):
+            (pages / f"-{n}.dds").write_bytes(f"{name} {n}".encode())
     for name, page, archive, _, _ in models.TEXTURES:  # a picture 4 x 2, its top-left corner red, else blue
         from PIL import Image
 
@@ -95,6 +106,10 @@ class Models(unittest.TestCase):
                         self.assertEqual(turned.getpixel((1, 0)), (255, 0, 0, 255))
                         self.assertEqual(turned.getpixel((0, 0)), (0, 0, 255, 255))
             self.assertTrue((mod / "graphics/mi/wd/wd_al#30/tex/thorn@thorn_pl.png").is_file())
+            # KH2's maps into kh2map/: the map, its area, its HD pictures under its name
+            self.assertEqual((mod / "kh2map/tt08.map").read_bytes(), b"tt08.map")
+            self.assertEqual((mod / "kh2map/tt08.ard").read_bytes(), b"tt08.ard")
+            self.assertEqual((mod / "kh2map/tt08/-1.dds").read_bytes(), b"tt08 1")
             hits = (mod / "graphics/ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit.kh2fx.txt").read_text(encoding="utf-8")
             self.assertIn("pax kh2fx/W_EX010.a.us", hits)
             for source in (models.SETTINGS / "graphics").rglob("*"):

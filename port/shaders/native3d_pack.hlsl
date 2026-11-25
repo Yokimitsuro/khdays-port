@@ -39,7 +39,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
             rgb = (int3)clamp(floor((c.rgb + f.rgb * c.a) * cmax + 0.13f), 0.0f, cmax);
         }
         out_color[id.xy] = (uint)rgb.x | ((uint)rgb.y << 8) | ((uint)rgb.z << 16) | ((uint)a << 24) |
-                           ((uint)round(fl.g) << 29) | ((uint)round(fl.r) << 31);
+                           ((uint)round(fl.g) << 29) | ((uint)round(fl.b) << 30) | ((uint)round(fl.r) << 31);
         out_attr[id.xy] = depth | ((uint)round(ids.r * 255.0f) << 24) | ((uint)round(ids.g) << 30) | (fogged << 31);
     }
 }

@@ -1,0 +1,138 @@
+# A Days room drawn as a KH2 map: fitting the room's own places
+
+Days built many of its rooms from KINGDOM HEARTS II's maps (`studio/data/kh2_rooms.txt`), but larger or a little
+moved: Twilight Town's room 6 (the Sandlot, `wd_tt` #21 `tt_08_1`, collision #24) is tt08 1.169 times larger, shifted
+by about a third of a unit. When the port draws the KH2 map in the room's place at its own size
+([KH2_MAPS.md](KH2_MAPS.md)), and the room's collision is made from the map's, everything the game puts in the room
+must move onto the map: its exits and arrival points, the players' starts, enemy spawners, chests, emblems, field
+pieces, examine points, mission places. This page is how to do that for any room; the map itself is never moved or
+scaled.
+
+## 1. Measure the fit
+
+The fit is a similarity from the room's own frame to the map's: `p' = s Ry(turn) p + t` (a turn about y only, the
+same scale on every axis). `tools/hd/kh2_room_fit.py` measures it by trimmed ICP between points sampled on the room's
+collision and on the map's ID_ faces that stop the player (the groups shown):
+
+```
+python tools/hd/kh2_room_fit.py <map.map> <days collision> --groups <mask> --png compare.png [--points spawns.txt]
+```
+
+- `<map.map>`: the KH2 map as the HD tool installs it (`mods/HD PACK/kh2map/<name>.map`).
+- `<days collision>`: the room's collision member as the game stores it, unpacked. `KHDAYS_ROOMS_DUMP=<folder>` writes
+  each world archive the port serves (its members readable with the studio's Take out), or take it out with the studio.
+- `--groups`: the map's groups the room shows (its settings' `groups`), so walls of hidden groups do not pull the fit.
+- It prints the `fit` line, and on stderr the median distance between the two collisions after it (room 6: 0.21
+  units) and the scale between them.
+- `--png`: a top view to check by eye: the map's floors (and walls facing up) light grey, its upright walls dark
+  lines, the room moved onto it in red (its walls darker, its exits -- faces naming a `gateNN` record -- thick
+  orange), its markers blue, extra `--points` (`x y z [label]` lines in the room's units) green. Check that the red
+  walls lie on the black ones, that each orange exit stands where the map's way out is, reachable from its floor, and
+  that the markers (`pentKK_i`, the places a character entering through gate KK appears) stand on its floor.
+
+A fit far from a similarity (a room rebuilt in parts) shows as a large median distance and red walls off the black
+ones; such a room would need its own pieces fitted, which the settings do not hold yet.
+
+## 2. The settings
+
+The room's collision settings (`tools/hd/kh2_models/graphics/mi/wd/wd_<code>#<member>/collision.kh2map.txt`, the HD
+pack's `graphics/mi/wd/...`) take the line:
+
+```
+fit <scale> <turn degrees> <x> <y> <z>
+```
+
+Nothing else is needed: the port finds the rooms whose collision that member is (a room record's +3 in the world's
+entry 0) as it serves the world, and moves everything below. A settings-only change needs no rebuild.
+
+## 3. What moves, and where (the port)
+
+Every place the game puts something in a room is room-local, in the frame of the slot the room is loaded in, 20.12
+fixed point (one unit 4096); headings are in degrees in scripts and tables (`func_02020400(deg << 16, 360)`: 0 faces
+-z, -90 +x), 65536ths in markers. All of it is moved as it is read; nothing of the game's is written back.
+
+- **Exits, arrival points, markers, walls that open** (`rooms/kh2_collision.cpp`): the game's collision is moved by
+  the fit (`days::transform_collision`: faces, bounds, planes, markers and their facings) before the room's collision
+  is made from the map over it, so the exits (`gateKK` faces), `col_wallKK` walls and markers (`pentKK_i`, `shutter1`
+  ...) that no new face takes are kept where they now belong. The exit path: a face whose slot 0 names a record of
+  tag 1 gives the actor's landing point (`Ov022_ApplySurfaceReactions`, `Ov022_TrackWallPress`), the next room's
+  `pentCC_<player>` marker places it (`Ov022_EndSceneForEachPlayer` -> `Ov002_WriteSessionMarker` ->
+  `Ov002_ResolveNamedPlacement`).
+- **Script steps** (`rooms/kh2_placements.cpp`, joined in `Game_RunActionScript` before both of its handler calls): a
+  step that puts something at a point of a moved room has its literal operands moved in place, once (each step's
+  slots kept as read and as moved: run again, resumed or loaded again, it is moved once). The table `kLayouts` names,
+  per command, where its room is (a room index, a slot, slot 0, the local player's), its points, the offsets that
+  are only scaled and turned (a point given from a marker or an anchor), its heading in degrees, its lengths (radii,
+  spreads, half sizes, speeds: scaled) and absolute heights. Read from each handler:
+
+  | Step | What | Room | Points | Heading | Lengths |
+  | --- | --- | --- | --- | --- | --- |
+  | 2.8 SubmitPathTask | a place to reach | slot 3 | 5-7 (tag 4 none) | | by kind 8: 9 (0, 2), 9-10 (1, 4), 9-11 (3) |
+  | 2.11 PlaceSlot | a player placed | slot 0 (its named places slot 0's) | 2-4 (tag 1 none) | 5 | |
+  | 2.12 MoveSlot | a player's start | room 1 | 3-5 (tag 2 none) | 6 | |
+  | 2.32 CreateSpawner | an enemy spawner, its trigger | slot 1 | 5-7, 12-14 | | 8 spread, 11 near, 15 radius |
+  | 2.54 AimRosterSlots | the players' aim | local | 0-2 | 3 | |
+  | 2.82 WalkPath | a list of points | local | count 3, then 3 each | | |
+  | 2.89 SpawnAtPoint | a sound's place | local | 2-4 | | |
+  | 4.1, 4.3, 4.14, 4.19, 4.27 | field pieces, timed, placed, line, travel | room 2 | 4-6 | 7 | |
+  | 4.10 SpawnActorElement | an actor piece (or a marker's + offset) | room 2 | 6-8 (tag 5 none) | 9 | |
+  | 4.17 SpawnSpareEntry | an examine / talk point | room 2 | 12-14 | | 8 trigger radius, 9 hit |
+  | 4.23 PublishSpawnRequest | a drop | room 2 | 3-5 | | |
+  | 6.1, 6.5 (ov014) | pieces, markers | room 2 | 4-6 | 7 | |
+  | 8.3 (ov016) | a lift | room 2 | 5-7 | 8 | 11 speed; 9, 10 its top and bottom y |
+  | 8.5 | a follower | room 2 | | | 5 range |
+  | 8.7, 8.9, 8.11 | breakable, kickable, hazard | room 2 | 4-6 | 7 | |
+  | 10.1, 10.7 (ov015) | a pickup, a chest | room 2 | 5-7, 4-6 | 8, 7 | |
+  | 10.3 | a trigger box | room 2 | 5-7 | | 9-11 |
+  | 13.1, 13.6 (ov017) | a deposit, an item | room 2 | 6-8 | 9 | |
+  | 17.1, 17.3 (ov021) | a prize box, an Organization emblem | room 2 | 4-6 | 7 | |
+  | 1.2 (ov023) | a scene's actor placed | slot 0 (operand 1 a draw mode) | 3-5 (tag 2 none: else an offset) | 6 | |
+  | 1.37, 1.53 | an anchor, an actor warped | slot 0 | 3-5 (tag 2 none) | 6 | |
+
+  Every point, length and height there is read with `ScriptVm_ReadOperandFx32` (a moved one is written as mode
+  0x10); every heading, room, slot and count with `ScriptVm_ReadOperandInt`, which reads 0 for anything but mode 1, so
+  those keep mode 1. "Local" is the local player's slot once the battle overlay (ov022) is loaded, slot 0 before: a
+  mission's opening steps place the players before it is, and `QueryActiveStateOrDelegate` then reads another
+  overlay's memory.
+  A slot's fit is known from the collision loaded there (its print: `khdays_kh2_collision_world_fit`), so a scene's
+  stage is moved as the field's room is; a room index not loaded falls back to the world's table.
+- **Chests** (`mi/mi/trbox`: rows +1 room, +6 degrees, +8 point) as `Ov002_ScriptSpawnTimedSet` spawns them, and
+  **emblems** (`mi/mi/evi`: row +1 the room, `Ov002_SpawnSpot`'s group, +0xc the point) as `Ov002_SpawnStateSpots`
+  does: a moved copy passed (`prepare.py`).
+- **The minimap** (`UI/btl/<lang>/map.p2`, its picture the room's own): `Ov002_ScreenToCell` takes a point back into
+  the room's frame (`khdays_kh2_room_unplace`) for the local player's room, and `Ov002_CopyLinkItemPositions` moves
+  the exits' points (the room's frame) onto the map first, as the other icons are.
+- **Multiplayer exits** (Mission Mode: `Ov002_FindSharedPlayerExit` tests a player against the gate model's part 0
+  and the link row's radius): the player's place is taken back into the room's frame for the test.
+
+Not moved, and why:
+
+- A field class's extents (4.0, 4.2, 4.13, 4.18, 4.26, 6.0, 8.6, 10.0, 10.6, 13.0, 17.0 ...): a class serves every
+  room; the room's pieces keep the game's sizes. Lengths in the game's code (the players' scatter
+  `data_ov002_0207ef80`, an examine point's 0xc00, a chest's 0xc00 / 0x800, ov014's height cap 0x46bd, a lift's node
+  0x1800, a deposit's +0x2000, the scene camera's +0xccd) likewise.
+- Scene cameras (1.19, 1.47) and relative placements (1.50, 1.12): their points are offsets from actors (the
+  characters keep their size, so the camera keeps its distance); a camera given in the stage's own frame (target 0x40)
+  is not moved yet. `ev/ecam.p2` camera animations likewise.
+- 10.4's spot tables (ov015, variable-length rows of points, their room the 10.5 spot's): not moved yet.
+- 13.2 (ov017: a placed piece moved to a point, its room the piece's own): not moved yet.
+- The gate models' places (`wd` entry 1, keyed per world, shared between rooms: tt's 6 and 7 both use keys 0 and 1):
+  their visual is the map's own in a KH2 room (the shutter a settings' `group`), and their test point is handled
+  above.
+
+## 4. Collision rules that make a room behave as KH2's
+
+See [KH2_MAPS.md](KH2_MAPS.md), "The collision": each cast takes the faces of who casts; a ground of KH2's kind WALL
+facing up is a Days ground tagged `slide` (a landing on it held, a body on it pushed down its slope, but a jump
+from it still possible: Days's own behaviour, not KH2's `dk::OctCollFile::calcOnPos`); a ledge may be caught only on
+KH2's dangle faces (`nocatch` on every other ground: `Ov022_FindClimbTarget` refuses a ground of tag 3).
+
+## 5. Checking a room
+
+1. Run the fit tool with `--png` and look: walls on walls, exits in the map's ways out, markers on its floor.
+2. Add the `fit` line to the room's settings, install them into the HD pack.
+3. `KHDAYS_LOG=1`: the session log says `kh2 placements: wd_<code> held; its rooms <n> (x <scale>) moved ...` as the
+   world is held, `kh2 collision: wd_<code> #<member> held ...` as the room is, and `kh2 placements: step <g>.<c>
+   moved onto its room's map` for the first steps moved.
+4. In game: walk out through each exit and back; start a mission set in the room (its start, spawners, chests,
+   emblems, examine points).

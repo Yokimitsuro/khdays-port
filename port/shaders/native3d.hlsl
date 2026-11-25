@@ -126,7 +126,7 @@ Targets ps_main(Corner i)
     const Polygon p = polygon_at(i.polygon & 0x3fffffffu);
     const uint pixels = i.polygon >> 30;
     const uint mode = (p.attr >> 4) & 3u, id = (p.attr >> 24) & 63u;
-    const uint depth = depth_of(i.z, i.w, (swap_params >> 1) & 1u);
+    const uint depth = sky_at_distance(p) ? sky_depth(i.w) : depth_of(i.z, i.w, (swap_params >> 1) & 1u);
     const bool edges = (disp3dcnt & 0x20u) != 0u || ((p.attr >> 16) & 31u) == 0u;
     const uint edge = edges ? edge_at(p, i.position.xy) : 0u;
     Targets o = (Targets)0;
@@ -144,7 +144,7 @@ Targets ps_main(Corner i)
             if (c.a <= 0.0f) {
                 discard; // ATST GREATER, AREF 0
             }
-            o.colour = float4(c.rgb * c.a, c.a);
+            o.colour = float4(kh2_fogged(p, c.rgb, i.w) * c.a, c.a);
         }
         return o;
     }
@@ -163,10 +163,10 @@ Targets ps_main(Corner i)
     {
         const int4 c = polygon_color(p, alpha, i.shade.xyz, st.x, st.y, footprint, i.art != 0u, i.texels);
         const bool opaque = c.w == 31 && mode != 3u;
-        const float3 rgb = (float3)c.xyz / (fine != 0u ? 255.0f : 63.0f);
+        const float3 rgb = kh2_fogged(p, (float3)c.xyz / (fine != 0u ? 255.0f : 63.0f), i.w);
         // the DS's blend: (colour (a + 1) + what was there (31 - a)) / 32; an opaque pixel replaces
         const float s = opaque || (disp3dcnt & 8u) == 0u ? 1.0f : (float)(c.w + 1) / 32.0f;
-        const uint fog = (p.attr >> 15) & 1u;
+        const uint fog = ds_fog_bit(p);
         if ((disp3dcnt & 4u) != 0u ? c.w <= (int)(alpha_ref & 31u) : c.w == 0) {
             discard; // the alpha test
         }
@@ -178,7 +178,8 @@ Targets ps_main(Corner i)
         // an opaque pixel takes its polygon's fog bit, a translucent one only clears it
         o.fog = float4((float)fog, 0.0f, 0.0f, opaque || fog == 0u ? 1.0f : 0.0f);
         o.opaque = float4((float)id / 255.0f, (float)edge, 0.0f, opaque ? 1.0f : 0.0f);
-        o.flags = float4(opaque ? 0.0f : 1.0f, (float)(((uint)p.flags >> 3) & 1u), 0.0f, (float)c.w / 31.0f);
+        o.flags = float4(opaque ? 0.0f : 1.0f, (float)(((uint)p.flags >> 3) & 1u), (float)glow_at(p, st.x, st.y),
+                         (float)c.w / 31.0f); // (b: KH2's glare marks it, kept by the blend's MAX)
     }
     return o;
 }

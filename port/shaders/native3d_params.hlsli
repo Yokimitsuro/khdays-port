@@ -25,4 +25,6 @@ cbuffer Params : PARAMS_REGISTER {
     uint outputs;     // the targets written besides 0 and 4 (gpu_native3d.c OUT_*): 1 first, 2 fog, 4 IDs, 8 depth
     float4 to_clip;   // a vertex's x to the clip space's: x * to_clip.x + to_clip.y; its y: y * to_clip.z + to_clip.w
     uint4 toon[4];    // TOON_TABLE, two entries per uint
+    float4 kh2_fog0;  // KH2's fog (frame_package.h kh2_fog): on, near, far, min
+    float4 kh2_fog1;  // its max, its colour
 };

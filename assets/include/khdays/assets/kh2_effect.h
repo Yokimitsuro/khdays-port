@@ -115,6 +115,12 @@ struct EffectElement final {
     std::uint32_t emitter = 0;
     bool has_record = false;
     std::uint16_t id = 0, bone = 0;
+    // ryj::PAX::ELEM: Group +4 (a map's PAX starts a group's elements as the group is shown: ryj::PAX::start_group),
+    // Category +8 (what ryj::PAX::search_id matches: a footprint's ground's bit and its action's, 32 + action, from
+    // YS::OBJ::footprint), StartWait +0x14 (frames before it starts)
+    std::uint8_t group = 0;
+    std::uint64_t category = 0;
+    float start_wait = 0.0F;
     std::uint32_t flags = 0;
     std::array<float, 3> translate{}, rotate{}, scale{1, 1, 1};
     std::array<std::uint16_t, 2> point_bone{};

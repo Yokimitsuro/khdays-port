@@ -85,6 +85,8 @@ add_library(
         src/animation.cpp
         src/audio.cpp
         src/cell.cpp
+        src/days_collision.cpp
+        src/days_collision_build.cpp
         src/dds.cpp
         src/fbx.cpp
         src/filesystem.cpp

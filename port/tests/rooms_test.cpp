@@ -8,6 +8,7 @@ extern "C" {
 #include "../runtime/missions/worlds.h"
 }
 #include "../runtime/rooms/added.h"
+#include "../runtime/rooms/kh2_collision.h"
 #include "../runtime/rooms/slots.h"
 
 extern "C" {
@@ -45,6 +46,22 @@ extern "C" const char *khdays_mods_started_path(int index)
 {
     return index == 0 ? mod_path.c_str() : nullptr;
 }
+/* no KH2 map makes a collision here (runtime/rooms/kh2_collision.h) */
+namespace khdays::kh2_collision {
+std::map<std::size_t, std::vector<unsigned char>> replacements(
+    const std::string &, std::size_t, const std::function<std::vector<unsigned char>(std::size_t)> &)
+{
+    return {};
+}
+std::map<std::size_t, khdays::assets::days::Similarity> fits(const std::string &)
+{
+    return {};
+}
+} // namespace khdays::kh2_collision
+/* nor moves a room's places (runtime/rooms/kh2_placements.h) */
+namespace khdays::kh2_placements {
+void fit_room(const std::string &, int, const khdays::assets::days::Similarity &) {}
+} // namespace khdays::kh2_placements
 extern "C" void khdays_log(const char *format, ...)
 {
     va_list args;

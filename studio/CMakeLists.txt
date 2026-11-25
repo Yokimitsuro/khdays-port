@@ -101,6 +101,8 @@ add_library(khdays-studio-port STATIC
     "${ROOT}/assets/src/ddd_map.cpp"            # Dream Drop Distance's rooms, from the player's 2.8 copy
     "${ROOT}/assets/src/kh1_map.cpp"            # KINGDOM HEARTS FINAL MIX's rooms, from the player's 1.5+2.5 copy
     "${ROOT}/assets/src/recom_map.cpp"          # Re:Chain of Memories' rooms, from the same copy
+    "${ROOT}/assets/src/days_collision.cpp"     # a room's collision, as the port reads it
+    "${ROOT}/assets/src/days_collision_build.cpp" # ... and made from a model
     "${ROOT}/port/sound/replace.c"            # a mod's sound read as the port reads it
     "${ROOT}/port/sound/third_party_decoders.c"
     "${ROOT}/port/host/render/png_io.c"              # PNG in and out, indexed included
@@ -178,7 +180,6 @@ add_library(khdays-studio-core STATIC
     core/rooms/collection_source.cpp
     core/rooms/kh2_source.cpp
     core/rooms/room_change.cpp
-    core/rooms/room_collision.cpp
     core/rooms/room_export.cpp
     core/rooms/room_map.cpp
     core/rooms/room_music.cpp

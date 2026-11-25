@@ -1,0 +1,1360 @@
+// KINGDOM HEARTS II's maps drawn in place of Days's room models (kh2_map.h, docs/KH2_MAPS.md).
+#include "kh2_map.h"
+#include "kh2_map_fog.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "khdays/assets/dds.h"
+#include "khdays/assets/kh2_bar.h"
+#include "khdays/assets/kh2_map.h"
+#include "khdays/assets/kh2_motion.h"
+
+#include "../mods/kh2_effects_fit.h" // weapon_camera
+#include "../mods/kh2_fx_play.h"
+
+extern "C" {
+#include "../../gfx/mips.h"
+#include "../../host/app/host.h" // [video] culling (KHDAYS_HOST_NO_CULLING)
+#include "../core/rom.h"         // khdays_mods_find
+#include "../core/session_log.h"
+#include "../mods/names.h"        // khdays_names_model
+#include "../mods/textures.h"     // khdays_textures_add_info
+#include "../scripts/game_link.h" // khdays_link_frame
+}
+
+namespace khdays::kh2_map {
+namespace {
+
+namespace kh2 = khdays::assets::kh2;
+using Mat = std::array<float, 16>; // column-major, as khdays_g3d_matrices gives them
+
+constexpr float kDaysPerKh2 = 0.01F;        // KH2's units at Days's: a room rebuilt from a map is its own size so
+constexpr float kScrollUnit = 268435456.0F; // UVSC: 2^28 the used region a KH2 tick (kn::UVScrollWork)
+constexpr float kTexels = 1024.0F * 16.0F;  // s and t over a mod picture: 1024 texels of 1/16 (models.cpp)
+
+struct Corner final {
+    float x = 0, y = 0, z = 0; // the room's units, the background's own axes (a piece's: KH2's, in its bone's space)
+    int bone = 0;              // (a piece's)
+    float s = 0, t = 0;        // over the picture: 0..kTexels its used region
+    float r = 0, g = 0, b = 0; // KH2's vertex colour / 128 (1 the colour as it is)
+    float a = 1;
+    float nx = 0, ny = 0, nz = 0; // a specular packet's normal (model space, as x y z)
+};
+
+struct Triangle final {
+    std::array<Corner, 3> corners;
+    bool two_sided = false;
+    // a corner's vertex alpha over 0x80: KH2's PC build puts it in the glowing vertex buffers (kn::mergeVB), whose
+    // pixels kn::checkPolygonData marks for the glow whatever the picture's glare
+    bool bright = false;
+};
+
+// One packet of a model (a chain: one texture), ready to draw.
+struct Packet final {
+    std::vector<Triangle> triangles;
+    int replacement = -1; // its picture (textures.h), -1 none: vertex colours alone
+    // KH2's alpha pass (kn::ModelBG::drawCommon: the row's u32 +8 at 0x10000 or more), drawn after the opaque one
+    // blended as its GS ALPHA byte: 0x44 (Cs - Cd) As + Cd; 0x48 added (+0xc bit 6), 0x42 taken away (bit 7)
+    bool alpha = false;
+    std::uint32_t gs_alpha = 0x44;
+    std::uint32_t first = 0; // its first triangle's number in its model's alpha pass (the triangles' effect keys)
+    bool repeat_s = true, repeat_t = true;
+    float scroll_s = 0, scroll_t = 0; // s and t a KH2 tick (60 a second)
+    std::int32_t glow = 0;            // its picture's glare (KHDAYS_G3D_GLOW, _TEXELS; 0 none)
+    // the PS2's specular (kh2::Group::specular): its picture placed by the corners' normals seen from the camera
+    bool specular = false;
+};
+
+namespace fx = khdays::kh2_fx;
+
+// One of the map's own effects running (its PAX's element, started with its group: ryj::PAX::start_group)
+struct MapEffect final {
+    MapEffect(fx::Effects &e, std::size_t element_, std::uint32_t seed)
+        : element(element_), run(e.blocks()[e.elements()[element_].block], e.elements()[element_].emitter, seed)
+    {
+    }
+    std::size_t element;
+    kh2::EffectInstance run;
+    fx::Clock clock;
+    std::vector<kh2::EffectDraw> draws;
+    kh2::EffectMatrix world{}; // its place in the room, KH2's centimetres (row vectors)
+};
+
+// A piece (BOB): its packets (corners in their bones' space), its skeleton and its motions.
+struct Piece final {
+    std::vector<Packet> packets;
+    std::uint32_t opaque_triangles = 0;
+    kh2::MotionSkeleton skeleton;
+    std::vector<std::shared_ptr<kh2::Motion>> motions; // its motion BAR's, in order
+};
+
+// A row of the map's placement table (`out`): which piece stands where, playing which motion.
+struct PiecePlace final {
+    int piece = 0;
+    std::shared_ptr<kh2::Motion> motion; // null: at rest
+    std::unique_ptr<kh2::MotionPlayer> player;
+    Mat place{};                 // the piece's model space (KH2 units) to the room's
+    bool mirrored = false;       // its scale turns it inside out (an odd number of negative axes)
+    std::vector<kh2::Mat4> rest; // its joints at rest (no motion)
+    int group = 0;               // shown while the map's group is (dk::ObjEntry::create)
+    double start_ticks = 0.0;    // where its motion starts (dk::Motion::start: twice the row's)
+    bool color_lit = false;      // lit by the colour collision under its place (flag 2, "BGOBJ COLOR ON")
+    std::array<float, 3> foot{}; // its place, the model's axes (KH2 units)
+    std::array<float, 3> light{1.0F, 1.0F, 1.0F}; // that colour (0x80 one)
+};
+
+struct Map final {
+    bool hide = false; // `hide`: nothing drawn in this model's place
+    bool glow = false; // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
+    std::unordered_map<int, int> glare; // each HD picture's glare (kh2map/<name>/assets.txt)
+    // `group <n>`: while a KH2 map is drawn, this model is not drawn, the map's group n shown while the game draws it
+    int group = -1;
+    bool unscrolled = false; // `group <n> unscrolled`: only while the game's texture matrix leaves its picture in place
+    bool closed_now = false; // a shape of this draw drawn closed (shape())
+    std::string last_state;  // its texture state as last said in the session log
+    std::string file;        // `map <file>`: the map, from the mods' root
+    std::uint64_t groups = ~0ULL;
+    bool groups_said = false; // `groups` given (else `program`'s, else all)
+    int program = -1;         // `program <id>`: its groups the BgFlag the area's map program sets (kh2map/<name>.ard)
+    bool loaded = false, failed = false;
+    std::vector<Packet> background;
+    kh2::DrawOctree octree;
+    std::vector<std::uint32_t> entry_triangles; // each draw entry's opaque ones, counted when it is left out
+    std::vector<std::size_t> packet_entry;      // the draw entry listing each packet
+    std::vector<int> alpha_packets;             // the alpha pass's packets, in KH2's order (by index)
+    std::vector<char> shown_entries;            // this frame's (kept: not made again each frame)
+    std::array<bool, 64> linked_shown{};        // each `group` model's group as last shown (said when it changes)
+    std::vector<std::vector<Packet>> skies;     // SK0, SK1: drawn around the camera
+    std::vector<std::string> sky_names;         // each one's (SK0 never fogged)
+    bool fog_said = false;                      // its fog's scale said in the session log
+    std::vector<Piece> pieces;                  // BOB, in BAR order
+    kh2::MapColor color;                        // its colours and fog (type 0x0e; none: fog off)
+    std::unique_ptr<fx::Effects> effects;       // its PAX (type 0x12), its HD pages after the models' pictures
+    std::vector<MapEffect> effect_runs;
+    std::uint64_t effect_groups = 0; // the groups whose elements were started (and not turned off since)
+    // its colour collision (COL_: dk::Octree::s_colorTree), faces in the model's axes, KH2 units, in squares of
+    // kColorCell on x and z (each face in every square its corners' bounds touch)
+    std::vector<kh2::CollisionFace> color_faces;
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> color_cells;
+    // the faces of its ID_ feet stand on (`ik`: dk::Octree::intersectLineIk's mask 0x200), the same way
+    std::vector<kh2::CollisionFace> ik_faces;
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> ik_cells;
+    std::uint64_t groups_now = ~0ULL;          // the groups shown as it was last drawn
+    std::vector<PiecePlace> places;            // the placement table's rows drawn
+    double ticks = 0.0;                        // KH2 ticks (60 a second) of game time since the map was first drawn
+    unsigned ticks_frame = 0;                  // the game frame they were last counted at
+    Packet posed;                              // a piece's packet posed this frame (kept: not made again each one)
+    std::vector<std::vector<Mat>> posed_bones; // each place's bones this frame
+};
+
+std::unordered_map<std::string, std::unique_ptr<Map>> maps; // by the game model's file@offset; null: none
+Map *drawing = nullptr;
+// the game frame a KH2 map was last drawn in; each group a `group` model names, the frame that model was last drawn
+// in (0: never), its bit then shown while it was drawn in this frame or the last (drawn before or after the map)
+unsigned map_frame = 0;
+std::array<unsigned, 64> group_frame{};
+std::array<bool, 64> group_linked{};
+Mat position{}, projection{};
+// the map drawn last and its room model's matrices (the room's units to the view), for the light colours
+const Map *lit_map = nullptr;
+Mat room_view{};
+std::vector<std::uint32_t> ik_seen;   // (ik_ray's)
+constexpr float kColorCell = 1000.0F; // KH2 units
+
+std::uint64_t cell_key(int x, int z)
+{
+    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) | static_cast<std::uint32_t>(z);
+}
+
+// Each face of `faces` put in every square of kColorCell its corners' bounds on x and z touch
+void bin_faces(const std::vector<kh2::CollisionFace> &faces,
+               std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> &cells)
+{
+    for (std::size_t f = 0; f < faces.size(); ++f) {
+        const auto &c = faces[f].corners;
+        const float x0 = std::min({c[0][0], c[1][0], c[2][0]}), x1 = std::max({c[0][0], c[1][0], c[2][0]});
+        const float z0 = std::min({c[0][2], c[1][2], c[2][2]}), z1 = std::max({c[0][2], c[1][2], c[2][2]});
+        for (int x = static_cast<int>(std::floor(x0 / kColorCell)); x <= static_cast<int>(std::floor(x1 / kColorCell));
+             ++x)
+            for (int z = static_cast<int>(std::floor(z0 / kColorCell));
+                 z <= static_cast<int>(std::floor(z1 / kColorCell)); ++z)
+                cells[cell_key(x, z)].push_back(static_cast<std::uint32_t>(f));
+    }
+}
+
+// the fog of the map drawn last (frame_package.h kh2_fog) and the game frame it was drawn in
+std::array<float, 8> fog{};
+unsigned fog_frame = 0;
+
+Mat mul(const Mat &a, const Mat &b) // a * b as column vectors: b first, then a
+{
+    Mat out{};
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r) {
+            float sum = 0.0F;
+            for (int k = 0; k < 4; ++k)
+                sum += a[static_cast<std::size_t>(k * 4 + r)] * b[static_cast<std::size_t>(c * 4 + k)];
+            out[static_cast<std::size_t>(c * 4 + r)] = sum;
+        }
+    return out;
+}
+
+// A UTF-8 path (the mods' finder's) as the file system's (model_parts.h u8)
+std::filesystem::path u8(const std::string &path)
+{
+    return std::filesystem::path(std::u8string(path.begin(), path.end()));
+}
+
+std::vector<std::uint8_t> read_mod_file(const std::string &relative, std::string &path_out)
+{
+    char path[512];
+    if (!khdays_mods_find(relative.c_str(), path, static_cast<int>(sizeof(path))))
+        return {};
+    path_out = path;
+    std::ifstream in(u8(path), std::ios::binary);
+    return {(std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()};
+}
+
+// The settings: `map <file>`, `groups <mask>` (hexadecimal: bit n group n, as the area's BgFlag), `hide`
+std::unique_ptr<Map> read_settings(const std::string &name)
+{
+    std::string path;
+    const auto bytes = read_mod_file("graphics/" + name + ".kh2map.txt", path);
+    if (bytes.empty())
+        return nullptr;
+    auto map = std::make_unique<Map>();
+    std::istringstream lines(std::string(bytes.begin(), bytes.end()));
+    std::string line;
+    int number = 0;
+    while (std::getline(lines, line)) {
+        ++number;
+        if (const auto hash = line.find('#'); hash != std::string::npos)
+            line.erase(hash);
+        std::istringstream words(line);
+        std::string word, value;
+        if (!(words >> word))
+            continue;
+        if (word == "glow") {
+            map->glow = true;
+        } else if (word == "hide") {
+            map->hide = true;
+        } else if (word == "group" && (words >> value)) {
+            char *end = nullptr;
+            const long n = std::strtol(value.c_str(), &end, 10);
+            std::string option;
+            const bool unscrolled = (words >> option) && option == "unscrolled";
+            if (end != value.c_str() && *end == '\0' && n >= 0 && n < 64 && (option.empty() || unscrolled)) {
+                map->group = static_cast<int>(n);
+                map->unscrolled = unscrolled;
+                group_linked[static_cast<std::size_t>(n)] = true;
+            } else {
+                khdays_log("kh2 map: %s line %d: write `group <n> [unscrolled]`, a group from 0 to 63", path.c_str(),
+                           number);
+            }
+        } else if (word == "map" && (words >> value)) {
+            map->file = value;
+        } else if (word == "program" && (words >> value)) {
+            char *end = nullptr;
+            map->program = static_cast<int>(std::strtol(value.c_str(), &end, 16));
+            if (end == value.c_str() || *end != '\0' || map->program < 0)
+                khdays_log("kh2 map: %s line %d: write `program <id>` in hexadecimal (an area map program)",
+                           path.c_str(), number),
+                    map->program = -1;
+        } else if (word == "groups" && (words >> value)) {
+            char *end = nullptr;
+            map->groups_said = true;
+            map->groups = std::strtoull(value.c_str(), &end, 16);
+            if (end == value.c_str() || *end != '\0')
+                khdays_log("kh2 map: %s line %d: write `groups <mask>` in hexadecimal (bit n group n); all shown",
+                           path.c_str(), number),
+                    map->groups = ~0ULL;
+        } else {
+            khdays_log(
+                "kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide` or `group <n>`",
+                path.c_str(), number, word.c_str());
+        }
+    }
+    if (map->group >= 0)
+        return map;
+    if (!map->hide && map->file.empty()) {
+        khdays_log("kh2 map: %s names no map; write `map kh2map/<name>.map` (or `hide`); the game's model drawn",
+                   path.c_str());
+        return nullptr;
+    }
+    return map;
+}
+
+// A picture of the map registered as a texture the port draws (textures.h), its smaller copies made. The HD pictures
+// keep the PS2's alpha (0x80 opaque) and KH2's PC build doubles it as it draws (Axa::GX::GXDevice::
+// setTextureAlphaDoubleEnable, off only for the glare's pass): each texel's alpha doubled, up to 255. For the opaque
+// pass its texels then solid or gone as KH2's alpha test there leaves them (TEST 0x5010d: As greater than 16 of 128,
+// As the doubled texel's / 255 times the vertices' `vertex_alpha`); for the alpha pass (`vertex_alpha` 0) blended.
+// -1 when it cannot be had.
+// `mark` (KH2's glare 3: kn::send_BG_KICK marks the texels whose HD alpha is over 0x80): those texels drawn take the
+// alpha 255, the others drawn 254 at most (as solid), for the glow's shader (g3d_polygon.hlsli glow_at).
+int register_picture(const std::string &key, const khdays::assets::DecodedTexture &picture, int vertex_alpha,
+                     bool mark = false)
+{
+    const auto w = static_cast<std::uint32_t>(picture.width), h = static_cast<std::uint32_t>(picture.height);
+    const std::size_t bytes = picture.rgba.size();
+    auto *texels = static_cast<std::uint8_t *>(std::malloc(bytes + std::size_t{khdays_mips_words(w, h)} * 4U));
+    if (texels == nullptr)
+        return -1;
+    std::memcpy(texels, picture.rgba.data(), bytes);
+    for (std::size_t i = 3; i < bytes; i += 4) {
+        const int raw = texels[i], doubled = std::min(255, 2 * raw);
+        int a = vertex_alpha <= 0 ? doubled : doubled * vertex_alpha > 16 * 255 ? 255 : 0;
+        if (mark)
+            a = raw > 0x80 ? (a > 0 ? 255 : 0) : std::min(a, 254);
+        texels[i] = static_cast<std::uint8_t>(a);
+    }
+    // kept for as long as the port runs: the renderer reads it from any thread
+    const int id = khdays_textures_add_info(key.c_str(), picture.width, picture.height,
+                                            reinterpret_cast<const std::uint32_t *>(texels),
+                                            KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_SMALLER);
+    if (id < 0) {
+        std::free(texels);
+        return -1;
+    }
+    khdays_mips_make(texels, w, h, texels + bytes);
+    return id;
+}
+
+// A model of the map (the background or a sky) made into packets: its triangles at the room's size, each
+// packet's picture by its texture's HD picture (-N.dds beside the map, in a folder of its name up to its first dot)
+std::vector<Packet> make_packets(const std::vector<std::uint8_t> &data, const kh2::MapFile &file,
+                                 const kh2::MapPart &part, const std::string &pictures, std::string &report,
+                                 std::size_t number = 0, const std::unordered_map<int, int> *glare = nullptr)
+{
+    // a piece (an object model): its corners left in their bones' space and KH2's units, posed each frame; its
+    // groups translucent or added by their attribute (kn::ModelSKLRAWAttribute bits 1 and 27)
+    const bool piece = part.name == "BOB";
+    const auto model = kh2::read_model(data.data(), data.size(), file.entries[part.model_entry].offset);
+    const auto textures = kh2::read_textures(data.data(), data.size(), file.entries[part.texture_entry].offset);
+    struct Picture final {
+        khdays::assets::DecodedTexture texture;
+        bool loaded = false;
+        int glare = 1;                    // its HD picture's (the map's assets.txt; 1 when not said: none)
+        std::unordered_map<int, int> ids; // by register_picture's vertex alpha (0 the alpha pass's)
+    };
+    std::unordered_map<int, Picture> by_texture;
+    int missing = 0;
+    std::uint32_t alpha_triangles = 0;
+    std::vector<Packet> packets;
+    packets.reserve(model.groups.size());
+    for (const kh2::Group &group : model.groups) {
+        Packet packet;
+        packet.alpha = piece ? (group.attribute & 0x2u) != 0 || (group.attribute & 0x8000000u) != 0 : group.transparent;
+        packet.gs_alpha = piece                            ? ((group.attribute & 0x8000000u) != 0 ? 0x48u : 0x44u)
+                          : (group.uv_option & 0x40u) != 0 ? 0x48u
+                          : (group.uv_option & 0x80u) != 0 ? 0x42u
+                                                           : 0x44u;
+        if (packet.alpha) {
+            packet.first = alpha_triangles;
+            alpha_triangles += static_cast<std::uint32_t>(group.triangles.size());
+        }
+        // the opaque pass's alpha test takes the vertices' alpha in (one in all of a packet's on tt08): the least
+        int vertex_alpha = 255;
+        for (const kh2::Triangle &t : group.triangles)
+            for (const kh2::Vertex &v : t.corners)
+                vertex_alpha = std::min<int>(vertex_alpha, v.color[3]);
+        const int picture_key = packet.alpha ? 0 : std::max(1, vertex_alpha);
+        const bool known = group.texture >= 0 && static_cast<std::size_t>(group.texture) < textures.textures.size();
+        const kh2::GsTexture *gs = known ? &textures.textures[static_cast<std::size_t>(group.texture)] : nullptr;
+        if (gs != nullptr) {
+            Picture &pic = by_texture[group.texture];
+            if (!pic.loaded) {
+                pic.loaded = true;
+                const int hd = part.first_hd_picture + textures.hd_pictures[static_cast<std::size_t>(group.texture)];
+                if (glare != nullptr)
+                    if (const auto g = glare->find(hd); g != glare->end())
+                        pic.glare = g->second;
+                std::string path;
+                char found[512];
+                const std::string relative = pictures + "/-" + std::to_string(hd) + ".dds";
+                try {
+                    if (!khdays_mods_find(relative.c_str(), found, static_cast<int>(sizeof(found))))
+                        throw std::runtime_error("no mod has it");
+                    pic.texture = khdays::assets::read_dds(u8(found));
+                } catch (const std::exception &e) {
+                    ++missing;
+                    khdays_log("kh2 map: %s: %s (%s); its packets drawn in their vertex colours", part.name.c_str(),
+                               relative.c_str(), e.what());
+                    pic.texture = {};
+                }
+            }
+            if (pic.texture.width > 0) {
+                const auto [slot, added] = pic.ids.try_emplace(picture_key, -1);
+                if (added)
+                    slot->second = register_picture(pictures + "/-" + std::to_string(group.texture) + "@" + part.name +
+                                                        std::to_string(number) + "#" + std::to_string(picture_key),
+                                                    pic.texture, picture_key, pic.glare == 3);
+                packet.replacement = slot->second;
+                packet.glow = pic.glare == 2 ? KHDAYS_G3D_GLOW : pic.glare == 3 ? KHDAYS_G3D_GLOW_TEXELS : 0;
+            }
+            packet.specular = group.specular;
+            packet.repeat_s = gs->wrap_u == 0 || gs->wrap_u == 3;
+            packet.repeat_t = gs->wrap_v == 0 || gs->wrap_v == 3;
+            if (const auto index = group.scroll_index()) {
+                for (const kh2::UvScroll &scroll : textures.scrolls) {
+                    if (scroll.index != static_cast<std::uint32_t>(*index))
+                        continue;
+                    // kn::UVScrollWork::play adds the speed to an accumulator each tick; getUValueF gives
+                    // (acc * cw / tw) >> 16 & 0xfff over 4096 of the whole texture: the used region (cw of tw
+                    // texels, what the HD picture covers) moved once each 2^28
+                    packet.scroll_s = scroll.u / kScrollUnit * kTexels;
+                    packet.scroll_t = scroll.v / kScrollUnit * kTexels;
+                }
+            }
+        }
+        packet.triangles.reserve(group.triangles.size());
+        for (const kh2::Triangle &t : group.triangles) {
+            Triangle out;
+            out.two_sided = t.two_sided;
+            for (std::size_t c = 0; c < 3; ++c) {
+                const kh2::Vertex &v = t.corners[c];
+                Corner &o = out.corners[c];
+                const float scale = piece ? 1.0F : kDaysPerKh2;
+                o.x = v.position[0] * scale;
+                o.y = v.position[1] * scale;
+                o.z = v.position[2] * scale;
+                o.bone = v.bone; // (a blended vertex: its first bone's share; KH2's pieces have one bone each)
+                const auto uv = gs != nullptr ? kh2::region_uv(*gs, v.uv[0], v.uv[1]) : v.uv;
+                o.s = uv[0] * kTexels;
+                o.t = uv[1] * kTexels;
+                o.r = static_cast<float>(v.color[0]) / 128.0F;
+                o.g = static_cast<float>(v.color[1]) / 128.0F;
+                o.b = static_cast<float>(v.color[2]) / 128.0F;
+                o.a = static_cast<float>(v.color[3]) / 128.0F;
+                o.nx = v.normal[0];
+                o.ny = v.normal[1];
+                o.nz = v.normal[2];
+                out.bright = out.bright || v.color[3] > 0x80;
+            }
+            packet.triangles.push_back(out);
+        }
+        packets.push_back(std::move(packet));
+    }
+    if (missing != 0)
+        report += " " + std::to_string(missing) + " of " + part.name + "'s pictures missing;";
+    return packets;
+}
+
+// Turns about x, then y, then z (radians): kh2_room.cpp's quaternion's order (Rz Ry Rx), column-major.
+Mat turn_xyz(float x, float y, float z)
+{
+    const float cx = std::cos(x), sx = std::sin(x), cy = std::cos(y), sy = std::sin(y), cz = std::cos(z),
+                sz = std::sin(z);
+    return {cz * cy,
+            sz * cy,
+            -sy,
+            0,
+            cz * sy * sx - sz * cx,
+            sz * sy * sx + cz * cx,
+            cy * sx,
+            0,
+            cz * sy * cx + sz * sx,
+            sz * sy * cx - cz * sx,
+            cy * cx,
+            0,
+            0,
+            0,
+            0,
+            1};
+}
+
+// translation * turn * scale
+Mat place_of(const std::array<float, 3> &t, const Mat &turn, const std::array<float, 3> &s)
+{
+    Mat m = turn;
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r)
+            m[static_cast<std::size_t>(c * 4 + r)] *= s[static_cast<std::size_t>(c)];
+    m[12] = t[0];
+    m[13] = t[1];
+    m[14] = t[2];
+    return m;
+}
+
+// A skeleton's joints at rest (each its parent's, then its own translation, turn and scale), model space
+std::vector<kh2::Mat4> rest_pose(const kh2::MotionSkeleton &skeleton)
+{
+    std::vector<kh2::Mat4> out;
+    for (const auto &j : skeleton.joints) {
+        const Mat local =
+            place_of({j.translation[0], j.translation[1], j.translation[2]},
+                     turn_xyz(j.rotation[0], j.rotation[1], j.rotation[2]), {j.scale[0], j.scale[1], j.scale[2]});
+        const bool parented = j.parent >= 0 && static_cast<std::size_t>(j.parent) < out.size();
+        out.push_back(parented ? mul(out[static_cast<std::size_t>(j.parent)], local) : local);
+    }
+    return out;
+}
+
+// The map's pieces (BOB) and the placement table's rows (`out`), as kh2_room.cpp places them: a row in KH2's world
+// axes (x, -y, -z of the models', turns x, -y, -z), its piece's bones and motion in the model's already; a row with
+// no motion at y 1,000,000 waits for an event (left out)
+int color_index_at(const Map &map, const std::array<float, 3> &p);
+
+// The groups the area's map program `map.program` shows, from its BgFlag (YS::AREADATA::SETINDEX::parse_code: code
+// 1, a 64-bit mask in two words) in the area's `map` entry (a BAR entry of type 0x0d: programs of a u16 id and a u16
+// size, its bytes header and all, holding commands of a u16 code, a u16 count of words and the words)
+void area_groups(Map &map, const std::string &area, std::string &report)
+{
+    std::string path;
+    const auto data = read_mod_file(area, path);
+    try {
+        if (data.empty())
+            throw std::runtime_error(area + " not in the mods (the HD tool copies it)");
+        for (const kh2::BarEntry &e : kh2::bar_entries(data.data(), data.size(), 0)) {
+            if (e.type != 0x0d || e.name.rfind("map", 0) != 0)
+                continue;
+            const auto u16 = [&](std::size_t at) { return static_cast<unsigned>(data[at] | data[at + 1] << 8); };
+            const auto u32 = [&](std::size_t at) {
+                return static_cast<std::uint32_t>(u16(at) | static_cast<std::uint32_t>(u16(at + 2)) << 16);
+            };
+            for (std::size_t p = e.offset; p + 4 <= e.offset + e.size;) {
+                const unsigned id = u16(p), size = u16(p + 2);
+                if (id == 0xffff || size < 4 || p + size > e.offset + e.size)
+                    break;
+                for (std::size_t c = p + 4; id == static_cast<unsigned>(map.program) && c + 4 <= p + size;) {
+                    const unsigned code = u16(c), words = u16(c + 2);
+                    if (code == 1 && words >= 2) {
+                        map.groups = u32(c + 4) | static_cast<std::uint64_t>(u32(c + 8)) << 32;
+                        char said[64];
+                        std::snprintf(said, sizeof(said), " program %x's groups %llx;", id,
+                                      static_cast<unsigned long long>(map.groups));
+                        report += said;
+                        return;
+                    }
+                    c += 4 + 4 * static_cast<std::size_t>(words);
+                }
+                p += size;
+            }
+        }
+        throw std::runtime_error("its map entry has no program " + std::to_string(map.program) + " setting BgFlag");
+    } catch (const std::exception &x) {
+        report += std::string(" program not read (") + x.what() + "): all groups shown;";
+    }
+}
+
+void load_pieces(Map &map, const std::vector<std::uint8_t> &data, const kh2::MapFile &file, const std::string &stem,
+                 std::string &report)
+{
+    for (const kh2::MapPart &part : file.parts) {
+        if (part.name != "BOB")
+            continue;
+        Piece piece;
+        piece.packets = make_packets(data, file, part, stem, report, map.pieces.size(), &map.glare);
+        for (const Packet &p : piece.packets)
+            piece.opaque_triangles += p.alpha ? 0U : static_cast<std::uint32_t>(p.triangles.size());
+        const std::size_t model = file.entries[part.model_entry].offset;
+        piece.skeleton = kh2::read_model_skeleton(data.data(), data.size(), model);
+        if (part.motion_entry) {
+            // its motions, empty entries skipped (kh2_map.cpp read_motions), each after the 0x90 bytes KH2 keeps
+            for (const kh2::BarEntry &e :
+                 kh2::bar_entries(data.data(), data.size(), file.entries[*part.motion_entry].offset)) {
+                if (e.type != kh2::kEntryMotion || e.size <= 0x90)
+                    continue;
+                try {
+                    piece.motions.push_back(std::make_shared<kh2::Motion>(data.data(), data.size(), e.offset + 0x90));
+                } catch (const std::exception &x) {
+                    report += " piece " + std::to_string(map.pieces.size()) + "'s motion " +
+                              std::to_string(piece.motions.size()) + " not read (" + x.what() + ");";
+                    piece.motions.push_back(nullptr);
+                }
+            }
+        }
+        map.pieces.push_back(std::move(piece));
+    }
+    if (!file.placements)
+        return;
+    const auto rows = kh2::read_placements(data.data(), data.size(), file.entries[*file.placements].offset);
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        const kh2::Placement &row = rows[r];
+        if (row.piece < 0 || static_cast<std::size_t>(row.piece) >= map.pieces.size()) {
+            report += " placement " + std::to_string(r) + "'s piece " + std::to_string(row.piece) + " not in the map;";
+            continue;
+        }
+        if (row.motion < 0 && std::fabs(row.position[1]) >= 1000000.0F)
+            continue;
+        const Piece &piece = map.pieces[static_cast<std::size_t>(row.piece)];
+        PiecePlace place;
+        place.piece = row.piece;
+        const Mat turn = turn_xyz(row.rotation[0], -row.rotation[1], -row.rotation[2]);
+        const Mat days{kDaysPerKh2, 0, 0, 0, 0, kDaysPerKh2, 0, 0, 0, 0, kDaysPerKh2, 0, 0, 0, 0, 1};
+        place.place = mul(days, place_of({row.position[0], -row.position[1], -row.position[2]}, turn, row.scale));
+        place.mirrored = row.scale[0] * row.scale[1] * row.scale[2] < 0.0F;
+        place.group = row.group;
+        place.start_ticks = 2.0 * row.motion_offset;
+        place.color_lit = (row.flags & 2U) != 0;
+        place.foot = {row.position[0], -row.position[1], -row.position[2]};
+        if (row.motion >= 0 && static_cast<std::size_t>(row.motion) < piece.motions.size() &&
+            piece.motions[static_cast<std::size_t>(row.motion)] != nullptr) {
+            place.motion = piece.motions[static_cast<std::size_t>(row.motion)];
+            place.player = std::make_unique<kh2::MotionPlayer>(piece.skeleton);
+        } else {
+            if (row.motion >= 0)
+                report += " placement " + std::to_string(r) + "'s motion " + std::to_string(row.motion) +
+                          " not among its piece's: at rest;";
+            place.rest = rest_pose(piece.skeleton);
+        }
+        map.places.push_back(std::move(place));
+    }
+}
+
+void load(Map &map)
+{
+    map.loaded = true;
+    std::string path;
+    const auto data = read_mod_file(map.file, path);
+    if (data.empty()) {
+        khdays_log("kh2 map: %s not found in the mods: run the HD tool (tools/hd/kh2_models.py); the game's room "
+                   "drawn",
+                   map.file.c_str());
+        map.failed = true;
+        return;
+    }
+    try {
+        const auto file = kh2::read_map(data.data(), data.size());
+        const std::string stem = map.file.substr(0, map.file.find('.', map.file.rfind('/') + 1));
+        std::string report;
+        std::size_t triangles = 0;
+        // each HD picture's glare (collection_archive.py's assets.txt: `-<n>.dds <word>`, bits 29-30)
+        {
+            std::string listing_path;
+            const auto listing = read_mod_file(stem + "/assets.txt", listing_path);
+            std::istringstream lines(std::string(listing.begin(), listing.end()));
+            std::string name, word;
+            while (lines >> name >> word)
+                if (name.size() > 5 && name[0] == '-')
+                    map.glare[std::atoi(name.c_str() + 1)] =
+                        static_cast<int>((std::strtoul(word.c_str(), nullptr, 16) >> 29) & 3U);
+            if (map.glow && listing.empty())
+                report += " no " + stem + "/assets.txt: its glare not drawn (run the HD tool again);";
+        }
+        for (const kh2::MapPart &part : file.parts) {
+            if (part.name == "MAP") {
+                map.background = make_packets(data, file, part, stem, report, 0, &map.glare);
+            } else if (part.name.rfind("SK", 0) == 0) {
+                map.skies.push_back(make_packets(data, file, part, stem, report, 0, &map.glare));
+                map.sky_names.push_back(part.name);
+            }
+        }
+        load_pieces(map, data, file, stem, report);
+        if (map.program >= 0 && !map.groups_said)
+            area_groups(map, stem + ".ard", report);
+        if (file.map_color)
+            map.color = kh2::read_map_color(data.data(), data.size(), file.entries[*file.map_color].offset);
+        if (file.pax) {
+            std::string why;
+            map.effects = fx::Effects::load(map.file, "kh2 map", why, file.hd_pictures);
+            report += map.effects ? " " + std::to_string(map.effects->elements().size()) + " effect elements;"
+                                  : " its effects not played (" + why + ");";
+        }
+        if (file.collision) {
+            for (const kh2::CollisionFace &f :
+                 kh2::read_collision(data.data(), data.size(), file.entries[*file.collision].offset))
+                if ((f.surface & kh2::kSurfaceIk) != 0)
+                    map.ik_faces.push_back(f);
+            bin_faces(map.ik_faces, map.ik_cells);
+            report += " " + std::to_string(map.ik_faces.size()) + " faces for feet;";
+        }
+        if (file.color_collision) {
+            map.color_faces = kh2::read_collision(data.data(), data.size(), file.entries[*file.color_collision].offset);
+            bin_faces(map.color_faces, map.color_cells);
+            report += " " + std::to_string(map.color_faces.size()) + " colour faces;";
+        }
+        // a piece lit by its place's colour takes it once, as it is made (dk::BgObj::BgObj: getOnPolygonInfo there)
+        for (PiecePlace &place : map.places) {
+            if (!place.color_lit || map.color_faces.empty())
+                continue;
+            const int index = color_index_at(map, {place.foot[0], place.foot[1] + 50.0F, place.foot[2]});
+            for (std::size_t k = 0; k < 3; ++k)
+                place.light[k] = static_cast<float>(map.color.on_colors[static_cast<std::size_t>(index)][k]) / 128.0F;
+        }
+        if (map.color.fog_on())
+            report += " fog " + std::to_string(static_cast<int>(map.color.fog_near)) + ".." +
+                      std::to_string(static_cast<int>(map.color.fog_far)) + " between " +
+                      std::to_string(static_cast<int>(map.color.fog_min)) + " and " +
+                      std::to_string(static_cast<int>(map.color.fog_max)) + ";";
+        for (const Packet &p : map.background)
+            triangles += p.triangles.size();
+        if (file.draw_octree) {
+            map.octree = kh2::read_draw_octree(data.data(), data.size(), file.entries[*file.draw_octree].offset,
+                                               file.entries[file.parts[0].model_entry].offset);
+        }
+        // without an octree (or one whose entries list no packet): one entry of every packet, group 0
+        std::size_t listed = 0;
+        for (const auto &e : map.octree.entries)
+            listed += e.packets.size();
+        if (listed == 0) {
+            map.octree = {};
+            kh2::DrawOctreeEntry all;
+            for (std::size_t p = 0; p < map.background.size(); ++p)
+                all.packets.push_back(static_cast<int>(p));
+            all.box = {-1e30F, -1e30F, -1e30F, 1e30F, 1e30F, 1e30F};
+            map.octree.entries.push_back(all);
+            report += " no draw octree: drawn whole;";
+        }
+        // the opaque pass's polygons counted when their entry is left out; the alpha pass's are effect triangles,
+        // found again by their own keys (g3d.h khdays_g3d_set_effect_key), none of the room's count
+        map.entry_triangles.clear();
+        map.packet_entry.assign(map.background.size(), 0);
+        for (std::size_t e = 0; e < map.octree.entries.size(); ++e) {
+            std::uint32_t n = 0;
+            for (int p : map.octree.entries[e].packets) {
+                const Packet &packet = map.background[static_cast<std::size_t>(p)];
+                map.packet_entry[static_cast<std::size_t>(p)] = e;
+                n += packet.alpha ? 0U : static_cast<std::uint32_t>(packet.triangles.size());
+            }
+            map.entry_triangles.push_back(n);
+        }
+        map.alpha_packets.clear();
+        for (std::size_t p = 0; p < map.background.size(); ++p)
+            if (map.background[p].alpha)
+                map.alpha_packets.push_back(static_cast<int>(p));
+        khdays_log("kh2 map: %s read: %zu packets (%zu of the alpha pass), %zu triangles, %zu draw entries, %zu skies, "
+                   "%zu pieces in %zu places, groups %016llx;%s",
+                   map.file.c_str(), map.background.size(), map.alpha_packets.size(), triangles,
+                   map.octree.entries.size(), map.skies.size(), map.pieces.size(), map.places.size(),
+                   static_cast<unsigned long long>(map.groups), report.c_str());
+    } catch (const std::exception &e) {
+        khdays_log("kh2 map: %s cannot be read (%s): extract it again; the game's room drawn", map.file.c_str(),
+                   e.what());
+        map.failed = true;
+        map.background.clear();
+        map.skies.clear();
+        map.pieces.clear();
+        map.places.clear();
+    }
+}
+
+std::string key_of(const char *file, u32 offset)
+{
+    return std::string(file) + "@" + std::to_string(offset);
+}
+
+// The view's sides a point in clip space lies past, a bit each (models.cpp's past_sides)
+unsigned past_sides(float x, float y, float w, float kx, float ky)
+{
+    return (x > kx * w ? 1u : 0u) | (x < -kx * w ? 2u : 0u) | (y > ky * w ? 4u : 0u) | (y < -ky * w ? 8u : 0u);
+}
+
+// The game draws with the Z buffer (main.c's SwapBuffers 1 each frame), where a mod's polygons past its far plane
+// all lie at one depth (g3d_geometry.c MOD_FAR) and a KH2 map reaches far past Days's: the depth (z / w) past
+// kFarStart pressed in its order between it and kFarEnd, short of the far plane (and of the skies behind it).
+constexpr float kFarStart = 0.999F, kFarEnd = 0.9998F;
+// The alpha pass's triangles a little nearer than they are (8 of the Z buffer's 2^24): KH2 tests them GEQUAL (TEST
+// 0x5001d), so one on the opaque pass's surface shows; the port's effect triangles are tested less than.
+constexpr float kAlphaNearer = 1.0F / 1048576.0F;
+
+float far_pressed(float z, float w)
+{
+    const float t = w > 0.0F ? z / w - kFarStart : 0.0F;
+    if (t <= 0.0F)
+        return z;
+    constexpr float d = kFarEnd - kFarStart;
+    return (kFarStart + d * t / (t + d)) * w;
+}
+
+// The packets' triangles sent through `m` (the room's units to the clip space): the opaque pass's as the port's
+// polygons, those wholly past a side of the view counted, not made (`cull`), as a left out entry's are; the alpha
+// pass's as KH2 effect triangles, blended as KH2 blends them, in the order sent.
+struct Sender final {
+    Mat m{};
+    Mat view{}; // the background's model space to the view (a specular packet's normals turned by it)
+    std::uint32_t attr = 0;
+    std::array<float, 3> light{63.0F, 63.0F, 63.0F}; // the material's colour, 0..63 (khdays_g3d_light)
+    bool cull = false;
+    float kx = 1.0F, ky = 1.0F;
+    double ticks = 0.0;        // KH2 ticks of game time: the scrolls'
+    int sky = 0;               // a sky's (KHDAYS_G3D_SKY_DISTANCE; 0 not a sky)
+    std::uint64_t key = 0;     // the alpha pass's effect key (a model's)
+    bool glow = false;         // its packets' glare drawn (the map's `glow`)
+    std::uint32_t pending = 0; // left out, not yet counted (khdays_g3d_mod_skip)
+
+    void skip(std::uint32_t n)
+    {
+        pending += n;
+    }
+    void flush_skips()
+    {
+        if (pending != 0)
+            khdays_g3d_mod_skip(attr, pending);
+        pending = 0;
+    }
+    // A triangle's corners in the clip space (`limit` the colour's most: 63 the port's polygons', 126 an effect's
+    // twice the GS's 0x80); the view's sides they all lie past
+    unsigned place(const Packet &p, const Triangle &t, float limit, KhdaysG3dClipVertex (&v)[3]) const
+    {
+        const float ds = static_cast<float>(std::fmod(p.scroll_s * ticks, static_cast<double>(kTexels)));
+        const float dt = static_cast<float>(std::fmod(p.scroll_t * ticks, static_cast<double>(kTexels)));
+        unsigned past = 0xfu;
+        for (std::size_t c = 0; c < 3; ++c) {
+            const Corner &k = t.corners[c];
+            KhdaysG3dClipVertex &o = v[c];
+            o.x = m[0] * k.x + m[4] * k.y + m[8] * k.z + m[12];
+            o.y = m[1] * k.x + m[5] * k.y + m[9] * k.z + m[13];
+            o.z = m[2] * k.x + m[6] * k.y + m[10] * k.z + m[14];
+            o.w = m[3] * k.x + m[7] * k.y + m[11] * k.z + m[15];
+            past &= cull ? past_sides(o.x, o.y, o.w, kx, ky) : 0u;
+            o.r = std::min(limit, light[0] * k.r);
+            o.g = std::min(limit, light[1] * k.g);
+            o.b = std::min(limit, light[2] * k.b);
+            o.a = std::min(1.0F, k.a);
+            o.s = k.s + ds;
+            o.t = k.t + dt;
+            if (p.specular) {
+                // the normal seen from the camera picks the picture's place, its used region's centre plus half
+                // its size times the normal's x and y (kn::ModelSKL::drawNormal's SPECULARMATRIX row, the matrix
+                // the view times the world: kn::ModelObj::draw); KH2's view y down, the room's up
+                const float x = view[0] * k.nx + view[4] * k.ny + view[8] * k.nz;
+                const float y = view[1] * k.nx + view[5] * k.ny + view[9] * k.nz;
+                const float z = view[2] * k.nx + view[6] * k.ny + view[10] * k.nz;
+                const float length = std::sqrt(x * x + y * y + z * z);
+                if (length > 0.0F) {
+                    o.s = (0.5F + 0.5F * x / length) * kTexels;
+                    o.t = (0.5F - 0.5F * y / length) * kTexels;
+                }
+            }
+        }
+        return past;
+    }
+
+    void send(const Packet &p) // the opaque pass's: solid, its picture cut as KH2's alpha test cuts it
+    {
+        const std::uint32_t tex = p.replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) |
+                                                           (p.repeat_t ? 1u << 17 : 0u) | (p.repeat_s ? 1u << 16 : 0u)
+                                                     : 0u;
+        for (const Triangle &t : p.triangles) {
+            KhdaysG3dClipVertex v[3];
+            if (place(p, t, 63.0F, v) != 0) {
+                ++pending;
+                continue;
+            }
+            for (KhdaysG3dClipVertex &o : v) {
+                o.a = 1.0F;
+                if (sky == 0)
+                    o.z = far_pressed(o.z, o.w);
+            }
+            flush_skips();
+            const std::uint32_t a = (attr & ~0xc0u) | (t.two_sided ? 0xc0u : 0x80u);
+            khdays_g3d_mod_glow(glow ? (t.bright ? KHDAYS_G3D_GLOW : p.glow) : 0);
+            khdays_g3d_mod_polygon(v, 3, a, tex, p.replacement, 0, sky);
+        }
+        khdays_g3d_mod_glow(0);
+    }
+
+    // The alpha pass's, after everything opaque in the order sent; a sky's tested at its distance against the sky's
+    // opaque pass (KHDAYS_G3D_EFFECT_SKY). (An effect triangle's picture repeats, whatever the packet's wrap.)
+    void send_alpha(const Packet &p) const
+    {
+        for (std::size_t i = 0; i < p.triangles.size(); ++i) {
+            const Triangle &t = p.triangles[i];
+            KhdaysG3dClipVertex v[3];
+            if (place(p, t, 126.0F, v) != 0)
+                continue;
+            // one side only as the port's polygons (g3d_geometry.c finish_mod_polygon): an effect's shows both
+            const double det = static_cast<double>(v[0].x) *
+                                   (static_cast<double>(v[1].y) * v[2].w - static_cast<double>(v[2].y) * v[1].w) -
+                               static_cast<double>(v[1].x) *
+                                   (static_cast<double>(v[0].y) * v[2].w - static_cast<double>(v[2].y) * v[0].w) +
+                               static_cast<double>(v[2].x) *
+                                   (static_cast<double>(v[0].y) * v[1].w - static_cast<double>(v[1].y) * v[0].w);
+            if (!t.two_sided && det < 0.0)
+                continue;
+            for (KhdaysG3dClipVertex &o : v)
+                o.z = sky != 0 ? o.z : far_pressed(o.z, o.w) - kAlphaNearer * o.w;
+            khdays_g3d_set_effect_key(key, p.first + static_cast<std::uint32_t>(i));
+            khdays_g3d_effect_polygon(v, 3, p.replacement, p.gs_alpha, sky != 0 ? KHDAYS_G3D_EFFECT_SKY : 0);
+        }
+    }
+};
+
+// A motion's time at `ticks` of game time: once through, then again from its loop point (kn::MotionPrototype0's
+// `ret`) on and on
+float motion_time(const kh2::Motion &m, double ticks)
+{
+    const double length = m.length_ticks(), loop = m.loop_ticks();
+    if (length <= 0.0 || ticks < length)
+        return static_cast<float>(std::max(0.0, ticks));
+    if (loop >= 0.0 && loop < length)
+        return static_cast<float>(loop + std::fmod(ticks - loop, length - loop));
+    return static_cast<float>(std::fmod(ticks, length));
+}
+
+// A piece's packet posed into the room: each corner through its bone's matrix (`bones`: the row's place times the
+// joint's); a mirrored row's (a scale of -1: tt08's second gate) triangles turned over to keep their front
+void pose_packet(const Packet &p, const std::vector<Mat> &bones, bool mirrored, Packet &out)
+{
+    out.replacement = p.replacement;
+    out.alpha = p.alpha;
+    out.gs_alpha = p.gs_alpha;
+    out.first = p.first;
+    out.repeat_s = p.repeat_s;
+    out.repeat_t = p.repeat_t;
+    out.scroll_s = p.scroll_s;
+    out.scroll_t = p.scroll_t;
+    out.triangles.resize(p.triangles.size());
+    for (std::size_t i = 0; i < p.triangles.size(); ++i) {
+        const Triangle &t = p.triangles[i];
+        Triangle &o = out.triangles[i];
+        o.two_sided = t.two_sided;
+        o.bright = t.bright;
+        for (std::size_t c = 0; c < 3; ++c) {
+            const Corner &k = t.corners[c];
+            const Mat &m =
+                bones[static_cast<std::size_t>(k.bone) < bones.size() ? static_cast<std::size_t>(k.bone) : 0];
+            Corner &d = o.corners[mirrored && c != 0 ? 3 - c : c];
+            d = k;
+            d.x = m[0] * k.x + m[4] * k.y + m[8] * k.z + m[12];
+            d.y = m[1] * k.x + m[5] * k.y + m[9] * k.z + m[13];
+            d.z = m[2] * k.x + m[6] * k.y + m[10] * k.z + m[14];
+        }
+    }
+}
+
+// The light colour index of what stands at `p` (the model's axes, KH2 units): the highest colour face beneath it
+// (dk::Octree::getOnPolygonInfo: selectDownAllPolygon, getOnPolygon in s_colorTree; its record's first byte), 0
+// when none is (getOnColorTable(.., 0))
+int color_index_at(const Map &map, const std::array<float, 3> &p)
+{
+    const auto cell = map.color_cells.find(
+        cell_key(static_cast<int>(std::floor(p[0] / kColorCell)), static_cast<int>(std::floor(p[2] / kColorCell))));
+    if (cell == map.color_cells.end())
+        return 0;
+    int found = 0;
+    float best = -1e30F;
+    for (std::uint32_t f : cell->second) {
+        const auto &c = map.color_faces[f].corners;
+        // its plane's height at (x, z), if (x, z) is in it seen from above
+        const float ax = c[1][0] - c[0][0], az = c[1][2] - c[0][2], bx = c[2][0] - c[0][0], bz = c[2][2] - c[0][2];
+        const float d = ax * bz - az * bx;
+        if (std::fabs(d) < 1e-6F)
+            continue; // standing on its edge
+        const float px = p[0] - c[0][0], pz = p[2] - c[0][2];
+        const float u = (px * bz - pz * bx) / d, v = (ax * pz - az * px) / d;
+        if (u < 0.0F || v < 0.0F || u + v > 1.0F)
+            continue;
+        const float y = c[0][1] + u * (c[1][1] - c[0][1]) + v * (c[2][1] - c[0][1]);
+        if (y <= p[1] && y > best) {
+            best = y;
+            found = map.color_faces[f].color;
+        }
+    }
+    return found < 16 ? found : 0;
+}
+
+} // namespace
+
+bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, std::array<float, 3> &hit)
+{
+    const unsigned now = khdays_link_frame();
+    if (lit_map == nullptr || lit_map->ik_faces.empty() || map_frame == 0 || now - map_frame > 1U)
+        return false;
+    // the room's units (Days's world: the map's room model stands at its origin, unturned) in KH2's, the model's axes
+    const std::array<float, 3> a{from[0] / kDaysPerKh2, from[1] / kDaysPerKh2, from[2] / kDaysPerKh2};
+    const std::array<float, 3> d{(to[0] - from[0]) / kDaysPerKh2, (to[1] - from[1]) / kDaysPerKh2,
+                                 (to[2] - from[2]) / kDaysPerKh2};
+    float best = 2.0F;
+    const float xs[2] = {a[0], a[0] + d[0]}, zs[2] = {a[2], a[2] + d[2]};
+    std::vector<std::uint32_t> &seen = ik_seen;
+    seen.clear();
+    for (int x = static_cast<int>(std::floor(std::min(xs[0], xs[1]) / kColorCell));
+         x <= static_cast<int>(std::floor(std::max(xs[0], xs[1]) / kColorCell)); ++x)
+        for (int z = static_cast<int>(std::floor(std::min(zs[0], zs[1]) / kColorCell));
+             z <= static_cast<int>(std::floor(std::max(zs[0], zs[1]) / kColorCell)); ++z) {
+            const auto cell = lit_map->ik_cells.find(cell_key(x, z));
+            if (cell == lit_map->ik_cells.end())
+                continue;
+            for (std::uint32_t f : cell->second) {
+                const kh2::CollisionFace &face = lit_map->ik_faces[f];
+                if (face.group < 64 && ((lit_map->groups_now >> face.group) & 1U) == 0)
+                    continue;
+                // the segment against the triangle, either side (Moller and Trumbore)
+                const auto &c = face.corners;
+                const float e1[3] = {c[1][0] - c[0][0], c[1][1] - c[0][1], c[1][2] - c[0][2]};
+                const float e2[3] = {c[2][0] - c[0][0], c[2][1] - c[0][1], c[2][2] - c[0][2]};
+                const float p[3] = {d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2],
+                                    d[0] * e2[1] - d[1] * e2[0]};
+                const float det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
+                if (std::fabs(det) < 1e-9F)
+                    continue;
+                const float tv[3] = {a[0] - c[0][0], a[1] - c[0][1], a[2] - c[0][2]};
+                const float u = (tv[0] * p[0] + tv[1] * p[1] + tv[2] * p[2]) / det;
+                if (u < 0.0F || u > 1.0F)
+                    continue;
+                const float q[3] = {tv[1] * e1[2] - tv[2] * e1[1], tv[2] * e1[0] - tv[0] * e1[2],
+                                    tv[0] * e1[1] - tv[1] * e1[0]};
+                const float v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det;
+                if (v < 0.0F || u + v > 1.0F)
+                    continue;
+                const float t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det;
+                if (t >= 0.0F && t <= 1.0F && t < best)
+                    best = t;
+            }
+        }
+    if (best > 1.0F)
+        return false;
+    for (std::size_t k = 0; k < 3; ++k)
+        hit[k] = from[k] + (to[k] - from[k]) * best;
+    return true;
+}
+
+bool light(float rgb[3])
+{
+    const unsigned now = khdays_link_frame();
+    if (lit_map == nullptr || lit_map->color_faces.empty() || map_frame == 0 || now - map_frame > 1U)
+        return false;
+    float view[16], vector[16], proj[16];
+    khdays_g3d_matrices(view, vector, proj);
+    // the model's origin in the room's units: the map's room matrix undone (its 3 x 3 inverted)
+    const Mat &m = room_view;
+    const float o[3] = {view[12] - m[12], view[13] - m[13], view[14] - m[14]};
+    const float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
+    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if (std::fabs(det) < 1e-12F)
+        return false;
+    const float x = ((e * i - f * h) * o[0] - (b * i - c * h) * o[1] + (b * f - c * e) * o[2]) / det;
+    const float y = (-(d * i - f * g) * o[0] + (a * i - c * g) * o[1] - (a * f - c * d) * o[2]) / det;
+    const float z = ((d * h - e * g) * o[0] - (a * h - b * g) * o[1] + (a * e - b * d) * o[2]) / det;
+    // from half a metre over its feet (a Days model stands on its origin), in the map's model axes
+    const int index = color_index_at(*lit_map, {x / kDaysPerKh2, y / kDaysPerKh2 + 50.0F, z / kDaysPerKh2});
+    const kh2::Rgba &color = lit_map->color.on_colors[static_cast<std::size_t>(index)];
+    for (int k = 0; k < 3; ++k)
+        rgb[k] = static_cast<float>(color[static_cast<std::size_t>(k)]) / 128.0F;
+    return true;
+}
+
+bool claims(const char *file, u32 offset)
+{
+    if (file == nullptr)
+        return false;
+    const std::string key = key_of(file, offset);
+    auto it = maps.find(key);
+    if (it == maps.end()) {
+        char name[160];
+        std::unique_ptr<Map> map;
+        if (khdays_names_model(file, offset, name, static_cast<int>(sizeof(name))))
+            map = read_settings(name);
+        it = maps.emplace(key, std::move(map)).first;
+    }
+    Map *map = it->second.get();
+    if (map == nullptr)
+        return false;
+    if (map->group >= 0) // a map's group in this model's place, while a map is drawn
+        return map_frame != 0 && khdays_link_frame() - map_frame <= 1U;
+    if (!map->hide && !map->loaded)
+        load(*map);
+    return map->hide || !map->failed;
+}
+
+void begin(const char *file, u32 offset)
+{
+    const auto it = maps.find(key_of(file, offset));
+    drawing = it != maps.end() ? it->second.get() : nullptr;
+    if (drawing != nullptr)
+        drawing->closed_now = false;
+    float vector[16];
+    khdays_g3d_matrices(position.data(), vector, projection.data());
+}
+
+void shape(const KhdaysG3dMaterial &material)
+{
+    // A `group` model's shape: closed when not wholly see-through and, `unscrolled`, its picture where it lies, as the
+    // game's material set it just now: Days's shutter is drawn open too, its texture scrolled half a picture to its
+    // clear half (wd_tt#7's BTA0: shutter_open2 0.5, shutter_close 0; Ov002_BuildModelSlot binds animation 0 or 2 by
+    // the gate's link row; NNS loads the scroll as the texture matrix, NNSi_G3dSendTexMtxMode0)
+    Map *map = drawing;
+    if (map == nullptr || map->group < 0)
+        return;
+    float tm[16];
+    khdays_g3d_texture_matrix(tm);
+    const unsigned texgen = material.tex >> 30;
+    // TEXCOORD's mode adds rows 2 and 3 to s and t (g3d_geometry.c command 0x22), in 16ths of a texel
+    const float ds = (tm[8] + tm[12]) / 16.0F, dt = (tm[9] + tm[13]) / 16.0F;
+    const bool scrolled = texgen == 1u && (std::fabs(ds) >= 1.0F || std::fabs(dt) >= 1.0F);
+    const bool closed = ((material.attr >> 16) & 31u) != 0u && (!map->unscrolled || !scrolled);
+    map->closed_now = map->closed_now || closed;
+    char state[96];
+    std::snprintf(state, sizeof(state), "texgen %u, its texture moved %.1f, %.1f texels, alpha %u: %s", texgen, ds, dt,
+                  (material.attr >> 16) & 31u, closed ? "closed" : "open");
+    if (map->last_state != state) {
+        map->last_state = state;
+        khdays_log("kh2 map: group %d's game model drawn: %s", map->group, state);
+    }
+}
+
+void end(const KhdaysG3dMaterial &material)
+{
+    Map *map = drawing;
+    drawing = nullptr;
+    // a `group` model seen when a shape of it was drawn closed (shape())
+    if (map != nullptr && map->group >= 0 && map->closed_now)
+        group_frame[static_cast<std::size_t>(map->group)] = khdays_link_frame();
+    if (map == nullptr || map->hide || map->failed || map->group >= 0)
+        return;
+    const unsigned now = khdays_link_frame();
+    map_frame = now;
+    lit_map = map;
+    room_view = position;
+    // a `group` model's group shown while the game draws that model (its settings read when it first does: a group
+    // linked so must be left out of the map's `groups`), each change said in the session log
+    std::uint64_t groups = map->groups;
+    for (std::size_t g = 0; g < 64; ++g) {
+        if (!group_linked[g])
+            continue;
+        const bool drawn = group_frame[g] != 0 && now - group_frame[g] <= 1U;
+        groups = drawn ? groups | (1ULL << g) : groups & ~(1ULL << g);
+        if (drawn != map->linked_shown[g]) {
+            map->linked_shown[g] = drawn;
+            khdays_log("kh2 map: %s group %zu %s (its game model %s)", map->file.c_str(), g, drawn ? "shown" : "hidden",
+                       drawn ? "drawn closed" : "not drawn, see-through or scrolled open");
+        }
+    }
+    map->groups_now = groups;
+
+    // the map's effects: a group's elements started as it is shown (dk::Map::create, dk::Map::setVisibleGroup:
+    // ryj::PAX::start_group), placed as their records say (KH2's world axes the room's as a piece's, in its
+    // centimetres); a group hidden stops its own
+    if (map->effects != nullptr) {
+        const std::uint64_t started = groups & ~map->effect_groups, stopped = map->effect_groups & ~groups;
+        const auto &elements = map->effects->elements();
+        for (MapEffect &e : map->effect_runs)
+            if (elements[e.element].group < 64 && ((stopped >> elements[e.element].group) & 1U) != 0)
+                e.run.stop();
+        for (std::size_t i = 0; i < elements.size(); ++i) {
+            const kh2::EffectElement &el = elements[i];
+            if (!el.has_record || el.group >= 64 || ((started >> el.group) & 1U) == 0)
+                continue;
+            try {
+                MapEffect e(*map->effects, i, static_cast<std::uint32_t>(i));
+                // KH2's world turned into the room's (y and z the other way), the element's own space left KH2's:
+                // the effects' camera takes effects in KH2's axes (kh2_effects_fit.h weapon_camera)
+                Mat turn = turn_xyz(el.rotate[0], el.rotate[1], el.rotate[2]);
+                for (std::size_t c = 0; c < 3; ++c) {
+                    turn[c * 4 + 1] = -turn[c * 4 + 1];
+                    turn[c * 4 + 2] = -turn[c * 4 + 2];
+                }
+                e.world = place_of({el.translate[0], -el.translate[1], -el.translate[2]}, turn, el.scale);
+                map->effect_runs.push_back(std::move(e));
+            } catch (const std::exception &x) {
+                khdays_log("kh2 map: %s's effect %zu not played (%s)", map->file.c_str(), i, x.what());
+            }
+        }
+        map->effect_groups = groups;
+    }
+
+    // KH2's fog (dk::MapColor::setFog: kn::VU1Draw::setFogRange, setFogLimiter) on the map's draws, in place of the
+    // room's DS fog; its distances in the renderer's w (the DS's 0x1000 one): a KH2 unit 0.01 of the room's, the
+    // room's to the view's by its matrix's scale, the view's depth to w by the projection's
+    const bool fogged = map->color.fog_on();
+    if (fogged) {
+        const float view_scale =
+            std::sqrt(position[0] * position[0] + position[1] * position[1] + position[2] * position[2]);
+        const float w_scale = std::fabs(projection[11]);
+        const float w_per_kh2 = kDaysPerKh2 * view_scale * w_scale * 4096.0F;
+        if (!map->fog_said) {
+            map->fog_said = true;
+            khdays_log("kh2 map: %s fog in w: room to view %.4f, view depth to w %.4f: %.1f a KH2 unit",
+                       map->file.c_str(), static_cast<double>(view_scale), static_cast<double>(w_scale),
+                       static_cast<double>(w_per_kh2));
+        }
+        fog = {2.0F, // the whole world's: KH2 fogs its characters and effects too
+               map->color.fog_near * w_per_kh2,
+               map->color.fog_far * w_per_kh2,
+               map->color.fog_min,
+               map->color.fog_max,
+               static_cast<float>(map->color.fog_color[0]) / 255.0F,
+               static_cast<float>(map->color.fog_color[1]) / 255.0F,
+               static_cast<float>(map->color.fog_color[2]) / 255.0F};
+        fog_frame = now;
+    }
+    khdays_g3d_mod_kh2_fog(fogged ? 1 : 0);
+    Sender sender;
+    sender.m = mul(projection, position);
+    sender.view = position;
+    // the room's attributes, its faces the triangle's; a room drawn at alpha 30 of 31 drawn opaque (models.cpp)
+    sender.attr = fogged ? material.attr & ~0x8000u : material.attr;
+    if (((material.attr >> 16) & 31u) >= 30u)
+        sender.attr = (sender.attr & ~(31u << 16)) | (31u << 16);
+    // modulated (the GS's TFX MODULATE: the picture times the vertex colour over 0x80), whatever the room's mode: a
+    // toon or highlight room's would take its colours from Days's toon table
+    sender.attr &= ~0x30u;
+    // KH2 draws its background in its vertex colours alone (VU1CODE_BG: no lights), not the room material's lighting
+    sender.light = {63.0F, 63.0F, 63.0F};
+    sender.glow = map->glow;
+    sender.cull = (khdays_host_graphics_flags() & KHDAYS_HOST_NO_CULLING) == 0 &&
+                  khdays_g3d_mod_cull_sides(&sender.kx, &sender.ky) != 0;
+    // KH2's ticks (60 a second) of the game's time: a game frame is two V-blanks or more (khdays_link_frame_seconds)
+    if (map->ticks_frame == 0 || now < map->ticks_frame)
+        map->ticks_frame = now;
+    map->ticks += static_cast<double>(now - map->ticks_frame) * khdays_link_frame_seconds() * 60.0;
+    map->ticks_frame = now;
+    sender.ticks = map->ticks;
+
+    // the effect keys of this map's alpha pass: the background's, then each sky's
+    const std::uint64_t key =
+        (static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(map)) * 0x9e3779b97f4a7c15ULL) | 1ULL;
+
+    // the skies first, around the camera (the room's turn alone): KH2 draws a sky's opaque pass, then its alpha
+    // pass, depth-tested among themselves, then clears the Z buffer (kn::VU1Draw::flush): here each pixel's depth its
+    // distance behind everything else (KHDAYS_G3D_SKY_DISTANCE). (A second sky is tested against the first, not
+    // drawn over it as KH2's sky 1 is; tt08 has one.) Sky 0 is never fogged: dk::Sky::Sky gives a sky of type 0
+    // DrawParam flag 2, a fixed fog of 0xff (none, kn::DrawParam::setPacket); sky 1 takes the map's
+    Mat turned = position;
+    turned[12] = turned[13] = turned[14] = 0.0F;
+    Sender skies = sender;
+    skies.m = mul(projection, turned);
+    skies.cull = false;
+    skies.sky = KHDAYS_G3D_SKY_DISTANCE;
+    for (std::size_t s = 0; s < map->skies.size(); ++s) {
+        skies.key = key + 2 * (s + 1);
+        khdays_g3d_mod_kh2_fog(fogged && map->sky_names[s] != "SK0" ? 1 : 0);
+        for (const Packet &p : map->skies[s])
+            if (!p.alpha)
+                skies.send(p);
+        for (const Packet &p : map->skies[s])
+            if (p.alpha)
+                skies.send_alpha(p);
+    }
+
+    khdays_g3d_mod_kh2_fog(fogged ? 1 : 0);
+
+    // the background by its draw entries: an entry of a group shown and not wholly past a side of the view drawn,
+    // as KH2's dk::OctDrawFile::drawTree draws them (its box in KH2's world axes: the model's (x, -y, -z)); its
+    // opaque packets then, its alpha pass's after all of them in KH2's order
+    const auto &entries = map->octree.entries;
+    std::vector<char> &shown_entries = map->shown_entries;
+    shown_entries.assign(entries.size(), 0);
+    for (std::size_t e = 0; e < entries.size(); ++e) {
+        const kh2::DrawOctreeEntry &entry = entries[e];
+        bool shown = entry.group < 64 && ((groups >> entry.group) & 1u) != 0;
+        if (shown && sender.cull) {
+            unsigned past = 0xfu;
+            for (int c = 0; c < 8 && past != 0; ++c) {
+                const float x = entry.box[(c & 1) != 0 ? 3 : 0] * kDaysPerKh2;
+                const float y = -entry.box[(c & 2) != 0 ? 4 : 1] * kDaysPerKh2;
+                const float z = -entry.box[(c & 4) != 0 ? 5 : 2] * kDaysPerKh2;
+                const Mat &m = sender.m;
+                past &= past_sides(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13],
+                                   m[3] * x + m[7] * y + m[11] * z + m[15], sender.kx, sender.ky);
+            }
+            shown = past == 0;
+        }
+        if (!shown) {
+            sender.skip(map->entry_triangles[e]);
+            continue;
+        }
+        shown_entries[e] = 1;
+        for (int p : entry.packets)
+            if (const Packet &packet = map->background[static_cast<std::size_t>(p)]; !packet.alpha)
+                sender.send(packet);
+    }
+
+    // the pieces (BOB) in their places, posed by their motions (kn::ModelObj: dk::ObjEntry), after the background
+    std::vector<std::vector<Mat>> &posed_bones = map->posed_bones;
+    posed_bones.resize(map->places.size());
+    for (std::size_t r = 0; r < map->places.size(); ++r) {
+        PiecePlace &place = map->places[r];
+        const std::vector<kh2::Mat4> *joints = &place.rest;
+        if (place.motion != nullptr) {
+            const kh2::Mat4 identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            place.player->evaluate(*place.motion, motion_time(*place.motion, map->ticks + place.start_ticks), identity,
+                                   nullptr);
+            joints = &place.player->joints();
+        }
+        std::vector<Mat> &bones = posed_bones[r];
+        bones.resize(joints->size());
+        for (std::size_t j = 0; j < joints->size(); ++j)
+            bones[j] = mul(place.place, (*joints)[j]);
+        if (bones.empty())
+            bones.push_back(place.place);
+        const Piece &piece = map->pieces[static_cast<std::size_t>(place.piece)];
+        // its group's hidden: its polygons counted, not made; lit by its place's colour (row flag 2)
+        if (place.group < 0 || place.group >= 64 || ((groups >> place.group) & 1U) == 0) {
+            sender.skip(piece.opaque_triangles);
+            continue;
+        }
+        const std::array<float, 3> light = sender.light;
+        for (std::size_t k = 0; k < 3; ++k)
+            sender.light[k] = light[k] * place.light[k];
+        for (const Packet &p : piece.packets)
+            if (!p.alpha) {
+                pose_packet(p, bones, place.mirrored, map->posed);
+                sender.send(map->posed);
+            }
+        sender.light = light;
+    }
+    sender.flush_skips();
+
+    sender.key = key;
+    for (int p : map->alpha_packets)
+        if (shown_entries[map->packet_entry[static_cast<std::size_t>(p)]] != 0)
+            sender.send_alpha(map->background[static_cast<std::size_t>(p)]);
+    for (std::size_t r = 0; r < map->places.size(); ++r) {
+        const PiecePlace &place = map->places[r];
+        if (place.group < 0 || place.group >= 64 || ((groups >> place.group) & 1U) == 0)
+            continue;
+        const std::array<float, 3> light = sender.light;
+        for (std::size_t k = 0; k < 3; ++k)
+            sender.light[k] = light[k] * place.light[k];
+        sender.key = key + 2 * (map->skies.size() + 1 + r);
+        for (const Packet &p : map->pieces[static_cast<std::size_t>(place.piece)].packets)
+            if (p.alpha) {
+                pose_packet(p, posed_bones[r], place.mirrored, map->posed);
+                sender.send_alpha(map->posed);
+            }
+        sender.light = light;
+    }
+
+    // the map's effects, run for the game's frames on the room's camera (the KH2 effects' own: kh2_fx_play.h)
+    if (map->effects != nullptr && !map->effect_runs.empty()) {
+        fx::Matrix view{}, proj{};
+        std::copy(position.begin(), position.end(), view.begin()); // (column vectors' memory: row vectors')
+        std::copy(projection.begin(), projection.end(), proj.begin());
+        kh2::EffectCamera camera = khdays::kh2_effects::weapon_camera(view, proj, kDaysPerKh2);
+        for (MapEffect &e : map->effect_runs) {
+            camera.world = e.world;
+            fx::advance(e.run, e.clock, camera, e.draws);
+            if (e.run.done())
+                e.draws.clear();
+            fx::submit(*map->effects, map->effects->elements()[e.element].block, e.draws, kDaysPerKh2, false);
+        }
+        map->effect_runs.erase(std::remove_if(map->effect_runs.begin(), map->effect_runs.end(),
+                                              [](const MapEffect &e) { return e.run.done(); }),
+                               map->effect_runs.end());
+    }
+    khdays_g3d_mod_kh2_fog(0);
+}
+
+} // namespace khdays::kh2_map
+
+extern "C" int khdays_kh2_map_glow(void)
+{
+    using namespace khdays::kh2_map;
+    return lit_map != nullptr && lit_map->glow && map_frame != 0 && khdays_link_frame() - map_frame <= 1U ? 1 : 0;
+}
+
+extern "C" int khdays_kh2_map_fog(float out[8])
+{
+    using namespace khdays::kh2_map;
+    if (fog_frame == 0 || khdays_link_frame() - fog_frame > 1U)
+        return 0;
+    std::copy(fog.begin(), fog.end(), out);
+    return 1;
+}

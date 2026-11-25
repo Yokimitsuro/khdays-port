@@ -16,6 +16,7 @@
 #include "generated/compose_cs.h"
 #include "generated/fxaa3d_cs.h"
 #include "generated/trail3d_cs.h"
+#include "generated/glow3d_cs.h"
 #include "generated/previous3d_cs.h"
 #include "generated/raster3d_cs.h"
 
@@ -43,11 +44,17 @@ typedef struct RasterParams {
     uint32_t resume;                        /* start from the targets (the native 3D drew before) */
     uint32_t unused0, unused1, unused2;
     uint32_t toon[16];
+    float kh2_fog[8];
 } RasterParams;
 
 typedef struct FxaaParams {
     uint32_t width, height, fine, unused;
 } FxaaParams;
+
+typedef struct GlowParams {
+    uint32_t width, height, qwidth, qheight, mode, fine;
+    int32_t dx, dy;
+} GlowParams;
 
 typedef struct TrailParams {
     uint32_t width, height, fine, first;
@@ -91,6 +98,11 @@ static SDL_GPUComputePipeline *trail;
 static SDL_GPUTexture *trail_tex[2];
 static int trail_width, trail_height, trail_which, trail_had;
 static Uint64 trail_ns;
+/* KH2's glow (glow3d.hlsl; the package's `kh2_glow`): its pass, NULL when the card could not make it, and the two
+ * targets a quarter of the colour's size its blur goes between */
+static SDL_GPUComputePipeline *glow;
+static SDL_GPUTexture *glow_tex[2];
+static int glow_width, glow_height;
 static SDL_GPUBuffer *polys, *verts, *tiles, *vram, *records, *sequences;
 /* The 3D drawn the list before, for KH2's screen distortions (gfx/g3d.h KHDAYS_G3D_EFFECT_SCREEN): kept by
  * previous3d.hlsl, a texel a word, only after a list that has them; `previous_none` bound while there is none. It
@@ -375,6 +387,11 @@ int khdays_raster3d_open(SDL_GPUDevice *d)
     if (trail == NULL) {
         fprintf(stderr, "host: the screen trail's pass cannot be made (%s): drawn without it\n", SDL_GetError());
     }
+    glow = make_pipeline(glow3d_cs_dxil, glow3d_cs_dxil_size, glow3d_cs_spirv, glow3d_cs_spirv_size, glow3d_cs_msl,
+                         glow3d_cs_msl_size, GLOW3D_CS_ENTRY, 0, 0, 3, 0);
+    if (glow == NULL) {
+        fprintf(stderr, "host: KH2's glow's pass cannot be made (%s): drawn without it\n", SDL_GetError());
+    }
     native_ready = khdays_native3d_open(device);
     if (!native_ready) {
         fprintf(stderr, "host: the card's rasterizer cannot draw the 3D (%s): raster3d.hlsl draws it\n",
@@ -484,6 +501,15 @@ void khdays_raster3d_close(void)
     fxaa_width = fxaa_height = 0;
     if (trail != NULL)
         SDL_ReleaseGPUComputePipeline(device, trail);
+    if (glow != NULL)
+        SDL_ReleaseGPUComputePipeline(device, glow);
+    glow = NULL;
+    for (int k = 0; k < 2; ++k) {
+        if (glow_tex[k] != NULL)
+            SDL_ReleaseGPUTexture(device, glow_tex[k]);
+        glow_tex[k] = NULL;
+    }
+    glow_width = glow_height = 0;
     for (int k = 0; k < 2; ++k) {
         if (trail_tex[k] != NULL)
             SDL_ReleaseGPUTexture(device, trail_tex[k]);
@@ -1133,6 +1159,61 @@ static int lay_trail(SDL_GPUCommandBuffer *cmd, int w, int h, const float t[4])
     return 1;
 }
 
+/* One step of KH2's glow (glow3d.hlsl `mode`): `from` read, `to` written, the colour read and (mode 2) written. */
+static void glow_step(SDL_GPUCommandBuffer *cmd, GlowParams *gp, Uint32 mode, int from, int to, int dx, int dy)
+{
+    SDL_GPUStorageTextureReadWriteBinding io[3];
+    SDL_GPUComputePass *pass;
+    const Uint32 w = mode == 2u ? gp->width : gp->qwidth, h = mode == 2u ? gp->height : gp->qheight;
+    gp->mode = mode;
+    gp->dx = dx;
+    gp->dy = dy;
+    SDL_zeroa(io);
+    io[0].texture = color3d;
+    io[1].texture = glow_tex[from];
+    io[2].texture = glow_tex[to];
+    pass = SDL_BeginGPUComputePass(cmd, io, 3, NULL, 0);
+    SDL_BindGPUComputePipeline(pass, glow);
+    SDL_PushGPUComputeUniformData(cmd, 0, gp, sizeof(*gp));
+    SDL_DispatchGPUCompute(pass, (w + 7u) / 8u, (h + 7u) / 8u, 1);
+    SDL_EndGPUComputePass(pass);
+}
+
+/* KH2's glow over the colour (dk::Glow::update; glow3d.hlsl): its marked pixels taken into a quarter of the size,
+ * blurred by six rounds shifted 1, 1, 2, 2, 3 and 3 texels (KH2's sizes; their signs taken in turn, not followed one
+ * by one), once across and once down each, and added back. 0 when its targets cannot be made. */
+static int lay_glow(SDL_GPUCommandBuffer *cmd, int w, int h)
+{
+    static const int shifts[6] = {1, -1, 2, -2, 3, -3};
+    const int qw = (w + 3) / 4, qh = (h + 3) / 4;
+    GlowParams gp;
+    if (glow_tex[0] == NULL || glow_width != qw || glow_height != qh) {
+        for (int k = 0; k < 2; ++k) {
+            if (glow_tex[k] != NULL)
+                SDL_ReleaseGPUTexture(device, glow_tex[k]);
+            glow_tex[k] = make_target(SDL_GPU_TEXTUREFORMAT_R32_UINT, target_usage, qw, qh);
+        }
+        glow_width = glow_tex[0] != NULL && glow_tex[1] != NULL ? qw : 0;
+        glow_height = glow_width != 0 ? qh : 0;
+        if (glow_width == 0) {
+            return 0;
+        }
+    }
+    SDL_zero(gp);
+    gp.width = (uint32_t)w;
+    gp.height = (uint32_t)h;
+    gp.qwidth = (uint32_t)qw;
+    gp.qheight = (uint32_t)qh;
+    gp.fine = (uint32_t)fine;
+    glow_step(cmd, &gp, 0u, 1, 0, 0, 0);
+    for (int r = 0; r < 6; ++r) {
+        glow_step(cmd, &gp, 1u, 0, 1, shifts[r], 0);
+        glow_step(cmd, &gp, 1u, 1, 0, 0, shifts[r]);
+    }
+    glow_step(cmd, &gp, 2u, 0, 1, 0, 0);
+    return 1;
+}
+
 static const KhdaysG3dList *list_instead; /* a list to draw instead of the package's (khdays_raster3d_use_list) */
 static const KhdaysSequenceImage *programs_instead; /* that list's native sequences, not the package's */
 static int one_screen; /* khdays_raster3d_set_one_screen: do not move the HUD's polygons to the sides */
@@ -1467,6 +1548,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     for (int i = 0; i < 16; ++i) {
         frame.toon[i] = io32(io3d, 0x80 + 4u * (unsigned)i);
     }
+    memcpy(frame.kh2_fog, p->kh2_fog, sizeof(frame.kh2_fog));
     /* KH2's screen distortions: they show the list before's 3D (kept after a list that has them); on a list whose
      * before had none, or another size, they are left out (the shaders' smooth bit 2 clear) */
     const int distorting = !drawing_hud && has_screen_effect(list);
@@ -1658,6 +1740,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         for (int i = 0; i < 16; ++i) {
             rp.toon[i] = io32(io3d, 0x80 + 4u * (unsigned)i);
         }
+        memcpy(rp.kh2_fog, p->kh2_fog, sizeof(rp.kh2_fog));
         SDL_zeroa(out);
         out[0].texture = color3d;
         out[0].cycle = !native; /* resumed: what the native 3D drew stays */
@@ -1688,6 +1771,10 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
             }
         } else {
             trail_had = 0;
+        }
+        /* KH2's glow over it (frame_package.h kh2_glow: a KH2 map drawn in an area that glows) */
+        if (p->kh2_glow != 0 && glow != NULL && !lay_glow(cmd, w, h)) {
+            fprintf(stderr, "host: no texture for KH2's glow at %dx%d (%s): drawn without it\n", w, h, SDL_GetError());
         }
     }
     if (compose_too) {

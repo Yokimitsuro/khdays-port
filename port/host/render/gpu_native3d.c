@@ -26,6 +26,7 @@ typedef struct Params {
     uint32_t fine, outputs;
     float to_clip[4];
     uint32_t toon[16];
+    float kh2_fog[8];
 } Params;
 
 /* A polygon pipeline's key: its depth test (DEPTH_EQUAL: the DS's "equal", less or equal 0x200 nearer),
@@ -752,7 +753,9 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         const uint32_t format = (p->tex >> 26) & 7u;
         const int textured = format != 0u && (disp3dcnt & 1u) != 0u;
         const int marker = (p->flags & KHDAYS_G3D_MARKER) != 0;
-        const int depth_test = marker ? DEPTH_ALWAYS : (attr & 0x4000u) ? DEPTH_EQUAL : DEPTH_LESS;
+        /* a sky at its distance (KHDAYS_G3D_SKY_DISTANCE): less or equal, its depth the shader's, as "equal" */
+        const int far_sky = KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);
+        const int depth_test = marker ? DEPTH_ALWAYS : (attr & 0x4000u) || far_sky ? DEPTH_EQUAL : DEPTH_LESS;
         const int z = zbuffer && depth_test != DEPTH_EQUAL;
         /* an opaque pixel writes the depth, a translucent one when the polygon says */
         const int write_opaque = !marker, write_translucent = !marker && (attr & 0x800u) != 0;
@@ -775,15 +778,18 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
             continue;
         }
         if (p->flags & KHDAYS_G3D_EFFECT) { /* a KH2 effect's: its own blend and depth rules, as sent */
-            const int effect_depth = (p->flags & KHDAYS_G3D_EFFECT_NO_DEPTH_TEST) ? DEPTH_ALWAYS : DEPTH_LESS;
+            const int effect_depth = (p->flags & KHDAYS_G3D_EFFECT_NO_DEPTH_TEST) ? DEPTH_ALWAYS
+                                     : far_sky                                    ? DEPTH_EQUAL
+                                                                                  : DEPTH_LESS;
             const int effect_write = (p->flags & KHDAYS_G3D_EFFECT_DEPTH_WRITE) != 0;
             if (run_count > 0 && !flush_run(list)) {
                 return 0;
             }
-            if (!add_polygon(p, i, PIXELS_ALL,
-                             EFFECT_KEY(KEY(effect_depth, effect_write, STENCIL_EFFECT, blending, out, zbuffer),
-                                        effect_blend(p)),
-                             0, 0)) {
+            if (!add_polygon(
+                    p, i, PIXELS_ALL,
+                    EFFECT_KEY(KEY(effect_depth, effect_write, STENCIL_EFFECT, blending, out, zbuffer && !far_sky),
+                               effect_blend(p)),
+                    0, 0)) {
                 return 0;
             }
             continue;
@@ -927,6 +933,7 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
     pr.to_clip[2] = -2.0f * (float)frame->scale / (float)frame->height;
     pr.to_clip[3] = 1.0f;
     memcpy(pr.toon, frame->toon, sizeof(pr.toon));
+    memcpy(pr.kh2_fog, frame->kh2_fog, sizeof(pr.kh2_fog));
     {
         /* the rear plane: the clear colour, depth and polygon ID as the targets' clear values (the clear image
          * drawn instead) */

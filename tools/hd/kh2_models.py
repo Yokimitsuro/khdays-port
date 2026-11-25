@@ -142,6 +142,12 @@ EFFECT_PAGE_NAMES = {"../limit/us/riku.bar": "US_riku_bar{}.dds"}
 # under obj/, its HD picture, its archive, the quarter turns clockwise it takes and the textures it replaces. The
 # thorn that bars a world's closed rooms (mi/wd/wd_<world>, the entry before each lightwall) is KH2's Xemnas's
 # B_EX170_LAST_LV99's -10.dds turned a quarter clockwise, 64 x 128 for Days's 32 x 64 (the maintainer's choice)
+# KH2's maps drawn in place of Days's rooms (port/runtime/rooms/kh2_map.h, docs/KH2_MAPS.md): each map/<name>.map
+# with its HD pictures and its area's ard/us/<name>.ard, into the mod's kh2map/ (the pictures under kh2map/<name>/),
+# by the archive holding them
+MAPS = {
+    "tt08": FIRST,  # Twilight Town's Sandlot, for wd_tt's room 6
+}
 THORN_ROOMS = ("al#30", "aw#26", "bb#48", "eh#39", "he#15", "nm#21", "pp#14", "tt#45", "tw#5", "zz#6")
 TEXTURES = (
     (
@@ -495,6 +501,18 @@ def make(
             continue
         for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
             put(page, mod / "kh2fx" / file.split(".")[0] / page.name)
+    for name, archive in MAPS.items():
+        put(archives[archive] / "original" / "map" / f"{name}.map", mod / "kh2map" / f"{name}.map")
+        put(archives[archive] / "original" / "ard" / "us" / f"{name}.ard", mod / "kh2map" / f"{name}.ard")
+        pages = archives[archive] / "remastered" / "map" / f"{name}.map"
+        found = sorted(pages.glob("-*.dds")) if pages.is_dir() else []
+        if not found:
+            sys.exit(f"kh2_models: {pages} has no HD pictures: extract them from your 1.5+2.5 ReMIX")
+        for page in found:
+            put(page, mod / "kh2map" / name / page.name)
+        # each picture's record word (collection_archive.py: its glare, which the pictures themselves leave out)
+        if (pages / "assets.txt").is_file():
+            put(pages / "assets.txt", mod / "kh2map" / name / "assets.txt")
     for name, page, archive, turns, textures in TEXTURES:
         source = archives[archive] / "remastered" / "obj" / name / page
         if not source.is_file():

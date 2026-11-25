@@ -5,6 +5,7 @@
 
 #include "replay_game_stubs.h"
 
+#include <array>
 #include <cstdarg>
 #include <cstdlib>
 #include <cstdio>
@@ -155,6 +156,43 @@ extern "C" int khdays_kh2_corridors_begin(const void *, const void *)
 
 extern "C" void khdays_kh2_corridors_node(unsigned) {}
 extern "C" void khdays_kh2_corridors_shape(void) {}
+
+// no KH2 maps in the rooms' place offline (rooms/kh2_map.h)
+namespace khdays::kh2_map {
+bool claims(const char *, unsigned int)
+{
+    return false;
+}
+void begin(const char *, unsigned int) {}
+void shape(const KhdaysG3dMaterial &) {}
+bool light(float[3])
+{
+    return false;
+}
+bool ik_ray(const std::array<float, 3> &, const std::array<float, 3> &, std::array<float, 3> &)
+{
+    return false;
+}
+void end(const KhdaysG3dMaterial &) {}
+} // namespace khdays::kh2_map
+extern "C" int khdays_kh2_map_fog(float *)
+{
+    return 0;
+}
+extern "C" int khdays_kh2_map_glow(void)
+{
+    return 0;
+}
+// no room made from a KH2 map's collision offline: the game's faces as they are
+extern "C" int khdays_kh2_collision_scope(int)
+{
+    return 0;
+}
+extern "C" void khdays_kh2_collision_scope_end(int) {}
+extern "C" int khdays_kh2_collision_face_stops(unsigned, unsigned, int)
+{
+    return -1;
+}
 
 // no KH2 effects in place of the game's offline either
 extern "C" int khdays_kh2_effects_begin(const void *, const void *)

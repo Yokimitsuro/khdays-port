@@ -39,6 +39,8 @@ struct MotionSkeleton final {
 
 // The skeleton of an .mdlx's model (BAR entry 0x04, its collision 0x17).
 MotionSkeleton read_motion_skeleton(const std::uint8_t* data, std::size_t size);
+// The skeleton of the object model (kind 3) at `at`, a model entry of any BAR (a map's piece, BOB), no feet.
+MotionSkeleton read_model_skeleton(const std::uint8_t* data, std::size_t size, std::size_t at);
 
 // One motion, its bytes kept as the file has them: interpolated (kn::MotionPrototype0RAW, its header's type 0) or
 // baked (kn::MotionRAW, type 1: Demyx's water clones'), each of its frames every model joint's matrix in the model's

@@ -48,6 +48,8 @@ cbuffer Params : register(b0, space2) {
     uint resume;      // 1: start from what the targets hold (resumed), not the rear plane
     uint unused0, unused1, unused2;
     uint4 toon[4];    // TOON_TABLE, two entries per uint
+    float4 kh2_fog0;  // KH2's fog (frame_package.h kh2_fog): on, near, far, min
+    float4 kh2_fog1;  // its max, its colour
 };
 
 #include "g3d_vram.hlsli"
@@ -61,6 +63,7 @@ struct Pixel {
     uint opaque_id, trans_id, fog, edge, stencil, translucent;
     uint mask_run; // the last polygon drawn here was a shadow mask
     uint over2d;   // the last polygon drawn here is shown over the 2D (KHDAYS_G3D_OVER_2D)
+    uint glow;     // a polygon drawn here glows (KHDAYS_G3D_GLOW: KH2's glare)
 };
 
 struct Attrs {
@@ -167,7 +170,7 @@ void plot_sequence(Polygon p, inout Pixel px, Attrs at, uint depth) {
     if ((p.attr&0x800u)!=0u && ((uint)p.flags&0x40u)==0u) px.depth=depth;
     px.trans_id=(p.attr>>24)&63u;
     px.translucent=1u;
-    px.fog&=(p.attr>>15)&1u;
+    px.fog&=ds_fog_bit(p);
     px.over2d=((uint)p.flags>>3)&1u;
 }
 
@@ -175,8 +178,8 @@ void plot_sequence(Polygon p, inout Pixel px, Attrs at, uint depth) {
 void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
 {
     const uint flags = (uint)p.flags;
-    if ((flags & G3D_EFFECT_NO_DEPTH_TEST) == 0u && depth >= px.depth) {
-        return; // nearer only (ZTST GREATER)
+    if ((flags & G3D_EFFECT_NO_DEPTH_TEST) == 0u && (sky_at_distance(p) ? depth > px.depth : depth >= px.depth)) {
+        return; // nearer only (ZTST GREATER); a sky at its distance as near (GEQUAL)
     }
     if ((flags & G3D_EFFECT_DEPTH_ONLY) == 0u) {
         const float w = 1.0f / at.iw;
@@ -192,7 +195,8 @@ void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
         }
         const float cmax = fine != 0u ? 255.0f : 63.0f;
         const float3 cd = float3((float)px.r, (float)px.g, (float)px.b) / cmax;
-        const int3 rgb = (int3)round(gs_blend(p.pltt & 0xffu, c.rgb, c.a, cd, (float)px.a / 31.0f) * cmax);
+        const int3 rgb =
+            (int3)round(gs_blend(p.pltt & 0xffu, kh2_fogged(p, c.rgb, w), c.a, cd, (float)px.a / 31.0f) * cmax);
         px.r = rgb.r;
         px.g = rgb.g;
         px.b = rgb.b;
@@ -207,7 +211,7 @@ void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
 void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
 {
     precise float w = 1.0f / at.iw;
-    const uint depth = depth_of(at.z, w, wbuffer);
+    const uint depth = sky_at_distance(p) ? sky_depth(w) : depth_of(at.z, w, wbuffer);
     const bool marker=((uint)p.flags&0x40u)!=0u;
     if (((uint)p.flags & G3D_EFFECT) != 0u) {
         plot_effect(p, px, at, depth);
@@ -274,6 +278,8 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
     } else if ((p.attr & 0x4000u) != 0u) {
         const int diff = (int)depth - (int)px.depth;
         pass = diff >= -0x200 && diff <= 0x200;
+    } else if (sky_at_distance(p)) {
+        pass = depth <= px.depth; // KH2's sky: GEQUAL
     } else {
         pass = depth < px.depth;
     }
@@ -307,6 +313,13 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         b = c.z;
         a = c.w;
     }
+    if (kh2_fog_applies(p)) {
+        const float cmax = fine != 0u ? 255.0f : 63.0f;
+        const int3 fogged = (int3)round(kh2_fogged(p, float3((float)r, (float)gg, (float)b) / cmax, w) * cmax);
+        r = fogged.x;
+        gg = fogged.y;
+        b = fogged.z;
+    }
     // alpha test
     if ((disp3dcnt & 4u) != 0u ? a <= (int)(alpha_ref & 31u) : a == 0) {
         return;
@@ -335,8 +348,9 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         }
         px.trans_id = id;
         px.translucent = 1u;
-        px.fog &= (p.attr >> 15) & 1u;
+        px.fog &= ds_fog_bit(p);
         px.over2d = ((uint)p.flags >> 3) & 1u;
+        px.glow |= glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
     } else {
         px.r = r;
         px.g = gg;
@@ -345,9 +359,10 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         if (!marker) px.depth = depth;
         px.opaque_id = id;
         px.translucent = 0u;
-        px.fog = (p.attr >> 15) & 1u;
+        px.fog = ds_fog_bit(p);
         px.edge = edge;
         px.over2d = ((uint)p.flags >> 3) & 1u;
+        px.glow |= glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
     }
 }
 
@@ -454,6 +469,7 @@ Pixel rear_plane(int x, int y)
     px.translucent = 0u;
     px.mask_run = 0u;
     px.over2d = 0u;
+    px.glow = 0u;
     return px;
 }
 
@@ -469,6 +485,7 @@ Pixel resumed(uint2 at)
     px.b = (int)((c >> 16) & cmask);
     px.a = (int)((c >> 24) & 31u);
     px.over2d = (c >> 29) & 1u;
+    px.glow = (c >> 30) & 1u;
     px.translucent = c >> 31;
     px.depth = att & 0xffffffu;
     px.opaque_id = (att >> 24) & 63u;
@@ -554,7 +571,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
                 if (((uint)p.flags & G3D_CLIP_OWNER) != 0u &&
                     (px.depth != was_depth || any(int3(px.r, px.g, px.b) != was))) {
                     owner_id = (p.attr >> 24) & 63u;
-                    owner_fog = (p.attr >> 15) & 1u;
+                    owner_fog = ds_fog_bit(p);
                 }
             }
         }
@@ -569,6 +586,6 @@ void cs_main(uint3 id : SV_DispatchThreadID)
         px.fog &= owner_fog;
     }
     out_color[id.xy] = (uint)px.r | ((uint)px.g << 8) | ((uint)px.b << 16) | ((uint)px.a << 24) |
-                       (px.over2d << 29) | (px.translucent << 31);
+                       (px.over2d << 29) | (px.glow << 30) | (px.translucent << 31);
     out_attr[id.xy] = px.depth | (px.opaque_id << 24) | (px.edge << 30) | (px.fog << 31);
 }

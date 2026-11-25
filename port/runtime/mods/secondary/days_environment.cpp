@@ -8,6 +8,7 @@
 
 extern "C" {
 #include "../../core/window.h"
+#include "../../rooms/kh2_collision_cast.h"
 #include "khdays_ds_symbols.h"
 int khdays_overlay_loaded(int id); /* core/overlays.c */
 }
@@ -253,8 +254,11 @@ void DaysEnvironment::gather(const Aabb &box, std::vector<Triangle> &out)
         hits_.clear();
         r.bvh.query(world, hits_);
         for (const int i : hits_) {
-            if (u16(r.face[static_cast<std::size_t>(i)] + 0x10) & kFaceDisabled)
-                continue; // opened since it was read
+            // a KH2 map's: as it stops the player; else opened since it was read
+            const std::uint32_t face = r.face[static_cast<std::size_t>(i)];
+            const int stops = khdays_kh2_collision_face_stops(r.blob, face, KHDAYS_KH2_CAST_PLAYER);
+            if (stops == 0 || (stops < 0 && (u16(face + 0x10) & kFaceDisabled)))
+                continue;
             Triangle t = r.bvh.triangles()[static_cast<std::size_t>(i)];
             t.a = t.a * to_sim;
             t.b = t.b * to_sim;

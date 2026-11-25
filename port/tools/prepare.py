@@ -3822,7 +3822,9 @@ HOOKS["ov002@02071ba4"] = [
 HOOKS["ov002@02071990"] = [
     (  # Ov002_LoadWorldLinkResources: a world's rooms in none
         "    MI_CpuFill8(pCtx->aSlotMappings,0xff,24);\n",
-        "    MI_CpuFill8(pCtx->aSlotMappings,0xff,24);\n    { " + _ROOM_SLOTS + "    khdays_room_slots_clear(); }\n",
+        "    MI_CpuFill8(pCtx->aSlotMappings,0xff,24);\n    { " + _ROOM_SLOTS + "    khdays_room_slots_clear(); }\n"
+        # (the world held, for its rooms' places moved onto their KH2 maps: rooms/kh2_placements.h)
+        "    { extern void khdays_kh2_world_loaded(int world); khdays_kh2_world_loaded(nWorld); }\n",
     )
 ]
 HOOKS["ov002@0207185c"] = [
@@ -3950,6 +3952,155 @@ HOOK_POINTS = [
     # camera: the field's camera, once a frame
     ("ov002@0204f0a8", "void *Ov002_TickCamera(void)\n{", "ref", ()),
 ]
+
+
+# A room made from a KINGDOM HEARTS II map (runtime/rooms/kh2_collision.cpp, docs/KH2_MAPS.md "The collision"): its
+# faces keep KH2's who-it-stops bits, and each cast takes those of who casts, as KH2's setSelectMask picks them. The
+# three casts every room query goes through and the enemies' wall push-out choose the room's faces first; a scope
+# says who casts (rooms/kh2_collision_cast.h: 1 a party member or a scene's actor, 2 an attack's part, 3 the camera;
+# outside any, an enemy).
+_KH2_CAST = "    { extern void khdays_kh2_collision_cast(void *world); khdays_kh2_collision_cast(world); }\n"
+HOOKS["itcm@01fff7a4"] = [
+    (  # Collision_RunRayCast
+        "    CollCast_InitRayState(&state, params);\n",
+        _KH2_CAST + "    CollCast_InitRayState(&state, params);\n",
+    )
+]
+HOOKS["itcm@01fff83c"] = [
+    (  # Collision_RunSphereCast
+        "    CollCast_InitSphereState(&state, params);\n",
+        _KH2_CAST + "    CollCast_InitSphereState(&state, params);\n",
+    )
+]
+HOOKS["itcm@01fff7f0"] = [
+    (  # Collision_CastNearest
+        "    CollCast_Init(&state, params);\n",
+        _KH2_CAST + "    CollCast_Init(&state, params);\n",
+    )
+]
+HOOKS["ov107@020ca414"] = [
+    (  # Ov107_QuerySphereContacts
+        "    Ov107_CollectSphereContacts(&pair, inner->f8c,",
+        "    { extern void khdays_kh2_collision_model(void *model); khdays_kh2_collision_model(inner); }\n"
+        "    Ov107_CollectSphereContacts(&pair, inner->f8c,",
+    )
+]
+
+
+def kh2_cast_scope(header: str, who: int) -> tuple[str, str]:
+    """A routine's header replaced by a wrapper of its name that runs it, renamed, with `who` casting."""
+    m = re.fullmatch(r"(?s)(\w[\w \t\*]*?)\s*\b([A-Za-z_]\w*)\((.*)\)\n\{", header)
+    if m is None:
+        raise SystemExit(f"kh2 cast scope: not a function's header: {header!r}")
+    ret, name, params = m[1], m[2], m[3]
+    args = ", ".join(re.search(r"([A-Za-z_]\w*)\s*$", one)[1] for one in params.split(","))
+    inner = f"khdays_scoped_{name}"
+    call = f"{inner}({args})"
+    if ret.strip() == "void":
+        body = f"    {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n"
+    else:
+        body = (
+            f"    const {ret} khdays_result = {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n"
+            "    return khdays_result;\n"
+        )
+    return header, (
+        f"static {ret} {inner}({params});\n{ret} {name}({params})\n{{\n"
+        "    extern int khdays_kh2_collision_scope(int who);\n"
+        "    extern void khdays_kh2_collision_scope_end(int previous);\n"
+        f"    const int khdays_was = khdays_kh2_collision_scope({who});\n" + body + "}\n"
+        f"static {ret} {inner}({params})\n{{"
+    )
+
+
+HOOKS.setdefault("main@0202da08", []).append(  # Mover_Step: a party member's, a scene's actor's, a knockback's
+    kh2_cast_scope("int Mover_Step(Mover *mover, VecFx32 *pos, int collide)\n{", 1)
+)
+HOOKS["ov022@020a0008"].append(  # Ov022_ActorUpdate: a party member's
+    kh2_cast_scope("void Ov022_ActorUpdate(struct Actor *pActor)\n{", 1)
+)
+HOOKS.setdefault("ov022@0208aa28", []).append(  # Ov022_CastMove: a thrown or flying part's
+    kh2_cast_scope("int Ov022_CastMove(struct ReactionCtx *pCtx, struct MoveProbe *pProbe)\n{", 2)
+)
+HOOKS.setdefault("ov002@0204ea58", []).append(  # Ov002_ResolveCameraAgainstCollision: the game's camera
+    kh2_cast_scope(
+        "int Ov002_ResolveCameraAgainstCollision(VecFx32 *pOutFocus, VecFx32 *pOutCamera,\n"
+        "                        VecFx32 *pFocus, VecFx32 *pCamera)\n{",
+        3,
+    )
+)
+
+# A room drawn as a KINGDOM HEARTS II map: the game's own places in it moved onto the map as they are read
+# (runtime/rooms/kh2_placements.h, docs/KH2_MAP_ROOMS.md). A step putting something at a point has its literal
+# point moved just before its handler runs (both of the interpreter's calls); a chest (trbox) and an emblem (evi)
+# row's point as it is spawned (a moved copy: the table stays as read). The minimap's picture and the multiplayer
+# exits' points are the room's own frame: what the map's frame gives them is taken back to it.
+HOOKS["main@02020e58"].append(
+    (  # Game_RunActionScript
+        "        r = hf(st, (int)(cmd + 4));\n",
+        "        { extern void khdays_kh2_script_step(void *machine, void *step); khdays_kh2_script_step(st, cmd); }\n"
+        "        r = hf(st, (int)(cmd + 4));\n",
+    )
+)
+HOOKS.setdefault("ov002@0206e1a4", []).append(
+    (  # Ov002_ScriptSpawnTimedSet: a chest of the mission's trbox set
+        "                    Ov002_SpawnTimedElementAt(pClass, pCursor->aRecords[0].nSlot,\n"
+        "                        pCursor->aRecords[0].nRoom, pPos,\n"
+        "                        (short)func_02020400(pCursor->aRecords[0].nAngleDegrees << 16, 360),\n"
+        "                        wStateField, 2, (short)nKey);\n",
+        "                    { extern void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);\n"
+        "                      VecFx32 khdays_at = *pPos;\n"
+        "                      int khdays_degrees = pCursor->aRecords[0].nAngleDegrees;\n"
+        "                      khdays_kh2_room_place(pCursor->aRecords[0].nRoom, (int *)&khdays_at, &khdays_degrees, 0);\n"
+        "                      Ov002_SpawnTimedElementAt(pClass, pCursor->aRecords[0].nSlot,\n"
+        "                          pCursor->aRecords[0].nRoom, &khdays_at,\n"
+        "                          (short)func_02020400(khdays_degrees << 16, 360),\n"
+        "                          wStateField, 2, (short)nKey); }\n",
+    )
+)
+HOOKS.setdefault("ov002@0206e524", []).append(
+    (  # Ov002_SpawnStateSpots: an emblem of the mission's evi set (its row's +1 its room: Ov002_SpawnSpot's group)
+        "                        Ov002_SpawnSpot(Ov002_TakeEntryOfKind1(), 0xf,\n"
+        "                                            (u16)*(s8 *)(pRow + 4),\n"
+        "                                            *(s8 *)(pRow + 5), pPlace, 3, 0);\n",
+        "                        { extern void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);\n"
+        "                          VecFx32 khdays_at = *pPlace;\n"
+        "                          khdays_kh2_room_place(*(s8 *)(pRow + 5), (int *)&khdays_at, 0, 0);\n"
+        "                          Ov002_SpawnSpot(Ov002_TakeEntryOfKind1(), 0xf,\n"
+        "                                              (u16)*(s8 *)(pRow + 4),\n"
+        "                                              *(s8 *)(pRow + 5), &khdays_at, 3, 0); }\n",
+    )
+)
+HOOKS.setdefault("ov002@02071230", []).append(
+    (  # Ov002_FindSharedPlayerExit: the player's place in the room's own frame, as the gate parts' and radius are
+        "            nRoster=data_ov002_0207fa10->slots[j];\n",
+        "            nRoster=data_ov002_0207fa10->slots[j];\n"
+        "            pPos=func_ov022_020881f8(i);\n"
+        "            if(nRoster>=0) { extern void khdays_kh2_room_unplace(int room, int *xyz);\n"
+        "                static VecFx32 khdays_own; khdays_own=*pPos;\n"
+        "                khdays_kh2_room_unplace(nRoster,(int *)&khdays_own); pPos=&khdays_own; }\n",
+    )
+)
+HOOKS.setdefault("ov002@020729cc", []).append(
+    (  # Ov002_CopyLinkItemPositions: an exit's point (the room's frame) onto the map, as the panel's other icons are
+        "                    *aOut = *(VecFx32 *)(*(char **)(pSlot + 0x7c) + 8);\n",
+        "                    *aOut = *(VecFx32 *)(*(char **)(pSlot + 0x7c) + 8);\n"
+        "                    { extern void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);\n"
+        "                      extern int khdays_kh2_slot_room(int slot);\n"
+        "                      khdays_kh2_room_place(khdays_kh2_slot_room(nKind), (int *)aOut, 0, 0); }\n",
+    )
+)
+HOOKS.setdefault("ov002@02064cd8", []).append(
+    (  # Ov002_ScreenToCell: a point on the map in the frame of the room's picture (the local player's room)
+        "    char *ctx = data_ov002_0207f638;\n",
+        "    char *ctx = data_ov002_0207f638;\n"
+        "    int khdays_own[3];\n"
+        "    { extern void khdays_kh2_room_unplace(int room, int *xyz);\n"
+        "      extern int khdays_kh2_local_room(void);\n"
+        "      khdays_own[0] = in[0]; khdays_own[1] = in[1]; khdays_own[2] = in[2];\n"
+        "      khdays_kh2_room_unplace(khdays_kh2_local_room(), khdays_own);\n"
+        "      in = khdays_own; }\n",
+    )
+)
 
 
 def hook_point_pair(index: int, header: str, result: str, kinds: tuple[str, ...]) -> tuple[str, str]:

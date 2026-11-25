@@ -645,6 +645,9 @@ add_executable(khdays-native
     runtime/missions/room.c            # ... the ones a room's copies all have
     runtime/rooms/slots.c              # a world's rooms' loaded slots, past the game's 24
     runtime/rooms/added.cpp            # ... and the rooms the mods add to them
+    runtime/rooms/kh2_map.cpp          # ... and KH2's maps drawn in a room model's place
+    runtime/rooms/kh2_collision.cpp    # ... and their collision made the room's
+    runtime/rooms/kh2_placements.cpp   # ... and the room's own places moved onto them
     runtime/missions/missions.c        # ... and all of it in the game
     runtime/characters/registry.c      # the mods' characters: read and numbered,
     runtime/characters/rules.c         # ... their forms' rules
@@ -801,6 +804,7 @@ add_executable(khdays-native
     tools/kh2_object_export.cpp    # --kh2-object: a KH2 object made into a glTF model (the KH2 prizes mod)
     ../assets/src/kh2_map.cpp      # ... its model and textures
     ../assets/src/kh2_room.cpp     # ... as a scene
+    ../assets/src/days_collision.cpp ../assets/src/days_collision_build.cpp # Days's room collision, made again
     ../assets/src/animation.cpp
     ui/kh2_reticles.cpp
     ui/prize_effects.cpp

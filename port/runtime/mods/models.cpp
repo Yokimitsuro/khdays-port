@@ -9,6 +9,8 @@
 
 #include "kh2_corridors.h"
 #include "kh2_effects.h"
+#include "../rooms/kh2_collision_cast.h"
+#include "../rooms/kh2_map.h"
 
 #include "../kh2_enemies/shell.h"
 extern "C" {
@@ -29,6 +31,9 @@ bool kh2_enemy_drawn = false;
 bool room_hidden = false;
 // How fast the rooms' textures scroll (1 as their files have it): a KH2 enemy's script's (1:326).
 float room_scroll = 1.0F;
+// The draw is a room model a KH2 map is drawn in place of (rooms/kh2_map.h): its shapes left out, the map drawn as it
+// ends with their material.
+bool kh2_map_drawn = false;
 
 // A KH2 model drawn in a pose of the port's (khdays_models_draw_posed): its bones' model-space matrices, KH2's
 // centimetres; null for every other draw.
@@ -181,6 +186,14 @@ Floor floor_of(const Model &m, const Mat &base)
             t->from = from;
             t->to = to;
         }
+        // on a KH2 map, KH2's own faces for feet (rooms/kh2_map.h ik_ray), not the game's collision
+        if (khdays::kh2_map::ik_ray(from, to, hit)) {
+            if (t != nullptr) {
+                ++t->hits;
+                t->hit = hit;
+            }
+            return true;
+        }
         struct Vec {
             s32 x, y, z;
         };
@@ -198,7 +211,9 @@ Floor floor_of(const Model &m, const Mat &base)
         const KhdaysRef world = GetTrackEntryBase(index);
         if (world == 0)
             return false;
+        const int was = khdays_kh2_collision_scope(KHDAYS_KH2_CAST_PLAYER); // what a body stands on
         const KhdaysRef h = Collision_RunRayCast(world, KHDAYS_REF(&params));
+        khdays_kh2_collision_scope_end(was);
         if (h == 0)
             return false;
         s32 distance = 0;
@@ -1331,6 +1346,15 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         begun_resource = resource;
         khdays_g3d_draw_begin(resource); /* the polygons' key */
         lit = khdays_kh2_enemies_light(light_room, light_objects) != 0;
+        // standing in a KH2 map: its light colour there (rooms/kh2_map.h), with a boss's lights
+        float on[3];
+        if (khdays::kh2_map::light(on)) {
+            for (int c = 0; c < 3; ++c) {
+                light_room[c] = lit ? light_room[c] : 1.0F;
+                light_objects[c] = (lit ? light_objects[c] : 1.0F) * on[c];
+            }
+            lit = true;
+        }
         if (lit)
             light_tint(light_objects);
         if (resource != nullptr) {
@@ -1412,7 +1436,12 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         return; /* the map hidden by a KH2 enemy's script: its matrices sent, nothing drawn */
     }
     if (lit && std::strstr(file, "mi/wd/wd_") != nullptr)
-        light_tint(light_room);
+        light_tint(light_room); /* (before a KH2 map takes the room's draw: the room's colour, not an object's) */
+    if (khdays::kh2_map::claims(file, offset)) {
+        kh2_map_drawn = true;
+        khdays::kh2_map::begin(file, offset);
+        return; /* a KH2 map drawn in the room model's place, with or without HD graphics */
+    }
     // HD off: only a mission world's rooms and the mods' characters (their own folders, ba/ch/c<number>/)
     if (!hd && std::strstr(file, "mi/wd/wd_") == nullptr && std::strncmp(file, "ba/ch/c", 7) != 0) {
         return;
@@ -1776,6 +1805,14 @@ extern "C" int khdays_models_shape(const void *list, unsigned int size)
     if (active == nullptr) {
         if ((kh2_enemy_drawn || room_hidden) && depth == 1)
             return matrices_only(list, size);
+        if (kh2_map_drawn && depth == 1) {
+            if (shapes++ == 0)
+                khdays_g3d_material(&material); /* the room's: the map is drawn with it */
+            KhdaysG3dMaterial now;
+            khdays_g3d_material(&now);
+            khdays::kh2_map::shape(now); /* (a map's group model: its state as this shape is drawn) */
+            return matrices_only(list, size);
+        }
         if (!(corridor_drawn || effect_drawn) || depth != 1)
             return 0; /* the game's own (or a draw inside the oval's) */
         if (corridor_drawn)
@@ -1968,6 +2005,8 @@ extern "C" void khdays_models_draw_end(void)
         if (h != nullptr && !h->weapon.pose.empty() && !hold_current(h->weapon.serial, active->held_seen))
             shapes = 0;
     }
+    if (kh2_map_drawn && shapes > 0)
+        khdays::kh2_map::end(material);
     if (active != nullptr && shapes > 0) {
         draw(*active);
     } else if (active == nullptr) {
@@ -1982,6 +2021,7 @@ extern "C" void khdays_models_draw_end(void)
     corridor_drawn = false;
     kh2_enemy_drawn = false;
     room_hidden = false;
+    kh2_map_drawn = false;
     effect_drawn = false;
 }
 

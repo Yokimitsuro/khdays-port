@@ -173,7 +173,7 @@ public:
         room_.scene.nodes.push_back(object);
         std::vector<int> joints;
         const auto& bones = parts_[0].model.bones;
-        const Motion* pose = options.pose ? &*options.pose : nullptr;
+        const PieceMotion* pose = options.pose ? &*options.pose : nullptr;
         for (std::size_t b = 0; b < bones.size(); ++b) {
             SceneNode joint;
             joint.name = "j" + std::to_string(b);
@@ -467,7 +467,7 @@ private:
         const int at = static_cast<int>(room_.scene.nodes.size() - 1);
 
         // its motion, when the row plays one
-        std::optional<Motion> motion;
+        std::optional<PieceMotion> motion;
         if (row.motion >= 0) {
             if (!part.info.motion_entry) {
                 note(name + ": motion " + std::to_string(row.motion) + " but the piece has none, still");
@@ -510,7 +510,7 @@ private:
 
     // A bone's nine channels (scale, rotation, translation; x y z each) at
     // `time` of `motion`: its curves, else the motion's first pose, else its rest.
-    static std::array<float, 9> channels(const Bone& bone, const Motion* motion, int joint, float time) {
+    static std::array<float, 9> channels(const Bone& bone, const PieceMotion* motion, int joint, float time) {
         std::array<float, 9> ch{bone.scale[0],       bone.scale[1],       bone.scale[2],
                                 bone.rotation[0],    bone.rotation[1],    bone.rotation[2],
                                 bone.translation[0], bone.translation[1], bone.translation[2]};
@@ -527,7 +527,8 @@ private:
         return ch;
     }
 
-    void add_animation(const Motion& m, const Model& model, const std::vector<int>& joints, const std::string& name) {
+    void add_animation(const PieceMotion& m, const Model& model, const std::vector<int>& joints,
+                       const std::string& name) {
         const float fps = m.fps > 0.0F ? m.fps : 30.0F;
         SceneAnimation anim;
         anim.name = name;
@@ -593,6 +594,31 @@ Room object_model(const std::uint8_t* data, std::size_t size, const std::filesys
     return Maker(data, size, hd_folder, name, write_picture).object(options);
 }
 
+std::string days_collision_material(const CollisionFace& f, bool chosen) {
+    const std::uint32_t characters = f.surface & (kStopsPlayer | kStopsEnemy | kStopsFlyingEnemy);
+    const bool attacks = (f.surface & kStopsAttack) != 0;
+    // one that stops no one (feet's alone, `ik`; a ledge's to hang from, `dangle`; ...) or a step, for feet and attacks alone
+    if ((characters == 0 && !attacks) || (f.surface & kSurfaceKind) == kSurfaceStep)
+        return {};
+    const float up = facing_up(f.corners);
+    const bool ground = up > kGroundLimit;
+    const bool wall = !ground && up >= -kGroundLimit;
+    // one that stops attacks alone (the visible walls and tops behind KH2's invisible ones: a planter's bushes) is
+    // never a ground nor a ceiling: no body stands on it in KH2
+    if (characters == 0 && !wall && !chosen)
+        return {};
+    std::string material = ground ? "ground" : wall ? "wall" : "ceiling";
+    // (on walls alone, as Days's rooms name them: its camera's line goes through a nohit face, and through a
+    // floor it would go under it)
+    if (wall && characters != 0 && !attacks)
+        material += " nohit";
+    // a ground of KH2's kind WALL (no body rests on it there): Days's own tag for that, no jump lands on it
+    // (Ov022_StepJumpState) and a body slides off
+    if (ground && (f.surface & kSurfaceKind) == kSurfaceWall)
+        material += " slide";
+    return material;
+}
+
 Scene collision_scene(const std::uint8_t* data, std::size_t size, const std::string& name) {
     const MapFile map = read_map(data, size);
     if (!map.collision)
@@ -604,20 +630,10 @@ Scene collision_scene(const std::uint8_t* data, std::size_t size, const std::str
     SceneMesh mesh{"collision", 0, {}, {}};
     std::map<std::string, std::size_t> primitive_of;  // by material
     for (const auto& f : faces) {
-        const std::uint32_t characters = f.surface & (kStopsPlayer | kStopsEnemy | kStopsFlyingEnemy);
-        const bool attacks = (f.surface & kStopsAttack) != 0;
-        if (characters == 0 && !attacks)
+        const std::string material = days_collision_material(f);
+        if (material.empty())
             continue;
-        const float up = facing_up(f.corners);
-        const bool ground = up > kGroundLimit;
-        const bool wall = !ground && up >= -kGroundLimit;
-        std::string material = ground ? "ground" : wall ? "wall" : "ceiling";
-        // (on walls alone, as Days's rooms name them: its camera's line goes through a nohit face, and through a
-        // floor it would go under it)
-        if (wall && characters != 0 && !attacks)
-            material += " nohit";
-        if (ground && (f.surface & kSurfaceKind) == kSurfaceWall)
-            material += " slide";
+        const bool wall = material.rfind("wall", 0) == 0;
         auto found = primitive_of.find(material);
         if (found == primitive_of.end()) {
             SceneMaterial mat;

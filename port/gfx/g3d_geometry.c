@@ -134,6 +134,8 @@ static struct {
     uint64_t effect_key; /* the next KH2 effect triangle's identity, 0 none (khdays_g3d_set_effect_key) */
     uint32_t effect_index;
     uint32_t mod_flash; /* mod polygons sent are in a flash (khdays_g3d_mod_flash), 0 none */
+    int mod_kh2_fog;    /* mod polygons sent are fogged as KH2 fogs (khdays_g3d_mod_kh2_fog) */
+    int32_t mod_glow;   /* mod polygons sent glow (khdays_g3d_mod_glow) */
     uintptr_t draw;     /* the model draw the polygons come from (khdays_g3d_draw_begin) */
     uint32_t occurrence, draw_ordinal;
     /* the polygons outside model draws, numbered per material (stream_key):
@@ -903,6 +905,13 @@ void khdays_g3d_matrices(float position[16], float vector[16], float projection[
     }
 }
 
+void khdays_g3d_texture_matrix(float out[16])
+{
+    for (int i = 0; i < 16; ++i) {
+        out[i] = (float)g.tex.m[i] / 4096.0f;
+    }
+}
+
 void khdays_g3d_material(KhdaysG3dMaterial *out)
 {
     out->attr = g.attr_pending;
@@ -1044,7 +1053,9 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
             KHDAYS_G3D_SKY_LAYER(in->flags) < MOD_SKY_LAYERS ? KHDAYS_G3D_SKY_LAYER(in->flags) : MOD_SKY_LAYERS;
         const float sky = MOD_SKY_END - (float)(layer - 1) * ((MOD_SKY_END - MOD_FAR) / (float)MOD_SKY_LAYERS);
         for (int i = 0; i < count; ++i) {
-            if (layer > 0) {
+            if (KHDAYS_G3D_SKY_AT_DISTANCE(in->flags)) {
+                a[i].z = a[i].w * MOD_SKY_END; /* (its depth the pixel's distance: native3d.hlsl, raster3d.hlsl) */
+            } else if (layer > 0) {
                 a[i].z = a[i].w * sky;
             } else if (a[i].z > a[i].w * MOD_FAR) {
                 a[i].z = a[i].w * MOD_FAR;
@@ -1129,8 +1140,9 @@ static void mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint
     what.tex = replacement >= 0 ? tex : 0;
     what.pltt = pltt;
     what.flags = KHDAYS_G3D_MOD | flags | (g.marker ? KHDAYS_G3D_MARKER : 0) |
-                 (g.clip_owner ? KHDAYS_G3D_CLIP_OWNER : 0) |
+                 (g.clip_owner ? KHDAYS_G3D_CLIP_OWNER : 0) | (g.mod_kh2_fog ? KHDAYS_G3D_KH2_FOG : 0) |
                  (sky > 0 ? KHDAYS_G3D_SKY | (((sky < 255 ? sky : 255) & 0xff) << 8) : 0) |
+                 ((flags & KHDAYS_G3D_EFFECT) ? 0 : g.mod_glow) |
                  (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0);
     what.replacement = replacement;
     what.translucent = translucent_ || translucent(attr, 0);
@@ -1155,6 +1167,16 @@ void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, 
         return;
     }
     mod_polygon(v, n, attr, tex, g.mod_flash, replacement, translucent_, sky, flags);
+}
+
+void khdays_g3d_mod_glow(int32_t flags)
+{
+    g.mod_glow = flags & (KHDAYS_G3D_GLOW | KHDAYS_G3D_GLOW_TEXELS);
+}
+
+void khdays_g3d_mod_kh2_fog(int on)
+{
+    g.mod_kh2_fog = on != 0;
 }
 
 void khdays_g3d_mod_flash(uint32_t flash)
@@ -1189,7 +1211,8 @@ void khdays_g3d_effect_polygon(const KhdaysG3dClipVertex *v, int n, int32_t repl
     const int flags =
         KHDAYS_G3D_EFFECT | (int)(effect_flags & (KHDAYS_G3D_EFFECT_DEPTH_WRITE | KHDAYS_G3D_EFFECT_DEPTH_ONLY |
                                                   KHDAYS_G3D_EFFECT_NO_DEPTH_TEST | KHDAYS_G3D_EFFECT_SCREEN));
-    mod_polygon(v, n, 0xc0u | (31u << 16), tex, gs_alpha & 0xffu, replacement, 1, 0, flags);
+    mod_polygon(v, n, 0xc0u | (31u << 16), tex, gs_alpha & 0xffu, replacement, 1,
+                (effect_flags & KHDAYS_G3D_EFFECT_SKY) ? KHDAYS_G3D_SKY_DISTANCE : 0, flags);
     g.effect_key = 0; /* (one triangle's) */
 }
 

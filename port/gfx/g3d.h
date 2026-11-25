@@ -73,6 +73,8 @@ typedef struct KhdaysG3dPreInfo {
 #define KHDAYS_G3D_EFFECT_DEPTH_WRITE 0x2000000   /* writes its depth (the GS's ZBUF without ZMSK) */
 #define KHDAYS_G3D_EFFECT_DEPTH_ONLY 0x4000000    /* its depth alone, no colour (the GS's TEST 0x72001) */
 #define KHDAYS_G3D_EFFECT_NO_DEPTH_TEST 0x8000000 /* drawn whatever lies nearer (TEST 0x3000d) */
+/* (khdays_g3d_effect_polygon's `effect_flags` only) in the sky at its distance (KHDAYS_G3D_SKY_DISTANCE) */
+#define KHDAYS_G3D_EFFECT_SKY KHDAYS_G3D_SKY
 /* Its picture the 3D drawn the frame before, each corner showing it at the place its s, t give: sent as the screen's
  * 0..1 times 16384 (x left to right, y top to bottom), kept as the DS's pixel there in 16ths, as its corners are. KH2's
  * screen distortions (pppSnoMdlDttNorm and the others). Bit 9: bits 8-15 are a sky's layer only with KHDAYS_G3D_SKY. */
@@ -82,7 +84,22 @@ typedef struct KhdaysG3dPreInfo {
  * red, green and blue in bits 8-15, 16-23 and 24-31 (KH2's object fog: a weapon appearing, YS::WEAPON::appear). */
 #define KHDAYS_G3D_MOD_FLASH 0x10000000
 #define KHDAYS_G3D_CLIP_OWNER 0x40000000 /* a polygon of a model with a clip volume: drawn inside one */
+/* Fogged as KINGDOM HEARTS II fogs (khdays_g3d_mod_kh2_fog): each pixel's colour F / 255 its own and the rest the
+ * frame's KH2 fog colour before it blends, F = 255 (far - w) / (far - near) kept between the fog's min and max
+ * (kn::VU1Draw::setFogRange, setFogLimiter; the GS's fog), w its distance (runtime/display/frame_package.h kh2_fog). */
+#define KHDAYS_G3D_KH2_FOG ((int32_t)0x80000000u)
+/* Its pixels glow as KH2's glare marks them (kn::send_BG_KICK, the frame's KH2 glow: frame_package.h kh2_glow): all of
+ * them (KHDAYS_G3D_GLOW: glare 2, or a corner's vertex alpha over 0x80), or those whose replacement's texel has the
+ * alpha 255 (KHDAYS_G3D_GLOW_TEXELS: glare 3, the HD picture's alpha over 0x80, registered so). In a shadow sprite's
+ * receiver bits (character_shadow.h: 18-23), which no polygon that glows has. */
+#define KHDAYS_G3D_GLOW 0x200000
+#define KHDAYS_G3D_GLOW_TEXELS 0x400000
 #define KHDAYS_G3D_SKY_LAYER(flags) (((flags) & KHDAYS_G3D_SKY) ? ((flags) >> 8) & 0xff : 0)
+/* A sky's layer that is none: its pixels depth-tested by their distance among themselves (less or equal) and behind
+ * everything else, their depth the log of w in the depth past the layers (KH2 draws a map's sky with its own depth
+ * test, then clears the Z buffer: kn::VU1Draw::flush). 0xfc: bits 8 and 9 clear, as an effect's screen bit. */
+#define KHDAYS_G3D_SKY_DISTANCE 0xfc
+#define KHDAYS_G3D_SKY_AT_DISTANCE(flags) (KHDAYS_G3D_SKY_LAYER(flags) == KHDAYS_G3D_SKY_DISTANCE)
 #define KHDAYS_G3D_OVER_2D                                                                                             \
     0x8 /* a HUD polygon the DS shows over all its 2D (its BG0 the top layer): the one
                                   * picture puts it in front of its shapes, widescreen leaves it in place (the
@@ -290,6 +307,9 @@ typedef struct KhdaysG3dMaterial {
     int diffuse[3], ambient[3], specular[3], emission[3]; /* 5 bits each */
 } KhdaysG3dMaterial;
 void khdays_g3d_material(KhdaysG3dMaterial *out);
+/* The texture matrix now (1.0 the DS's 0x1000; its translation in 16ths of a texel), as a material's texture
+ * animation left it: applied to TEXCOORD when TEXIMAGE_PARAM's bits 30-31 are 1. */
+void khdays_g3d_texture_matrix(float out[16]);
 
 /* The colour a vertex of unit normal `n` (in the vector matrix's space) gets
  * from `m` and the lights now -- the DS's lighting (GBATEK's "Internal
@@ -329,6 +349,12 @@ int khdays_g3d_mod_cull_sides(float *kx, float *ky);
 /* The mod polygons sent from now (khdays_g3d_mod_polygon) in a colour's flash, `flash` as KHDAYS_G3D_MOD_FLASH's
  * `pltt` (bits 0-7 how much of the pixel shows, 255 all; the colour above); 0: none. */
 void khdays_g3d_mod_flash(uint32_t flash);
+
+/* The mod polygons and KH2 effect triangles sent from now fogged as KH2 fogs (KHDAYS_G3D_KH2_FOG), or not (0). */
+void khdays_g3d_mod_kh2_fog(int on);
+
+/* The mod polygons sent from now glow (KHDAYS_G3D_GLOW, KHDAYS_G3D_GLOW_TEXELS: `flags` one of them), or not (0). */
+void khdays_g3d_mod_glow(int32_t flags);
 
 /* `polygons` polygons of a mod's, of attributes `attr`, left out of the model draw: counted as made
  * without making them, so that each later polygon of the draw keeps its place (the pictures between

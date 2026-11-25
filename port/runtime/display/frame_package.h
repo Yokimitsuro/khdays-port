@@ -150,6 +150,13 @@ typedef struct KhdaysFramePackage {
      * before laid over the new at trail[0] (0: none), as a quad trail[1] x trail[2] of the view about its middle,
      * turned trail[3] radians (host/render/gpu_raster3d.c). */
     float trail[4];
+    /* KINGDOM HEARTS II's fog of a KH2 map drawn (runtime/rooms/kh2_map_fog.h), for its polygons marked
+     * KHDAYS_G3D_KH2_FOG: [0] 1 on, 2 on for every polygon of the world too (0 none), [1] near and [2] far in w's units (the DS's 0x1000 one), [3] its min and
+     * [4] its max (0..255), [5..7] its colour (0..1). Not recorded. */
+    float kh2_fog[8];
+    /* 1: KH2's glow drawn over the 3D (dk::Glow: a KH2 map drawn in an area that glows, runtime/rooms/kh2_map_fog.h).
+     * Not recorded. */
+    uint32_t kh2_glow;
     /* The bar over the command deck of a reaction command offered (ui/reaction_command.h) */
     KhdaysSequenceImage reaction_command_image;
     /* KH2's command menu in a KH2 enemy's own pictures in the deck's place (ui/reaction_command.h: Zexion's book) */

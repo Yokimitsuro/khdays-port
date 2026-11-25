@@ -9,6 +9,7 @@
 #include "../input/controls_hooks.h"
 #include "../input/input.h"
 #include "../kh2_enemies/shell.h"
+#include "../rooms/kh2_collision_cast.h"
 #include "../../host/app/host.h"
 #include "khdays_ds_symbols.h"
 
@@ -586,7 +587,11 @@ static int cast_map(CastFunction cast, KhdaysRef world, const int *from, const d
             origin[i] = from[i] + (int)lround(motion[i] * done);
             direction[i] = (int)lround(motion[i] * (1.0 - done));
         }
-        hit = cast(world, KHDAYS_REF(&params));
+        {
+            const int was = khdays_kh2_collision_scope(KHDAYS_KH2_CAST_CAMERA); /* a KH2 map's CH_ */
+            hit = cast(world, KHDAYS_REF(&params));
+            khdays_kh2_collision_scope_end(was);
+        }
         if (hit == 0) {
             return 0;
         }

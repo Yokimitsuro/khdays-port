@@ -1,0 +1,521 @@
+// A room's collision made from a KINGDOM HEARTS II map's own (kh2_collision.h, docs/KH2_MAPS.md "The collision").
+#include "kh2_collision.h"
+#include "kh2_collision_cast.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <mutex>
+#include <set>
+#include <sstream>
+
+#include "khdays/assets/days_collision_build.h"
+#include "khdays/assets/kh2_map.h"
+#include "khdays/assets/kh2_room.h"
+
+extern "C" {
+#include "../core/game_memory.h"
+#include "../core/rom.h" // khdays_mods_find
+#include "../core/session_log.h"
+}
+
+namespace khdays::kh2_collision {
+namespace {
+
+namespace kh2 = khdays::assets::kh2;
+namespace days = khdays::assets::days;
+
+constexpr float kDaysPerKh2 = 0.01F; // as the map is drawn (kh2_map.cpp)
+// A face's key: who it stops, KH2's bits (kh2::kStopsPlayer ...), or CH_'s, the camera's; or the game's alone (a gate's,
+// a wall's that opens: on and off as Days turns it)
+constexpr std::uint16_t kStops = 0xF0, kCamera = 0x100, kAlways = 0x200;
+
+std::filesystem::path u8(const std::string &path)
+{
+    return std::filesystem::path(std::u8string(path.begin(), path.end()));
+}
+
+std::vector<unsigned char> read_mod_file(const std::string &relative, std::string &path_out)
+{
+    char path[512];
+    if (!khdays_mods_find(relative.c_str(), path, static_cast<int>(sizeof(path))))
+        return {};
+    path_out = path;
+    std::ifstream in(u8(path), std::ios::binary);
+    return {(std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()};
+}
+
+// The settings: `map <file>`, `groups <mask>` (hexadecimal: the groups whose faces are kept, all when not said),
+// `wall <group> <name>` (that group's faces kept whatever `groups` says, named so: a Days gate's wall, col_wall<key>,
+// which the game turns on and off with its gate)
+struct Settings final {
+    std::string map;
+    std::uint64_t groups = ~0ULL;
+    std::map<int, std::string> walls;
+    days::Similarity fit; // `fit`: the game's room onto the map (its exits, markers; docs/KH2_MAP_ROOMS.md)
+};
+
+bool read_settings(const std::string &relative, Settings &out, std::string &path)
+{
+    const auto bytes = read_mod_file(relative, path);
+    if (bytes.empty())
+        return false;
+    std::istringstream lines(std::string(bytes.begin(), bytes.end()));
+    std::string line;
+    int number = 0;
+    while (std::getline(lines, line)) {
+        ++number;
+        if (const auto hash = line.find('#'); hash != std::string::npos)
+            line.erase(hash);
+        std::istringstream words(line);
+        std::string word, value, name;
+        if (!(words >> word))
+            continue;
+        char *end = nullptr;
+        if (word == "map" && (words >> value)) {
+            out.map = value;
+        } else if (word == "groups" && (words >> value)) {
+            out.groups = std::strtoull(value.c_str(), &end, 16);
+            if (end == value.c_str() || *end != '\0') {
+                khdays_log("kh2 collision: %s line %d: write `groups <mask>` in hexadecimal; all kept", path.c_str(),
+                           number);
+                out.groups = ~0ULL;
+            }
+        } else if (word == "fit") {
+            double scale = 0, turn = 0, x = 0, y = 0, z = 0;
+            if (words >> scale >> turn >> x >> y >> z && scale > 0.0) {
+                out.fit.scale = scale;
+                out.fit.turn = turn * 3.14159265358979323846 / 180.0;
+                out.fit.shift = {x, y, z};
+            } else {
+                khdays_log("kh2 collision: %s line %d: write `fit <scale> <turn degrees> <x> <y> <z>`; not moved",
+                           path.c_str(), number);
+            }
+        } else if (word == "wall" && (words >> value >> name)) {
+            const long g = std::strtol(value.c_str(), &end, 10);
+            if (end != value.c_str() && *end == '\0' && g >= 0 && g < 256)
+                out.walls[static_cast<int>(g)] = name;
+            else
+                khdays_log("kh2 collision: %s line %d: write `wall <group> <name>`, a group from 0 to 255",
+                           path.c_str(), number);
+        } else {
+            khdays_log("kh2 collision: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, "
+                       "`wall <group> <name>` or `fit <scale> <turn> <x> <y> <z>`",
+                       path.c_str(), number, word.c_str());
+        }
+    }
+    return true;
+}
+
+// The map's ID_ and CH_ as the triangles of a collision: each face of a group kept that stops someone
+// (kh2::days_collision_material, chosen), in the room's units, its material its name, its key who it stops (KH2's
+// bits, kCamera for CH_'s, kAlways for a wall that opens) and a floor's ground kind; a wall also from its back as the
+// studio's import makes one (room_change.cpp collision_source: within 60 degrees of upright)
+days::CollisionSource source_of(const std::vector<unsigned char> &data, const Settings &s, days::CollisionRules &rules,
+                                std::string &report)
+{
+    const auto file = kh2::read_map(data.data(), data.size());
+    if (!file.collision)
+        throw std::runtime_error("the map has no collision (entry 0x06, ID_)");
+    days::CollisionSource source;
+    std::size_t left_out = 0, hidden = 0, named = 0, camera = 0, read = 0;
+    // the places a ledge may be caught: the corners of KH2's dangle faces (dk::OctCollFile::getDanglePoint: mask
+    // 0x400, any kind, their nearest edge); every other ground is `nocatch` for Days's climb (Ov022_FindClimbTarget)
+    const auto id_faces = kh2::read_collision(data.data(), data.size(), file.entries[*file.collision].offset);
+    std::set<std::array<long, 3>> dangle_corners;
+    const auto corner_key = [](const std::array<float, 3> &c) {
+        return std::array<long, 3>{std::lround(c[0]), std::lround(c[1]), std::lround(c[2])};
+    };
+    for (const kh2::CollisionFace &f : id_faces) {
+        if ((f.surface & kh2::kSurfaceDangle) != 0)
+            for (const auto &c : f.corners)
+                dangle_corners.insert(corner_key(c));
+    }
+    std::size_t caught = 0, uncaught = 0;
+    const auto take = [&](const std::vector<kh2::CollisionFace> &faces, bool for_camera) {
+        read += faces.size();
+        for (const kh2::CollisionFace &f : faces) {
+            const auto wall_name = for_camera ? s.walls.end() : s.walls.find(f.group);
+            const bool shown = f.group < 64 && ((s.groups >> f.group) & 1U) != 0;
+            if (!shown && wall_name == s.walls.end()) {
+                ++hidden;
+                continue;
+            }
+            // (CH_'s faces stop the camera alone: dk::Octree's camera tree, taken whatever their bits)
+            kh2::CollisionFace as = f;
+            if (for_camera)
+                as.surface = kh2::kStopsPlayer | kh2::kStopsAttack | 1U; // a floor's kind: none a slide
+            std::string material = kh2::days_collision_material(as, true);
+            if (material.empty()) {
+                ++left_out;
+                continue;
+            }
+            std::uint32_t key = for_camera ? kCamera : (f.surface & kStops);
+            if (!for_camera && material.rfind("ground", 0) == 0) {
+                bool near_dangle = (f.surface & kh2::kSurfaceDangle) != 0;
+                for (const auto &c : f.corners)
+                    near_dangle = near_dangle || dangle_corners.count(corner_key(c)) != 0;
+                if (!near_dangle)
+                    material += " nocatch";
+                ++(near_dangle ? caught : uncaught);
+            }
+            if (wall_name != s.walls.end())
+                key = kAlways;
+            std::array<std::array<float, 3>, 3> t{};
+            for (std::size_t c = 0; c < 3; ++c)
+                for (std::size_t k = 0; k < 3; ++k)
+                    t[c][k] = f.corners[c][k] * kDaysPerKh2;
+            const auto add = [&](const std::array<std::array<float, 3>, 3> &tri) {
+                if (wall_name != s.walls.end()) {
+                    rules.names_by_triangle[source.triangles.size()].push_back(wall_name->second);
+                    ++named;
+                }
+                source.triangles.push_back(tri);
+                source.materials.push_back(material);
+                source.passable.push_back(0);
+                source.keys.push_back(key);
+                source.ground_kinds.push_back(for_camera ? -1 : f.color);
+                camera += for_camera ? 1U : 0U;
+            };
+            add(t);
+            const float e0[3] = {t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]};
+            const float e1[3] = {t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]};
+            const float n[3] = {e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2],
+                                e0[0] * e1[1] - e0[1] * e1[0]};
+            const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            if (material.rfind("wall", 0) == 0 && length > 0.0F && std::fabs(n[1] / length) < 0.5F)
+                add({t[0], t[2], t[1]});
+        }
+    };
+    take(id_faces, false);
+    if (file.camera_collision)
+        take(kh2::read_collision(data.data(), data.size(), file.entries[*file.camera_collision].offset), true);
+    report = std::to_string(read) + " faces: " + std::to_string(source.triangles.size()) + " triangles taken (" +
+             std::to_string(camera) + " the camera's), " + std::to_string(left_out) + " left out by their flags, " +
+             std::to_string(hidden) + " of groups not shown, " + std::to_string(named) + " named as walls that open, " +
+             std::to_string(caught) + " grounds a ledge may be caught on, " + std::to_string(uncaught) + " nocatch";
+    return source;
+}
+
+// A room made: its counts and first corners as the game holds it (Room::matches), and each face's key
+// What tells one room's collision from another's: its counts (grounds, walls, ceilings, named records: header +0x7c
+// ...) and each list's first face's first corner
+struct Print final {
+    std::array<std::uint16_t, 4> counts{};
+    std::array<std::array<std::int32_t, 3>, 3> first{};
+    bool operator==(const Print &) const = default;
+};
+
+struct Room final {
+    std::string name; // wd_<code> #<member>, for the log
+    Print print;
+    std::array<std::vector<std::uint16_t>, 3> keys;
+    days::Similarity fit; // its own frame onto the map's (settings `fit`)
+};
+
+constexpr std::array<unsigned, 3> kListAt{0xa0, 0xa4, 0xa8}; // the lists (resolved: references)
+constexpr std::array<unsigned, 3> kFaceSize{0x88, 0x84, 0x84};
+constexpr unsigned kCountsAt = 0x7c, kFaceFlags = 0x10, kFaceCorners = 0x50;
+constexpr std::uint16_t kFaceOff = 0x4000; // the walkers skip it (Ov002_SetWidgetHidden's)
+
+// `word(at)`: the collision's 32-bit word at `at` from its start (the lists' references resolved or not: `list(l)`)
+Print print_of(const std::function<std::uint16_t(unsigned)> &half, const std::function<std::int32_t(unsigned)> &word,
+               const std::function<unsigned(std::size_t)> &list)
+{
+    Print p;
+    for (std::size_t k = 0; k < 4; ++k)
+        p.counts[k] = half(kCountsAt + 2 * static_cast<unsigned>(k));
+    for (std::size_t l = 0; l < 3; ++l)
+        for (unsigned k = 0; k < 3; ++k)
+            p.first[l][k] = p.counts[l] != 0 ? word(list(l) + kFaceCorners + 4 * k) : 0;
+    return p;
+}
+
+Print print_held(KhdaysRef model)
+{
+    return print_of([&](unsigned at) { return checked_rd16(model + at); },
+                    [&](unsigned at) { return static_cast<std::int32_t>(checked_rd32(at)); },
+                    [&](std::size_t l) { return checked_rd32(model + kListAt[l]); });
+}
+
+// A room as the game holds it (Coll_ResolveModelBlobPointers's): the room it is, which faces are off for whom
+struct Held final {
+    KhdaysRef model = 0;
+    Print print;
+    const Room *room = nullptr;
+    int applied = -1; // the caster whose faces are on
+    // a face turned off for it, still off while the blob is the one we chose in (the room loaded again at the same
+    // place has every face on): list, index; -1 none
+    int off_list = -1, off_index = -1;
+};
+
+std::mutex lock;
+std::map<std::string, Room> rooms; // by name
+std::vector<Held> held;            // the rooms the game holds, by their blob
+thread_local int caster = KHDAYS_KH2_CAST_ENEMY;
+
+Room make_room(const std::string &name, const std::vector<unsigned char> &blob, const days::CollisionReport &built,
+               const days::CollisionSource &source)
+{
+    Room r;
+    r.name = name;
+    const auto s32 = [&](unsigned at) {
+        return at + 4 <= blob.size() ? static_cast<std::int32_t>(blob[at] | (blob[at + 1] << 8) | (blob[at + 2] << 16) |
+                                                                 (static_cast<std::uint32_t>(blob[at + 3]) << 24))
+                                     : 0;
+    };
+    r.print = print_of([&](unsigned at) { return static_cast<std::uint16_t>(blob[at] | (blob[at + 1] << 8)); }, s32,
+                       [&](std::size_t l) { return static_cast<unsigned>(s32(kListAt[l])); }); // (offsets on disk)
+    for (std::size_t l = 0; l < 3; ++l) {
+        for (const auto &triangles : built.face_triangles[l]) {
+            // one of the original's (a gate's, a wall's that opens) the game's alone
+            std::uint16_t key = triangles.empty() ? kAlways : 0;
+            for (const std::size_t t : triangles)
+                key = static_cast<std::uint16_t>(key | (t < source.keys.size() ? source.keys[t] : kAlways));
+            r.keys[l].push_back(key);
+        }
+    }
+    return r;
+}
+
+// The room `model` is (a blob the game holds: one of ours, else none), found again when its print changes
+Held *find_held(KhdaysRef model)
+{
+    const Print now = print_held(model);
+    for (Held &h : held) {
+        if (h.model == model && h.print == now)
+            return &h;
+    }
+    std::erase_if(held, [&](const Held &h) { return h.model == model; });
+    Held h;
+    h.model = model;
+    h.print = now;
+    for (const auto &[name, room] : rooms) {
+        if (room.print == now && room.keys[0].size() == now.counts[0] && room.keys[1].size() == now.counts[1] &&
+            room.keys[2].size() == now.counts[2]) {
+            h.room = &room;
+            khdays_log("kh2 collision: %s held at 0x%08x: its faces chosen by who casts", name.c_str(), model);
+            break;
+        }
+    }
+    if (held.size() > 32)
+        held.erase(held.begin());
+    held.push_back(h);
+    return &held.back();
+}
+
+bool stops(std::uint16_t key, int who)
+{
+    if ((key & kAlways) != 0)
+        return true;
+    switch (who) {
+    case KHDAYS_KH2_CAST_PLAYER: return (key & kh2::kStopsPlayer) != 0;
+    case KHDAYS_KH2_CAST_ATTACK: return (key & kh2::kStopsAttack) != 0;
+    case KHDAYS_KH2_CAST_CAMERA: return (key & kCamera) != 0;
+    default: return (key & kh2::kStopsEnemy) != 0;
+    }
+}
+
+} // namespace
+
+namespace {
+std::map<std::string, std::map<std::size_t, days::Similarity>> made_fits; // by world, member
+} // namespace
+
+std::map<std::size_t, days::Similarity> fits(const std::string &code)
+{
+    std::lock_guard<std::mutex> hold(lock);
+    const auto found = made_fits.find(code);
+    return found == made_fits.end() ? std::map<std::size_t, days::Similarity>{} : found->second;
+}
+
+std::map<std::size_t, std::vector<unsigned char>>
+replacements(const std::string &code, std::size_t members,
+             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked)
+{
+    std::map<std::size_t, std::vector<unsigned char>> out;
+    for (std::size_t m = 1; m < members; ++m) {
+        Settings s;
+        std::string path;
+        const std::string relative = "graphics/mi/wd/wd_" + code + "#" + std::to_string(m) + "/collision.kh2map.txt";
+        if (!read_settings(relative, s, path))
+            continue;
+        if (s.map.empty()) {
+            khdays_log("kh2 collision: %s names no map; write `map kh2map/<name>.map`; the game's collision kept",
+                       path.c_str());
+            continue;
+        }
+        std::string map_path;
+        const auto data = read_mod_file(s.map, map_path);
+        if (data.empty()) {
+            khdays_log("kh2 collision: %s (from %s) not found in the mods: run the HD tool; the game's collision "
+                       "kept",
+                       s.map.c_str(), path.c_str());
+            continue;
+        }
+        try {
+            days::RoomCollision original, made;
+            std::string why, report;
+            if (!days::parse_collision(unpacked(m), &original, &why))
+                throw std::runtime_error("the game's collision #" + std::to_string(m) + " cannot be read: " + why);
+            // the game's exits, walls that open and markers where they stand on the map
+            days::transform_collision(&original, s.fit);
+            days::CollisionRules rules;
+            const days::CollisionSource source = source_of(data, s, rules, report);
+            days::CollisionReport built;
+            if (!days::build_collision(source, original, rules, &made, &built, &why))
+                throw std::runtime_error(why);
+            out[m] = days::write_collision(made);
+            {
+                const std::string name = "wd_" + code + " #" + std::to_string(m);
+                Room room = make_room(name, out[m], built, source);
+                room.fit = s.fit;
+                std::lock_guard<std::mutex> hold(lock);
+                held.clear(); // (its Room's address may move)
+                rooms[name] = std::move(room);
+                if (!s.fit.identity())
+                    made_fits[code][m] = s.fit;
+            }
+            khdays_log("kh2 collision: wd_%s #%zu made from %s (%s): %zu grounds, %zu walls, %zu ceilings, %zu "
+                       "bytes",
+                       code.c_str(), m, s.map.c_str(), report.c_str(), built.faces[0], built.faces[1], built.faces[2],
+                       out[m].size());
+            for (const days::RoomWarning &w : built.warnings)
+                khdays_log("kh2 collision: wd_%s #%zu: %s", code.c_str(), m, days::warning_text(w).c_str());
+        } catch (const std::exception &e) {
+            khdays_log("kh2 collision: wd_%s #%zu not made from %s (%s); the game's collision kept", code.c_str(), m,
+                       s.map.c_str(), e.what());
+        }
+    }
+    return out;
+}
+
+} // namespace khdays::kh2_collision
+
+namespace kc = khdays::kh2_collision;
+
+extern "C" int khdays_kh2_collision_scope(int who)
+{
+    const int was = kc::caster;
+    kc::caster = who;
+    return was;
+}
+
+extern "C" void khdays_kh2_collision_scope_end(int previous)
+{
+    kc::caster = previous;
+}
+
+extern "C" void khdays_kh2_collision_model_ref(KhdaysRef model)
+{
+    if (model == 0 || !khdays_game_ram(model))
+        return;
+    const int who = kc::caster;
+    std::lock_guard<std::mutex> hold(kc::lock);
+    if (kc::rooms.empty())
+        return;
+    kc::Held *h = kc::find_held(model);
+    if (h->room == nullptr)
+        return;
+    if (h->applied == who) {
+        if (h->off_list < 0)
+            return;
+        const KhdaysRef off =
+            checked_rd32(model + kc::kListAt[static_cast<std::size_t>(h->off_list)]) +
+            static_cast<unsigned>(h->off_index) * kc::kFaceSize[static_cast<std::size_t>(h->off_list)] + kc::kFaceFlags;
+        if ((checked_rd16(off) & kc::kFaceOff) != 0)
+            return;
+    }
+    h->off_list = h->off_index = -1;
+    for (std::size_t l = 0; l < 3; ++l) {
+        const KhdaysRef list = checked_rd32(model + kc::kListAt[l]);
+        const auto &keys = h->room->keys[l];
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            if ((keys[i] & kc::kAlways) != 0)
+                continue;
+            const KhdaysRef flags = list + static_cast<unsigned>(i) * kc::kFaceSize[l] + kc::kFaceFlags;
+            if (!khdays_game_ram(flags))
+                break;
+            const unsigned was = rd16(flags);
+            const unsigned now = kc::stops(keys[i], who) ? (was & ~unsigned{kc::kFaceOff}) : (was | kc::kFaceOff);
+            if (now != was)
+                wr16(flags, now);
+            if ((now & kc::kFaceOff) != 0 && h->off_list < 0) {
+                h->off_list = static_cast<int>(l);
+                h->off_index = static_cast<int>(i);
+            }
+        }
+    }
+    h->applied = who;
+}
+
+extern "C" int khdays_kh2_collision_face_stops(KhdaysRef model, KhdaysRef face, int who)
+{
+    if (model == 0 || !khdays_game_ram(model))
+        return -1;
+    std::lock_guard<std::mutex> hold(kc::lock);
+    if (kc::rooms.empty())
+        return -1;
+    const kc::Held *h = kc::find_held(model);
+    if (h->room == nullptr)
+        return -1;
+    for (std::size_t l = 0; l < 3; ++l) {
+        const KhdaysRef list = checked_rd32(model + kc::kListAt[l]);
+        const auto &keys = h->room->keys[l];
+        if (face < list || face >= list + static_cast<unsigned>(keys.size()) * kc::kFaceSize[l])
+            continue;
+        const std::uint16_t key = keys[(face - list) / kc::kFaceSize[l]];
+        return (key & kc::kAlways) != 0 ? -1 : kc::stops(key, who) ? 1 : 0;
+    }
+    return -1;
+}
+
+extern "C" int khdays_kh2_collision_world_fit(KhdaysRef world, double out[5])
+{
+    if (world == 0 || !khdays_game_ram(world + 4))
+        return 0;
+    const KhdaysRef models = rd32(world + 4);
+    if (models == 0 || !khdays_game_ram(models))
+        return 0;
+    const KhdaysRef model = rd32(models);
+    if (model == 0 || !khdays_game_ram(model))
+        return 0;
+    std::lock_guard<std::mutex> hold(kc::lock);
+    if (kc::rooms.empty())
+        return 0;
+    const kc::Held *h = kc::find_held(model);
+    if (h->room == nullptr || h->room->fit.identity())
+        return 0;
+    const auto &f = h->room->fit;
+    out[0] = f.scale;
+    out[1] = f.turn;
+    out[2] = f.shift[0];
+    out[3] = f.shift[1];
+    out[4] = f.shift[2];
+    return 1;
+}
+
+extern "C" void khdays_kh2_collision_cast_ref(KhdaysRef world)
+{
+    if (world == 0 || !khdays_game_ram(world + 4))
+        return;
+    const KhdaysRef models = rd32(world + 4);
+    if (models != 0 && khdays_game_ram(models))
+        khdays_kh2_collision_model_ref(rd32(models));
+}
+
+extern "C" void khdays_kh2_collision_cast(void *world)
+{
+    if (world != nullptr)
+        khdays_kh2_collision_cast_ref(KHDAYS_REF(world));
+}
+
+extern "C" void khdays_kh2_collision_model(void *model)
+{
+    if (model != nullptr)
+        khdays_kh2_collision_model_ref(KHDAYS_REF(model));
+}

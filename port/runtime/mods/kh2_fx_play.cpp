@@ -164,7 +164,7 @@ std::string common_file(const std::string &relative)
     return relative.rfind("kh1fx/", 0) == 0 ? kKh1Common : kCommon;
 }
 
-std::unique_ptr<Effects> Effects::load(const std::string &relative, const char *log, std::string &why)
+std::unique_ptr<Effects> Effects::load(const std::string &relative, const char *log, std::string &why, int page_offset)
 {
     const auto bytes = read_mod_file(relative.c_str(), why);
     const std::string common_name = common_file(relative);
@@ -175,6 +175,7 @@ std::unique_ptr<Effects> Effects::load(const std::string &relative, const char *
         auto e = std::unique_ptr<Effects>(new Effects());
         e->relative_ = relative;
         e->stem_ = stem_of(relative);
+        e->page_offset_ = page_offset;
         e->common_file_ = common_name;
         e->log_ = log;
         const std::uint8_t *pax = bytes.data();
@@ -222,7 +223,7 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bo
     // the HD pages (khdays::kh2_effects::hd_numbers): the file's block's, then the resident ones, numbered apart
     std::vector<std::pair<khdays::kh2_effects::HdNumber, std::string>> hd_pages;
     for (const auto &h : khdays::kh2_effects::hd_numbers(file, block))
-        hd_pages.emplace_back(h, stem_ + "/-" + std::to_string(h.number) + ".dds");
+        hd_pages.emplace_back(h, stem_ + "/-" + std::to_string(h.number + page_offset_) + ".dds");
     for (const auto &h : khdays::kh2_effects::hd_numbers({&common_.pictures}, 0))
         hd_pages.emplace_back(h, stem_of(common_file_) + "/-" + std::to_string(h.number) + ".dds");
     char name[160];

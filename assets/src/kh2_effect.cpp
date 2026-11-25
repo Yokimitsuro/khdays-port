@@ -405,8 +405,11 @@ std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::s
             EffectElement e = entries[std::size_t(entry - numbers.begin())];
             e.has_record = true;
             e.id = r.u16(at + 2);
+            e.group = r.u8(at + 4);
             e.bone = r.u16(at + 6);
+            e.category = r.u32(at + 8) | (std::uint64_t(r.u32(at + 0xc)) << 32);
             e.flags = r.u32(at + 0x10);
+            e.start_wait = r.f32(at + 0x14);
             for (std::size_t j = 0; j < 3; ++j) {
                 e.translate[j] = r.f32(at + 0x1c + 4 * j);
                 e.rotate[j] = r.f32(at + 0x28 + 4 * j);

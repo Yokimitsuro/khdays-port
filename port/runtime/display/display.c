@@ -6,6 +6,7 @@
 #include "frame_package.h"
 #include "field_wipe.h"
 #include "../kh2_enemies/shell.h"
+#include "../rooms/kh2_map_fog.h"
 #include "../../gfx/describe.h"
 #include "gfx_check.h"
 #include "../../gpu/gpu2d.h"
@@ -1208,6 +1209,10 @@ static void begin_package(KhdaysFramePackage *p, u32 frame, int want, int captur
     if (!khdays_kh2_enemies_screen_trail(p->trail)) {
         memset(p->trail, 0, sizeof(p->trail));
     }
+    if (!khdays_kh2_map_fog(p->kh2_fog)) {
+        memset(p->kh2_fog, 0, sizeof(p->kh2_fog));
+    }
+    p->kh2_glow = (uint32_t)khdays_kh2_map_glow();
     if (want & KHDAYS_WANT_SITUATION) {
         /* the one-screen picture's inputs: a few of the game's bytes */
         khdays_situation_take(&p->situation, frame);

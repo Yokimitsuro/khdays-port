@@ -1,4 +1,4 @@
-#include "core/rooms/room_collision.h"
+#include "khdays/assets/days_collision_build.h"
 
 #include <algorithm>
 #include <cctype>
@@ -11,7 +11,7 @@
 #include <set>
 #include <tuple>
 
-namespace studio {
+namespace khdays::assets::days {
 
 namespace {
 
@@ -328,10 +328,6 @@ std::string compare_walks(const RoomCollision& a, const RoomCollision& b) {
     return {};
 }
 
-}  // namespace studio
-
-namespace studio {
-
 namespace {
 
 using Vec3d = std::array<double, 3>;
@@ -448,6 +444,44 @@ bool near_face(const RoomFace& f, const Vec3d& p) {
 
 }  // namespace
 
+std::array<double, 3> Similarity::apply(const std::array<double, 3>& p) const {
+    const double c = std::cos(turn), s = std::sin(turn);
+    return {scale * (c * p[0] + s * p[2]) + shift[0], scale * p[1] + shift[1],
+            scale * (-s * p[0] + c * p[2]) + shift[2]};
+}
+
+std::int32_t Similarity::apply_facing(std::int32_t facing) const {
+    // a way (sin h, cos h) turned: (sin (h + turn), cos (h + turn))
+    const double steps = turn / (2.0 * 3.14159265358979323846) * 65536.0;
+    return static_cast<std::int32_t>((static_cast<std::int64_t>(facing) + std::llround(steps)) & 0xffff) |
+           (facing & ~0xffff);
+}
+
+void transform_collision(RoomCollision* c, const Similarity& f) {
+    if (c == nullptr || f.identity())
+        return;
+    const auto moved = [&](const std::array<std::int32_t, 3>& v) {
+        const auto p = f.apply({v[0] / 4096.0, v[1] / 4096.0, v[2] / 4096.0});
+        return std::array<std::int32_t, 3>{static_cast<std::int32_t>(std::lround(p[0] * 4096.0)),
+                                           static_cast<std::int32_t>(std::lround(p[1] * 4096.0)),
+                                           static_cast<std::int32_t>(std::lround(p[2] * 4096.0))};
+    };
+    for (int l = 0; l < 3; ++l) {
+        for (RoomFace& face : c->faces[static_cast<std::size_t>(l)]) {
+            for (std::size_t k = 0; k < face.corners && k < face.v.size(); ++k)
+                face.v[k] = moved(face.v[k]);
+            face.bounds = bounds_of(face);
+            compute_planes(l, &face);
+        }
+    }
+    auto m = markers(*c);
+    for (Marker& marker : m) {
+        marker.place = moved(marker.place);
+        marker.extra = f.apply_facing(marker.extra);
+    }
+    set_markers(c, m);
+}
+
 void compute_planes(int list, RoomFace* f) {
     (void)list;
     f->planes.fill(0);
@@ -488,6 +522,8 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         int list = kWall;
         std::vector<std::string> names;
         std::size_t index = 0;
+        std::uint32_t key = 0;
+        int kind = -1;
     };
     std::vector<Tri> tris;
     std::map<std::string, std::vector<std::string>> tags_of;  // tags_in_name's, by material
@@ -498,6 +534,8 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         }
         Tri tri;
         tri.index = t;
+        tri.key = t < source.keys.size() ? source.keys[t] : 0;
+        tri.kind = t < source.ground_kinds.size() ? source.ground_kinds[t] : -1;
         for (std::size_t k = 0; k < 3; ++k) {
             if (!weld(source.triangles[t][k], &tri.id[k]))
                 return fail("triangle " + std::to_string(t) + " lies too far for the game's numbers");
@@ -559,7 +597,8 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
             if (across == by_edge.end())
                 continue;
             for (const std::size_t u : across->second) {
-                if (used[u] || tris[u].list != a.list || tris[u].names != a.names)
+                if (used[u] || tris[u].list != a.list || tris[u].names != a.names || tris[u].key != a.key ||
+                    tris[u].kind != a.kind)
                     continue;
                 if (dot(tris[u].unit, a.unit) < 1.0 - 1e-9)
                     continue;
@@ -629,7 +668,7 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         for (std::size_t k = 0; k < others.size(); ++k)
             f.slots[1 + k] = static_cast<std::uint8_t>(others[k]);
         if (list == kGround) {
-            // slot 3 and the last word: the nearest original ground's (not read)
+            // slot 3 and the last word: the nearest original ground's (not read), the kind the source's if given
             const Vec3d mid = {(static_cast<double>(f.bounds[0]) + f.bounds[2]) / 2, static_cast<double>(f.v[0][1]),
                                (static_cast<double>(f.bounds[1]) + f.bounds[3]) / 2};
             double best = -1;
@@ -643,6 +682,8 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
                     f.extra = g.extra;
                 }
             }
+            if (tri.kind >= 0)
+                f.slots[3] = static_cast<std::uint8_t>(tri.kind);
         }
         compute_planes(list, &f);
         c.faces[static_cast<std::size_t>(list)].push_back(f);
@@ -909,4 +950,4 @@ std::string check_collision(const RoomCollision& built, const RoomCollision& ori
     return {};
 }
 
-}  // namespace studio
+}  // namespace khdays::assets::days
