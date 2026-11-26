@@ -805,7 +805,7 @@ static void dump(const std::string &world, const std::vector<unsigned char> &out
 }
 
 bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned char> &source,
-                        std::vector<unsigned char> &out, const KhdaysGameFiles &game)
+                        std::vector<unsigned char> &out, const KhdaysGameFiles &game, bool kh2_maps)
 {
     if (game_path == "UI/btl/mapchr.p2")
         return merge_pictures(source, out);
@@ -821,15 +821,19 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     if (!read_p2(source, &p))
         return false;
     // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are
-    const auto collisions =
-        khdays::kh2_collision::replacements(world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); });
+    const auto collisions = kh2_maps ? khdays::kh2_collision::replacements(
+                                           world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); })
+                                     : std::map<std::size_t, std::vector<unsigned char>>{};
     for (const auto &[member, bytes] : collisions) {
         p.entries[member] = khdays::assets::lz11_literals(bytes);
         p.descs[member] = static_cast<unsigned>(p.entries[member].size()) | 0x80000000u;
     }
     // the rooms whose collision a fitted one is (a record's +3: its collision member): their places moved onto the
     // map as the game reads them (kh2_placements.h)
-    if (const auto fitted = khdays::kh2_collision::fits(world); !fitted.empty()) {
+    std::map<std::size_t, khdays::assets::days::Similarity> fitted;
+    if (kh2_maps)
+        fitted = khdays::kh2_collision::fits(world);
+    if (!fitted.empty()) {
         const std::vector<unsigned char> rooms_table = unpacked(p, 0);
         const unsigned room_count = rooms_table.empty() ? 0u : rooms_table[0];
         for (unsigned r = 0; r < room_count && 8 + 4 * r <= rooms_table.size(); ++r) {
@@ -904,7 +908,8 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     p.entries[0] = std::move(made);
     p.descs[0] = static_cast<unsigned>(p.entries[0].size()); // written unpacked
     out = write_p2(p);
-    dump(world, out);
+    if (kh2_maps)
+        dump(world, out);
     return true;
 }
 

@@ -15,6 +15,7 @@ extern "C" {
 }
 #include "../menus/saveworld.h"
 #include "../rooms/added.h"
+#include "../rooms/kh2_maps_switch.h"
 
 #include "khdays/assets/message.h" // lz_decompress
 #include "khdays/vfs/filesystem.h"
@@ -116,6 +117,11 @@ struct GameFile {
     fs::path path; // resolved through the VFS
     u32 size;
     std::vector<u8> bytes; // the port's wording of a file (text_patches.h), served from memory
+    // a world's archive whose rooms KH2's maps stand in for: the same without them (rooms/kh2_maps_switch.h), both
+    // padded to one size; which one is served is chosen as the game starts reading it (at 0: the game loads a world's
+    // archive whole into its buffer, assumed so for any read from its start)
+    std::vector<u8> without_kh2_maps;
+    int serving_kh2_maps = -1;
 };
 std::vector<GameFile> files;
 std::vector<std::string> game_paths; // by file id: the FNT's name, or _unnamed/file_NNNNN.bin
@@ -249,8 +255,17 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
     case SYSTEM_BLOB: std::memcpy(out, blobs[r.index].bytes.data() + at, size); return;
     case FAT: std::memcpy(out, fat.data() + at, size); return;
     case GAME_FILE: {
-        if (!files[r.index].bytes.empty()) {
-            std::memcpy(out, files[r.index].bytes.data() + at, size);
+        GameFile &g = files[r.index];
+        if (!g.without_kh2_maps.empty()) {
+            if (at == 0 || g.serving_kh2_maps < 0) {
+                g.serving_kh2_maps = khdays_kh2_maps_wanted();
+                khdays_kh2_maps_served(g.serving_kh2_maps);
+            }
+            std::memcpy(out, (g.serving_kh2_maps != 0 ? g.bytes : g.without_kh2_maps).data() + at, size);
+            return;
+        }
+        if (!g.bytes.empty()) {
+            std::memcpy(out, g.bytes.data() + at, size);
             return;
         }
         OpenFile &f = handle(reader, r.index);
@@ -275,7 +290,8 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
 
 // A world's archive, the map pictures or a language's map chains with what the rooms the mods add put in them and a
 // replaced world's rooms' own heights (runtime/rooms/added.h) into `out`; false when they change nothing.
-static bool added_rooms(const std::string &game_path, const fs::path &source, std::vector<u8> &out)
+static bool added_rooms(const std::string &game_path, const fs::path &source, std::vector<u8> &out,
+                        bool kh2_maps = true)
 {
     khdays_rooms_load();
     std::ifstream in(source, std::ios::binary);
@@ -296,11 +312,12 @@ static bool added_rooms(const std::string &game_path, const fs::path &source, st
         }
         return b;
     };
-    if (khdays_rooms_merge(game_path, bytes, out, game))
-        return true;
-    if (raised)
-        out = std::move(bytes);
-    return raised;
+    if (!khdays_rooms_merge(game_path, bytes, out, game, kh2_maps)) {
+        if (kh2_maps && !raised)
+            return false;
+        out = std::move(bytes); // the game's own, its heights raised (and as `without_kh2_maps`)
+    }
+    return true;
 }
 
 // The VFS reads the mods on as the game started, in the list's order (runtime/mods/list.h).
@@ -407,8 +424,19 @@ extern "C" int khdays_rom_init(void)
             const u32 bytes = static_cast<u32>(worded.size());
             files[id] = {*path, bytes, std::move(worded)};
         } else if (khdays_rooms_serves(game_path) && added_rooms(game_path, *path, worded)) {
-            const u32 bytes = static_cast<u32>(worded.size()); // the mods' rooms put after the world's own, their maps
-            files[id] = {*path, bytes, std::move(worded)};
+            // the mods' rooms put after the world's own, their maps; a world's again without KH2's maps when they
+            // change it (rooms/kh2_maps_switch.h), the two padded to one size for the FAT
+            std::vector<u8> without;
+            if (game_path.rfind("mi/wd/wd_", 0) == 0 && added_rooms(game_path, *path, without, false) &&
+                without != worded) {
+                const std::size_t longest = std::max(worded.size(), without.size());
+                worded.resize(longest, 0);
+                without.resize(longest, 0);
+            } else {
+                without.clear();
+            }
+            const u32 bytes = static_cast<u32>(worded.size());
+            files[id] = {*path, bytes, std::move(worded), std::move(without)};
             if (game_path.rfind("mi/wd/wd_", 0) == 0)
                 khdays_origin_want(); // their models named from the start, drawn as the mods' (models.cpp)
         } else {

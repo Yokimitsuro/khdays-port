@@ -35,6 +35,7 @@ extern "C" {
 #include "../mods/textures.h"     // khdays_textures_add_info
 #include "../scripts/game_link.h" // khdays_link_frame
 }
+#include "kh2_maps_switch.h"
 
 namespace khdays::kh2_map {
 namespace {
@@ -298,11 +299,11 @@ std::unique_ptr<Map> read_settings(const std::string &name)
     return map;
 }
 
-// A picture of the map registered as a texture the port draws (textures.h), its smaller copies made. The HD pictures
-// keep the PS2's alpha (0x80 opaque) and KH2's PC build doubles it as it draws (Axa::GX::GXDevice::
-// setTextureAlphaDoubleEnable, off only for the glare's pass): each texel's alpha doubled, up to 255. For the opaque
-// pass its texels then solid or gone as KH2's alpha test there leaves them (TEST 0x5010d: As greater than 16 of 128,
-// As the doubled texel's / 255 times the vertices' `vertex_alpha`); for the alpha pass (`vertex_alpha` 0) blended.
+// A picture of the map registered as a texture the port draws (textures.h), its smaller copies made. The PC's HD
+// pictures hold full-range alpha (tt08's: every opaque one 255 throughout, not the PS2's 0x80), so a texel's alpha is
+// used as it is (the PS3 build's setTextureAlphaDoubleEnable is for PS2-range pictures). For the opaque pass its
+// texels then solid or gone as KH2's alpha test there leaves them (TEST 0x5010d: As greater than 16 of 128, As the
+// texel's / 255 times the vertices' `vertex_alpha`); for the alpha pass (`vertex_alpha` 0) blended.
 // -1 when it cannot be had.
 // `mark` (KH2's glare 3: kn::send_BG_KICK marks the texels whose HD alpha is over 0x80): those texels drawn take the
 // alpha 255, the others drawn 254 at most (as solid), for the glow's shader (g3d_polygon.hlsli glow_at).
@@ -316,8 +317,8 @@ int register_picture(const std::string &key, const khdays::assets::DecodedTextur
         return -1;
     std::memcpy(texels, picture.rgba.data(), bytes);
     for (std::size_t i = 3; i < bytes; i += 4) {
-        const int raw = texels[i], doubled = std::min(255, 2 * raw);
-        int a = vertex_alpha <= 0 ? doubled : doubled * vertex_alpha > 16 * 255 ? 255 : 0;
+        const int raw = texels[i];
+        int a = vertex_alpha <= 0 ? raw : raw * vertex_alpha > 16 * 255 ? 255 : 0;
         if (mark)
             a = raw > 0x80 ? (a > 0 ? 255 : 0) : std::min(a, 254);
         texels[i] = static_cast<std::uint8_t>(a);
@@ -1042,7 +1043,8 @@ bool light(float rgb[3])
 
 bool claims(const char *file, u32 offset)
 {
-    if (file == nullptr)
+    // the world's archive served without the maps (off in the settings, a multiplayer session): the game's rooms
+    if (file == nullptr || !khdays_kh2_maps_live())
         return false;
     const std::string key = key_of(file, offset);
     auto it = maps.find(key);

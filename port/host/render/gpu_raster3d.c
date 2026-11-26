@@ -52,8 +52,8 @@ typedef struct FxaaParams {
 } FxaaParams;
 
 typedef struct GlowParams {
-    uint32_t width, height, qwidth, qheight, mode, fine;
-    int32_t dx, dy;
+    uint32_t width, height, qwidth, qheight, mode, fine, axis, unused;
+    float at, from, to, unused2;
 } GlowParams;
 
 typedef struct TrailParams {
@@ -132,6 +132,10 @@ static int spare_scale, spare_columns;
 static SDL_Texture *spare_wrapped;
 static SDL_Renderer *spare_wrapped_for;
 static int hud_apart, drawing_hud;
+/* KH2's glow with the HUD drawn after it, as KH2 draws its HUD (dk::Camera::createSingleCameraTask: dk::Glow::Task at
+ * 65000, the HUD later): 1 the list's world drawn and the glow laid over it, 2 its HUD's polygons drawn over that; 0
+ * the list drawn whole */
+static int glow_phase;
 static SDL_GPUTexture *hud_color3d, *hud_attr3d;
 static int hud_columns;
 static uint32_t *tile_list;
@@ -1160,14 +1164,12 @@ static int lay_trail(SDL_GPUCommandBuffer *cmd, int w, int h, const float t[4])
 }
 
 /* One step of KH2's glow (glow3d.hlsl `mode`): `from` read, `to` written, the colour read and (mode 2) written. */
-static void glow_step(SDL_GPUCommandBuffer *cmd, GlowParams *gp, Uint32 mode, int from, int to, int dx, int dy)
+static void glow_step(SDL_GPUCommandBuffer *cmd, GlowParams *gp, Uint32 mode, int from, int to)
 {
     SDL_GPUStorageTextureReadWriteBinding io[3];
     SDL_GPUComputePass *pass;
     const Uint32 w = mode == 2u ? gp->width : gp->qwidth, h = mode == 2u ? gp->height : gp->qheight;
     gp->mode = mode;
-    gp->dx = dx;
-    gp->dy = dy;
     SDL_zeroa(io);
     io[0].texture = color3d;
     io[1].texture = glow_tex[from];
@@ -1179,13 +1181,17 @@ static void glow_step(SDL_GPUCommandBuffer *cmd, GlowParams *gp, Uint32 mode, in
     SDL_EndGPUComputePass(pass);
 }
 
-/* KH2's glow over the colour (dk::Glow::update; glow3d.hlsl): its marked pixels taken into a quarter of the size,
- * blurred by six rounds shifted 1, 1, 2, 2, 3 and 3 texels (KH2's sizes; their signs taken in turn, not followed one
- * by one), once across and once down each, and added back. 0 when its targets cannot be made. */
+/* KH2's glow over the colour (dk::Glow::update; glow3d.hlsl): its marked pixels taken into a picture a quarter of the
+ * colour's size (DRAW_WIDTH_3D / 4 by DRAW_HEIGHT_3D / 4, the render buffer's: Axa::MyApp::onResize), blurred by six
+ * rounds across and down and added back. Each round's sprite moved by KH2's table (`moves`: x, the UV's start and end)
+ * times half its MagicScale (Axa::GX::GXDevice::setSafeScale, the GS's 512 x 416 fitted to the height), cut to 1/16.
+ * docs/KH2_MAPS.md. 0 when its targets cannot be made. */
 static int lay_glow(SDL_GPUCommandBuffer *cmd, int w, int h)
 {
-    static const int shifts[6] = {1, -1, 2, -2, 3, -3};
-    const int qw = (w + 3) / 4, qh = (h + 3) / 4;
+    static const float moves[6][3] = {{1, 0, -1}, {-1, 1, 0}, {2, 0, -2}, {-2, 2, 0}, {0, 0, -3}, {0, 3, 0}};
+    /* SAFE_SCALE (0.93) times EVENT_ZOOM (1) in the PS3 build's data; KH2's x scale is the 4:3 width over 512 */
+    const float safe = 0.93f, half_x = 0.5f * safe * (float)h / 384.0f, half_y = 0.5f * safe * (float)h / 416.0f;
+    const int qw = w / 4 > 0 ? w / 4 : 1, qh = h / 4 > 0 ? h / 4 : 1;
     GlowParams gp;
     if (glow_tex[0] == NULL || glow_width != qw || glow_height != qh) {
         for (int k = 0; k < 2; ++k) {
@@ -1205,12 +1211,18 @@ static int lay_glow(SDL_GPUCommandBuffer *cmd, int w, int h)
     gp.qwidth = (uint32_t)qw;
     gp.qheight = (uint32_t)qh;
     gp.fine = (uint32_t)fine;
-    glow_step(cmd, &gp, 0u, 1, 0, 0, 0);
+    glow_step(cmd, &gp, 0u, 1, 0);
     for (int r = 0; r < 6; ++r) {
-        glow_step(cmd, &gp, 1u, 0, 1, shifts[r], 0);
-        glow_step(cmd, &gp, 1u, 1, 0, 0, shifts[r]);
+        /* KH2 moves the sprite by x's offset down as well as across, both scaled by its x scale (as it does) */
+        gp.at = truncf(16.0f * moves[r][0] * half_x) / 16.0f;
+        gp.from = truncf(16.0f * moves[r][1] * half_y) / 16.0f;
+        gp.to = truncf(16.0f * moves[r][2] * half_y) / 16.0f;
+        gp.axis = 0u;
+        glow_step(cmd, &gp, 1u, 0, 1);
+        gp.axis = 1u;
+        glow_step(cmd, &gp, 1u, 1, 0);
     }
-    glow_step(cmd, &gp, 2u, 0, 1, 0, 0);
+    glow_step(cmd, &gp, 2u, 0, 1);
     return 1;
 }
 
@@ -1488,9 +1500,13 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     if (device == NULL || !scratch_ok || !targets(scale, columns)) {
         return 0;
     }
+    /* the HUD's pass (drawn apart, or over the world after KH2's glow) */
+    const int hud_pass = drawing_hud || glow_phase == 2;
+    /* the card's rasterizer not in the pass after the glow: raster3d.hlsl resumes from the targets as they are */
+    const int use_native = native && glow_phase != 2;
     KhdaysG3dList layered;
-    if (hud_apart) {
-        if (!layer_of(list, drawing_hud, &layered)) {
+    if (hud_apart || glow_phase != 0) {
+        if (!layer_of(list, hud_pass, &layered)) {
             SDL_SetError("out of memory for the HUD's polygons");
             return 0;
         }
@@ -1515,7 +1531,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
             return 0;
         }
     }
-    if (hud_apart && drawing_hud) { /* the HUD's pass: no world under it for a shadow to fall on */
+    if ((hud_apart && drawing_hud) || glow_phase == 2) { /* the HUD's pass: no shadow falls on it */
         shadow_groups = 0;
         shadows_ready = 1;
     } else {
@@ -1551,8 +1567,8 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     memcpy(frame.kh2_fog, p->kh2_fog, sizeof(frame.kh2_fog));
     /* KH2's screen distortions: they show the list before's 3D (kept after a list that has them); on a list whose
      * before had none, or another size, they are left out (the shaders' smooth bit 2 clear) */
-    const int distorting = !drawing_hud && has_screen_effect(list);
-    if (!drawing_hud) {
+    const int distorting = !hud_pass && has_screen_effect(list);
+    if (!hud_pass) {
         ++lists_drawn;
     }
     const int previous_ready =
@@ -1566,7 +1582,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         frame.clear_color &= ~(0x1fu << 16 | 0x8000u);
         frame.disp3dcnt &= ~0x4000u;
     }
-    if (native) {
+    if (use_native) {
         drawn_natively = khdays_native3d_count(list, hidden_flags());
         if (!khdays_native3d_prepare(list, drawn_natively, hidden_flags(), &frame, &corner_bytes)) {
             fprintf(stderr, "host: the card's rasterizer cannot draw the 3D (%s): raster3d.hlsl draws it\n",
@@ -1577,7 +1593,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
             corner_bytes = 0;
         }
     }
-    rest = !native || drawn_natively < list->npolys;
+    rest = !use_native || drawn_natively < list->npolys;
     if (rest) {
         entries = build_tiles(list, vertices, tiles_x, origin_x, drawn_natively);
         if (entries == 0) {
@@ -1699,7 +1715,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         SDL_EndGPUCopyPass(copy);
     }
     draw_shadows(cmd, list);
-    if (native) {
+    if (use_native) {
         khdays_native3d_draw(cmd, &frame, polys, verts, vram, khdays_gpu_hd_buffer(), previous, color3d, attr3d);
     }
     if (rest) {
@@ -1724,7 +1740,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         rp.npolys = (uint32_t)list->npolys;
         rp.nverts = (uint32_t)list->nverts;
         rp.entries = entries;
-        rp.resume = (uint32_t)native;
+        rp.resume = (uint32_t)(use_native || glow_phase == 2);
         {
             Recent *r = &recent[recent_next++ % SDL_arraysize(recent)];
             r->frame = p->frame;
@@ -1743,9 +1759,9 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         memcpy(rp.kh2_fog, p->kh2_fog, sizeof(rp.kh2_fog));
         SDL_zeroa(out);
         out[0].texture = color3d;
-        out[0].cycle = !native; /* resumed: what the native 3D drew stays */
+        out[0].cycle = !rp.resume; /* resumed: what the native 3D (or the world before the glow) drew stays */
         out[1].texture = attr3d;
-        out[1].cycle = !native;
+        out[1].cycle = !rp.resume;
         pass = SDL_BeginGPUComputePass(cmd, out, 2, NULL, 0);
         SDL_BindGPUComputePipeline(pass, raster);
         SDL_BindGPUComputeStorageBuffers(pass, 0, in, 8);
@@ -1757,13 +1773,13 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         keep_picture(cmd, w, h);
     }
     /* the antialiasing: the 3D's edges smoothed before anything reads it (the HUD drawn apart left sharp) */
-    if (fxaa_on && fxaa != NULL && !drawing_hud && !smooth_edges(cmd, w, h)) {
+    if (fxaa_on && fxaa != NULL && !hud_pass && !smooth_edges(cmd, w, h)) {
         fprintf(stderr, "host: no texture for the antialiasing at %dx%d (%s): drawn without it\n", w, h,
                 SDL_GetError());
         fxaa_on = 0;
     }
     /* a KH2 enemy's screen trail over the field's 3D (not the HUD drawn apart); none: the next one starts afresh */
-    if (!drawing_hud) {
+    if (!hud_pass) {
         if (p->trail[0] > 0.0f && trail != NULL) {
             if (!lay_trail(cmd, w, h, p->trail)) {
                 fprintf(stderr, "host: no texture for the screen trail at %dx%d (%s): drawn without it\n", w, h,
@@ -1840,12 +1856,38 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     return 1;
 }
 
+/* Whether the list is drawn in two (glow_phase): KH2's glow on, its pass made, the HUD not drawn apart already, and
+ * HUD polygons in the list */
+static int glow_splits(const KhdaysFramePackage *p)
+{
+    const KhdaysG3dList *list = list_instead != NULL ? list_instead : &p->list3d;
+    if (p->kh2_glow == 0 || glow == NULL || hud_apart) {
+        return 0;
+    }
+    for (int i = 0; i < list->npolys; ++i) {
+        if (list->polys[i].flags & KHDAYS_G3D_HUD) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int draw(const KhdaysFramePackage *p, int scale, int texture_smoothing, int compose_too)
 {
     int r;
     draw_started = khdays_phase_start();
     draw_submit_at = 0;
-    r = draw_body(p, scale, texture_smoothing, compose_too);
+    if (glow_splits(p)) {
+        glow_phase = 1; /* the world, the glow over it, not composed yet */
+        r = draw_body(p, scale, texture_smoothing, 0);
+        glow_phase = 2; /* the HUD over it, then composed */
+        if (r) {
+            r = draw_body(p, scale, texture_smoothing, compose_too);
+        }
+        glow_phase = 0;
+    } else {
+        r = draw_body(p, scale, texture_smoothing, compose_too);
+    }
     if (draw_submit_at != 0) {
         khdays_phase_end(KHDAYS_PHASE_RENDER_SUBMIT, draw_submit_at);
     } else {

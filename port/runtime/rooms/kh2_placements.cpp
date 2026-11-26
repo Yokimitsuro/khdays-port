@@ -19,6 +19,7 @@ extern "C" {
 #include "../core/rom.h"
 #include "../core/session_log.h"
 #include "kh2_collision_cast.h"
+#include "kh2_maps_switch.h"
 int khdays_room_slot(int room);         // rooms/slots.c
 KhdaysRef GetTrackEntryBase(int index); // a slot's ModelGroup (gEntityMgr + 4 + index * 8)
 int Ov022_GetEntryField66(int peer);    // a player's slot
@@ -73,6 +74,9 @@ bool room_fit(int room, days::Similarity &out, int world = -1)
         return false;
     if (world < 0 && slot_fit(khdays_room_slot(room), out))
         return true;
+    // the world's table: the held world's as its archive was served, a world still to load's as it will be
+    if (world < 0 ? !khdays_kh2_maps_live() : !khdays_kh2_maps_wanted())
+        return false;
     if (world < 0)
         world = world_held;
     if (world < 0 || world >= static_cast<int>(std::size(kWorlds)))

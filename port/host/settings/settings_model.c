@@ -54,7 +54,7 @@ static int add_screen_choice(int value)
         const int room = screen_room > 0 ? screen_room * 2 : 16;
         const char **c = (const char **)SDL_realloc((void *)screen_choices, sizeof(*c) * (size_t)room);
         int *v = c != NULL ? (int *)SDL_realloc(screen_values, sizeof(*v) * (size_t)room) : NULL;
-        char (*n)[32] = v != NULL ? (char (*)[32])SDL_realloc(screen_names, sizeof(*n) * (size_t)room) : NULL;
+        char(*n)[32] = v != NULL ? (char(*)[32])SDL_realloc(screen_names, sizeof(*n) * (size_t)room) : NULL;
         if (c != NULL)
             screen_choices = c;
         if (v != NULL)
@@ -415,6 +415,8 @@ static void build_enhancements(Builder *b, KhdaysProfile *w)
                khdays_text(TXT_HUD_KH2_MODELS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_CORRIDORS, TXT_HUD_CORRIDORS, &e->hud[KHDAYS_OPT_CORRIDORS], 1,
                khdays_text(TXT_HUD_CORRIDORS_NOTE));
+    add_switch(b, KHDAYS_SET_HUD_KH2_MAPS, TXT_HUD_KH2_MAPS, &e->hud[KHDAYS_OPT_KH2_MAPS], 1,
+               khdays_text(TXT_HUD_KH2_MAPS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_REACTION_COMMANDS, TXT_HUD_REACTION_COMMANDS, &e->hud[KHDAYS_OPT_REACTION_COMMANDS], 1,
                khdays_text(TXT_HUD_REACTION_COMMANDS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_PAUSE_TARGET, TXT_HUD_PAUSE_TARGET, &e->hud[KHDAYS_OPT_PAUSE_TARGET], 1,

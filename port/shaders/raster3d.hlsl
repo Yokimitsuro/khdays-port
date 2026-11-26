@@ -350,7 +350,10 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         px.translucent = 1u;
         px.fog &= ds_fog_bit(p);
         px.over2d = ((uint)p.flags >> 3) & 1u;
-        px.glow |= glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
+        // KH2's glare mark: each polygon drawn here its own (a HUD piece, a character, a Days effect over a glowing
+        // pixel no longer taken into the glow), as the native renderer's flags target replaces it; KH2's effects
+        // (plot_effect) leave it
+        px.glow = glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
     } else {
         px.r = r;
         px.g = gg;
@@ -362,7 +365,7 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         px.fog = ds_fog_bit(p);
         px.edge = edge;
         px.over2d = ((uint)p.flags >> 3) & 1u;
-        px.glow |= glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
+        px.glow = glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
     }
 }
 

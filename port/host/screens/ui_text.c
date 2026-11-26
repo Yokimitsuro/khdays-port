@@ -81,6 +81,22 @@ static const char *const texts[TXT_COUNT][5] = {
     [TXT_HUD_PRIZES] = {"KH2 prizes and chests", "Prix et coffres de KH2", "Preise und Truhen aus KH2",
                         "Premi e forzieri di KH2", "Premios y cofres de KH2"},
     [TXT_HUD_KH2_MODELS] = {"KH2 models", "Modèles de KH2", "Modelle aus KH2", "Modelli di KH2", "Modelos de KH2"},
+    [TXT_HUD_KH2_MAPS] = {"KH2 maps", "Cartes de KH2", "Karten aus KH2", "Mappe di KH2", "Mapas de KH2"},
+    [TXT_HUD_KH2_MAPS_NOTE] =
+        {"KH2's maps in place of Days' rooms -- drawn, walked and placed as KH2's -- made by the HD PACK from your "
+         "1.5+2.5. Off shows Days' own. Always off in multiplayer. Applies from the next area.",
+         "Les cartes de KH2 à la place des salles de Days -- affichées, parcourues et placées comme celles de KH2 -- "
+         "créées par le HD PACK depuis votre 1.5+2.5. Désactivé, celles de Days sont affichées. Toujours désactivé en "
+         "multijoueur. S’applique à partir de la zone suivante.",
+         "Karten aus KH2 anstelle der Räume von Days -- gezeichnet, begehbar und platziert wie in KH2 -- vom HD PACK "
+         "aus deiner 1.5+2.5 erstellt. Aus zeigt die von Days. Im Mehrspielermodus immer aus. Gilt ab dem nächsten "
+         "Gebiet.",
+         "Le mappe di KH2 al posto delle stanze di Days -- disegnate, percorse e disposte come in KH2 -- create "
+         "dall’HD PACK dalla tua 1.5+2.5. Disattivato mostra quelle di Days. Sempre disattivato in multigiocatore. Si "
+         "applica dalla zona successiva.",
+         "Los mapas de KH2 en lugar de las salas de Days -- dibujados, recorridos y colocados como en KH2 -- hechos "
+         "por el HD PACK desde tu 1.5+2.5. Desactivado muestra las de Days. Siempre desactivado en multijugador. Se "
+         "aplica desde la siguiente zona."},
     [TXT_HUD_CORRIDORS] = {"KH2 Dark Corridors", "Couloirs des Ténèbres de KH2", "Korridore der Finsternis aus KH2",
                            "Corridoi Oscuri di KH2", "Pasillos Oscuros de KH2"},
     [TXT_HUD_CORRIDORS_NOTE] =
@@ -677,7 +693,7 @@ static const char *const texts[TXT_COUNT][5] = {
          "Culling: lo que de los modelos de un mod (sus salas, sus personajes) queda fuera de la vista se descarta "
          "antes de dibujarlo, así los mapas grandes van mucho más rápido. Desactivado lo dibuja todo, para "
          "comparar."},
-    [TXT_VIDEO_DUMP] ={"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
+    [TXT_VIDEO_DUMP] = {"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
                         "Volcar gráficos"},
     [TXT_VIDEO_DUMP_NOTE] = {"Writes every texture and graphic shown to saves/dump, and the colours each 2D sheet is "
                              "drawn with, to make replacements.",

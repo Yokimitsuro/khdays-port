@@ -41,6 +41,20 @@ group 3). tt08's group 3 is the barred shutter (x -21.0..-18.0, z -15.9, its fra
 draws its own closed (`#7`, gate 0's kind-4 part; room 6's link row 0 has flags 0005, the gate enabled). The two maps do not line up exactly: Days's shutter, the same doorway,
 stands at x -25.2..-21.6, z -19.0: Days built the room 1.169 times the map, and its own places move onto the map by the collision settings' `fit` ([KH2_MAP_ROOMS.md](KH2_MAP_ROOMS.md)).
 
+## On and off
+
+The settings' Enhancements > KH2 maps (`[enhancements] kh2_maps`, on by default) turns the maps on or off. They
+are always off in a multiplayer session (`khdays_net_in_session`): a copy without the maps would stand, collide and
+find its places in another room's shape than the others. The map's draw, its collision and the room's places moved
+onto it have to change together, and the collision is part of the world's archive that the ROM image is made with
+(`core/rom.cpp`, `rooms/added.cpp`). So a world archive whose rooms a map changes is made twice, with and without
+the maps (`khdays_rooms_merge`'s `kh2_maps`), and both are padded to one size so the FAT stays as it is. Which one
+is served is chosen when the game starts reading it (`khdays_kh2_maps_wanted`), and that choice is latched
+(`rooms/kh2_maps_switch.c`, `khdays_kh2_maps_live`) for the draw (`kh2_map::claims`) and the places
+(`kh2_placements` `room_fit`). The collision follows by itself: without the maps, no loaded collision matches a
+made room. A change therefore applies from the next area. Multiplayer is off for now; maps shared by every copy of
+a room are for later.
+
 ## The map's parts
 
 A map is a BAR. Entries by type (`kEntry...` in `kh2_map.h`):
@@ -120,9 +134,10 @@ sky 1 is (tt08 has one).
 
 ## Alpha, scrolling and glow
 
-The remaster's HD pictures keep the PS2's alpha (0x80 opaque); KH2's PC build doubles it as it draws
-(`Axa::GX::GXDevice::setTextureAlphaDoubleEnable`, turned off only for the glare's pass), so the port doubles each
-texel's alpha (up to 255) before the passes' rules above. A packet's UV scroll (`kn::UVScrollWork::play`: its speed
+The PC's HD pictures hold full-range alpha: in tt08 every opaque picture is 255 throughout, DXT5 and
+uncompressed alike, not the PS2's 0x80. The port takes a texel's alpha as it is before the passes' rules above. It
+had doubled it, after the PS3 build's `Axa::GX::GXDevice::setTextureAlphaDoubleEnable` (for PS2-range pictures).
+That made the half-transparent pictures far thicker: 37% of the clouds' texels (SK0's -134) went solid. A packet's UV scroll (`kn::UVScrollWork::play`: its speed
 added to an accumulator each tick, `getUValueF`: `(acc * cw / tw) >> 16 & 0xfff` over 4096 of the whole texture)
 moves the texture's used region once each 2^28 of it, a KH2 tick (60 a second). KH2 draws its background in its
 vertex colours, the room material's lighting not taken, modulated (the picture times the vertex colour over 0x80): the
@@ -139,13 +154,39 @@ GREATER 0x80, the alpha not doubled). Whatever the glare, a triangle with a corn
 too: the PC build sorts a packet's triangles into four vertex buffers by that and by culling (`kn::mergeVB`, strip
 vertex and the two before it), and `kn::checkPolygonData` marks buffers 2 and 3 (stencil REPLACE 1) as it draws them.
 The skies are drawn the same way: tt08's sky glows by its three opaque packets of vertex alpha 0xff (152 of its 374
-triangles; the sun among them), its background by two (22 triangles). `dk::Glow::update` then takes the marked pixels' colours
-into a quarter of the size, blurs them by six rounds of a copy laid half over itself shifted 1, 2 and 3 texels (ALPHA
-0x4000000064), across and down, and adds the result over the frame (0x8000000068: Cs + Cd). The port marks such
+triangles; the sun among them), its background by two (22 triangles). `dk::Glow::update` (PS3 HD build, its
+`GXDevice` calls; `dk::Glow::init`'s rects hold the same numbers) then:
+
+- copies the marked pixels into render target 1 (cleared to 0; stencil EQUAL 1) and draws that a quarter the size,
+  `DRAW_WIDTH_3D / 4` by `DRAW_HEIGHT_3D / 4`. `DRAW_WIDTH_3D` is the render buffer's width in pixels
+  (`Axa::MyApp::onResize`: `AppInterface` +0xc, the buffer; +4 is the window), not the GS's 512. The sprite's UV starts
+  at 0 and its XY half a pixel in (`drawSPRT_NOHOSEI` adds 8/16 to XY only), and every texture is read bilinearly
+  (`RSXDeviceImpl::flushContext`: filter 0x02062000; `GSDevice::setTEX1` does nothing), so each texel is the average
+  of the four source pixels at 4i - 1 and 4i.
+- blurs it by six rounds, each across and then down, ping-ponging targets 1 and 2. Each step is a plain copy, then
+  the source drawn again over it at ALPHA 0x4000000064 (FIX 0x40: half and half). That second sprite starts at XY
+  offset `x` (the length along the axis unchanged) and reads UVs from `u0` to the length plus `u1`. The table
+  (`x`, `u0`, `u1`) is (1, 0, -1), (-1, 1, 0), (2, 0, -2), (-2, 2, 0), (0, 0, -3), (0, 3, 0), times 16 and times half
+  the MagicScale (x times its x, the UVs times its y), truncated to 1/16 of a pixel. Down uses the same numbers, its
+  `x` scaled by the x scale too. So rounds 1 to 4 move by about 2|x| GS pixels and stretch a little, and rounds 5
+  and 6 only stretch, by 0 at one edge up to 3 at the other. The MagicScale is the GS's 512 x 416 fitted to the
+  buffer's height (`setSafeScale`, kind 0: x = height x 4/3 / 512, y = height / 416), times `SAFE_SCALE` (0.93 in
+  the PS3 build's data) times `EVENT_ZOOM` (1).
+- adds target 1 over the frame (0x8000000068: Cs + Cd), its UV from half a texel to the quarter's size across the
+  whole frame. The `drawSPRT` correction (`_adjustSPRT`) is not followed; it differs by under a texel.
+
+The port does the same on its own 3D (`lay_glow`): a quarter of the colour's size, the same table and scales, with
+`SAFE_SCALE` taken as 0.93 (the PC build's value is not checked). Edge texels clamp; KH2's read past the quarter of
+target 1 into what the copy left there. The port marks such
 polygons (`KHDAYS_G3D_GLOW` for a glare-2 picture's or a bright triangle's, skies too, `KHDAYS_G3D_GLOW_TEXELS`: a
 glare-3 picture registered with alpha 255 on the texels over 0x80 and 254 on its other solid ones; flag bits 21 and 22,
-a shadow sprite's receiver bits otherwise), keeps the mark in bit 30 of the 3D's colour (both renderers) and runs
-`glow3d.hlsl` after the 3D (`gpu_raster3d.c` `lay_glow`) when the frame's `kh2_glow` is set. tt08: its three lamp
+a shadow sprite's receiver bits otherwise), keeps the mark in bit 30 of the 3D's colour (both renderers: each polygon
+drawn sets it to its own, so a HUD piece, a character or a Days effect over a glowing pixel is not taken into the glow;
+KH2's effects leave it, as KH2 draws them before its glow: `ryj::EFFECT::DrawTask` 60001, `dk::Glow::Task` 65000,
+`dk::Camera::createSingleCameraTask`, its HUD after) and runs
+`glow3d.hlsl` after the 3D (`gpu_raster3d.c` `lay_glow`) when the frame's `kh2_glow` is set. Days's HUD pieces drawn
+in 3D (the heart counter) are drawn after it, as KH2 draws its HUD: the list drawn in two (`glow_phase`), its world
+and the glow, then its HUD polygons over them by `raster3d.hlsl` resuming from the targets (FXAA on the world alone). tt08: its three lamp
 pictures (-2, -45, -56) glare 3, 155 glare 1, two 0.
 
 ### Specular

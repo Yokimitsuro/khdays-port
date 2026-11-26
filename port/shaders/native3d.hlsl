@@ -179,7 +179,7 @@ Targets ps_main(Corner i)
         o.fog = float4((float)fog, 0.0f, 0.0f, opaque || fog == 0u ? 1.0f : 0.0f);
         o.opaque = float4((float)id / 255.0f, (float)edge, 0.0f, opaque ? 1.0f : 0.0f);
         o.flags = float4(opaque ? 0.0f : 1.0f, (float)(((uint)p.flags >> 3) & 1u), (float)glow_at(p, st.x, st.y),
-                         (float)c.w / 31.0f); // (b: KH2's glare marks it, kept by the blend's MAX)
+                         (float)c.w / 31.0f); // (b: KH2's glare marks it; replaced as drawn, the alpha alone MAX)
     }
     return o;
 }
