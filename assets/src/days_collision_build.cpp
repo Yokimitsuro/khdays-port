@@ -732,6 +732,21 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         if (any)
             r.warnings.push_back({RoomWarning::name_kept, {name}});
     }
+    // the original's faces asked for, kept as the game has them
+    for (const auto& [l, i] : rules.keep_faces) {
+        if (l < 0 || l > 2 || i >= original.faces[static_cast<std::size_t>(l)].size())
+            return fail("a face kept that the room does not have");
+        const RoomFace& f = original.faces[static_cast<std::size_t>(l)][i];
+        bool copied = false;
+        for (const auto& g : c.faces[static_cast<std::size_t>(l)])
+            copied = copied || (g.v == f.v && g.slots == f.slots);
+        if (copied)
+            continue;
+        RoomFace g = f;
+        g.flags = static_cast<std::uint16_t>(g.flags & ~0x8000u);
+        c.faces[static_cast<std::size_t>(l)].push_back(g);
+        sources[static_cast<std::size_t>(l)].push_back({});
+    }
     // the markers moved
     if (!rules.markers.empty()) {
         auto list = markers(c);

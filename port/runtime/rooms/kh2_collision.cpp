@@ -55,13 +55,45 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 
 // The settings: `map <file>`, `groups <mask>` (hexadecimal: the groups whose faces are kept, all when not said),
 // `wall <group> <name>` (that group's faces kept whatever `groups` says, named so: a Days gate's wall, col_wall<key>,
-// which the game turns on and off with its gate)
+// which the game turns on and off with its gate), `keep <name> <x0> <z0> <x1> <z1>` (the game's faces naming it whose
+// corners lie in that box, the room's own units, kept beside the map's: what the map lacks)
+struct Keep final {
+    std::string name;
+    double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+};
 struct Settings final {
     std::string map;
     std::uint64_t groups = ~0ULL;
     std::map<int, std::string> walls;
+    std::vector<Keep> keeps;
     days::Similarity fit; // `fit`: the game's room onto the map (its exits, markers; docs/KH2_MAP_ROOMS.md)
 };
+
+// The game's faces each `keep` asks for (before the fit moves them: the box is in the room's own units)
+std::set<std::pair<int, std::size_t>> kept_faces(const days::RoomCollision &c, const std::vector<Keep> &keeps)
+{
+    std::set<std::pair<int, std::size_t>> out;
+    for (const Keep &k : keeps) {
+        const double x0 = std::min(k.x0, k.x1) * 4096.0, x1 = std::max(k.x0, k.x1) * 4096.0;
+        const double z0 = std::min(k.z0, k.z1) * 4096.0, z1 = std::max(k.z0, k.z1) * 4096.0;
+        for (int l = 0; l < 3; ++l) {
+            const auto &faces = c.faces[static_cast<std::size_t>(l)];
+            for (std::size_t i = 0; i < faces.size(); ++i) {
+                const days::RoomFace &f = faces[i];
+                bool names = false;
+                for (std::size_t p = 0; p < 4; ++p)
+                    names = names || (days::slot_names(l, p) && f.slots[p] < c.named.size() &&
+                                      c.named[f.slots[p]].text() == k.name);
+                bool inside = names && f.corners > 0;
+                for (std::size_t j = 0; inside && j < f.corners && j < 4; ++j)
+                    inside = f.v[j][0] >= x0 && f.v[j][0] <= x1 && f.v[j][2] >= z0 && f.v[j][2] <= z1;
+                if (inside)
+                    out.insert({l, i});
+            }
+        }
+    }
+    return out;
+}
 
 bool read_settings(const std::string &relative, Settings &out, std::string &path)
 {
@@ -106,9 +138,17 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
             else
                 khdays_log("kh2 collision: %s line %d: write `wall <group> <name>`, a group from 0 to 255",
                            path.c_str(), number);
+        } else if (word == "keep") {
+            Keep k;
+            if (words >> k.name >> k.x0 >> k.z0 >> k.x1 >> k.z1)
+                out.keeps.push_back(k);
+            else
+                khdays_log("kh2 collision: %s line %d: write `keep <name> <x0> <z0> <x1> <z1>` (the room's units); "
+                           "none kept",
+                           path.c_str(), number);
         } else {
             khdays_log("kh2 collision: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, "
-                       "`wall <group> <name>` or `fit <scale> <turn> <x> <y> <z>`",
+                       "`wall <group> <name>`, `keep <name> <x0> <z0> <x1> <z1>` or `fit <scale> <turn> <x> <y> <z>`",
                        path.c_str(), number, word.c_str());
         }
     }
@@ -452,8 +492,9 @@ replacements(const std::string &code, std::size_t members,
             if (!days::parse_collision(unpacked(m), &original, &why))
                 throw std::runtime_error("the game's collision #" + std::to_string(m) + " cannot be read: " + why);
             // the game's exits, walls that open and markers where they stand on the map
-            days::transform_collision(&original, s.fit);
             days::CollisionRules rules;
+            rules.keep_faces = kept_faces(original, s.keeps);
+            days::transform_collision(&original, s.fit);
             const days::CollisionSource source = source_of(data, s, rules, report);
             days::CollisionReport built;
             if (!days::build_collision(source, original, rules, &made, &built, &why))

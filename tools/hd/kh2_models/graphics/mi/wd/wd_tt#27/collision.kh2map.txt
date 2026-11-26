@@ -1,0 +1,12 @@
+# Twilight Town's Sandlot collision, its second room's (mi/wd/wd_tt #27, room 7's) made again from KINGDOM HEARTS II's
+# tt08 as room 6's is (wd_tt#24/collision.kh2map.txt): its groups as the map's drawn (0x67), the shutter's (group 3)
+# named the room's col_wall, which Days keeps on here (the room's link rows turn gate 0 off:
+# Ov002_ConfigureGateFromPeerRow). Room 7's markers and exits are room 6's, so room 6's fit (tools/hd/kh2_room_fit.py
+# measures #27 within 0.02 units of it: median distance 0.23).
+map kh2map/tt08.map
+groups 67
+wall 3 col_wall
+fit 0.855548 -0.158 0.3582 -0.0450 0.2865
+# The room's own invisible fence, kept: six `nohit` walls (x -27.53..-15.22, z -11.35..6.34) shutting off the west
+# pocket with exit gate01 and its arrival points; nothing drawn there, nothing of tt08's in its place.
+keep nohit -27.6 -11.4 -15.2 6.4

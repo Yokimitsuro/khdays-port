@@ -71,6 +71,9 @@ struct CollisionRules {
     // the original's gates and walls that open which no new face takes are
     // kept where the game had them (their faces copied), but these
     std::set<std::string> drop_original;
+    // the original's faces (list 0 grounds, 1 walls, 2 ceilings; index) kept as the game has them beside the new ones:
+    // what the new model lacks (an invisible fence of the room's own)
+    std::set<std::pair<int, std::size_t>> keep_faces;
     // placement markers moved: by name, x, y, z (20.12) and the facing word
     std::map<std::string, std::array<std::int32_t, 4>> markers;
 };

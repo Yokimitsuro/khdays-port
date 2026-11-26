@@ -42,6 +42,7 @@ namespace {
 
 namespace kh2 = khdays::assets::kh2;
 using Mat = std::array<float, 16>; // column-major, as khdays_g3d_matrices gives them
+constexpr Mat kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
 constexpr float kDaysPerKh2 = 0.01F;        // KH2's units at Days's: a room rebuilt from a map is its own size so
 constexpr float kScrollUnit = 268435456.0F; // UVSC: 2^28 the used region a KH2 tick (kn::UVScrollWork)
@@ -120,6 +121,10 @@ struct PiecePlace final {
 
 struct Map final {
     bool hide = false; // `hide`: nothing drawn in this model's place
+    // `room_frame <scale> <turn> <x> <y> <z>`: the room left where the game has it (its collision, its places), the map
+    // drawn moved into its frame by this fit (the room's frame onto the map's) undone: a room only over the map
+    bool room_framed = false;
+    std::array<double, 5> room_frame{1.0, 0.0, 0.0, 0.0, 0.0};
     bool glow = false; // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
     std::unordered_map<int, int> glare; // each HD picture's glare (kh2map/<name>/assets.txt)
     // `group <n>`: while a KH2 map is drawn, this model is not drawn, the map's group n shown while the game draws it
@@ -170,9 +175,11 @@ unsigned map_frame = 0;
 std::array<unsigned, 64> group_frame{};
 std::array<bool, 64> group_linked{};
 Mat position{}, projection{};
-// the map drawn last and its room model's matrices (the room's units to the view), for the light colours
+// the map drawn last, for the light colours: its room's units into the world (draw_to_world) as its draw began and as
+// the map was drawn
 const Map *lit_map = nullptr;
-Mat room_view{};
+Mat begun_world{}, room_world{};
+int last_light = -1;                  // the colour last given (each change said with KHDAYS_TRACE_KH2_LIGHT)
 std::vector<std::uint32_t> ik_seen;   // (ik_ray's)
 constexpr float kColorCell = 1000.0F; // KH2 units
 
@@ -253,6 +260,16 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             map->glow = true;
         } else if (word == "hide") {
             map->hide = true;
+        } else if (word == "room_frame") {
+            std::array<double, 5> f{};
+            if (words >> f[0] >> f[1] >> f[2] >> f[3] >> f[4] && f[0] > 0.0) {
+                map->room_frame = f;
+                map->room_framed = true;
+            } else {
+                khdays_log("kh2 map: %s line %d: write `room_frame <scale> <turn degrees> <x> <y> <z>`; the map "
+                           "drawn unmoved",
+                           path.c_str(), number);
+            }
         } else if (word == "group" && (words >> value)) {
             char *end = nullptr;
             const long n = std::strtol(value.c_str(), &end, 10);
@@ -284,9 +301,9 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                            path.c_str(), number),
                     map->groups = ~0ULL;
         } else {
-            khdays_log(
-                "kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide` or `group <n>`",
-                path.c_str(), number, word.c_str());
+            khdays_log("kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide`, `group <n>` "
+                       "or `room_frame <scale> <turn> <x> <y> <z>`",
+                       path.c_str(), number, word.c_str());
         }
     }
     if (map->group >= 0)
@@ -1016,29 +1033,106 @@ bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, st
     return true;
 }
 
+Mat affine_inverse(const Mat &m);
+Mat draw_to_world();
+
 bool light(float rgb[3])
 {
     const unsigned now = khdays_link_frame();
     if (lit_map == nullptr || lit_map->color_faces.empty() || map_frame == 0 || now - map_frame > 1U)
         return false;
-    float view[16], vector[16], proj[16];
-    khdays_g3d_matrices(view, vector, proj);
-    // the model's origin in the room's units: the map's room matrix undone (its 3 x 3 inverted)
-    const Mat &m = room_view;
-    const float o[3] = {view[12] - m[12], view[13] - m[13], view[14] - m[14]};
-    const float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
-    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    if (std::fabs(det) < 1e-12F)
-        return false;
-    const float x = ((e * i - f * h) * o[0] - (b * i - c * h) * o[1] + (b * f - c * e) * o[2]) / det;
-    const float y = (-(d * i - f * g) * o[0] + (a * i - c * g) * o[1] - (a * f - c * d) * o[2]) / det;
-    const float z = ((d * h - e * g) * o[0] - (a * h - b * g) * o[1] + (a * e - b * d) * o[2]) / det;
+    // the model's origin in the room's units: into the world as its draw places it (an enemy's FlushP has its camera
+    // and base in the projection: its position matrix alone is no view), then the room's place there undone
+    Mat place{}, vector{}, proj{};
+    khdays_g3d_matrices(place.data(), vector.data(), proj.data());
+    const Mat world = mul(draw_to_world(), place);
+    const Mat back = affine_inverse(room_world);
+    const auto at = [&](int r) {
+        return back[r] * world[12] + back[4 + r] * world[13] + back[8 + r] * world[14] + back[12 + r];
+    };
+    const float x = at(0), y = at(1), z = at(2);
     // from half a metre over its feet (a Days model stands on its origin), in the map's model axes
     const int index = color_index_at(*lit_map, {x / kDaysPerKh2, y / kDaysPerKh2 + 50.0F, z / kDaysPerKh2});
+    // KHDAYS_TRACE_KH2_LIGHT: each change of the colour given (its first 200), where the model was taken to stand
+    static const bool trace = std::getenv("KHDAYS_TRACE_KH2_LIGHT") != nullptr;
+    static int said = 0;
+    if (trace && index != last_light && said < 200) {
+        ++said;
+        khdays_log("kh2 map: light colour %d for a model at %.2f %.2f %.2f (the map's units)", index,
+                   static_cast<double>(x), static_cast<double>(y), static_cast<double>(z));
+    }
+    last_light = index;
     const kh2::Rgba &color = lit_map->color.on_colors[static_cast<std::size_t>(index)];
     for (int k = 0; k < 3; ++k)
         rgb[k] = static_cast<float>(color[static_cast<std::size_t>(k)]) / 128.0F;
     return true;
+}
+
+// A fit's matrix (column vectors): p' = s Ry(turn) p + t, x' = cos x + sin z, z' = -sin x + cos z (days::Similarity)
+Mat fit_matrix(const std::array<double, 5> &f)
+{
+    const double a = f[1] * 3.14159265358979323846 / 180.0;
+    const auto s = static_cast<float>(f[0]), c = static_cast<float>(std::cos(a)), n = static_cast<float>(std::sin(a));
+    Mat m{};
+    m[0] = s * c;
+    m[2] = -s * n;
+    m[5] = s;
+    m[8] = s * n;
+    m[10] = s * c;
+    m[12] = static_cast<float>(f[2]);
+    m[13] = static_cast<float>(f[3]);
+    m[14] = static_cast<float>(f[4]);
+    m[15] = 1.0F;
+    return m;
+}
+
+// The space the draw now going on places its position matrix in, into the world (models.cpp draw_space's): after
+// Flush the position started at camera x base, after FlushP at identity with camera and base in the projection, after
+// Gfx_ApplyBaseTransform at the model's place in the world
+Mat draw_to_world()
+{
+    float base[16], camera[16];
+    const int flushed = khdays_g3d_base(base);
+    if (khdays_g3d_camera_in_projection() != 0)
+        return kIdentity;
+    if (flushed == 2) {
+        Mat m{};
+        std::copy(base, base + 16, m.begin());
+        return m;
+    }
+    if (khdays_g3d_camera(camera) == 0)
+        return kIdentity;
+    Mat c{};
+    std::copy(camera, camera + 16, c.begin());
+    return affine_inverse(c);
+}
+
+// An affine matrix's inverse (column vectors)
+Mat affine_inverse(const Mat &m)
+{
+    const auto at = [&](int r, int c) { return m[static_cast<std::size_t>(c * 4 + r)]; };
+    const float det = at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) -
+                      at(0, 1) * (at(1, 0) * at(2, 2) - at(1, 2) * at(2, 0)) +
+                      at(0, 2) * (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0));
+    Mat out{};
+    if (det == 0.0F)
+        return out;
+    const auto put = [&](int r, int c, float v) { out[static_cast<std::size_t>(c * 4 + r)] = v / det; };
+    put(0, 0, at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1));
+    put(0, 1, at(0, 2) * at(2, 1) - at(0, 1) * at(2, 2));
+    put(0, 2, at(0, 1) * at(1, 2) - at(0, 2) * at(1, 1));
+    put(1, 0, at(1, 2) * at(2, 0) - at(1, 0) * at(2, 2));
+    put(1, 1, at(0, 0) * at(2, 2) - at(0, 2) * at(2, 0));
+    put(1, 2, at(0, 2) * at(1, 0) - at(0, 0) * at(1, 2));
+    put(2, 0, at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0));
+    put(2, 1, at(0, 1) * at(2, 0) - at(0, 0) * at(2, 1));
+    put(2, 2, at(0, 0) * at(1, 1) - at(0, 1) * at(1, 0));
+    for (int r = 0; r < 3; ++r)
+        out[static_cast<std::size_t>(12 + r)] =
+            -(out[static_cast<std::size_t>(r)] * m[12] + out[static_cast<std::size_t>(4 + r)] * m[13] +
+              out[static_cast<std::size_t>(8 + r)] * m[14]);
+    out[15] = 1.0F;
+    return out;
 }
 
 bool claims(const char *file, u32 offset)
@@ -1073,6 +1167,10 @@ void begin(const char *file, u32 offset)
         drawing->closed_now = false;
     float vector[16];
     khdays_g3d_matrices(position.data(), vector, projection.data());
+    // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone
+    if (drawing != nullptr && drawing->room_framed)
+        position = mul(position, affine_inverse(fit_matrix(drawing->room_frame)));
+    begun_world = mul(draw_to_world(), position);
 }
 
 void shape(const KhdaysG3dMaterial &material)
@@ -1113,7 +1211,7 @@ void end(const KhdaysG3dMaterial &material)
     const unsigned now = khdays_link_frame();
     map_frame = now;
     lit_map = map;
-    room_view = position;
+    room_world = begun_world;
     // a `group` model's group shown while the game draws that model (its settings read when it first does: a group
     // linked so must be left out of the map's `groups`), each change said in the session log
     std::uint64_t groups = map->groups;

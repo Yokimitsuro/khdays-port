@@ -43,7 +43,19 @@ fit <scale> <turn degrees> <x> <y> <z>
 ```
 
 Nothing else is needed: the port finds the rooms whose collision that member is (a room record's +3 in the world's
-entry 0) as it serves the world, and moves everything below. A settings-only change needs no rebuild.
+entry 0) as it serves the world, and moves everything below. A settings-only change needs no rebuild. A room whose
+collision has something the map lacks (room 7's invisible fence, docs/KH2_MAPS.md) keeps those faces of the game's
+with `keep <name> <x0> <z0> <x1> <z1>` (the faces naming it wholly in that box, the room's own units), moved by the
+fit as the exits are.
+
+A room played over a map rather than on it (Twilight Town's room 15, a boss's floor in the air) is not fitted at all:
+its collision settings are left out and the map is drawn into the room's frame (`room_frame` in the map's model
+settings, docs/KH2_MAPS.md). A boss and its attacks keep places and heights of the game's own that no fit reaches.
+
+Heights move with the rest: the scale is the same on every axis and the shift has a y, and the fit is measured on
+floors and walls at every height, so a platform's floor and what stands on it land on the map's platform. One fit
+serves the whole room. A room Days rebuilt in parts (a platform raised or moved apart from the rest) shows as walls
+off the map's in the PNG and a large median distance, and would need a fit per part, which the settings do not hold.
 
 ## 3. What moves, and where (the port)
 

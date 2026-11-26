@@ -1,5 +1,6 @@
-# Twilight Town's shutter (mi/wd/wd_tt entry 7: an object of rooms 1, 5 and 6, gate key 0's kind-4 model) while
-# KINGDOM HEARTS II's map is drawn in its room (room 6: wd_tt#21/mdl/tt_08_1.kh2map.txt): left out, the map's own
+# Twilight Town's shutter (mi/wd/wd_tt entry 7: an object of rooms 1, 5 and 6, gate key 0's kind-4 model, so drawn in
+# rooms 6 and 7) while KINGDOM HEARTS II's map is drawn in its room (rooms 6 and 7: wd_tt#21/mdl/tt_08_1.kh2map.txt,
+# wd_tt#25/mdl/tt_08_D_1.kh2map.txt; room 7's link rows turn the gate off, so closed there): left out, the map's own
 # shutter shown in its place while the game draws this one closed: it is drawn open too, its picture scrolled to
 # its clear half (its BTA0: shutter_open2 0.5, shutter_close 0), so `unscrolled` (tt08's group 3: one draw entry,
 # 78 triangles, bars 3 x 3 units). In rooms 1 and 5 (Days's own geometry) the game's is drawn.

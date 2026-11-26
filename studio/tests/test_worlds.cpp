@@ -377,6 +377,34 @@ TEST(the_original_gates_stay_where_no_new_face_takes_them) {
         CHECK(w.kind != RoomWarning::marker_floating);  // over the new floor
 }
 
+TEST(the_original_faces_asked_for_are_kept_beside_the_new_ones) {
+    RoomCollision original = room();
+    RoomFace fence = face(2, -2, 2, 2, 0, 3);  // an upright wall at x 2 named nohit
+    fence.v = {{{2 * kUnit, 0, -2 * kUnit},
+                {2 * kUnit, 0, 2 * kUnit},
+                {2 * kUnit, 3 * kUnit, 2 * kUnit},
+                {2 * kUnit, 3 * kUnit, -2 * kUnit}}};
+    fence.slots[1] = 0;
+    original.faces[kWall][1] = fence;
+    build_tree(&original, 0, 0, 32 * kUnit, 2 * kUnit);
+    CollisionSource floor;
+    quad(&floor, {-3, 0, -3}, {-3, 0, 3}, {3, 0, 3}, {3, 0, -3});
+    CollisionRules rules;
+    rules.drop_original = {"gate01"};
+    rules.keep_faces = {{kWall, 1}, {kWall, 1}};
+    RoomCollision built;
+    CollisionReport report;
+    std::string why;
+    CHECK(build_collision(floor, original, rules, &built, &report, &why));
+    int kept = 0;
+    for (const RoomFace& f : built.faces[kWall])
+        kept += f.v == original.faces[kWall][1].v && f.slots == original.faces[kWall][1].slots ? 1 : 0;
+    CHECK(kept == 1);  // copied once, as the game has it
+    CHECK(check_collision(built, original).empty());
+    rules.keep_faces = {{kWall, 2}};  // a face the room does not have
+    CHECK(!build_collision(floor, original, rules, &built, &report, &why));
+}
+
 TEST(names_given_to_a_model_land_in_their_slots) {
     const RoomCollision original = room();
     CollisionRules rules;
@@ -414,8 +442,8 @@ TEST(a_material_named_as_the_export_names_it_gives_its_surface_tags) {
     const RoomCollision original = room();
     CollisionSource s;
     quad(&s, {-3, 0, -3}, {-3, 0, 3}, {3, 0, 3}, {3, 0, -3}, "ground nohit slide");  // both tags
-    quad(&s, {3, 0, -3}, {3, 0, 3}, {9, 0, 3}, {9, 0, -3}, "wall gate06 brick");    // neither a tag: none
-    quad(&s, {9, 0, -3}, {9, 0, 3}, {15, 0, 3}, {15, 0, -3}, "nohit");              // no list word: none
+    quad(&s, {3, 0, -3}, {3, 0, 3}, {9, 0, 3}, {9, 0, -3}, "wall gate06 brick");     // neither a tag: none
+    quad(&s, {9, 0, -3}, {9, 0, 3}, {15, 0, 3}, {15, 0, -3}, "nohit");               // no list word: none
     CollisionRules rules;
     rules.drop_original = {"gate01"};  // (else the room's gate ground is copied in)
     RoomCollision built;

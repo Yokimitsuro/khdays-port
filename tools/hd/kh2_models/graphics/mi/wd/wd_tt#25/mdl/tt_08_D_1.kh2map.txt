@@ -1,0 +1,9 @@
+# Twilight Town's Sandlot, its second room (mi/wd/wd_tt's room 7: room models #25 tt_08_D_1, #26 tt_08_D_2;
+# collision #27; both exits off) drawn as KINGDOM HEARTS II's own map, tt08, as room 6 is
+# (wd_tt#21/mdl/tt_08_1.kh2map.txt; studio/data/kh2_rooms.txt: `tt 7 tt08`): drawn in tt_08_D_1's place, #26 hidden.
+# Groups as room 6's: the area's 0x6f but group 3, the barred shutter, shown while the game draws its own
+# (wd_tt#7/mdl/shutter.kh2map.txt: gate 0's part, built closed here as the room's link rows turn the gate off).
+map kh2map/tt08.map
+groups 67
+# tt08 glows: its area's arif record (03system.bin, world 2 area 8) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

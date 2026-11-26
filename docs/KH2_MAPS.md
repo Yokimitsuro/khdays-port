@@ -17,6 +17,8 @@ map kh2map/tt08.map   # the map drawn in this model's place, from the mods' root
 groups 67             # its groups shown (hexadecimal, bit n group n: the area's BgFlag); all when not said
 program 72            # (without `groups`) its groups the BgFlag the area's map program sets (kh2map/<name>.ard)
 hide                  # (instead of map) nothing drawn in this model's place: another of the room's models has it
+room_frame 0.855548 -0.158 0.3582 -0.0450 0.2865   # (with map) the room left where the game has it, the map drawn
+                      # into its frame by this fit (the room's onto the map's) undone
 group 3 unscrolled    # (instead of map) while a map is drawn, this model is left out and the map's group 3 shown
                       # while the game draws a shape of it not wholly see-through (`unscrolled`: and its texture
                       # matrix moves its picture less than a texel); drawn as the game's when no map is (the same
@@ -40,6 +42,28 @@ the map is drawn at KH2's units times 0.01, unturned, in tt_08_1's place; groups
 group 3). tt08's group 3 is the barred shutter (x -21.0..-18.0, z -15.9, its frame group 0's), shown while Days
 draws its own closed (`#7`, gate 0's kind-4 part; room 6's link row 0 has flags 0005, the gate enabled). The two maps do not line up exactly: Days's shutter, the same doorway,
 stands at x -25.2..-21.6, z -19.0: Days built the room 1.169 times the map, and its own places move onto the map by the collision settings' `fit` ([KH2_MAP_ROOMS.md](KH2_MAP_ROOMS.md)).
+
+Room 7 (`wd_tt#25` `tt_08_D_1`, `#26` `tt_08_D_2`, collision `#27`) is the Sandlot again, with both exits off: its
+link rows (keys 0 and 1) have flags 0. Its collision's markers are room 6's, at the same places, so it takes room 6's
+settings and `fit` (the fit tool measures `#27` within 0.02 units of it). `tt_08_D_2` is `tt_08_2` with a closed
+shutter set back in the doorway (`tt08_81` to `tt08_85`, z -21.2), and the doorway is walled off in its collision. The
+studio shows no shutter because `#7` is not in room 7's object list. The game still draws one: `Ov002_StepPeerObjectLoading`
+runs every link row, and `Ov002_ConfigureGateFromPeerRow` builds gate 0's kind-4 part with animation 2 (closed) and
+keeps `col_wall00` on (`Ov002_SetWidgetHidden`'s flag 1 clears the face's 0x4000) when the row's flags turn the gate
+off. So the same `#7` link shows tt08's group 3, and its wall blocks. Room 7's collision also has an invisible fence
+(six `nohit` walls, x -27.53..-15.22, z -11.35..6.34) that closes off the west pocket with exit `gate01` and its
+arrival points. Nothing is drawn there and tt08 has nothing in its place, so the settings `keep` it.
+
+Room 15 (`wd_tt#47` `tt_95_1`, `#48` `tt_95_2`, `#50` `tt_95_3`, collision `#49`) is a boss's floor in the air over
+the Sandlot: its collision is one ground at y 15.9 (70 by 65 units) ringed by walls (y 14.6..60); `tt_95_2` draws
+Days's sky and hexagon pieces (`tt08_141`, `tt08_142`), `tt_95_3` the town far off. `tt_95_1` is the Sandlot below,
+in room 6's own frame (its meshes `tt_08_2`'s to 0.01 units), and tt08 is drawn in its place (no gate here: groups
+0x67, the doorway open as `tt_95_1` draws it); the other two are hidden. Unlike rooms 6 and 7 the room is not moved
+onto the map: the boss and its attacks keep heights and places of the game's own (moving the collision and the
+script's places by the fit left the boss above the floor, the floor's effects above the player, and the boss's body
+apart from where it was drawn). So the room stays where the game has it, and the map is drawn into its frame
+instead (`room_frame`, room 6's fit undone: the map 1.169 times its size, `begin()`'s position matrix times the fit's
+inverse, so its draws, skies, effects, lights and feet all follow).
 
 ## On and off
 
@@ -241,6 +265,8 @@ faces take a name of the room's records:
 map kh2map/tt08.map   # the map whose ID_ (and CH_) it is made from
 groups 67             # its groups whose faces are kept (hexadecimal; all when not said)
 wall 3 col_wall       # group 3's faces kept whatever `groups` says, named the room's col_wall
+keep nohit -27.6 -11.4 -15.2 6.4   # the game's faces naming `nohit` wholly in that box (x0 z0 x1 z1, the room's own
+                                   # units) kept beside the map's, moved by `fit`: what the map lacks
 ```
 
 The room keeps Days's form, since Days reads its exits, gates, `sea`/`slide` tags, `col_wall` and markers from the
@@ -403,7 +429,10 @@ the object's `OnPolygonInfo::OnColor`): the colour collision's face beneath it (
 `getOnPolygon` in `s_colorTree`), its record's first byte naming a light colour (0-15; the second its floor level),
 colour 0 when none is; then `dk::PointLight::getColor` adds the point lights near it. (`getColorInfo` casts a line
 the same way for effects, `ryj::PAX::MANAGER::set_bg_color`.) The port (`kh2_map::light`, from `models.cpp`'s draw
-begin) finds each model's place in the map from its matrices and the map's, casts down from half a metre over its
+begin) finds each model's place in the map from its matrices and the map's, both taken into the world by how their
+draw was flushed (`draw_to_world`, as `models.cpp`'s `draw_space`: an enemy's FlushP leaves camera and base in the
+projection, so its position matrix alone is no place; read as one, the place moved with the camera and the tint
+snapped as it crossed a colour face), casts down from half a metre over its
 feet into `COL_` (the faces' first two bytes: `CollisionFace::color`, `level`) and tints the draw by that colour's
 RGB over 0x80 (`khdays_g3d_set_tint`, with a boss's lights): Days's characters, the mods' and the KH2 enemies alike.
 tt08: 46 colour faces near the station (colour 1 a shade, 64 5b 58; 2 and 3 near colour 0), everywhere else colour 0
