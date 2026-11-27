@@ -220,6 +220,92 @@ python port/tools/collection_room_walk.py ddd:eh_01 --walk-save OLD.sav
                                                      in place of Twilight Town's room 0, played, frames saved
 ```
 
+## Room places
+
+**Room places** (the button beside Missions; `app/views/room_places_view.cpp`, `core/rooms/room_places.h`,
+`core/rooms/kh2_room_move.h`) shows everything the game's missions put in one room, each a named box at the place it
+spawns, facing its heading, sized by the step's own lengths where it has them (a trigger's half sizes, a task's or an
+examine point's radius):
+
+- the script steps that put something at a point (the port's table, `khdays/assets/days_step_places.h`: starts,
+  spawners labelled with their group's enemies, field pieces, examine points, triggers, tasks, lifts, pickups ...);
+  a step that names a room is in that room; one that names a slot is in the room its area loaded into that slot last
+  (2.26, `Ov002_ScriptCmd_LoadPeerIntoSlot`: `Ov002_LoadPeerIntoSlot(nSlot, nPeer)`; each area's `_i` loads its room
+  before anything of it runs: mission 113's area 41 loads room 6, its Dustflier spawner's): a spawner
+  (`Ov002_CreateSpawner`'s `nRegion` indexes the slots' sources and their rooms, the link context's `+0x2f`), a scene's
+  stage (slot 0), and a task or a sound, which run where the players are (a task's node keeps no room:
+  `Ov002_CreateTaskNodePath` leaves its `+0x1c` -1, any; its operand 1 is the event's registry slot, its 3 a value it
+  keeps). An entry that loads no room (a mission's start, `_s.Z`) places a sound at a switch's own place: the switch's
+  room. Each area reads its own world (its 2.25). What is left is marked "?" (the room whose floor is under its point):
+  none in the game's missions. 2.53 (`Ov002_ScriptCmd_SetWorldSlotPair`) is not a slot's room:
+  `Ov002_World_SetSlotPair` keeps a byte and a halfword per index in the field's state (+0x8c94), read by the pause,
+  score and clock code.
+- the missions' chests and emblems (`mi/mi/trbox`, `evi`: a row's +1 its room, +8 its point, a chest's +6 its heading);
+- the room's own gate parts (the world's entry 1, the gate its exit rows' keys name), as
+  `Ov002_ConfigureGateFromPeerRow` builds them from an exit row's flags: part 1 the thorn with `0x8`, part 2 the light
+  wall with `0x10`, parts 3 and 4 (a shutter) unless their mode (bits 5-6, 7-8) is 3, none with `0x8000`. A row has the
+  world's flags (room 1's `0005`: no thorn, no light wall), or a mission's: 2.39 (`Ov002_ScriptDriveFourOperands` ->
+  `Ov002_StampEntry`: slot, exit key, flags, state; slot -1 the room owning the key, `Ov002_FindCodeOwner`). A part is
+  shown in the missions that build it (its label names them), a part the world's flags build in every mission but those
+  whose own flags leave it out; a part no mission builds is not shown (most light walls: their descriptor has no place,
+  (0, 0, 0)). Flags a script reckons (8000's, 10001's, from state 8841 and 8853) build nothing known. 2.55
+  (`Ov002_CmdSetRowValues`) sets a row's state and target, not its flags.
+- its collision's markers (`pentKK_i`, the arrival points).
+
+What is drawn there is what the game draws: a field object's own model (its class step -- 4.0, 4.13, 4.16, 4.18,
+6.0 ... -- names it for a module slot the pieces name: "1:NN" is entry NN of `mo/mo`, resource slot 1 as
+`ParseSlotQuantityId` reads it, so the chests' "1:102" is `mo/mo#102`, `tt_box_b`; a whole path, `mi/ob/7E.z`, is that
+file), the chests' (2.76) and emblems' (2.83) classes, a gate part's entry of the world (`wd_tt#45` the thorn,
+`gate_lock2`; `#46` the light wall), each from the graphics dump. The players' starts and a spawner's enemies (its
+group's classes, `Ms/<class>.p`) are characters: the studio draws its own plain figure at each, named, facing as they
+face. A place with nothing drawn (a task, a trigger, an arrival point) is its box. A spawner's enemies stand on its
+layout's spots (`Ov107_Spawner_PlaceActors`, mode and size its operands 9 and 10 as `Ov002_CreateSpawner` stores them:
+at its point, at random in a square that wide -- the studio's spots a grid in it --, in a line along x, up or along z,
+evenly on a circle that wide). A step naming a slot hangs in the room whose floor is below it however high (a shadow
+glob on a wall, 6.5 up).
+
+Every radius, square, line and box a place has is drawn (the chosen's, or every place's when asked), through the move
+on the KH2 map: a spawner's layout, its spread (operand 8), keep-near (11) and trigger sphere (its second point, radius
+15); a task's (2.8, by its shape), a trigger's (10.3) box, an examine point's radius and height, a lift's top and
+bottom. Each length is a number beside the view and a square handle on its shape (the chosen place alone), a layout a
+choice; they are written into the step's operands.
+
+The same thing written in several of a mission's scripts (a step repeated for a retry, the four players' starts at
+one point) is one box written everywhere it is; a spawner's second point moves with it, its offset kept. "Every
+mission" shows all of them, or one mission alone; each kind can be hidden.
+
+A room drawn as a KH2 map (its collision settings in the mods with a `fit`, docs/KH2_MAP_ROOMS.md) is shown on the map
+(its model with its HD pictures, made once from the HD pack's own `kh2map/<map>.map` and pages into the collections'
+`kh2/made-hd/<map>/`, taken in the frame most of the map's floors' corners lie on its points -- its units, KH2's or at
+0.01, and its axes' signs --; else its floors and walls) with each place where the port puts it: its fit,
+its pins, its height over the ground kept (`RoomMove`); "In Days's room" shows the room's own. "Days's room on the
+map" draws the room's floors and walls through the move over the map. A place moved on the map is stored as the room
+point the port moves back to exactly there (`RoomMove::unapply_grounded`).
+
+Choosing: a click on a place's model or box (the bounds of what is drawn of it, the pointer's ray against them, nearest first; clicked again on the same spot, the next of those under it, as Blender does; nothing drawn there, the place whose point is nearest), Ctrl+click adds or removes one, Shift+drag a box. Moving: the gizmo's arrows along x, y and z, its
+square across the floor (a place dragged by itself does the same), its ring to turn (Shift: 15 degrees at a time); a
+place moved across keeps its height over the floor of the frame shown ("Keep on the floor"). The chosen are spread
+out or drawn together about their middle in the floor plan (heights too when asked), their sizes left. Right-drag
+turns the view, the wheel zooms, WASDQE moves it.
+
+Saving writes into the chosen mod, each mission by itself (the mission editor's `save_mission_edit`:
+`files/mi/mi/<number>`, its chests and emblems in `trbox` and `evi`), and the room's own gate parts and markers into
+the world's file (`files/mi/wd/wd_<code>`, the mod's own when it has one), each read back as the game reads it; the
+room is read again from what was written.
+
+The pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"): shown as green markers, dragged on the map (where the pin lands)
+or in Days's room (the point it holds; Alt over a place), added at the view's centre, removed, found again ("Find
+pins": the search the docs describe, on a thread of its own, about a minute for Twilight Town's room 1), and written
+into the room's collision settings where they were read (a `.bak` of the old beside it). The panel says how far the
+room's walls lie from the map's with them and with the fit alone, and how much they bend the floor.
+
+```
+khdays-studio --room-places tt 1 [<Mod>]         every place in the room (the mod's copies where it has them)
+khdays-studio --port <port folder> --room-pins tt 1 [find]
+                                                 the room's pins measured (its settings in that port's mods); find:
+                                                 a search printed, nothing written
+```
+
 ## Missions
 
 A mission is changed in place (`core/missions/mission_edit.h`): a step's

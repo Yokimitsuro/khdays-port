@@ -1,0 +1,93 @@
+// A Days room drawn as a KINGDOM HEARTS II map in the port (docs/KH2_MAP_ROOMS.md): its collision settings
+// (graphics/mi/wd/wd_<code>#<member>/collision.kh2map.txt: `map`, `groups`, `fit`, `pin`), the map's floors and walls
+// as the port takes them (port/runtime/rooms/kh2_collision.cpp), and the move from the room's frame onto the map's
+// that the port puts the room's places through (khdays::assets::days::RoomMove). The pins are found here too.
+#pragma once
+
+#include "core/mods/mods.h"
+#include "core/rooms/worlds.h"
+#include "khdays/assets/days_collision_build.h"
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace studio {
+
+using khdays::assets::days::GroundTriangles;
+using khdays::assets::days::Pin;
+using khdays::assets::days::RoomMove;
+using khdays::assets::days::Similarity;
+
+struct Kh2RoomSettings {
+    std::filesystem::path file;  // where they were read (the first mod holding them, in the port's order)
+    std::string map;             // `map kh2map/tt03.map`, relative to the mods
+    std::uint64_t groups = ~0ULL;
+    bool has_fit = false;
+    Similarity fit;  // turn in radians
+    std::vector<Pin> pins;
+    std::vector<std::string> lines;  // every line as read, the pins' too
+};
+
+// A file at `relative` in the first of `mods` holding it (the port's order); empty when none does.
+std::filesystem::path find_in_mods(const std::vector<Mod>& mods, const std::string& relative);
+
+// The relative path of a world member's collision settings.
+std::string kh2_room_settings_path(const std::string& code, int member);
+
+// The settings of world `code`'s collision member `member` in the first of `mods` holding them; false when none does
+// (`why` empty) or they cannot be read.
+bool find_kh2_room_settings(const std::vector<Mod>& mods, const std::string& code, int member, Kh2RoomSettings* out,
+                            std::string* why);
+bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std::string* why);
+
+// The settings' text with its pins made `pins`: the old `pin` lines left out, the new ones where the first was (else
+// after the last line), every other line as it was.
+std::string kh2_room_settings_with_pins(const Kh2RoomSettings& s, const std::vector<Pin>& pins);
+// Written into `s.file` (a backup beside it, `.bak`, of what was there); false with the reason.
+bool write_kh2_room_pins(const Kh2RoomSettings& s, const std::vector<Pin>& pins, std::string* why);
+
+// The map's ID_ faces of the groups shown, in the room's units (KH2's x 0.01), as the port classes them
+// (kh2::days_collision_material): grounds, walls (stopping the player), ceilings.
+struct Kh2MapGeometry {
+    std::vector<std::array<std::array<float, 3>, 3>> grounds, walls, ceilings;
+};
+bool load_kh2_map_geometry(const std::vector<Mod>& mods, const std::string& map, std::uint64_t groups,
+                           Kh2MapGeometry* out, std::string* why);
+bool kh2_map_geometry(const std::vector<std::uint8_t>& map_file, std::uint64_t groups, Kh2MapGeometry* out,
+                      std::string* why);
+
+// A room's grounds (its own frame) as RoomMove takes them.
+GroundTriangles room_ground_triangles(const RoomCollision& c);
+
+// The move the port makes for a room with these settings: their fit and pins, its grounds and the map's.
+RoomMove kh2_room_move(const Kh2RoomSettings& s, const std::vector<Pin>& pins, const RoomCollision& room,
+                       const Kh2MapGeometry& map);
+
+// The pin finder (docs/KH2_MAP_ROOMS.md, "Pins and heights"): over a grid of the room's floor, its walls near each
+// spot aligned to the map's; a spot taken as a pin only where that holds in both directions, agrees with its
+// neighbours, bends the floor no more than `stretch` and makes the walls match better overall.
+struct PinSearch {
+    double step = 2.0, radius = 4.0, tight = 0.08, spacing = 4.0, stretch = 1.3;
+    int rounds = 5;
+    std::array<double, 2> heights{-1.0, 3.0};  // the walls compared, map heights
+};
+struct PinFound {
+    std::vector<Pin> pins;
+    double before_median = 0, after_median = 0;  // the room's walls' distance to the map's
+    double within_quarter = 0;                   // the share within 0.25 after
+    double worst_stretch = 1;
+    std::vector<std::string> log;  // a line per round and per spot refused
+};
+// The walls' match for `pins` (no search): its median and share within 0.25.
+PinFound measure_pins(const RoomCollision& room, const Kh2MapGeometry& map, const Similarity& fit,
+                      const std::vector<Pin>& pins, const PinSearch& search = {});
+PinFound find_pins(const RoomCollision& room, const Kh2MapGeometry& map, const Similarity& fit,
+                   const std::vector<Pin>& start, const PinSearch& search = {},
+                   const std::atomic<bool>* cancel = nullptr);
+
+}  // namespace studio

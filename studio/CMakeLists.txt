@@ -103,6 +103,7 @@ add_library(khdays-studio-port STATIC
     "${ROOT}/assets/src/recom_map.cpp"          # Re:Chain of Memories' rooms, from the same copy
     "${ROOT}/assets/src/days_collision.cpp"     # a room's collision, as the port reads it
     "${ROOT}/assets/src/days_collision_build.cpp" # ... and made from a model
+    "${ROOT}/assets/src/days_step_places.cpp"   # the script steps that put something at a room's point
     "${ROOT}/port/sound/replace.c"            # a mod's sound read as the port reads it
     "${ROOT}/port/sound/third_party_decoders.c"
     "${ROOT}/port/host/render/png_io.c"              # PNG in and out, indexed included
@@ -182,6 +183,8 @@ add_library(khdays-studio-core STATIC
     core/rooms/room_change.cpp
     core/rooms/room_export.cpp
     core/rooms/room_map.cpp
+    core/rooms/room_places.cpp
+    core/rooms/kh2_room_move.cpp
     core/rooms/room_music.cpp
     core/mods/settings.cpp
     core/sheets/sheets.cpp
@@ -230,6 +233,7 @@ add_executable(khdays-studio
     app/views/map_view.cpp
     app/views/mission_view.cpp
     app/views/mission_map.cpp
+    app/views/room_places_view.cpp
     app/views/movie_view.cpp
     app/views/text_view.cpp
     app/views/mod_panel.cpp
@@ -267,6 +271,7 @@ add_executable(khdays-studio-tests
     tests/test_sheets.cpp
     tests/test_missions.cpp
     tests/test_worlds.cpp
+    tests/test_room_places.cpp
     tests/test_kh2.cpp
     tests/test_collection.cpp
     tests/test_added_rooms.cpp

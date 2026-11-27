@@ -168,6 +168,9 @@ bool new_missions_unsaved();
 // (views/mission_map.cpp): the mod's mission `key` played where `where` says (true the frame its places were saved);
 // its places changed, not saved.
 void draw_mod_missions(App& app, bool* open);
+// Every place the game's missions put in a room, over Days's room or its KH2 map, moved and written back per mission;
+// the room's pins (views/room_places_view.cpp, docs/STUDIO.md "Room places").
+void draw_room_places(App& app, bool* open);
 struct CollectionGameInfo;
 struct CollectionMap;
 // A room of the mod's own added from a collection's map or the modder's model (views/room_adder.cpp): its window
