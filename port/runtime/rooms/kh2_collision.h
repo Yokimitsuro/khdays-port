@@ -23,9 +23,12 @@ std::map<std::size_t, std::vector<unsigned char>>
 replacements(const std::string &code, std::size_t members,
              const std::function<std::vector<unsigned char>(std::size_t)> &unpacked);
 
-// The `fit` of each collision of world `code` replacements made (by member): the room's own frame onto its map's
-// (docs/KH2_MAP_ROOMS.md); none for a collision with no `fit`.
-std::map<std::size_t, khdays::assets::days::Similarity> fits(const std::string &code);
+// How each collision of world `code` replacements made (by member) moves the room's own frame onto its map's (its `fit`
+// and `pin`s, docs/KH2_MAP_ROOMS.md); none for a collision not moved.
+std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fits(const std::string &code);
+// The move of the room the world `world` (a ModelGroup: GetTrackEntryBase's) holds when it is one of ours and moved.
+// Game thread.
+std::shared_ptr<const khdays::assets::days::RoomMove> held_move(std::uint32_t world);
 
 // A room of ours as KH2's body pass reads it (kh2_body.cpp): its faces in the room model's space (Days's units, y up),
 // with their keys; what a place adds to be in that space.

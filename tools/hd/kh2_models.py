@@ -146,7 +146,9 @@ EFFECT_PAGE_NAMES = {"../limit/us/riku.bar": "US_riku_bar{}.dds"}
 # with its HD pictures and its area's ard/us/<name>.ard, into the mod's kh2map/ (the pictures under kh2map/<name>/),
 # by the archive holding them
 MAPS = {
-    "tt08": FIRST,  # Twilight Town's Sandlot, for wd_tt's room 6
+    "tt02": FIRST,  # Twilight Town's Usual Spot, for wd_tt's room 0
+    "tt03": FIRST,  # Twilight Town's Back Alley, for wd_tt's room 1
+    "tt08": FIRST,  # Twilight Town's Sandlot, for wd_tt's rooms 6, 7, 14 and 15
 }
 THORN_ROOMS = ("al#30", "aw#26", "bb#48", "eh#39", "he#15", "nm#21", "pp#14", "tt#45", "tw#5", "zz#6")
 TEXTURES = (

@@ -1,0 +1,12 @@
+# Twilight Town's room 14 (mi/wd/wd_tt: room models #42 tt_08_event1, #43 tt_08_event2; collision #44): the clock
+# tower's top, where the characters sit on its lip, drawn as KINGDOM HEARTS II's tt08 in tt_08_event1's place, #43
+# hidden. The room is left where the game has it (its collision, the events' places); the map is drawn into its frame
+# (`room_frame`) so that tt08's lip is Days's drawn lip (tt_08_event1's tt08_63, not the collision's ground): Days built
+# the tower 1.2 times tt08's at the same origin (the lip's top 37.80 / 31.50, its rim 38.16 / 31.80, front edge
+# z -20.64 / -17.20, half widths 7.26 / 6.05 and 7.50 / 6.25, back edge -32.16 / -26.80), so 1/1.2, unturned, unmoved.
+# Groups as room 15's.
+map kh2map/tt08.map
+groups 67
+room_frame 0.833333 0 0 0 0
+# tt08 glows: its area's arif record (03system.bin, world 2 area 8) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

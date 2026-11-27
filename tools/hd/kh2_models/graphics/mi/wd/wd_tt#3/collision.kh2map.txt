@@ -1,0 +1,25 @@
+# Twilight Town's Usual Spot collision (mi/wd/wd_tt #3, room 0's) made again from KINGDOM HEARTS II's tt02, its ID_
+# and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn but group 1 (0x19): group 1's six faces
+# stand across the doorway (x 4.9..5.55), where the room's exit, gate06 (a wall the player presses: kept from the
+# game's collision), lands by the fit; they would stand in front of it. The room's markers (pent06_*) and exit moved
+# onto the map by `fit`: Days built the room 0.932 times tt02 (docs/KH2_MAP_ROOMS.md; tools/hd/kh2_room_fit.py,
+# median distance between the two collisions after it 0.18 units).
+map kh2map/tt02.map
+groups 19
+fit 1.072769 -0.141 0.0665 -0.0063 -0.1369
+# Pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"), found as room 1's are (wd_tt#6/collision.kh2map.txt): Days's walls
+# after them a median 0.045 from tt02's (0.085 by the fit alone), 94% within 0.25.
+pin -6.40 -0.73 -7.156 -0.863
+pin 5.60 3.27 6.341 3.208
+pin -2.40 -6.73 -2.644 -7.749
+pin 3.60 -6.73 4.029 -7.061
+pin -6.40 -4.73 -7.016 -5.990
+pin -2.40 -2.73 -2.668 -3.551
+pin 3.60 -2.73 3.984 -2.781
+pin -6.40 3.27 -7.276 4.093
+pin 3.60 7.27 4.447 7.139
+pin -2.40 5.27 -3.182 5.825
+pin 7.60 -0.73 8.489 -0.966
+pin 7.60 -4.73 8.468 -5.551
+pin -2.40 1.27 -2.908 1.652
+pin 1.60 1.27 1.565 1.332

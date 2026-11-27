@@ -56,7 +56,8 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 // The settings: `map <file>`, `groups <mask>` (hexadecimal: the groups whose faces are kept, all when not said),
 // `wall <group> <name>` (that group's faces kept whatever `groups` says, named so: a Days gate's wall, col_wall<key>,
 // which the game turns on and off with its gate), `keep <name> <x0> <z0> <x1> <z1>` (the game's faces naming it whose
-// corners lie in that box, the room's own units, kept beside the map's: what the map lacks)
+// corners lie in that box, the room's own units, kept beside the map's: what the map lacks), `pin <x> <z> <map x>
+// <map z>` (a point of the room's floor plan and where it is on the map, both the room's units: what `fit` misses)
 struct Keep final {
     std::string name;
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -67,6 +68,7 @@ struct Settings final {
     std::map<int, std::string> walls;
     std::vector<Keep> keeps;
     days::Similarity fit; // `fit`: the game's room onto the map (its exits, markers; docs/KH2_MAP_ROOMS.md)
+    std::vector<days::Pin> pins;
 };
 
 // The game's faces each `keep` asks for (before the fit moves them: the box is in the room's own units)
@@ -138,6 +140,14 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
             else
                 khdays_log("kh2 collision: %s line %d: write `wall <group> <name>`, a group from 0 to 255",
                            path.c_str(), number);
+        } else if (word == "pin") {
+            days::Pin pin;
+            if (words >> pin.x >> pin.z >> pin.map_x >> pin.map_z)
+                out.pins.push_back(pin);
+            else
+                khdays_log("kh2 collision: %s line %d: write `pin <x> <z> <map x> <map z>` (the room's units); left "
+                           "out",
+                           path.c_str(), number);
         } else if (word == "keep") {
             Keep k;
             if (words >> k.name >> k.x0 >> k.z0 >> k.x1 >> k.z1)
@@ -148,7 +158,8 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                            path.c_str(), number);
         } else {
             khdays_log("kh2 collision: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, "
-                       "`wall <group> <name>`, `keep <name> <x0> <z0> <x1> <z1>` or `fit <scale> <turn> <x> <y> <z>`",
+                       "`wall <group> <name>`, `keep <name> <x0> <z0> <x1> <z1>`, `fit <scale> <turn> <x> <y> <z>` or "
+                       "`pin <x> <z> <map x> <map z>`",
                        path.c_str(), number, word.c_str());
         }
     }
@@ -264,7 +275,7 @@ struct Room final {
     std::string name; // wd_<code> #<member>, for the log
     Print print;
     std::array<std::vector<std::uint16_t>, 3> keys;
-    days::Similarity fit; // its own frame onto the map's (settings `fit`)
+    std::shared_ptr<const days::RoomMove> move; // its own frame onto the map's (settings `fit`, `pin`)
 };
 
 constexpr std::array<unsigned, 3> kListAt{0xa0, 0xa4, 0xa8}; // the lists (resolved: references)
@@ -375,7 +386,36 @@ bool stops(std::uint16_t key, int who)
 } // namespace
 
 namespace {
-std::map<std::string, std::map<std::size_t, days::Similarity>> made_fits; // by world, member
+std::map<std::string, std::map<std::size_t, std::shared_ptr<const days::RoomMove>>> made_fits; // by world, member
+
+// The room's grounds (its own frame) and the map's (the triangles of `source` named a ground that stop someone)
+days::GroundTriangles room_grounds(const days::RoomCollision &c)
+{
+    days::GroundTriangles out;
+    for (const days::RoomFace &f : c.faces[0]) {
+        const auto at = [&](std::size_t k) {
+            return std::array<double, 3>{f.v[k][0] / 4096.0, f.v[k][1] / 4096.0, f.v[k][2] / 4096.0};
+        };
+        for (std::size_t k = 2; k < f.corners && k < f.v.size(); ++k)
+            out.push_back({at(0), at(k - 1), at(k)});
+    }
+    return out;
+}
+
+days::GroundTriangles map_grounds(const days::CollisionSource &source)
+{
+    days::GroundTriangles out;
+    for (std::size_t t = 0; t < source.triangles.size(); ++t) {
+        if (source.materials[t].rfind("ground", 0) != 0 || (source.keys[t] & kCamera) != 0)
+            continue;
+        std::array<std::array<double, 3>, 3> tri{};
+        for (std::size_t c = 0; c < 3; ++c)
+            for (std::size_t k = 0; k < 3; ++k)
+                tri[c][k] = source.triangles[t][c][k];
+        out.push_back(tri);
+    }
+    return out;
+}
 } // namespace
 
 std::shared_ptr<const BodyRoom> body_room(std::uint32_t world)
@@ -455,11 +495,28 @@ bool floor_kind(std::uint16_t key)
     return (key & kFloorKind) != 0;
 }
 
-std::map<std::size_t, days::Similarity> fits(const std::string &code)
+std::map<std::size_t, std::shared_ptr<const days::RoomMove>> fits(const std::string &code)
 {
     std::lock_guard<std::mutex> hold(lock);
     const auto found = made_fits.find(code);
-    return found == made_fits.end() ? std::map<std::size_t, days::Similarity>{} : found->second;
+    return found == made_fits.end() ? std::map<std::size_t, std::shared_ptr<const days::RoomMove>>{} : found->second;
+}
+
+std::shared_ptr<const days::RoomMove> held_move(std::uint32_t world)
+{
+    if (world == 0 || !khdays_game_ram(world + 4))
+        return nullptr;
+    const KhdaysRef models = rd32(world + 4);
+    if (models == 0 || !khdays_game_ram(models))
+        return nullptr;
+    const KhdaysRef model = rd32(models);
+    if (model == 0 || !khdays_game_ram(model))
+        return nullptr;
+    std::lock_guard<std::mutex> hold(lock);
+    if (rooms.empty())
+        return nullptr;
+    const Held *h = find_held(model);
+    return h->room == nullptr || h->room->move == nullptr || h->room->move->identity() ? nullptr : h->room->move;
 }
 
 std::map<std::size_t, std::vector<unsigned char>>
@@ -494,8 +551,10 @@ replacements(const std::string &code, std::size_t members,
             // the game's exits, walls that open and markers where they stand on the map
             days::CollisionRules rules;
             rules.keep_faces = kept_faces(original, s.keeps);
-            days::transform_collision(&original, s.fit);
             const days::CollisionSource source = source_of(data, s, rules, report);
+            auto move = std::make_shared<days::RoomMove>(s.fit, s.pins);
+            move->set_grounds(room_grounds(original), map_grounds(source));
+            days::transform_collision(&original, *move);
             days::CollisionReport built;
             if (!days::build_collision(source, original, rules, &made, &built, &why))
                 throw std::runtime_error(why);
@@ -503,12 +562,12 @@ replacements(const std::string &code, std::size_t members,
             {
                 const std::string name = "wd_" + code + " #" + std::to_string(m);
                 Room room = make_room(name, out[m], built, source);
-                room.fit = s.fit;
+                room.move = move;
                 std::lock_guard<std::mutex> hold(lock);
                 held.clear(); // (its Room's address may move)
                 rooms[name] = std::move(room);
-                if (!s.fit.identity())
-                    made_fits[code][m] = s.fit;
+                if (!move->identity())
+                    made_fits[code][m] = move;
             }
             khdays_log("kh2 collision: wd_%s #%zu made from %s (%s): %zu grounds, %zu walls, %zu ceilings, %zu "
                        "bytes",
@@ -604,31 +663,6 @@ extern "C" int khdays_kh2_collision_face_stops(KhdaysRef model, KhdaysRef face, 
         return (key & kc::kAlways) != 0 ? -1 : kc::stops(key, who) ? 1 : 0;
     }
     return -1;
-}
-
-extern "C" int khdays_kh2_collision_world_fit(KhdaysRef world, double out[5])
-{
-    if (world == 0 || !khdays_game_ram(world + 4))
-        return 0;
-    const KhdaysRef models = rd32(world + 4);
-    if (models == 0 || !khdays_game_ram(models))
-        return 0;
-    const KhdaysRef model = rd32(models);
-    if (model == 0 || !khdays_game_ram(model))
-        return 0;
-    std::lock_guard<std::mutex> hold(kc::lock);
-    if (kc::rooms.empty())
-        return 0;
-    const kc::Held *h = kc::find_held(model);
-    if (h->room == nullptr || h->room->fit.identity())
-        return 0;
-    const auto &f = h->room->fit;
-    out[0] = f.scale;
-    out[1] = f.turn;
-    out[2] = f.shift[0];
-    out[3] = f.shift[1];
-    out[4] = f.shift[2];
-    return 1;
 }
 
 extern "C" void khdays_kh2_collision_cast_ref(KhdaysRef world)

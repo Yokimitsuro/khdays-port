@@ -807,6 +807,7 @@ add_executable(khdays-native
     ../assets/src/kh2_map.cpp      # ... its model and textures
     ../assets/src/kh2_room.cpp     # ... as a scene
     ../assets/src/days_collision.cpp ../assets/src/days_collision_build.cpp # Days's room collision, made again
+    ../assets/src/days_step_places.cpp # the script steps that put something at a room's point
     ../assets/src/animation.cpp
     ui/kh2_reticles.cpp
     ui/prize_effects.cpp

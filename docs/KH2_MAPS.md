@@ -19,13 +19,16 @@ program 72            # (without `groups`) its groups the BgFlag the area's map 
 hide                  # (instead of map) nothing drawn in this model's place: another of the room's models has it
 room_frame 0.855548 -0.158 0.3582 -0.0450 0.2865   # (with map) the room left where the game has it, the map drawn
                       # into its frame by this fit (the room's onto the map's) undone
-group 3 unscrolled    # (instead of map) while a map is drawn, this model is left out and the map's group 3 shown
+group 3 unscrolled    # (with `map`, the map whose group it is) while that map is drawn, this model is left out and
+                      # the map's group 3 shown
                       # while the game draws a shape of it not wholly see-through (`unscrolled`: and its texture
                       # matrix moves its picture less than a texel); drawn as the game's when no map is (the same
                       # model in Days's own rooms)
 ```
 
-A `group` model's settings are read when the game first draws it, so its group must be left out of the map's
+A `group` model names the map its group is of (`map`): the link holds for that map alone, another map's group of
+the same number being its own (tt02's group 3 holds its effects; linked to the shutter for every map, it was hidden
+in room 0 and its effects never started). A `group` model's settings are read when the game first draws it, so its group must be left out of the map's
 `groups`: otherwise it shows until the game first draws the model. Being in the game's draw is not enough: Days keeps
 a gate's parts in the draw every frame, their own animation showing or hiding them (`Ov002_BuildModelSlot`: a
 kind-4 part's animation 0 while its link row enables the gate, 2 otherwise; `Ov002_ConfigureGateFromPeerRow`), so
@@ -64,6 +67,35 @@ script's places by the fit left the boss above the floor, the floor's effects ab
 apart from where it was drawn). So the room stays where the game has it, and the map is drawn into its frame
 instead (`room_frame`, room 6's fit undone: the map 1.169 times its size, `begin()`'s position matrix times the fit's
 inverse, so its draws, skies, effects, lights and feet all follow).
+
+Room 14 (`wd_tt#42` `tt_08_event1`, `#43` `tt_08_event2`, collision `#44`) is the clock tower's top, where the
+characters sit on its lip. It is drawn the same way (`room_frame`, the room untouched), but with a fit of its own,
+taken from the drawn lip (`tt_08_event1`'s `tt08_63`), not the collision: Days built the tower 1.2 times tt08's at the
+same origin, unturned (the lip's top 37.80 against 31.50, its rim 38.16 against 31.80, its front edge z -20.64
+against -17.20, half widths 7.26 and 7.50 against 6.05 and 6.25, back edge -32.16 against -26.80), so `room_frame
+0.833333 0 0 0 0` puts tt08's lip on Days's. (Room 6's fit, measured on the ground, would leave it 0.9 units low: Days
+did not build the town and its tower at one scale.) `#43` (the town below, trains, bells, sky) is hidden.
+
+Room 0 (`wd_tt#2` `tt_02`, collision `#3`), the Usual Spot, is drawn as tt02 (`kh2_first`'s `map/tt02.map`, its
+area `ard/us/tt02.ard`) and collides as it, like room 6. Most of the area's map programs set BgFlag 0x1b (groups 0,
+1, 3, 4); group 1 is a piece hanging in the doorway (36 triangles drawn, six collision faces across it at x
+4.9..5.55), group 2 another in the same place, shown by one program only. The room's one exit, `gate06`, is a wall the
+player presses (no `nohit`), and the fit lands it at x 4.90 across that doorway, between the map's jambs (z -3.3 and
+1.5): group 1's faces would stand in front of it, so the collision takes groups 0x19 (group 1 drawn, not colliding).
+Days built the room 0.932 times tt02 (`fit 1.072769 -0.141 0.0665 -0.0063 -0.1369`, median 0.18 units). tt02 glows
+(its `arif` record, world 2 area 2, flags 0x13). Its 15 PAX elements are all group 3's.
+
+Room 1 (`wd_tt#4` `tt_03`, `#5` `tt_03_gateopen` hidden, collision `#6`), the Back Alley, is drawn and collides as tt03
+(`kh2_first`), groups 0x7 (the area's most common BgFlag; 0x1f in four programs) with group 3, tt03's shutter (76
+triangles), linked to Days's shutter: here gate 25's kind-4 part (`shutter1` at 6.33, 1.80, -37.26), its `col_wall`
+tt03's group 3 wall. One Days shutter model stands for tt08's group 3 in rooms 6 and 7 and tt03's in room 1: a `group`
+model may name several maps, each `map` line followed by its `group` line. Days rebuilt this alley 1.2 times tt03,
+unturned, so not one corner lies on tt03's and no fit of the whole collision holds (`kh2_room_fit.py`'s best 0.8 units
+off, its search starting from the room's own place). The fit is set by hand (`fit 0.833333 0 4.85 -0.04 11.85`) from
+the shutter: Days's doorway lies on tt03's group 3 (0.03 and 0.09 units off its line, 1 degree turned), and checked:
+the alley's walls on tt03's, gate09 at its passage east, gate08 at its alley north-west, the arrival points on its
+floors (0.05 on 0.0, the top's 1.85 on 1.5), nothing of tt03's between each arrival point and its exit. tt03 glows
+(area 3, flags 0x10).
 
 ## On and off
 
@@ -267,6 +299,9 @@ groups 67             # its groups whose faces are kept (hexadecimal; all when n
 wall 3 col_wall       # group 3's faces kept whatever `groups` says, named the room's col_wall
 keep nohit -27.6 -11.4 -15.2 6.4   # the game's faces naming `nohit` wholly in that box (x0 z0 x1 z1, the room's own
                                    # units) kept beside the map's, moved by `fit`: what the map lacks
+fit 0.855548 -0.158 0.3582 -0.0450 0.2865   # the room's frame onto the map's (KH2_MAP_ROOMS.md)
+pin 4.93 -9.00 8.339 4.602         # where the fit misses: a room point and its place on the map (KH2_MAP_ROOMS.md,
+                                   # "Pins and heights")
 ```
 
 The room keeps Days's form, since Days reads its exits, gates, `sea`/`slide` tags, `col_wall` and markers from the

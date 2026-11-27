@@ -2158,8 +2158,7 @@ HOOKS = {
     "main@02030e7c": [
         (  # MsgQueue_Init_2: a new queue, nothing waiting
             "    gMsgQueue = ctx[n];\n",
-            "    gMsgQueue = ctx[n];\n"
-            "    { extern void khdays_msgqueue_reset(void); khdays_msgqueue_reset(); }\n",
+            "    gMsgQueue = ctx[n];\n    { extern void khdays_msgqueue_reset(void); khdays_msgqueue_reset(); }\n",
         )
     ],
     "main@02030f58": [
@@ -2552,7 +2551,9 @@ HOOKS["ov005@02052a7c"] = [  # Ov005_AllocateResultTextures
 ]
 # The cast's message (kind 0xc, its slot in five bits) carries the cell, Stop's level with it: a copy that receives
 # it takes Stop's place and that level, as the caster's does (Ov022_SetRecordValue).
-HOOKS["ov022@0208a2b4"] = _magic_track_reads("void Ov022_OnEndMessage(struct EndMessage *pMsg)\n", "pLevelAnim", "u8 *") + [
+HOOKS["ov022@0208a2b4"] = _magic_track_reads(
+    "void Ov022_OnEndMessage(struct EndMessage *pMsg)\n", "pLevelAnim", "u8 *"
+) + [
     (  # Ov022_OnEndMessage, a cast begun on another copy: its slot
         "        pCtx->nSlot = pMsg->nSlot;\n",
         "        { extern int khdays_stop_record(unsigned int pool, int value);\n"
@@ -3779,7 +3780,9 @@ HOOKS["ov022@020a5570"] = [
 HOOKS["ov022@020976f4"] = [
     (  # Ov022_StepLocalActorCues: the local player's reaction 0x2e, its Limit's voice (seqarc/LMT_VO0N_<code>_MULTI)
         "                pActor->hSpawn = Slot_Spawn(pActor->nKindId, 0, &pActor->vecAim, nSpawnFlags);\n",
-        "                { " + _SPEAKER + "                khdays_characters_speaker(((u8 *)pActor)[9], *(int *)((u8 *)pActor + 0xc));\n"
+        "                { "
+        + _SPEAKER
+        + "                khdays_characters_speaker(((u8 *)pActor)[9], *(int *)((u8 *)pActor + 0xc));\n"
         "                pActor->hSpawn = Slot_Spawn(pActor->nKindId, 0, &pActor->vecAim, nSpawnFlags);\n"
         "                khdays_characters_speaker(-1, -1); }\n",
     )
@@ -4116,6 +4119,16 @@ HOOKS.setdefault("ov002@020729cc", []).append(
         "                    { extern void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);\n"
         "                      extern int khdays_kh2_slot_room(int slot);\n"
         "                      khdays_kh2_room_place(khdays_kh2_slot_room(nKind), (int *)aOut, 0, 0); }\n",
+    )
+)
+HOOKS.setdefault("ov002@0207145c", []).append(
+    (  # Ov002_BuildModelSlot: a gate part (a room's thorn, a fight's light wall, a shutter) placed onto the map
+        "    pBase = data_ov002_0207fa10;\n",
+        "    { extern void khdays_kh2_gate_part(int slot, const void *desc, void *out);\n"
+        "      static Ov002ModelDesc khdays_moved;\n"
+        "      khdays_kh2_gate_part(nId, pDesc, &khdays_moved);\n"
+        "      pDesc = &khdays_moved; }\n"
+        "    pBase = data_ov002_0207fa10;\n",
     )
 )
 HOOKS.setdefault("ov002@02064cd8", []).append(

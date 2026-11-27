@@ -10,6 +10,7 @@
 #include <map>
 #include <set>
 #include <tuple>
+#include <utility>
 
 namespace khdays::assets::days {
 
@@ -480,6 +481,286 @@ void transform_collision(RoomCollision* c, const Similarity& f) {
         marker.extra = f.apply_facing(marker.extra);
     }
     set_markers(c, m);
+}
+
+namespace {
+
+// The thin-plate spline's kernel, r^2 log r, from r^2
+double spline_kernel(double r2) {
+    return r2 > 1e-12 ? 0.5 * r2 * std::log(r2) : 0.0;
+}
+
+// `a` (n x n, row-major) x = `b` (n x 2) in place by elimination; false when singular
+bool solve(std::vector<double>& a, std::vector<std::array<double, 2>>& b) {
+    const std::size_t n = b.size();
+    for (std::size_t c = 0; c < n; ++c) {
+        std::size_t best = c;
+        for (std::size_t r = c + 1; r < n; ++r)
+            if (std::fabs(a[r * n + c]) > std::fabs(a[best * n + c]))
+                best = r;
+        if (std::fabs(a[best * n + c]) < 1e-9)
+            return false;
+        if (best != c) {
+            for (std::size_t k = 0; k < n; ++k)
+                std::swap(a[c * n + k], a[best * n + k]);
+            std::swap(b[c], b[best]);
+        }
+        for (std::size_t r = 0; r < n; ++r) {
+            if (r == c)
+                continue;
+            const double m = a[r * n + c] / a[c * n + c];
+            if (m == 0.0)
+                continue;
+            for (std::size_t k = c; k < n; ++k)
+                a[r * n + k] -= m * a[c * n + k];
+            b[r][0] -= m * b[c][0];
+            b[r][1] -= m * b[c][1];
+        }
+    }
+    for (std::size_t c = 0; c < n; ++c) {
+        b[c][0] /= a[c * n + c];
+        b[c][1] /= a[c * n + c];
+    }
+    return true;
+}
+
+// Each height of a ground of `grounds` under (x, z)
+template <typename Take> void grounds_under(const GroundTriangles& grounds, double x, double z, Take take) {
+    for (const auto& t : grounds) {
+        const double d = (t[1][2] - t[2][2]) * (t[0][0] - t[2][0]) + (t[2][0] - t[1][0]) * (t[0][2] - t[2][2]);
+        if (std::fabs(d) < 1e-12)
+            continue;  // (upright: no ground)
+        const double a = ((t[1][2] - t[2][2]) * (x - t[2][0]) + (t[2][0] - t[1][0]) * (z - t[2][2])) / d;
+        const double b = ((t[2][2] - t[0][2]) * (x - t[2][0]) + (t[0][0] - t[2][0]) * (z - t[2][2])) / d;
+        const double c = 1.0 - a - b;
+        constexpr double kEdge = -1e-6;
+        if (a < kEdge || b < kEdge || c < kEdge)
+            continue;
+        take(a * t[0][1] + b * t[1][1] + c * t[2][1]);
+    }
+}
+
+}  // namespace
+
+bool ground_below(const GroundTriangles& grounds, double x, double z, double y, double* out) {
+    constexpr double kAbove = 0.25;  // a point set a little into its ground still stands on it
+    bool below = false, above = false;
+    double best_below = 0, best_above = 0;
+    grounds_under(grounds, x, z, [&](double h) {
+        if (h <= y + kAbove) {
+            if (!below || h > best_below)
+                best_below = h;
+            below = true;
+        } else {
+            if (!above || h < best_above)
+                best_above = h;
+            above = true;
+        }
+    });
+    if (below || above)
+        *out = below ? best_below : best_above;
+    return below || above;
+}
+
+bool ground_nearest(const GroundTriangles& grounds, double x, double z, double y, double* out) {
+    bool found = false;
+    grounds_under(grounds, x, z, [&](double h) {
+        if (!found || std::fabs(h - y) < std::fabs(*out - y))
+            *out = h;
+        found = true;
+    });
+    return found;
+}
+
+RoomMove::RoomMove(const Similarity& fit, std::vector<Pin> pins) : fit_(fit), pins_(std::move(pins)) {
+    const std::size_t n = pins_.size();
+    if (n == 0)
+        return;
+    // what the fit misses at each pin, spread by a spline exact at every pin: its affine part (1, x, z) with three
+    // pins or more not in a line, else a constant (the misses' mean)
+    std::vector<std::array<double, 2>> miss(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto p = fit_.apply({pins_[i].x, 0.0, pins_[i].z});
+        miss[i] = {pins_[i].map_x - p[0], pins_[i].map_z - p[2]};
+    }
+    for (const std::size_t terms : {std::size_t{3}, std::size_t{1}}) {
+        if (n < terms)
+            continue;
+        const std::size_t size = n + terms;
+        std::vector<double> a(size * size, 0.0);
+        std::vector<std::array<double, 2>> b(size, {0.0, 0.0});
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+                const double dx = pins_[i].x - pins_[j].x, dz = pins_[i].z - pins_[j].z;
+                a[i * size + j] = spline_kernel(dx * dx + dz * dz);
+            }
+            const double row[3] = {1.0, pins_[i].x, pins_[i].z};
+            for (std::size_t k = 0; k < terms; ++k) {
+                a[i * size + n + k] = row[k];
+                a[(n + k) * size + i] = row[k];
+            }
+            b[i] = miss[i];
+        }
+        if (!solve(a, b))
+            continue;
+        weights_.assign(b.begin(), b.begin() + static_cast<std::ptrdiff_t>(n));
+        affine_ = {};
+        for (std::size_t k = 0; k < terms; ++k)
+            affine_[k] = b[n + k];
+        return;
+    }
+    // (pins all at one place: the misses' mean)
+    weights_.assign(n, {0.0, 0.0});
+    affine_ = {};
+    for (const auto& m : miss) {
+        affine_[0][0] += m[0] / static_cast<double>(n);
+        affine_[0][1] += m[1] / static_cast<double>(n);
+    }
+}
+
+void RoomMove::set_grounds(GroundTriangles room, GroundTriangles map) {
+    room_grounds_ = std::move(room);
+    map_grounds_ = std::move(map);
+}
+
+std::array<double, 2> RoomMove::plan(double x, double z) const {
+    const auto p = fit_.apply({x, 0.0, z});
+    std::array<double, 2> out{p[0], p[2]};
+    if (pins_.empty())
+        return out;
+    for (std::size_t k = 0; k < 2; ++k)
+        out[k] += affine_[0][k] + affine_[1][k] * x + affine_[2][k] * z;
+    for (std::size_t i = 0; i < pins_.size(); ++i) {
+        const double dx = x - pins_[i].x, dz = z - pins_[i].z;
+        const double u = spline_kernel(dx * dx + dz * dz);
+        out[0] += weights_[i][0] * u;
+        out[1] += weights_[i][1] * u;
+    }
+    return out;
+}
+
+std::array<double, 3> RoomMove::apply_flat(const std::array<double, 3>& p) const {
+    const auto q = plan(p[0], p[2]);
+    return {q[0], fit_.scale * p[1] + fit_.shift[1], q[1]};
+}
+
+std::array<double, 3> RoomMove::apply(const std::array<double, 3>& p) const {
+    auto out = apply_flat(p);
+    // its height over the room's ground it stands over, over the map's ground at its new place (the one nearest
+    // where the fit puts the room's: the same floor of several)
+    double room_ground = 0, map_ground = 0;
+    if (!ground_below(room_grounds_, p[0], p[2], p[1], &room_ground))
+        return out;
+    const double expected = fit_.scale * room_ground + fit_.shift[1];
+    if (!ground_nearest(map_grounds_, out[0], out[2], expected, &map_ground))
+        return out;
+    constexpr double kReach = 4.0;  // further: not the same floor (a pit, a roof): the fit's height
+    if (std::fabs(map_ground - expected) > kReach)
+        return out;
+    ground_below(map_grounds_, out[0], out[2], map_ground, &map_ground);  // (on top of a plate lying on it)
+    out[1] = map_ground + (p[1] - room_ground);
+    return out;
+}
+
+void RoomMove::jacobian(double x, double z, double j[2][2]) const {
+    constexpr double h = 0.05;
+    const auto x0 = plan(x - h, z), x1 = plan(x + h, z), z0 = plan(x, z - h), z1 = plan(x, z + h);
+    for (std::size_t k = 0; k < 2; ++k) {
+        j[k][0] = (x1[k] - x0[k]) / (2 * h);
+        j[k][1] = (z1[k] - z0[k]) / (2 * h);
+    }
+}
+
+double RoomMove::turn_at(double x, double z) const {
+    if (pins_.empty())
+        return fit_.turn;
+    // the rotation nearest the plan's change there: for s Ry(t), j = s [[cos, sin], [-sin, cos]]
+    double j[2][2];
+    jacobian(x, z, j);
+    return std::atan2(j[0][1] - j[1][0], j[0][0] + j[1][1]);
+}
+
+double RoomMove::scale_at(double x, double z) const {
+    if (pins_.empty())
+        return fit_.scale;
+    double j[2][2];
+    jacobian(x, z, j);
+    return std::sqrt(std::fabs(j[0][0] * j[1][1] - j[0][1] * j[1][0]));
+}
+
+std::int32_t RoomMove::apply_facing(std::int32_t facing, double x, double z) const {
+    Similarity turn = fit_;
+    turn.turn = turn_at(x, z);
+    return turn.apply_facing(facing);
+}
+
+std::array<double, 3> RoomMove::unapply(const std::array<double, 3>& p) const {
+    // the fit's inverse, then Newton's steps on the plan
+    const double c = std::cos(fit_.turn), s = std::sin(fit_.turn);
+    const double mx = (p[0] - fit_.shift[0]) / fit_.scale, mz = (p[2] - fit_.shift[2]) / fit_.scale;
+    double x = c * mx - s * mz, z = s * mx + c * mz;
+    for (int step = 0; step < 16 && !pins_.empty(); ++step) {
+        const auto q = plan(x, z);
+        const double ex = q[0] - p[0], ez = q[1] - p[2];
+        if (ex * ex + ez * ez < 1e-12)
+            break;
+        double j[2][2];
+        jacobian(x, z, j);
+        const double det = j[0][0] * j[1][1] - j[0][1] * j[1][0];
+        if (std::fabs(det) < 1e-9)
+            break;
+        x -= (j[1][1] * ex - j[0][1] * ez) / det;
+        z -= (-j[1][0] * ex + j[0][0] * ez) / det;
+    }
+    return {x, (p[1] - fit_.shift[1]) / fit_.scale, z};
+}
+
+std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p) const {
+    auto out = unapply(p);
+    // apply()'s rule the other way: its height over the map's ground, over the room's ground at the room's place
+    double map_ground = 0, room_ground = 0;
+    if (!ground_below(map_grounds_, p[0], p[2], p[1], &map_ground))
+        return out;
+    const double expected = (map_ground - fit_.shift[1]) / fit_.scale;
+    if (!ground_nearest(room_grounds_, out[0], out[2], expected, &room_ground))
+        return out;
+    constexpr double kReach = 4.0;
+    if (std::fabs(room_ground - expected) > kReach / fit_.scale)
+        return out;
+    ground_below(room_grounds_, out[0], out[2], room_ground, &room_ground);
+    out[1] = room_ground + (p[1] - map_ground);
+    // (apply() may pick another of the map's grounds where two lie near: one step towards what it gives)
+    const auto back = apply(out);
+    out[1] += p[1] - back[1];
+    return out;
+}
+
+void transform_collision(RoomCollision* c, const RoomMove& m) {
+    if (c == nullptr || m.identity())
+        return;
+    const auto fx = [](const std::array<double, 3>& p) {
+        return std::array<std::int32_t, 3>{static_cast<std::int32_t>(std::lround(p[0] * 4096.0)),
+                                           static_cast<std::int32_t>(std::lround(p[1] * 4096.0)),
+                                           static_cast<std::int32_t>(std::lround(p[2] * 4096.0))};
+    };
+    const auto units = [](const std::array<std::int32_t, 3>& v) {
+        return std::array<double, 3>{v[0] / 4096.0, v[1] / 4096.0, v[2] / 4096.0};
+    };
+    for (int l = 0; l < 3; ++l) {
+        for (RoomFace& face : c->faces[static_cast<std::size_t>(l)]) {
+            for (std::size_t k = 0; k < face.corners && k < face.v.size(); ++k)
+                face.v[k] = fx(m.apply_flat(units(face.v[k])));
+            face.bounds = bounds_of(face);
+            compute_planes(l, &face);
+        }
+    }
+    auto ms = markers(*c);
+    for (Marker& marker : ms) {
+        const auto at = units(marker.place);
+        marker.place = fx(m.apply(at));
+        marker.extra = m.apply_facing(marker.extra, at[0], at[2]);
+    }
+    set_markers(c, ms);
 }
 
 void compute_planes(int list, RoomFace* f) {

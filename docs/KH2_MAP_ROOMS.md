@@ -33,6 +33,11 @@ python tools/hd/kh2_room_fit.py <map.map> <days collision> --groups <mask> --png
 A fit far from a similarity (a room rebuilt in parts) shows as a large median distance and red walls off the black
 ones; such a room would need its own pieces fitted, which the settings do not hold yet.
 
+The tool starts each try from the room's own place and only varies the scale, so it finds a fit only near there: right
+for a room Days built in the map's place (corners of the two lying on each other), not for one Days rebuilt elsewhere
+or larger (Twilight Town's room 1: 1.2 times tt03, no corner on the map's). Such a room is fitted by hand from
+landmarks both have (a shutter, the exits, the arrival points' floors: docs/KH2_MAPS.md), then checked the same way.
+
 ## 2. The settings
 
 The room's collision settings (`tools/hd/kh2_models/graphics/mi/wd/wd_<code>#<member>/collision.kh2map.txt`, the HD
@@ -52,10 +57,42 @@ A room played over a map rather than on it (Twilight Town's room 15, a boss's fl
 its collision settings are left out and the map is drawn into the room's frame (`room_frame` in the map's model
 settings, docs/KH2_MAPS.md). A boss and its attacks keep places and heights of the game's own that no fit reaches.
 
-Heights move with the rest: the scale is the same on every axis and the shift has a y, and the fit is measured on
-floors and walls at every height, so a platform's floor and what stands on it land on the map's platform. One fit
-serves the whole room. A room Days rebuilt in parts (a platform raised or moved apart from the rest) shows as walls
-off the map's in the PNG and a large median distance, and would need a fit per part, which the settings do not hold.
+### Pins and heights
+
+One similarity is exact only where Days kept the map's proportions. Days rebuilt rooms by hand (room 1's west plaza a
+unit off tt03's by the best fit, its middle 0.6), so things land inside the room but off their places. Pins bend the
+floor plan where the fit misses:
+
+```
+pin <x> <z> <map x> <map z>
+```
+
+a point of the room's floor plan and where it is on the map, both in the room's units (the map's ID_ x 0.01). The
+port (`khdays::assets::days::RoomMove`, days_collision_build.h) moves (x, z) by the fit, then by a thin-plate spline
+over what the fit misses at each pin: exact at every pin, smooth between, the fit's own affine part beyond. With fewer
+than three pins (or all in a line) the misses' mean shifts the whole plan. Facings turn and lengths scale by the plan's
+own turn and scale at the point (its Jacobian); the minimap takes a point back by Newton's steps on it.
+
+A point's height is kept over the ground: its height above the room's own ground under it (the highest no higher than
+it + 0.25, else the nearest above), added to the map's ground under its new place (of the map's grounds the one
+nearest where the fit puts the room's, then the top of any lying on it within 0.25: the same floor of several). So a
+thing standing on a slope steeper in one game than the other stands on the map's slope, and a flier keeps its height
+above the ground rather than being snapped to it. With no room ground under the point, or no map ground within 4
+units of the expected one (a pit, a roof), the fit's height is kept. Every moved room gets this, pinned or not. A
+height given alone (a lift's top and bottom, 8.3) rises with its step's point.
+
+How the pins are found (the studio's Room places, "Find pins", or `khdays-studio --room-pins <world> <room> find`; studio/core/rooms/kh2_room_move.h): over a 2-unit grid
+of the room's floor, the room's walls within 4 units (after the fit and the pins so far) aligned to the map's by
+translation (2D, point to line, pairs within 1.2). A spot became a pin only where the alignment held in both
+directions, its walls lay within 0.08 of the map's, it agreed (0.3) with its neighbours, it bent the floor no more
+than 1.3 (the ratio of the plan's stretch across its two axes, over the whole floor) and it made the walls match
+better overall; then each pin corrected by the same rules, in rounds. A wall Days built differently from the map
+(room 1's upper alley, narrower) matches nothing and gets no pin. Room 6's fit was not improved by any pin: it keeps
+the fit alone.
+
+Checked per room for every point the missions put there (steps, chests, emblems): on the map's ground, its height
+over the ground as the room's, and its distance to the nearest wall against the room's own (room 1's chests 1.44 to
+2.13 from their walls where Days has 1.54 to 2.20; the fit alone gave 0.72 to 2.95).
 
 ## 3. What moves, and where (the port)
 
@@ -84,7 +121,7 @@ fixed point (one unit 4096); headings are in degrees in scripts and tables (`fun
 
   | Step | What | Room | Points | Heading | Lengths |
   | --- | --- | --- | --- | --- | --- |
-  | 2.8 SubmitPathTask | a place to reach | slot 3 | 5-7 (tag 4 none) | | by kind 8: 9 (0, 2), 9-10 (1, 4), 9-11 (3) |
+  | 2.8 SubmitPathTask | a place to reach | local (the players are tested where they are: its node's room `+0x1c` is -1, `Ov002_CreateTaskNodePath`; operand 1 is its event's registry slot, 3 a value kept at `+0x1a`) | 5-7 (tag 4 none) | | by kind 8: 9 (0, 2), 9-10 (1, 4), 9-11 (3) |
   | 2.11 PlaceSlot | a player placed | slot 0 (its named places slot 0's) | 2-4 (tag 1 none) | 5 | |
   | 2.12 MoveSlot | a player's start | room 1 | 3-5 (tag 2 none) | 6 | |
   | 2.32 CreateSpawner | an enemy spawner, its trigger | slot 1 | 5-7, 12-14 | | 8 spread, 11 near, 15 radius |
@@ -111,18 +148,25 @@ fixed point (one unit 4096); headings are in degrees in scripts and tables (`fun
   those keep mode 1. "Local" is the local player's slot once the battle overlay (ov022) is loaded, slot 0 before: a
   mission's opening steps place the players before it is, and `QueryActiveStateOrDelegate` then reads another
   overlay's memory.
-  A slot's fit is known from the collision loaded there (its print: `khdays_kh2_collision_world_fit`), so a scene's
+  A slot's move is known from the collision loaded there (its print: `kh2_collision::held_move`), so a scene's
   stage is moved as the field's room is; a room index not loaded falls back to the world's table.
 - **Chests** (`mi/mi/trbox`: rows +1 room, +6 degrees, +8 point) as `Ov002_ScriptSpawnTimedSet` spawns them, and
-  **emblems** (`mi/mi/evi`: row +1 the room, `Ov002_SpawnSpot`'s group, +0xc the point) as `Ov002_SpawnStateSpots`
+  **emblems** (`mi/mi/evi`: row +1 the room, `Ov002_SpawnSpot`'s group, +8 the point) as `Ov002_SpawnStateSpots`
   does: a moved copy passed (`prepare.py`).
 - **The minimap** (`UI/btl/<lang>/map.p2`, its picture the room's own): `Ov002_ScreenToCell` takes a point back into
   the room's frame (`khdays_kh2_room_unplace`) for the local player's room, and `Ov002_CopyLinkItemPositions` moves
   the exits' points (the room's frame) onto the map first, as the other icons are.
+- **Gate parts** (the world's gate models, `wd` entry 1, keyed per world and shared between rooms: tt's 6 and 7 both
+  use keys 0 and 1): the thorn that bars a room (`gate_lock2`, entry 45), a scripted fight's light wall (`lightwall`,
+  46) and a shutter (a kind-4 part), each built by `Ov002_BuildModelSlot` for the room in its slot. A moved copy of
+  the part's descriptor is passed (`khdays_kh2_gate_part`): its place moved, its turn turned and its scale scaled by
+  the room's fit. The descriptors themselves stay as read, so the multiplayer exit test below still reads them in the
+  room's own frame. (A shutter is drawn as the map's own group while the game draws its part closed.)
 - **Multiplayer exits** (Mission Mode: `Ov002_FindSharedPlayerExit` tests a player against the gate model's part 0
   and the link row's radius): the player's place is taken back into the room's frame for the test.
 
-Not moved, and why:
+Not moved, and why (checked over every mission's steps, 2026-11-26: these are the commands with points the table
+leaves; in the missions set in Twilight Town's moved rooms, none of 2.37, 10.4 and 13.2 carries a point):
 
 - A field class's extents (4.0, 4.2, 4.13, 4.18, 4.26, 6.0, 8.6, 10.0, 10.6, 13.0, 17.0 ...): a class serves every
   room; the room's pieces keep the game's sizes. Lengths in the game's code (the players' scatter
@@ -133,9 +177,9 @@ Not moved, and why:
   is not moved yet. `ev/ecam.p2` camera animations likewise.
 - 10.4's spot tables (ov015, variable-length rows of points, their room the 10.5 spot's): not moved yet.
 - 13.2 (ov017: a placed piece moved to a point, its room the piece's own): not moved yet.
-- The gate models' places (`wd` entry 1, keyed per world, shared between rooms: tt's 6 and 7 both use keys 0 and 1):
-  their visual is the map's own in a KH2 room (the shutter a settings' `group`), and their test point is handled
-  above.
+- 2.37 (`Ov002_ScriptBuildBindingPayload`: tagged values, tag 0 a point, handed to the entity bound to operand 0 by
+  `Ov002_DriveBinding`): the points' room is the bound entity's, not named by the step; 139 steps in 27 missions, none
+  in a moved room's.
 
 ## 4. Collision rules that make a room behave as KH2's
 
@@ -147,8 +191,9 @@ KH2's dangle faces (`nocatch` on every other ground: `Ov022_FindClimbTarget` ref
 ## 5. Checking a room
 
 1. Run the fit tool with `--png` and look: walls on walls, exits in the map's ways out, markers on its floor.
-2. Add the `fit` line to the room's settings, install them into the HD pack.
-3. `KHDAYS_LOG=1`: the session log says `kh2 placements: wd_<code> held; its rooms <n> (x <scale>) moved ...` as the
+2. Add the `fit` line to the room's settings (and `pin`s where its walls still miss the map's), install them into the
+   HD pack.
+3. `KHDAYS_LOG=1`: the session log says `kh2 placements: wd_<code> held; its rooms <n> (x <scale>, <k> pins) moved ...` as the
    world is held, `kh2 collision: wd_<code> #<member> held ...` as the room is, and `kh2 placements: step <g>.<c>
    moved onto its room's map` for the first steps moved; `KHDAYS_TRACE_KH2_PLACES` each step of the table left as it
    is, and why (no fit for its room, the world its mission loads, its room reckoned by the script).

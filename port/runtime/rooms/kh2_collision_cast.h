@@ -38,10 +38,6 @@ void khdays_kh2_collision_model_ref(KhdaysRef model);
  * own. */
 int khdays_kh2_collision_face_stops(KhdaysRef model, KhdaysRef face, int who);
 
-/* The `fit` (scale, turn in radians, shift x y z) of the room `world` (a ModelGroup) holds, when it is one of ours
- * with one: 1; else 0. */
-int khdays_kh2_collision_world_fit(KhdaysRef world, double out[5]);
-
 #ifdef __cplusplus
 }
 #endif

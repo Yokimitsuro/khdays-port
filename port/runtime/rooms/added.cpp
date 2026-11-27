@@ -36,7 +36,7 @@ constexpr unsigned kMapNone = 15; // the map's see-through colour
 struct Added {
     std::string mod_path, key, world;
     fs::path folder, model, collision; // rooms/<world as rooms.txt names it>/<key>/ and its files
-    int id = -1, index = -1; // given when its world is planned: its id (none of the world's), its place
+    int id = -1, index = -1;           // given when its world is planned: its id (none of the world's), its place
     int collision_member = -1, model_member = -1;
     // its map on the lower screen (map.png, map.txt), when it has one: the picture's colours, where the room's origin
     // falls in it, the part it holds (tiles), the game units a pixel spans (20.12), its names ("" all languages')
@@ -830,7 +830,7 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     }
     // the rooms whose collision a fitted one is (a record's +3: its collision member): their places moved onto the
     // map as the game reads them (kh2_placements.h)
-    std::map<std::size_t, khdays::assets::days::Similarity> fitted;
+    std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fitted;
     if (kh2_maps)
         fitted = khdays::kh2_collision::fits(world);
     if (!fitted.empty()) {

@@ -1,0 +1,9 @@
+# Twilight Town's Back Alley (mi/wd/wd_tt's room 1: its room models #4 tt_03, #5 tt_03_gateopen; collision #6) drawn
+# as KINGDOM HEARTS II's own map, tt03 (docs/KH2_MAPS.md): drawn in tt_03's place, #5 hidden. Its groups the area's
+# most common (tt03.ard's map programs: BgFlag 0x7 in nine, 0x1f in four) but group 3, the shutter (one draw entry, 76
+# triangles), shown only while the game draws its own closed (wd_tt#7/mdl/shutter.kh2map.txt: gate 25's part here).
+# tt03's group 4 (two triangles) is left out with 0x7.
+map kh2map/tt03.map
+groups 7
+# tt03 glows: its area's arif record (03system.bin, world 2 area 3) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

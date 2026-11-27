@@ -405,6 +405,55 @@ TEST(the_original_faces_asked_for_are_kept_beside_the_new_ones) {
     CHECK(!build_collision(floor, original, rules, &built, &report, &why));
 }
 
+TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) {
+    using khdays::assets::days::GroundTriangles;
+    using khdays::assets::days::Pin;
+    using khdays::assets::days::RoomMove;
+    using khdays::assets::days::Similarity;
+    Similarity fit;
+    fit.scale = 0.8;
+    fit.turn = 0.1;
+    fit.shift = {1.0, 0.5, -2.0};
+    // what the fit misses: the room's east end built 1.5 longer than the map's
+    const std::vector<Pin> pins = {{-10, -10, 0, 0}, {10, -10, 0, 0}, {10, 10, 0, 0}, {-10, 10, 0, 0}, {0, 0, 0, 0}};
+    std::vector<Pin> placed = pins;
+    for (Pin& p : placed) {
+        const auto q = fit.apply({p.x, 0, p.z});
+        p.map_x = q[0] + (p.x > 0 ? -1.5 : 0.0);
+        p.map_z = q[2];
+    }
+    RoomMove move(fit, placed);
+    for (const Pin& p : placed) {
+        const auto q = move.plan(p.x, p.z);
+        CHECK(std::fabs(q[0] - p.map_x) < 1e-6 && std::fabs(q[1] - p.map_z) < 1e-6);
+        const auto back = move.unapply({q[0], 0.0, q[1]});
+        CHECK(std::fabs(back[0] - p.x) < 1e-4 && std::fabs(back[2] - p.z) < 1e-4);
+    }
+    // the room's ground flat at 0; the map's a slope rising 0.5 a unit eastwards, and a roof at 6 over it
+    const GroundTriangles room = {{{{-20, 0, -20}, {20, 0, -20}, {20, 0, 20}}},
+                                  {{{-20, 0, -20}, {20, 0, 20}, {-20, 0, 20}}}};
+    GroundTriangles map = {{{{-20, -10, -20}, {20, 10, -20}, {20, 10, 20}}},
+                           {{{-20, -10, -20}, {20, 10, 20}, {-20, -10, 20}}},
+                           {{{-20, 6, -20}, {20, 6, -20}, {20, 6, 20}}},
+                           {{{-20, 6, -20}, {20, 6, 20}, {-20, 6, 20}}}};
+    move.set_grounds(room, map);
+    const auto stands = move.apply({2, 0, 3});  // on the ground: on the map's slope where it lands
+    CHECK(std::fabs(stands[1] - 0.5 * stands[0]) < 1e-6);
+    const auto flies = move.apply({2, 2.5, 3});  // 2.5 over it: 2.5 over the slope, not snapped to it
+    CHECK(std::fabs(flies[1] - (0.5 * flies[0] + 2.5)) < 1e-6);
+    // a place put on the map by hand comes back to it from the room's point the editor stores
+    for (const std::array<double, 3> on_map : {std::array<double, 3>{1.0, 0.5 * 1.0, 2.0}, {-4.0, -2.0 + 3.0, 6.0}}) {
+        const auto there = move.apply(move.unapply_grounded(on_map));
+        CHECK(std::fabs(there[0] - on_map[0]) < 1e-4 && std::fabs(there[1] - on_map[1]) < 1e-4 &&
+              std::fabs(there[2] - on_map[2]) < 1e-4);
+    }
+    const auto off = move.apply({30, 0, 3});  // past every ground: the fit's height
+    CHECK(std::fabs(off[1] - 0.5) < 1e-6);
+    // a facing turns as the floor plan does there; with no pins, by the fit's turn
+    CHECK(std::fabs(RoomMove(fit, {}).turn_at(5, 5) - 0.1) < 1e-9);
+    CHECK(std::fabs(move.turn_at(0, 0) - 0.1) < 0.05);
+}
+
 TEST(names_given_to_a_model_land_in_their_slots) {
     const RoomCollision original = room();
     CollisionRules rules;

@@ -23,6 +23,10 @@ int khdays_kh2_room_length(int room, int length);
 /* The other way: a point on the map back in the room's own frame (what its minimap picture draws). */
 void khdays_kh2_room_unplace(int room, int *xyz);
 
+/* Ov002_BuildModelSlot (prepare.py): a gate part's descriptor (0x1c bytes: its turn, place, scale) for the room in
+ * `slot` copied into `out`, moved onto the room's map (the thorn barring a room, a fight's light wall, a shutter). */
+void khdays_kh2_gate_part(int slot, const void *desc, void *out);
+
 /* The room loaded in slot `slot` (rooms/slots.c), -1 none. */
 int khdays_kh2_slot_room(int slot);
 /* The local player's room (slot 0's before the battle overlay is loaded), -1 none. */
@@ -35,14 +39,15 @@ void khdays_kh2_script_step(void *machine, void *step);
 #ifdef __cplusplus
 }
 
+#include <memory>
 #include <string>
 
 #include "khdays/assets/days_collision_build.h"
 
 namespace khdays::kh2_placements {
-// Room `room` of world `code` (wd_<code>) is drawn as a map: its places moved by `fit` (the world's merge,
-// rooms/added.cpp, from its collision settings).
-void fit_room(const std::string &code, int room, const khdays::assets::days::Similarity &fit);
+// Room `room` of world `code` (wd_<code>) is drawn as a map: its places moved by `move` (the world's merge,
+// rooms/added.cpp, from its collision settings: its fit and pins, its grounds).
+void fit_room(const std::string &code, int room, std::shared_ptr<const khdays::assets::days::RoomMove> move);
 } // namespace khdays::kh2_placements
 #endif
 

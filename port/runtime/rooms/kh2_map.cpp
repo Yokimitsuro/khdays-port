@@ -129,6 +129,8 @@ struct Map final {
     std::unordered_map<int, int> glare; // each HD picture's glare (kh2map/<name>/assets.txt)
     // `group <n>`: while a KH2 map is drawn, this model is not drawn, the map's group n shown while the game draws it
     int group = -1;
+    // each `map` line and the `group` after it: the map whose group this model stands for, in every room it is drawn
+    std::vector<std::pair<std::string, int>> links;
     bool unscrolled = false; // `group <n> unscrolled`: only while the game's texture matrix leaves its picture in place
     bool closed_now = false; // a shape of this draw drawn closed (shape())
     std::string last_state;  // its texture state as last said in the session log
@@ -169,11 +171,12 @@ struct Map final {
 
 std::unordered_map<std::string, std::unique_ptr<Map>> maps; // by the game model's file@offset; null: none
 Map *drawing = nullptr;
-// the game frame a KH2 map was last drawn in; each group a `group` model names, the frame that model was last drawn
-// in (0: never), its bit then shown while it was drawn in this frame or the last (drawn before or after the map)
+// the game frame a KH2 map was last drawn in; by map file, each group a `group` model names, the frame that model was
+// last drawn in (0: never), its bit then shown while it was drawn in this frame or the last (drawn before or after the
+// map); another map's groups of the same number are its own
 unsigned map_frame = 0;
-std::array<unsigned, 64> group_frame{};
-std::array<bool, 64> group_linked{};
+std::unordered_map<std::string, std::array<unsigned, 64>> group_frame;
+std::unordered_map<std::string, std::array<bool, 64>> group_linked;
 Mat position{}, projection{};
 // the map drawn last, for the light colours: its room's units into the world (draw_to_world) as its draw began and as
 // the map was drawn
@@ -277,8 +280,8 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             const bool unscrolled = (words >> option) && option == "unscrolled";
             if (end != value.c_str() && *end == '\0' && n >= 0 && n < 64 && (option.empty() || unscrolled)) {
                 map->group = static_cast<int>(n);
-                map->unscrolled = unscrolled;
-                group_linked[static_cast<std::size_t>(n)] = true;
+                map->unscrolled = map->unscrolled || unscrolled;
+                map->links.emplace_back(map->file, static_cast<int>(n));
             } else {
                 khdays_log("kh2 map: %s line %d: write `group <n> [unscrolled]`, a group from 0 to 63", path.c_str(),
                            number);
@@ -306,8 +309,18 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                        path.c_str(), number, word.c_str());
         }
     }
-    if (map->group >= 0)
+    if (map->group >= 0) {
+        for (const auto &[file, g] : map->links) {
+            if (file.empty()) {
+                khdays_log("kh2 map: %s links group %d to no map; write `map kh2map/<name>.map` before its `group` "
+                           "line (the map whose group it is); the game's model drawn",
+                           path.c_str(), g);
+                return nullptr;
+            }
+            group_linked[file][static_cast<std::size_t>(g)] = true;
+        }
         return map;
+    }
     if (!map->hide && map->file.empty()) {
         khdays_log("kh2 map: %s names no map; write `map kh2map/<name>.map` (or `hide`); the game's model drawn",
                    path.c_str());
@@ -1195,7 +1208,7 @@ void shape(const KhdaysG3dMaterial &material)
                   (material.attr >> 16) & 31u, closed ? "closed" : "open");
     if (map->last_state != state) {
         map->last_state = state;
-        khdays_log("kh2 map: group %d's game model drawn: %s", map->group, state);
+        khdays_log("kh2 map: %s group %d's game model drawn: %s", map->links.front().first.c_str(), map->group, state);
     }
 }
 
@@ -1205,7 +1218,8 @@ void end(const KhdaysG3dMaterial &material)
     drawing = nullptr;
     // a `group` model seen when a shape of it was drawn closed (shape())
     if (map != nullptr && map->group >= 0 && map->closed_now)
-        group_frame[static_cast<std::size_t>(map->group)] = khdays_link_frame();
+        for (const auto &[file, g] : map->links)
+            group_frame[file][static_cast<std::size_t>(g)] = khdays_link_frame();
     if (map == nullptr || map->hide || map->failed || map->group >= 0)
         return;
     const unsigned now = khdays_link_frame();
@@ -1215,10 +1229,12 @@ void end(const KhdaysG3dMaterial &material)
     // a `group` model's group shown while the game draws that model (its settings read when it first does: a group
     // linked so must be left out of the map's `groups`), each change said in the session log
     std::uint64_t groups = map->groups;
-    for (std::size_t g = 0; g < 64; ++g) {
-        if (!group_linked[g])
+    const auto linked = group_linked.find(map->file);
+    const std::array<unsigned, 64> &frames = group_frame[map->file];
+    for (std::size_t g = 0; linked != group_linked.end() && g < 64; ++g) {
+        if (!linked->second[g])
             continue;
-        const bool drawn = group_frame[g] != 0 && now - group_frame[g] <= 1U;
+        const bool drawn = frames[g] != 0 && now - frames[g] <= 1U;
         groups = drawn ? groups | (1ULL << g) : groups & ~(1ULL << g);
         if (drawn != map->linked_shown[g]) {
             map->linked_shown[g] = drawn;
