@@ -219,8 +219,9 @@ the installation ends and try again (a box with Retry). The port's own mods are 
 the game runs itself finds KH2 closed: it installs all the same, the HD pieces and the port's mods already in
 the HD PACK are left as they were made, and nothing is asked (the helper's result says so: `kept`). The
 environment variable `KHDAYS_COLLECTION_TABLE` can name a file of the player's own that holds the table's 256
-bytes instead (checked by the same digest). KH2 Enemies reads the executable's own code and is left out for
-such a copy, with a message that says why.
+bytes instead (checked by the same digest). KH2 Enemies' tool reads the executable's call tables: for such a
+copy it takes them from the running game's image too (`tools/mods/kh2_bdx.py` finds them from the game's code,
+another release having them elsewhere than Steam's), and is left out with a message when the game is not open.
 
 `python collection_archive.py <archive without .hed/.pkg> <out folder> <kh2 exe> <path> [<path> ...]`
 writes each path's data as `original/<path>` and its assets as `remastered/<path>/<asset>`; a path the
