@@ -44,7 +44,13 @@ collision `#24`) is drawn as tt08: Days built the room from it at its own place 
 the map is drawn at KH2's units times 0.01, unturned, in tt_08_1's place; groups 0x67 (the area's 0x6f without
 group 3). tt08's group 3 is the barred shutter (x -21.0..-18.0, z -15.9, its frame group 0's), shown while Days
 draws its own closed (`#7`, gate 0's kind-4 part; room 6's link row 0 has flags 0005, the gate enabled). The two maps do not line up exactly: Days's shutter, the same doorway,
-stands at x -25.2..-21.6, z -19.0: Days built the room 1.169 times the map, and its own places move onto the map by the collision settings' `fit` ([KH2_MAP_ROOMS.md](KH2_MAP_ROOMS.md)).
+stands at x -25.2..-21.6, z -19.0: Days built the room 1.169 times the map, and its own places move onto the map by the collision settings' `fit` ([KH2_MAP_ROOMS.md](KH2_MAP_ROOMS.md)). Exit 1 (west,
+`gate01`) is closed by its own exit face (a light wall's or thorn's: a gate not enabled, `Ov002_ConfigureGateFromPeerRow`
+clears its name's `bEnabled`, and the face blocks); no `col_wall` names it. tt08's doorway there is 1.3 times Days's
+fitted (6.43 against 4.92 units along the face), so the fit alone left 1.5 units open past the face's south end. Pins
+(2026-11-27) put the face's jambs and the corners beside them on tt08's doorway walls along its line, and hold exit
+0's face, the west wall and the floor about them where the fit has them (the room's other places move 0.16 at most);
+room 7 (`#27`) takes the same pins.
 
 Room 7 (`wd_tt#25` `tt_08_D_1`, `#26` `tt_08_D_2`, collision `#27`) is the Sandlot again, with both exits off: its
 link rows (keys 0 and 1) have flags 0. Its collision's markers are room 6's, at the same places, so it takes room 6's
@@ -88,14 +94,95 @@ Days built the room 0.932 times tt02 (`fit 1.072769 -0.141 0.0665 -0.0063 -0.136
 Room 1 (`wd_tt#4` `tt_03`, `#5` `tt_03_gateopen` hidden, collision `#6`), the Back Alley, is drawn and collides as tt03
 (`kh2_first`), groups 0x7 (the area's most common BgFlag; 0x1f in four programs) with group 3, tt03's shutter (76
 triangles), linked to Days's shutter: here gate 25's kind-4 part (`shutter1` at 6.33, 1.80, -37.26), its `col_wall`
-tt03's group 3 wall. One Days shutter model stands for tt08's group 3 in rooms 6 and 7 and tt03's in room 1: a `group`
-model may name several maps, each `map` line followed by its `group` line. Days rebuilt this alley 1.2 times tt03,
-unturned, so not one corner lies on tt03's and no fit of the whole collision holds (`kh2_room_fit.py`'s best 0.8 units
-off, its search starting from the room's own place). The fit is set by hand (`fit 0.833333 0 4.85 -0.04 11.85`) from
-the shutter: Days's doorway lies on tt03's group 3 (0.03 and 0.09 units off its line, 1 degree turned), and checked:
-the alley's walls on tt03's, gate09 at its passage east, gate08 at its alley north-west, the arrival points on its
-floors (0.05 on 0.0, the top's 1.85 on 1.5), nothing of tt03's between each arrival point and its exit. tt03 glows
+tt03's group 3 wall. One Days shutter model stands for tt08's group 3 in rooms 6 and 7, tt03's in room 1 and tt07's in
+room 5: a `group` model may name several maps, each `map` line followed by its `group` line. Days rebuilt this alley 1.2
+times tt03, unturned, so not one corner lies on tt03's and no fit of the whole collision holds (`kh2_room_fit.py`'s best
+0.8 units off, its search starting from the room's own place). The fit is set by hand (`fit 0.833333 0 4.85 -0.04
+11.85`) from the shutter: Days's doorway lies on tt03's group 3 (0.03 and 0.09 units off its line, 1 degree turned), and
+checked: the alley's walls on tt03's, gate09 at its passage east, gate08 at its alley north-west, the arrival points on
+its floors (0.05 on 0.0, the top's 1.85 on 1.5), nothing of tt03's between each arrival point and its exit. tt03 glows
 (area 3, flags 0x10).
+
+Room 2 (`wd_tt#8` `tt_04_1`, `#9` `tt_04_2` -- its sky and far backdrop -- hidden, collision `#10`), Station Heights,
+is drawn and collides as tt04 (`kh2_first`), groups 0xfffc0000407: the area's most common BgFlag (13 of `tt04.ard`'s
+31 map programs; a program is a u16 id and a u16 size counting its own header, its commands a u16 code, a u16 count of
+32-bit words and the words). tt04's group 0 is the room with all its floors and walls; 30-43 its buildings, drawn alone
+(no collision); 1, 2, 3 a triangle each; 20, 21 and 62 invisible walls some programs raise for a fight (16 faces about
+the middle, 6 longer), left out. Days built the room 1.182 times tt04, in its place (fit 0.846228, -0.107 degrees, the
+shift under 0.1: `kh2_room_fit.py`, median 0.247), and bent it with 35 pins where its walls stand a little apart
+(docs/KH2_MAP_ROOMS.md). tt04 glows (area 4, flags 0x10). Its exits (10, 11, 12) have thorns and no shutter.
+
+Room 3 (`wd_tt#11` `tt_04_boss_1`, `#12` `tt_04_boss_2` hidden, collision `#13`) is Station Heights for mission 102's
+Guardian: its models are room 2's (the same extents, 30 triangles fewer), so it is drawn as tt04 the same way and its
+collision made from tt04 with room 2's fit and pins (its walls through them on tt04's: median 0.094, 71% within
+0.25). What differs is the fight: three `nohit` walls of Days's own close the plaza (across the north-west passage,
+the north-east pocket and the south-west exit's way), kept beside tt04's (`keep nohit`); tt04's own fight walls (groups
+20, 21, 62) stand elsewhere and stay out. Days's floor at -12.4 under all of it is left out.
+
+Room 4 (`wd_tt#14` `tt_06_1` -- its sky and backdrop -- hidden, `#15` `tt_06_2`, collision `#16`), Tram Common, is
+drawn and collides as tt06 (`kh2_first`), groups 0x557 (the area's most common BgFlag, five programs: 0 the room, 4 the
+panel closing the raised north way at z -37, 8 its pieces about the room). Group 5, what stands behind that panel, is
+shown only by the one program that leaves group 4 out (closed or open, not both). `kh2_room_fit.py` finds no fit from
+the room's own place (0.85 units off): Days built it 1.2 times tt06, unturned, elsewhere. The fit is set by hand from the
+lower plaza's divider (Days's x 13.9..27.0 at z 14.75 on tt06's 4.0..15.0 at 12.25) and the floors (-6.5 on -5.5):
+`fit 0.833333 0 -7.58 -0.08 -0.04`; the east exit and the raised north exit land on tt06's, every wall of the street,
+the plazas and the south bay on tt06's. 39 pins over the walls between -6.5 and 3 (the search's band: room 4's floors
+run from -7 to 8.6) bring the median to 0.049. tt06 glows (area 6, flags 0x10). Its exits (2, 3, 4, 5) have thorns, no
+shutter.
+
+Room 5 (`wd_tt#17` `tt_07_1` -- its sky and backdrop -- and `#19` `tt_07_gateopen` hidden, `#18` `tt_07_2`, collision
+`#20`), the town's largest street, is drawn and collides as tt07 (`kh2_first`), groups 0x3f17: one of `tt07.ard`'s
+programs (the commonest, 0x3f0f, has the shutter, 3, in 4's place). Groups 0 and 8 to 13 are the town (in every
+program), 4 a stall Days built too (its meshes on the same ground), 1 and 2 a triangle each; left out 5 (inside the
+stall, one program), 6 (a triangle drawn, but 358 collision faces: invisible walls KH2's events put up across ground
+Days walks), 7 (small pieces on walls, only in the event programs), 15 to 59 (in no program) and the fight walls 61 to
+63. Group 3, tt07's shutter (76 triangles), is linked to Days's shutter (gate 14's kind-4 part) and named the room's
+`col_wall`. Days built the room 1.2 times tt07, unturned and in place (`kh2_room_fit.py`: `fit 0.833292 -0.006
+-0.0023 -0.0320 0.0013`, median 0.18), on every level KH2's: the street at 0, the low south passage at -5, its stairs,
+the blocks and roofs to 9 (Days's floors match tt07's within 0.15 on most levels; some roofs and the low passage
+stand 0.2 to 0.5 apart, which the places' ground-following takes). 103 pins (the studio's search over the default
+band, every level) bring the walls to a median 0.049 (0.072 by the fit alone), 88% within 0.25. A few of Days's
+ledges have nothing under them in tt07 (part of a roof at 8.4 that tt07 cuts on a diagonal, a ledge at 4.4 by the
+north wall); none of the room's 90 mission places stands there. tt07 closes its own west passage with a wall that
+stops the player (surface 0x172) about 2 units behind where gate 13 lands, so the exit is met first. The collision
+made from it is 575,172 bytes (3113 walls), 7 times the game's largest; the heaps take it (docs/RUNTIME_MAP.md,
+section 19). tt07 glows (area 7, flags 0x10). Its exits (13, 14, 15, 16) have thorns; 14 has the shutter.
+
+Room 8 (`wd_tt#28` `tt_13` -- the forest and its sky in one model --, collision `#29`), the forest, is drawn and
+collides as tt13 (`kh2_first`), groups 0xfe1: every one of `tt13.ard`'s six map programs sets it (0 the forest, 5 to 11
+its plants, trunks and canopy; all the collision is group 0's). Days built it 1.21 times tt13, turned 0.43 degrees
+(`kh2_room_fit.py`: `fit 0.826384 -0.429 0.0671 0.2681 0.0200`, median 0.52: the forest's ragged edge is drawn
+simpler in Days, the trunks on tt13's); 45 pins bring the walls to a median 0.21 (0.32 by the fit alone), 55% within
+0.25. The ground rises and falls otherwise than Days's (a median 0.4 apart): places keep their height over it.
+
+The exits are tt13's own. Its exit triggers (`tt13.ard`'s spawn points `m_10` and `m_11`: boxes about x -28.5, z 13 and
+x 12.5, z -22, 13 wide across the north path) lie on its invisible walls (surface 0x172, x -28.5 across z 10..15 and z
+-22 across x 7.5..18.5), and the settings name those walls `gate17` and `gate18` (`name`): pressing one takes the exit
+(`Ov022_TrackWallPress`: a wall whose record has tag 1), a gate turned off blocks (`Ov002_ConfigureGateFromPeerRow`).
+Days's own gate faces are then not kept: by the fit its north path ran 7 units past tt13's wall into ground KH2 never
+lets the player reach, its exit 17 face over only 0.6 of tt13's opening. Days's walls that open (`col_wall`) are kept
+where the fit puts them. Exit 18's arrival points stand in Days's formation about tt13's own entrance points (`m_00`,
+x 11.5..13.5, z -18.5..-19.5), mission 151's box as far behind them as in Days, the barricade (`#30`
+`tt_13_barricade`, gate 18's part, the game's own model) as far from the gate's middle as in Days (`place`). Mission
+113's box, where tt13 has a tree Days lacks, is put where the maintainer chose. The arrival points stood up to 0.34
+over the forest's coarse sloping collision in Days; on the map they stand on the floor (KH2_MAP_ROOMS.md, "Pins and
+heights"). Tt Leaf's spawner (mission 107) lies inside a trunk in
+both. tt13 glows (area 13, flags 0x10). Its exits (17, 18) have thorns; 18 has the barricade.
+
+Room 9 (`wd_tt#31` `tt_14` -- the mansion's forecourt and its sky --, `#32` `tt_14_close`, collision `#33`) is drawn
+and collides as hb32 (`kh2_fifth`; the maintainer's choice over tt14, whose floor Days's lies on), groups
+0x600000000ffffc03 (all three of `hb32.ard`'s map programs; the area file is in `kh2_fourth`, which the HD tool does
+not read, so `kh2_models.py`'s `AREALESS` leaves it out and the settings name the groups). hb32 is a cutscene map:
+its collision (34 KB) is the forecourt alone, a flat floor from the fence to the path's narrows, the fence's gate shut
+by an invisible wall; the courtyard behind has none, and Days's room is that forecourt too, its north wall the fence
+and `tt_14_close` the fence's closed gate (hidden: hb32 draws its own, closed). Days's forecourt is 23 wide and 29
+deep, hb32's 28 and 17, so it is fitted by hand (the landmarks' least-squares similarity, scale 0.754, and ten pins:
+the fence's corners and middle, the side walls' and the funnel's bends, the exit's ends). The exit is hb32's own,
+its group 62 wall across the narrows (surface 0x972) named `gate19` (`wall 62 gate19`). Mission 151's Dire Plants
+(five on a circle 11 wide about three) are kept as one cluster, shrunk by 0.55 (`grow`, KH2_MAP_ROOMS.md) and put
+2.5 from the fence and 2.0 from the arrival points. No similarity takes a room so differently shaped, so the cutscene
+frame leaves hb32's walls up to 3.76 inside Days's at the fence's west end and by the exit; the characters in its
+cutscenes stand mid-room. hb32 glows (world 4 area 32, flags 0x10).
 
 ## On and off
 
@@ -170,7 +257,10 @@ whole by the test. The sky SK0's packets 0-3 are of the alpha pass (1 added), 0 
 The port draws the opaque pass as its own polygons, solid, each picture's texels kept or dropped as the test would
 (a texel times the packet's vertex alpha over 16 of 128), and the alpha pass after everything opaque as KH2 effect
 triangles (`khdays_g3d_effect_polygon`: the GS's blend, in the order sent, keyed for the pictures between game
-frames), a little nearer than they are so that one on an opaque surface shows as KH2's GEQUAL shows it. The game
+frames; `KHDAYS_G3D_EFFECT_WORLD`: before Days's translucent polygons, as KH2 draws a map's alpha pass before its
+characters and effects -- drawn after them until 2026-11-27, a map's faded pieces showed over the prizes, effects and
+Possessors in front of them; its depth not written, so one of those behind a faded piece shows over it), a little
+nearer than they are so that one on an opaque surface shows as KH2's GEQUAL shows it. The game
 draws with the Z buffer (`main.c`'s SwapBuffers 1 each frame), where the port lays all of a mod's polygons past its
 far plane at one depth: the map's depth past 0.999 is pressed, in its order, under 0.9998.
 
@@ -182,8 +272,13 @@ in `kn::vu1draw_default_env`), and then clears the Z buffer
 (`kn::VU1Draw::flush`: sky 0, clear, sky 1, clear, then the scene), so a sky's packets hide one another by their
 distance and everything else is drawn over them. tt08's SK0 is shells at very different distances: a box about
 3.4M units out (packets 6, 7 and 9, 0 lying on 6), clouds to 3M (2), a band at 65k (3), a disc beneath (8) and two
-pieces at 40-55k (4, 5); no order of packets draws it right. The port draws the skies around the camera (the
-room's turn alone) as `KHDAYS_G3D_SKY_DISTANCE` polygons and effect triangles (`gfx/g3d.h`): each pixel's depth the
+pieces at 40-55k (4, 5); no order of packets draws it right. A sky stays where the map is: `dk::Map::create` makes
+each at the origin, unturned, scale 1 (`dk::Sky::Sky`), and `dk::OctDrawFile::drawSkyObject` draws it by that and the
+scene's camera. Not every sky is only a dome: tt13's SK0 also holds a ground running out from 363 units and four cards
+47 to 94 units out, low over its exits, and drawn around the camera (as the port did before 2026-11-27) they moved with
+it, leaving the floor open past the north exit. `kn::g_SkyViewScale` (1, but 0.01 in tt14, set by `dk::Area::start`)
+goes with the sky's draw parameters to the vector unit and is not applied. The port draws the skies placed as the
+background is, as `KHDAYS_G3D_SKY_DISTANCE` polygons and effect triangles (`gfx/g3d.h`): each pixel's depth the
 log of its distance in the depth behind the mod skies' layers, tested less or equal, so the sky hides itself by
 distance and lies behind everything. A second sky is tested against the first rather than drawn over it as KH2's
 sky 1 is (tt08 has one).
@@ -299,6 +394,8 @@ groups 67             # its groups whose faces are kept (hexadecimal; all when n
 wall 3 col_wall       # group 3's faces kept whatever `groups` says, named the room's col_wall
 keep nohit -27.6 -11.4 -15.2 6.4   # the game's faces naming `nohit` wholly in that box (x0 z0 x1 z1, the room's own
                                    # units) kept beside the map's, moved by `fit`: what the map lacks
+name gate18 7.4 -22.05 18.6 -21.95 # the map's faces wholly in that box (the map's, the room's units) named so and
+                                   # stopping everyone, as a `wall` group's: the map's own exit wall made Days's gate
 fit 0.855548 -0.158 0.3582 -0.0450 0.2865   # the room's frame onto the map's (KH2_MAP_ROOMS.md)
 pin 4.93 -9.00 8.339 4.602         # where the fit misses: a room point and its place on the map (KH2_MAP_ROOMS.md,
                                    # "Pins and heights")
@@ -374,9 +471,14 @@ piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2'
   and resolves it, writing what the game reads: the place, the floor flag 4 and resting speed 0x80000000, the floor's
   hit record (+0x48, the face of the room's blob), its point (+0xe0) and +0xec 2, flag 2 on a wall, 8 under a
   ceiling (upward speed stopped). An enemy's `Ov107_AiState_IntegrateVelocity` hands its tick's move to
-  `khdays_kh2_enemy_step` (its +0xfc clipped, its contacts +0x114 ... +0x180 and +0x17a bits written); its
+  `khdays_kh2_enemy_step` (its +0xfc clipped, its contacts +0x114 ... +0x180 and +0x17a bits written; a landing on a
+  ground of kind WALL is a landing: a Days enemy has no slide, and after a fall waits for +0x17a or +0x17c bit 0,
+  `Ov115_AiDecelUntilAnimEnd`; before 2026-11-27 one landing there was held in the air for good). Its sphere,
+  lifted straight up out of a slope, rests with its feet over the face's plane: landed when its centre is a radius
+  from the plane (before, only feet on the plane landed: on tt06's slope a falling enemy was held for good); its
   `Ov107_AiState_ResolveContacts` runs with the game's own faces alone, then `khdays_kh2_enemy_contacts` pushes it out
-  of KH2's and writes its ground (+0x13c, +0x140, +0x124, a sunk one lifted onto a floor not of kind WALL). As
+  of KH2's (the walls unless +0x60 bit 4, the floors unless +0 bit 0x100, as Days's two sphere passes) and writes its
+  ground (+0x13c, +0x140, +0x124, a sunk one lifted onto it, +0x17c bit 0 on it: any ground, as Days's ray). As
   `Mover_ResolveFloor` would, the step tells the models' feet of the mover under gravity
   (`khdays_models_actor_ground`): KH2's IKAdjust follows only movers heard of lately (before it the feet stood off
   in these rooms).
@@ -389,7 +491,21 @@ piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2'
   room's grounds of kind WALL carry no Days `slide` tag (the studio's import still gives it).
 - `KHDAYS_TRACE_KH2_BODY` says, every 15th move, a mover's place, its move as asked and as resolved, its ground and
   contacts, and any move undone or landing not taken (with the sphere it used).
-- Not done: KH2's moving objects (`ObjOcc`; Days's objects are met by Days's casts, its floors not),
+- Days's objects (a field piece's collision: `tt_box`; an enemy's own, a shadow glob's, moved with it by
+  `Ov107_AiState_ResolveContacts`) are met as the game meets them: after KH2's resolve the step runs Days's own
+  `Mover_ResolveFloor` with the room's faces as the player's (its speed and fall as `Mover_Step` gives it), and keeps
+  what it did where it met an object (`+0xec` 1 within 0.25 over it; 2 with the object in the floor's hit record,
+  `+0x50`, when landed from higher) at or above KH2's ground: stood on, carried on a platform,
+  or pushed off a sliding one (`IsField1cEqualData42910`: not grounded, the face's flattened normal into the mover's
+  slide); else the mover is put back as it was. Before 2026-11-27 their floors were never met (no standing on a box,
+  no glob pushing the player out). Objects hang in the room's quad tree (a node's +8 list); a cast whose direction is
+  a unit (`CollCastParams` +0xc, the state's +0 bit 1) skips them (`Coll_WalkVerticalTreeForHit`), so the pass's ring
+  of unit rays must find the room's own floor before its last ray (not a unit) meets the object: run with the game's
+  faces alone (KH2's off), it met none. A shadow glob is not one: it is an enemy (a body sphere, radius 1.12 in
+  Twilight Town's room 1, hovering), linked into no room's tree, so the map's collision never stops a player at it;
+  gliding into one pushes the player out and jumping into one does not, taken as the original game's own behaviour
+  (the maintainer's judgement, 2026-11-27). `Actor_ResolveGround` (a rise into an object's underside) is not run.
+- Not done: KH2's moving objects (`ObjOcc`),
   the ride drop (30 on a moving object), flying enemies told from others (KH2's 0x40: they take the enemies' faces).
 
 Before this (2026-11-25) the room's grounds of kind WALL carried Days's `slide` (6): its landing held

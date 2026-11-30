@@ -1,0 +1,7 @@
+# Twilight Town's room 9 (mi/wd/wd_tt: its room model #31 tt_14, the mansion's forecourt and its sky in one; collision
+# #33) drawn as KINGDOM HEARTS II's hb32 (the maintainer's choice; docs/KH2_MAPS.md): the same mansion, its forecourt
+# where Days's room is. Its groups the area's one BgFlag (hb32.ard's three map programs all set 0x600000000ffffc03).
+map kh2map/hb32.map
+groups 600000000ffffc03
+# hb32 glows: its area's arif record (03system.bin, world 4 area 32) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

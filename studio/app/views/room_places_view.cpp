@@ -202,7 +202,10 @@ bool kh2_frame() {
 }
 
 P3 shown(const RoomPlace& p) {
-    return kh2_frame() ? v.move.apply(p.at) : p.at;
+    if (!kh2_frame())
+        return p.at;
+    // an arrival point stands on the floor as the port moves it
+    return p.what == "arrival" ? v.move.apply_standing(p.at, khdays::assets::days::kArrivalHeight) : v.move.apply(p.at);
 }
 
 double shown_heading(const RoomPlace& p) {
@@ -210,7 +213,7 @@ double shown_heading(const RoomPlace& p) {
 }
 
 double shown_scale(const RoomPlace& p) {
-    return kh2_frame() ? v.move.scale_at(p.at[0], p.at[2]) : 1.0;
+    return kh2_frame() ? v.move.length_scale(p.at) : 1.0;
 }
 
 // A point shown taken back to the room's own (on the map: what the port moves back onto it)
@@ -373,6 +376,7 @@ void load_kh2(App& app) {
         v.kh2_note = why;
         return;
     }
+    drop_kh2_faces(&v.map, v.settings.drops);
     v.has_kh2 = true;
     v.pins = v.settings.pins;
     v.room_grounds = room_ground_triangles(v.places.collision);
@@ -798,7 +802,15 @@ void draw_scene(App& app, Preview& pv) {
         std::size_t spot = 0;
         for (const PlaceFigure& f : p.figures) {
             for (int k = 0; k < std::max(1, f.count) && spot < spots.size(); ++k, ++spot) {
-                const P3 at = kh2_frame() ? v.move.apply(spots[spot]) : spots[spot];
+                // on the map, as the game lays them out: about the moved point, the layout's lengths grown
+                // (kh2_placements.cpp: the step's point moved, its lengths scaled; the layout's axes the room's)
+                P3 at = spots[spot];
+                if (kh2_frame()) {
+                    const P3 centre = shown(p);
+                    const double grown = shown_scale(p);
+                    for (std::size_t c = 0; c < 3; ++c)
+                        at[c] = centre[c] + (spots[spot][c] - p.at[c]) * grown;
+                }
                 const double heading =
                     p.heading + (kh2_frame() ? v.move.turn_at(spots[spot][0], spots[spot][2]) * 180.0 / kPi : 0.0);
                 if (const View::Model* m = model_for(app, f.model)) {

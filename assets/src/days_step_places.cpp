@@ -25,12 +25,12 @@ StepPlaces at(std::uint8_t g, std::uint8_t c, const char* what, F by, int frame,
 std::vector<StepPlaces> make() {
     std::vector<StepPlaces> t;
     // group 2 (ov002)
-    // Ov002_ScriptSubmitPathTask: a place to reach. Its operand 1 is the event's registry slot and 3 a value the node
-    // keeps (+0x1a); the node's room (+0x1c) is left -1 (Ov002_CreateTaskNodePath): any, the players tested where they
-    // are (Ov002_NodeWalkPlayersPhase) -- the room the players are in
-    t.push_back(at(2, 8, "task", F::local, N, 4, 5));       // Ov002_ScriptSubmitPathTask: a place to reach
-    t.push_back(at(2, 11, "actor", F::slot0, N, 1, 2, 5));  // Ov002_ScriptPlaceSlot (its places slot 0's)
-    t.push_back(at(2, 12, "start", F::room, 1, 2, 3, 6));   // Ov002_ScriptMoveSlot: a start
+    // Ov002_ScriptSubmitPathTask: a place to reach. Its operand 1 is the event's registry slot, 3 its room: the node
+    // keeps it (+0x1a), and on its first tick takes that room's slot (+0x1c, Ov002_ResolveActorModelAndBones:
+    // Ov002_GetCtxTableByte), the players in that slot alone tested (Ov002_NodeWalkPlayersPhase)
+    t.push_back(at(2, 8, "task", F::room, 3, 4, 5));         // Ov002_ScriptSubmitPathTask: a place to reach
+    t.push_back(at(2, 11, "actor", F::slot0, N, 1, 2, 5));   // Ov002_ScriptPlaceSlot (its places slot 0's)
+    t.push_back(at(2, 12, "start", F::marker, 1, 2, 3, 6));  // Ov002_ScriptMoveSlot: a start
     {
         StepPlaces s = at(2, 32, "spawner", F::slot, 1, N, 5, N, {8, 11, 15});  // Ov002_ScriptCreateSpawner
         s.points = {5, 12};
@@ -75,10 +75,8 @@ std::vector<StepPlaces> make() {
     // group 17 (ov021)
     t.push_back(at(17, 1, "prize box", F::room, 2, N, 4, 7));  // Ov021_PrizeBoxCreate
     t.push_back(at(17, 3, "emblem", F::room, 2, N, 4, 7));     // Ov021_EmblemCreate
-    // group 1 (ov023, a scene's): its stage's slot; a point named after an anchor or a marker is an offset
-    t.push_back(at(1, 2, "scene actor", F::slot0, N, 2, 3, 6));    // Ov023_CmdPlaceActor (operand 1 a draw mode)
-    t.push_back(at(1, 37, "scene anchor", F::slot0, N, 2, 3, 6));  // Ov023_CmdSetAnchor
-    t.push_back(at(1, 53, "scene warp", F::slot0, N, 2, 3, 6));    // Ov023_CmdWarpActor
+    // (group 1, ov023, a cutscene's: not moved; a cutscene draws the KH2 map in the room's own frame instead,
+    // rooms/kh2_map.cpp)
     return t;
 }
 

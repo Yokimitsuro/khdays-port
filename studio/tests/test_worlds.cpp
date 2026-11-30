@@ -439,8 +439,12 @@ TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) 
     move.set_grounds(room, map);
     const auto stands = move.apply({2, 0, 3});  // on the ground: on the map's slope where it lands
     CHECK(std::fabs(stands[1] - 0.5 * stands[0]) < 1e-6);
-    const auto flies = move.apply({2, 2.5, 3});  // 2.5 over it: 2.5 over the slope, not snapped to it
-    CHECK(std::fabs(flies[1] - (0.5 * flies[0] + 2.5)) < 1e-6);
+    const auto flies = move.apply({2, 2.5, 3});  // 2.5 over it: 2.5 by the fit's scale over the slope, not snapped
+    CHECK(std::fabs(flies[1] - (0.5 * flies[0] + 0.8 * 2.5)) < 1e-6);
+    // standing: no higher over it than asked, a point lower kept as it is
+    const auto arrives = move.apply_standing({2, 0.3, 3}, 0.06);
+    CHECK(std::fabs(arrives[1] - (0.5 * arrives[0] + 0.8 * 0.06)) < 1e-6);
+    CHECK(move.apply_standing({2, 0.02, 3}, 0.06) == move.apply({2, 0.02, 3}));
     // a place put on the map by hand comes back to it from the room's point the editor stores
     for (const std::array<double, 3> on_map : {std::array<double, 3>{1.0, 0.5 * 1.0, 2.0}, {-4.0, -2.0 + 3.0, 6.0}}) {
         const auto there = move.apply(move.unapply_grounded(on_map));
@@ -449,6 +453,17 @@ TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) 
     }
     const auto off = move.apply({30, 0, 3});  // past every ground: the fit's height
     CHECK(std::fabs(off[1] - 0.5) < 1e-6);
+    // a point put on the map by hand goes exactly there and comes back; a point beside it moves as before
+    const auto beside = move.apply({4.01, 2.0, 5.0});
+    move.set_places({{{4.0, 2.0, 5.0}, {7.0, 1.25, -3.0}}});
+    const auto placed_by_hand = move.apply({4.0, 2.0, 5.0});
+    CHECK(placed_by_hand == (std::array<double, 3>{7.0, 1.25, -3.0}));
+    CHECK(move.unapply_grounded({7.0, 1.25, -3.0}) == (std::array<double, 3>{4.0, 2.0, 5.0}));
+    CHECK(move.apply({4.01, 2.0, 5.0}) == beside);
+    // a place's lengths grown by hand take its factor; a place beside it, the plan's own scale
+    move.set_growths({{{4.0, 2.0, 5.0}, 0.55}});
+    CHECK(move.length_scale({4.0, 2.0, 5.0}) == 0.55);
+    CHECK(move.length_scale({4.01, 2.0, 5.0}) == move.scale_at(4.01, 5.0));
     // a facing turns as the floor plan does there; with no pins, by the fit's turn
     CHECK(std::fabs(RoomMove(fit, {}).turn_at(5, 5) - 0.1) < 1e-9);
     CHECK(std::fabs(move.turn_at(0, 0) - 0.1) < 0.05);

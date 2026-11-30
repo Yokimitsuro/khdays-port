@@ -1,0 +1,4 @@
+# The first room model of mi/wd/wd_tt's room 5 (#17 tt_07_1): its sky and far backdrop (111 triangles out to 940
+# units), left out, KH2's tt07 (its own sky and backdrop among it) drawn in tt_07_2's place
+# (wd_tt#18/mdl/tt_07_2.kh2map.txt).
+hide

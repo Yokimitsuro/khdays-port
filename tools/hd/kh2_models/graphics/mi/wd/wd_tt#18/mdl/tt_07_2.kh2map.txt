@@ -1,0 +1,11 @@
+# Twilight Town's room 5 (mi/wd/wd_tt: its room models #17 tt_07_1 the sky and backdrop, #18 tt_07_2 the room, #19
+# tt_07_gateopen; collision #20) drawn as KINGDOM HEARTS II's own map, tt07 (docs/KH2_MAPS.md): drawn in tt_07_2's
+# place, #17 and #19 hidden. Its groups one of tt07.ard's map programs (BgFlag 0x3f17; the commonest, 0x3f0f, has
+# the shutter, 3, in 4's place): 0 and 8 to 13 the town (in every program), 1 and 2 a triangle each, 4 the stall
+# Days built too (its meshes on the same ground). Group 3, tt07's shutter (76 triangles), is shown only while the
+# game draws its own closed (wd_tt#7/mdl/shutter.kh2map.txt: gate 14's part here). Left out: 5 (inside the stall,
+# one program), 7 (small pieces on walls, only in the event programs), 6 (a triangle), 15 to 59 (in no program).
+map kh2map/tt07.map
+groups 3f17
+# tt07 glows: its area's arif record (03system.bin, world 2 area 7) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

@@ -2,6 +2,7 @@
 // docs/KH2_MAP_ROOMS.md).
 #include "kh2_placements.h"
 #include "kh2_collision.h"
+#include "kh2_map.h"
 
 #include "khdays/assets/days_step_places.h"
 
@@ -66,6 +67,9 @@ Move slot_fit(int slot)
 
 // How room `room` of the world held is moved: the slot it is loaded in, else the world's table; of `world`'s table
 // alone when given (the world the field's mission loads)
+Move table_fit(int room, int world);
+int mission_world();
+
 Move room_fit(int room, int world = -1)
 {
     if (room < 0)
@@ -74,7 +78,48 @@ Move room_fit(int room, int world = -1)
         if (Move m = slot_fit(khdays_room_slot(room)))
             return m;
     }
-    // the world's table: the held world's as its archive was served, a world still to load's as it will be
+    return table_fit(room, world);
+}
+
+// How the field room in `slot` is moved: the room its last Ov002_LoadPeerIntoSlot named (slots.h, set as the load is
+// asked for), from the mission world's table; else what the slot holds. (Its collision comes when the load is done: a
+// spawner run just after the area's 2.26 met no room there, or the one before, and stayed where Days had it.)
+Move field_slot_fit(int slot)
+{
+    if (slot < 0 || slot >= kSlots)
+        return nullptr;
+    for (int r = 0; r < kRooms; ++r) {
+        if (khdays_room_slot(r) != slot)
+            continue;
+        if (Move m = table_fit(r, mission_world()))
+            return m;
+        break;
+    }
+    return slot_fit(slot);
+}
+
+// The room a player's start named `room` is placed in (days::StepFrame::marker): `room` while it is loaded in a slot,
+// else the one room loaded (Ov002_RefreshSessionMarkerDestinations moves the marker there), else `room`
+int marker_room(int room)
+{
+    if (khdays_room_slot(room) >= 0)
+        return room;
+    int only = -1;
+    for (int r = 0; r < kRooms; ++r) {
+        if (khdays_room_slot(r) < 0)
+            continue;
+        if (only >= 0)
+            return room;
+        only = r;
+    }
+    return only >= 0 ? only : room;
+}
+
+// The world's table: the held world's (world -1) as its archive was served, a world still to load's as it will be
+Move table_fit(int room, int world)
+{
+    if (room < 0)
+        return nullptr;
     if (world < 0 ? !khdays_kh2_maps_live() : !khdays_kh2_maps_wanted())
         return nullptr;
     if (world < 0)
@@ -135,6 +180,46 @@ struct Moved final {
     std::vector<std::pair<int, Slot>> before, after;
 };
 std::unordered_map<const void *, Moved> moved_steps;
+
+// A cutscene: the script machine whose event loaded its own stage (1.0, Ov023_CmdLoadActor, for actor 0: a room of the
+// world, `2:<member>`, the slot 0 every scene places in). Its places are the room's own, not moved; the KH2 map is
+// drawn in the room's frame while that event runs (kh2_map.cpp). An event that loads no stage (a dialog in the field)
+// leaves the field as it is.
+constexpr KhdaysRef kEventRoot = 0x0208a784; // data_ov023_0208a784: +4 the event's root while ov023 runs one
+constexpr unsigned kEventMachine = 0x4b88;   // the event's script machine, from its root (scene_trace.c)
+constexpr int kEventOverlay = 23;
+KhdaysRef stage_machine = 0;
+// A cutscene's stage loading now: from its 1.0 for actor 0 to the next step met. Ov023_CmdLoadActor loads the group
+// in its handler (Entity_LoadAndAttach -> Archive_LoadFile, which reads the member from the card and waits for it),
+// so every read of the card between the two is the stage's (rom.cpp serves it the game's own collision).
+bool stage_loading = false;
+// The world archive's member the stage is (its 1.0's group, `2:<member>`: ParseSlotQuantityId's slot 2, the world's
+// archive), -1 none: read with the game's own collision while the cutscene runs (core/rom.cpp)
+int stage_member = -1;
+
+// The text of a string operand of the step the machine runs now: the machine's state (+0x124 its depth, its entries
+// from +4, 0x48 bytes each, +0xc the start of the running script's steps, 4 bytes past its first word, the offset of
+// its data), the operand's value an offset into that data (scene_trace.c; ev/EV_*.p2's bare scripts)
+std::string operand_text(KhdaysRef state, std::int32_t offset)
+{
+    if (!khdays_game_ram(state + 0x124 + 4))
+        return {};
+    const unsigned depth = rd32(state + 0x124);
+    if (depth > 16)
+        return {};
+    const KhdaysRef entry = state + 4 + depth * 0x48, start = khdays_game_ram(entry + 0x10) ? rd32(entry + 0xc) : 0;
+    if (start < 4 || !khdays_game_ram(start - 4))
+        return {};
+    const KhdaysRef base = start - 4, data = base + rd32(base) + static_cast<std::uint32_t>(offset);
+    std::string text;
+    for (KhdaysRef at = data; khdays_game_ram(at) && text.size() < 32; ++at) {
+        const char c = static_cast<char>(rd8(at));
+        if (c == 0)
+            return text;
+        text.push_back(c);
+    }
+    return {};
+}
 
 Slot read_slot(const unsigned char *args, int k)
 {
@@ -319,6 +404,25 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
     if (step == nullptr)
         return;
     const auto *cmd = static_cast<const unsigned char *>(step);
+    kp::stage_loading = false;                              // (the step before has run: its loads are done)
+    if (cmd[0] == 1 && cmd[1] == 0 && machine != nullptr) { // a cutscene loading its stage (actor 0)
+        kp::Slot actor;
+        std::memcpy(&actor, static_cast<const unsigned char *>(step) + 4, sizeof(actor));
+        kp::stage_loading = actor.mode == 1 && actor.value == 0;
+        if (kp::stage_loading) { // its group: `2:<member>` names the world archive's member
+            kp::Slot group;
+            std::memcpy(&group, static_cast<const unsigned char *>(step) + 4 + 8, sizeof(group));
+            const std::string text = group.mode == 2 ? kp::operand_text(KHDAYS_REF(machine), group.value) : "";
+            kp::stage_member = text.size() > 2 && text[0] == '2' && text[1] == ':' ? std::atoi(text.c_str() + 2) : -1;
+            khdays_log("kh2 placements: a cutscene's stage is `%s` (the world archive's member %d)", text.c_str(),
+                       kp::stage_member);
+        }
+        if (actor.mode == 1 && actor.value == 0 && kp::stage_machine != KHDAYS_REF(machine)) {
+            kp::stage_machine = KHDAYS_REF(machine);
+            khdays_log("kh2 placements: a cutscene loads its own stage: its places the room's own, the map drawn in "
+                       "the room's frame, the game's own collision");
+        }
+    }
     const kp::StepLayout *layout = khdays::assets::days::step_places(cmd[0], cmd[1]);
     if (layout == nullptr)
         return;
@@ -337,7 +441,7 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
     if (layout->by == kp::FrameBy::slot0) {
         move = kp::slot_fit(0);
     } else if (layout->by == kp::FrameBy::local) {
-        move = kp::slot_fit(kp::local_slot());
+        move = kp::field_slot_fit(kp::local_slot());
     } else if (in_step(layout->frame)) {
         const kp::Slot r = kp::read_slot(args, layout->frame);
         if (r.mode != 1) {
@@ -345,17 +449,22 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
             return; // (a room the script reckons: not moved)
         }
         // (a room of the world the field's mission loads: that world's, not the one loaded before)
-        const int world = layout->by == kp::FrameBy::room ? kp::mission_world() : -1;
-        move = layout->by == kp::FrameBy::room ? kp::room_fit(r.value, world) : kp::slot_fit(r.value);
+        const bool by_room = layout->by == kp::FrameBy::room || layout->by == kp::FrameBy::marker;
+        const int world = by_room ? kp::mission_world() : -1;
+        const int room = layout->by == kp::FrameBy::marker ? kp::marker_room(r.value) : r.value;
+        if (room != r.value && trace)
+            khdays_log("kh2 placements: step %u.%u at %p names room %d, not loaded: placed in room %d, the one loaded",
+                       cmd[0], cmd[1], step, r.value, room);
+        move = by_room ? kp::room_fit(room, world) : kp::field_slot_fit(r.value);
         if (move == nullptr) {
-            skip(layout->by == kp::FrameBy::room ? "no fit known for room" : "no fit known for slot", r.value);
+            skip(by_room ? "no fit known for room" : "no fit known for slot", room);
             skip("(the world its mission loads)", world);
         }
     } else {
         skip("no frame operand in the step", slots);
     }
     if (move == nullptr) {
-        if (layout->by != kp::FrameBy::room && layout->by != kp::FrameBy::slot)
+        if (layout->by == kp::FrameBy::slot0 || layout->by == kp::FrameBy::local)
             skip("no fit known for the local or first slot", kp::local_slot());
         return;
     }
@@ -387,7 +496,7 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
     // the step's first point as the room had it (where its heading turns and its lengths grow) and what its height
     // gained over the ground beyond the fit's (its heights given alone gain it too)
     bool first = true;
-    double at_x = 0, at_z = 0, rise = 0;
+    double at_x = 0, at_y = 0, at_z = 0, rise = 0;
     const auto triple = [&](int p, bool whole) {
         if (p < 0 || !in_step(p + 2))
             return;
@@ -396,10 +505,11 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
             return;
         int xyz[3] = {kp::fx(x), kp::fx(y), kp::fx(z)};
         if (whole) {
-            const double was_x = xyz[0] / 4096.0, was_z = xyz[2] / 4096.0;
+            const double was_x = xyz[0] / 4096.0, was_y = xyz[1] / 4096.0, was_z = xyz[2] / 4096.0;
             const double gained = kp::place(fit, xyz);
             if (first) {
                 at_x = was_x;
+                at_y = was_y;
                 at_z = was_z;
                 rise = gained;
                 first = false;
@@ -430,7 +540,7 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
     std::array<int, 3> lengths = layout->lengths;
     if (layout->group == 2 && layout->command == 8)
         lengths = kp::task_lengths(args, slots);
-    const double grown = first ? fit.fit().scale : fit.scale_at(at_x, at_z);
+    const double grown = first ? fit.fit().scale : fit.length_scale({at_x, at_y, at_z});
     for (const int l : lengths) {
         if (!in_step(l))
             continue;
@@ -451,4 +561,65 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
     if (!record.after.empty() && told++ < 64)
         khdays_log("kh2 placements: step %u.%u moved onto its room's map (%zu operands)", cmd[0], cmd[1],
                    record.after.size());
+}
+
+extern "C" int khdays_kh2_cutscene(void)
+{
+    // (asked every map draw: the cutscene forgotten as its event ends, so a later event that loads no stage, at the
+    // same machine, is not taken for one)
+    if (kp::stage_machine == 0)
+        return 0;
+    const KhdaysRef root = khdays_overlay_loaded(kp::kEventOverlay) != 0 && khdays_game_ram(kp::kEventRoot + 8)
+                               ? rd32(kp::kEventRoot + 4)
+                               : 0;
+    if (root == 0) {
+        kp::stage_machine = 0;
+        return 0;
+    }
+    return root + kp::kEventMachine == kp::stage_machine ? 1 : 0;
+}
+
+extern "C" int khdays_kh2_stage_loading(void)
+{
+    return kp::stage_loading ? 1 : 0;
+}
+
+extern "C" int khdays_kh2_stage_member(void)
+{
+    return kp::stage_member;
+}
+
+extern "C" void khdays_kh2_mark(void)
+{
+    // F12 (host/app/window.c): the running event's current camera as Game_UpdateObjectMotion commits it (the event
+    // block, its script machine's +0x128; four cameras of 0x104 bytes from +0x30, +0x488 the current; a camera's +0xf8
+    // its state: 1 an ev/ecam.p2 animation, its block at +0x4c, else at +4; a block's +0x14 the target, +0x20 the eye)
+    const KhdaysRef root = khdays_overlay_loaded(kp::kEventOverlay) != 0 && khdays_game_ram(kp::kEventRoot + 8)
+                               ? rd32(kp::kEventRoot + 4)
+                               : 0;
+    const KhdaysRef state = root != 0 ? root + kp::kEventMachine : 0;
+    const KhdaysRef event = state != 0 && khdays_game_ram(state + 0x12c) ? rd32(state + 0x128) : 0;
+    std::array<float, 3> drawn{};
+    if (khdays::kh2_map::camera_eye(drawn))
+        khdays_log("kh2 placements: mark: the camera drawn with at %.3f %.3f %.3f (Days's world); %s", drawn[0],
+                   drawn[1], drawn[2], khdays_kh2_cutscene() != 0 ? "a cutscene" : "no cutscene");
+    if (event == 0 || !khdays_game_ram(event + 0x48c)) {
+        khdays_log("kh2 placements: mark: no event's camera (no cutscene)");
+        return;
+    }
+    const unsigned index = rd32(event + 0x488);
+    const KhdaysRef camera = event + 0x30 + (index & 3u) * 0x104;
+    const int mode = static_cast<std::int32_t>(rd32(camera + 0xf8));
+    const KhdaysRef block = camera + (mode == 1 ? 0x4c : 4);
+    const auto v = [](KhdaysRef at, double out[3]) {
+        for (unsigned k = 0; k < 3; ++k)
+            out[k] = static_cast<std::int32_t>(rd32(at + 4 * k)) / 4096.0;
+    };
+    double eye[3], target[3];
+    v(block + 0x20, eye);
+    v(block + 0x14, target);
+    khdays_log("kh2 placements: mark: the cutscene's camera %u (state %d) at %.3f %.3f %.3f looking at %.3f %.3f %.3f "
+               "(the stage's frame); %s, its stage the world archive's member %d",
+               index, mode, eye[0], eye[1], eye[2], target[0], target[1], target[2],
+               khdays_kh2_cutscene() != 0 ? "a cutscene" : "no cutscene", kp::stage_member);
 }

@@ -30,7 +30,10 @@ struct Kh2RoomSettings {
     bool has_fit = false;
     Similarity fit;  // turn in radians
     std::vector<Pin> pins;
-    std::vector<std::string> lines;  // every line as read, the pins' too
+    std::vector<khdays::assets::days::Placed> places;  // `place <x> <y> <z> <map x> <map y> <map z>`: put by hand
+    std::vector<khdays::assets::days::Grown> growths;  // `grow <x> <y> <z> <factor>`: lengths grown by hand
+    std::vector<std::array<double, 4>> drops;          // `drop <x0> <z0> <x1> <z1>`: the map's faces left out
+    std::vector<std::string> lines;                    // every line as read, the pins' too
 };
 
 // A file at `relative` in the first of `mods` holding it (the port's order); empty when none does.
@@ -60,6 +63,9 @@ bool load_kh2_map_geometry(const std::vector<Mod>& mods, const std::string& map,
                            Kh2MapGeometry* out, std::string* why);
 bool kh2_map_geometry(const std::vector<std::uint8_t>& map_file, std::uint64_t groups, Kh2MapGeometry* out,
                       std::string* why);
+// The map's faces wholly in one of `drops` (x0 z0 x1 z1 on the map, the room's units) left out, as the port leaves them
+// out of the collision it makes (`drop` in the settings).
+void drop_kh2_faces(Kh2MapGeometry* map, const std::vector<std::array<double, 4>>& drops);
 
 // A room's grounds (its own frame) as RoomMove takes them.
 GroundTriangles room_ground_triangles(const RoomCollision& c);
@@ -74,7 +80,9 @@ RoomMove kh2_room_move(const Kh2RoomSettings& s, const std::vector<Pin>& pins, c
 struct PinSearch {
     double step = 2.0, radius = 4.0, tight = 0.08, spacing = 4.0, stretch = 1.3;
     int rounds = 5;
-    std::array<double, 2> heights{-1.0, 3.0};  // the walls compared, map heights
+    // the walls compared, map heights; the first above the second (the default): from a metre under the room's lowest
+    // floor to three over its highest (rooms on several levels: room 4's run from -7 to 8.6)
+    std::array<double, 2> heights{1.0, -1.0};
 };
 struct PinFound {
     std::vector<Pin> pins;

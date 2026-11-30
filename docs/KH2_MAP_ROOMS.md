@@ -51,7 +51,9 @@ Nothing else is needed: the port finds the rooms whose collision that member is 
 entry 0) as it serves the world, and moves everything below. A settings-only change needs no rebuild. A room whose
 collision has something the map lacks (room 7's invisible fence, docs/KH2_MAPS.md) keeps those faces of the game's
 with `keep <name> <x0> <z0> <x1> <z1>` (the faces naming it wholly in that box, the room's own units), moved by the
-fit as the exits are.
+fit as the exits are. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name
+<name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, named so and stopping
+everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md).
 
 A room played over a map rather than on it (Twilight Town's room 15, a boss's floor in the air) is not fitted at all:
 its collision settings are left out and the map is drawn into the room's frame (`room_frame` in the map's model
@@ -74,12 +76,39 @@ than three pins (or all in a line) the misses' mean shifts the whole plan. Facin
 own turn and scale at the point (its Jacobian); the minimap takes a point back by Newton's steps on it.
 
 A point's height is kept over the ground: its height above the room's own ground under it (the highest no higher than
-it + 0.25, else the nearest above), added to the map's ground under its new place (of the map's grounds the one
-nearest where the fit puts the room's, then the top of any lying on it within 0.25: the same floor of several). So a
-thing standing on a slope steeper in one game than the other stands on the map's slope, and a flier keeps its height
-above the ground rather than being snapped to it. With no room ground under the point, or no map ground within 4
+it + 0.25, else the nearest above), scaled by the fit's scale, added to the map's ground under its new place (of the
+map's grounds the one nearest where the fit puts the room's, then the top of any lying on it within 0.25: the same
+floor of several). So a thing standing on a slope steeper in one game than the other stands on the map's slope, and a
+flier keeps its height above the ground rather than being snapped to it, at the same place up the map's walls as up
+the room's: a shadow glob set on a wall sticks to the face nearest it within 1.125 (a face 1.125 straight up first)
+and faces away from it (`Ov294_TickEnemyAi`), so unscaled (before 2026-11-27) room 5's glob 10 over the low passage
+stood 1.65 too high, on a roof's edge, turned up and out. With no room ground under the point, or no map ground within 4
 units of the expected one (a pit, a roof), the fit's height is kept. Every moved room gets this, pinned or not. A
-height given alone (a lift's top and bottom, 8.3) rises with its step's point.
+height given alone (a lift's top and bottom, 8.3) rises with its step's point. An arrival point (`pentKK_i`) stands no
+higher than 0.06 over the floor (`kArrivalHeight`, `transform_collision`): Days sets each exit's level at 0.05 or 0.06,
+standing on a level floor (rooms 3 and 7), but over coarse sloping collision up to 0.34 in the air (room 8's forest;
+room 5's exit 15 0.18, room 0's 0.10, room 4's 0.09), where the player appeared in the air
+(`Ov002_ResolveNamedPlacement` takes the marker's height as it is).
+
+A place no rule puts right is put by hand: the collision settings' `place <x> <y> <z> <map x> <map y> <map z>` takes a
+place read exactly at that point of the room (within 0.002: a step's 20.12 point) exactly to that point of the map,
+in every mission, and the studio's editor back (`RoomMove::set_places`). Room 5 has two, mission 106's shadow globs:
+spawner group 4's hangs 2.1 under a block's top in Days; tt07's block is lower against its ground, and the glob keeps
+its size, so by its height over the ground its edge stood over the roof. It is put 2.1 under tt07's top. Group 6's lies
+on a tall wall's face; tt07 stands a low block a unit in front of that wall, and the glob sank into it: it is put on
+the low block's face, 2.1 under its top.
+
+A place's lengths (radii, spreads, a spawner's layout) grow by the floor plan's own scale at its point
+(`RoomMove::scale_at`, the root of its Jacobian's determinant), which a room squeezed one way and widened the other
+(room 9: 0.6 and 1.3) leaves too large for the room's depth. `grow <x> <y> <z> <factor>` gives a step read exactly at
+that point its own factor (`RoomMove::length_scale`; the port's `kh2_placements.cpp`, the studio's Room places, which
+lays a spawner's enemies about its moved point by those lengths as the game does). Room 9's Dire Plants' circle takes
+0.55, its three inner plants `place`d at Days's offsets from its middle times the same.
+
+A wall of the map across a way the room keeps open is left out of the room's collision by `drop <x0> <z0> <x1> <z1>`:
+the map's faces whose corners all lie in that box of the map (the room's units) are not taken (the port's
+`kh2_collision.cpp`; the studio leaves them out of its map too, `drop_kh2_faces`). No room uses it now: room 8 dropped
+tt13's invisible wall at its north exit and walked past where KH2 ends; that wall is its exit 18 now (`name`).
 
 How the pins are found (the studio's Room places, "Find pins", or `khdays-studio --room-pins <world> <room> find`; studio/core/rooms/kh2_room_move.h): over a 2-unit grid
 of the room's floor, the room's walls within 4 units (after the fit and the pins so far) aligned to the map's by
@@ -87,7 +116,11 @@ translation (2D, point to line, pairs within 1.2). A spot became a pin only wher
 directions, its walls lay within 0.08 of the map's, it agreed (0.3) with its neighbours, it bent the floor no more
 than 1.3 (the ratio of the plan's stretch across its two axes, over the whole floor) and it made the walls match
 better overall; then each pin corrected by the same rules, in rounds. A wall Days built differently from the map
-(room 1's upper alley, narrower) matches nothing and gets no pin. Room 6's fit was not improved by any pin: it keeps
+(room 1's upper alley, narrower) matches nothing and gets no pin. With fewer than three pins the plan cannot bend (one
+pin shifts the whole room by its miss), so the search first anchors the floor's four corners where the fit puts them:
+in a room the fit puts right as a whole (room 2), each pin then bends the plan about itself alone. The walls compared
+lie from a unit under the room's lowest floor to three over its highest (PinSearch::heights, else given): a room on
+several levels has its walls compared on each; a tall one is slow (room 4, -7 to 8.6), so a band can be given. Room 6's fit was not improved by any pin: it keeps
 the fit alone.
 
 Checked per room for every point the missions put there (steps, chests, emblems): on the map's ground, its height
@@ -121,9 +154,9 @@ fixed point (one unit 4096); headings are in degrees in scripts and tables (`fun
 
   | Step | What | Room | Points | Heading | Lengths |
   | --- | --- | --- | --- | --- | --- |
-  | 2.8 SubmitPathTask | a place to reach | local (the players are tested where they are: its node's room `+0x1c` is -1, `Ov002_CreateTaskNodePath`; operand 1 is its event's registry slot, 3 a value kept at `+0x1a`) | 5-7 (tag 4 none) | | by kind 8: 9 (0, 2), 9-10 (1, 4), 9-11 (3) |
+  | 2.8 SubmitPathTask | a place to reach | room 3 (kept at `+0x1a`; on its first tick the node takes that room's slot into `+0x1c`, `Ov002_ResolveActorModelAndBones` via `Ov002_GetCtxTableByte`, and only the players in that slot are tested, `Ov002_NodeWalkPlayersPhase`; operand 1 is its event's registry slot) | 5-7 (tag 4 none) | | by kind 8: 9 (0, 2), 9-10 (1, 4), 9-11 (3) |
   | 2.11 PlaceSlot | a player placed | slot 0 (its named places slot 0's) | 2-4 (tag 1 none) | 5 | |
-  | 2.12 MoveSlot | a player's start | room 1 | 3-5 (tag 2 none) | 6 | |
+  | 2.12 MoveSlot | a player's start | room 1 while its area loads it, else the area's one room (below) | 3-5 (tag 2 none) | 6 | |
   | 2.32 CreateSpawner | an enemy spawner, its trigger | slot 1 | 5-7, 12-14 | | 8 spread, 11 near, 15 radius |
   | 2.54 AimRosterSlots | the players' aim | local | 0-2 | 3 | |
   | 2.82 WalkPath | a list of points | local | count 3, then 3 each | | |
@@ -140,9 +173,13 @@ fixed point (one unit 4096); headings are in degrees in scripts and tables (`fun
   | 10.3 | a trigger box | room 2 | 5-7 | | 9-11 |
   | 13.1, 13.6 (ov017) | a deposit, an item | room 2 | 6-8 | 9 | |
   | 17.1, 17.3 (ov021) | a prize box, an Organization emblem | room 2 | 4-6 | 7 | |
-  | 1.2 (ov023) | a scene's actor placed | slot 0 (operand 1 a draw mode) | 3-5 (tag 2 none: else an offset) | 6 | |
-  | 1.37, 1.53 | an anchor, an actor warped | slot 0 | 3-5 (tag 2 none) | 6 | |
 
+  A start's room (2.12's operand 1, the session marker's room) need not be loaded: at the scene's start
+  (`Ov022_BeginScene` -> `Ov002_RefreshSessionMarkerDestinations`) a marker whose room is in no slot is moved to a
+  loaded room owning the area's code (`Ov002_FindCodeOwner`), and the players are placed there. Of the game's 1250
+  starts, 24 name a room their area doesn't load (mission 107's room 2 and room 10 areas name room 1), and each of those
+  areas loads one room; the start is moved by that room's fit (`StepFrame::marker`). Moved by room 1's until 2026-11-29:
+  in room 2 the players came in by a wall, in room 10 (not moved) outside it, falling.
   Every point, length and height there is read with `ScriptVm_ReadOperandFx32` (a moved one is written as mode
   0x10); every heading, room, slot and count with `ScriptVm_ReadOperandInt`, which reads 0 for anything but mode 1, so
   those keep mode 1. "Local" is the local player's slot once the battle overlay (ov022) is loaded, slot 0 before: a
@@ -150,6 +187,12 @@ fixed point (one unit 4096); headings are in degrees in scripts and tables (`fun
   overlay's memory.
   A slot's move is known from the collision loaded there (its print: `kh2_collision::held_move`), so a scene's
   stage is moved as the field's room is; a room index not loaded falls back to the world's table.
+- A slot or local
+  step takes first the room the last `Ov002_LoadPeerIntoSlot` put in that slot (`runtime/rooms/slots.h`, set as the
+  load is asked for), from the mission world's table: the collision comes only when the load is done, and an area's
+  spawners run just after its 2.26 (tt mission 101 in room 4: three of its spawners left where Days had them until
+  2026-11-26). 2.8 was taken as the local player's frame until 2026-11-27; that frame had no fit when the step ran,
+  so tasks stayed where Days had them (mission 101's on tt06's slope met only at its far right).
 - **Chests** (`mi/mi/trbox`: rows +1 room, +6 degrees, +8 point) as `Ov002_ScriptSpawnTimedSet` spawns them, and
   **emblems** (`mi/mi/evi`: row +1 the room, `Ov002_SpawnSpot`'s group, +8 the point) as `Ov002_SpawnStateSpots`
   does: a moved copy passed (`prepare.py`).
@@ -172,14 +215,58 @@ leaves; in the missions set in Twilight Town's moved rooms, none of 2.37, 10.4 a
   room; the room's pieces keep the game's sizes. Lengths in the game's code (the players' scatter
   `data_ov002_0207ef80`, an examine point's 0xc00, a chest's 0xc00 / 0x800, ov014's height cap 0x46bd, a lift's node
   0x1800, a deposit's +0x2000, the scene camera's +0xccd) likewise.
-- Scene cameras (1.19, 1.47) and relative placements (1.50, 1.12): their points are offsets from actors (the
-  characters keep their size, so the camera keeps its distance); a camera given in the stage's own frame (target 0x40)
-  is not moved yet. `ev/ecam.p2` camera animations likewise.
+- A cutscene's places and cameras (group 1, ov023): not moved; the map is drawn in the room's frame instead (below,
+  "Cutscenes").
 - 10.4's spot tables (ov015, variable-length rows of points, their room the 10.5 spot's): not moved yet.
 - 13.2 (ov017: a placed piece moved to a point, its room the piece's own): not moved yet.
 - 2.37 (`Ov002_ScriptBuildBindingPayload`: tagged values, tag 0 a point, handed to the entity bound to operand 0 by
   `Ov002_DriveBinding`): the points' room is the bound entity's, not named by the step; 139 steps in 27 missions, none
   in a moved room's.
+
+## Cutscenes
+
+A cutscene loads its own stage: 1.0 (`Ov023_CmdLoadActor`) puts a room of the world (`2:<member>`, the room's
+collision member) in actor 0's group, the slot 0 its placements use (3629 of the game's 3705 placements). Its shots
+place the room model itself (actors 13 and 14 at the stage's origin in most scenes), move and turn the whole stage
+(mission 106's ending warps it to -23.147, -1.821, -24.092, turned -130 degrees), and set cameras in the stage's
+frame (1.19 with no actor tracked 3176 times) and play camera animations (`ev/ecam.p2`). Moving all of that onto the
+map was tried (2026-11-27) and given up: the stage's own pieces moved the map with them.
+
+So a cutscene keeps every place of its own, and the KH2 map is drawn in the room's frame while it runs: in
+`kh2_map.cpp`'s `begin`, a map without its own `room_frame` is drawn by its room's cutscene frame undone
+(`kh2_collision::cutscene_frame`: the collision settings' `cutscene_frame <scale> <turn degrees> <x> <y> <z>` of the
+room made from that map, else its fit; rooms sharing a map share it). A map is not bent as the pins bend the room's
+places, so the fit alone draws a map's walls inside Days's room where the pins correct it (tt03 up to 0.91 units, tt06
+0.97): the camera, placed in Days's room, goes behind them. Each moved room's `cutscene_frame` was chosen (2026-11-27, a
+scratch tool) so that no wall both rooms have is drawn inside Days's -- a Days wall point's match on the map by the
+room's pinned move, its inside the side Days's floor is on (a wall's winding front, the same in every room where the
+floor tells: 161 to 0) -- at the least enlargement: the worst left 0.16 (tt02), 0.18 (tt03), 0.25 (tt04, rooms 2 and 3
+together), 0.59 (tt06), 0.55 (tt07), 0.30 (tt08, rooms 6 and 7) and 1.13 (tt13, room 8: its worst walls on opposite
+sides) units inside, where the two rooms' shapes differ more than one scale, turn and place can take; most walls stand
+0.07 to 0.47 outside. Its y puts the map's floor at or just under Days's, where the cutscene's characters stand (the
+fit's drew tt03's 0.02, tt08's 0.04 above: the feet sank); tt07's levels stand at other heights than Days's, so its y is
+the street's (the feet on it), and on a step, a roof, the low passage and the east roof the feet sink 0.05 to 0.34. The
+feet are those of Twilight Town's own events (`ev/EV_TT.p2`): another world's events name their own world's members. A
+cutscene's stage is the world archive's member its 1.0 names (`2:<member>`, the step's text read from the running
+script's data: the machine's +0x124 depth, its entries from +4, 0x48 bytes each, +0xc the script's start), served the
+game's own while the cutscene runs (`rom.cpp`); F12 says the camera as the game last committed it (`data_020475ac` the
+eye, `b8` the up, `c4` the target). A cutscene is the event whose script machine loaded the stage
+(`khdays_kh2_cutscene`: its root `data_ov023_0208a784[1]`, the machine at +0x4b88); an event that loads no stage (a
+dialog in the field) leaves the map where gameplay has it; the cutscene is forgotten as its event ends. Its stage reads
+the game's own collisions. Its 1.0 loads the group in its handler: `ParseSlotQuantityId` makes an archive handle of
+`2:<member>` (the world archive kept in world slot 2), `Entity_LoadAndAttach` -> `Archive_LoadFile` reads that member
+from the card at its own place and waits for it (the port's reads are synchronous: `CARDi_ReadRomSyncCore`'s hook). A
+world's archive is kept twice, with KH2's maps' collisions and without (`rom.cpp`), and every read between the stage's
+1.0 and the next step met (`khdays_kh2_stage_loading`) is served the game's own: the stage's member, nothing else (the
+field's rooms loaded during a cutscene keep KH2's). Choosing at a read from the archive's start (tried first) missed the
+stage, read at its member's place, and gave the field's own load the game's collisions when it came during a cutscene.
+The two keep one layout (`added.cpp`): each replaced collision member takes the larger of its two collisions' room in
+both, the other padded (an LZ stream ends at its own size), so every other member stands at the same place in both. A
+world model is named by its member's place (`khdays_origin_of_ram` gives `wd_tt@<place>`, `names.cpp` `file_data` finds
+the member starting there, `kh2_map::claims` reads its settings by that name); with two layouts a cutscene's room
+models, read from the other, were met at places the KH2 one does not have, not claimed, and drawn as Days's rooms (until
+2026-11-27). The log says whether the two keep one layout when a world's archive is prepared. The stage held is then no
+room of ours: Days's casts, spots, markers and falls work as Days's, under the map drawn in the room's frame.
 
 ## 4. Collision rules that make a room behave as KH2's
 

@@ -35,6 +35,16 @@ int khdays_kh2_local_room(void);
 /* Game_RunActionScript (prepare.py), before a step's handler: a step that puts something at a point of a moved room
  * has its literal point, heading and lengths moved in place, once (the step's words keep the moved values). */
 void khdays_kh2_script_step(void *machine, void *step);
+/* Whether a cutscene runs: the running event loaded its own stage (1.0 for actor 0). Its places are the room's own
+ * (not moved), and the KH2 maps are drawn in the room's frame (rooms/kh2_map.cpp). */
+int khdays_kh2_cutscene(void);
+/* Whether a cutscene's stage is being loaded now (its 1.0 for actor 0 running): the card's reads are the stage's, and
+ * a world's archive is read with the game's own collisions (core/rom.cpp). */
+int khdays_kh2_stage_loading(void);
+/* The world archive's member a cutscene's stage is (its 1.0's `2:<member>`), -1 none. */
+int khdays_kh2_stage_member(void);
+/* F12: the camera as the game last committed it, and the scene's state, said in the session log. */
+void khdays_kh2_mark(void);
 
 #ifdef __cplusplus
 }

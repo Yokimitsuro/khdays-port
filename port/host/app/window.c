@@ -15,6 +15,7 @@
 #include "../../runtime/menus/newgame.h"
 #include "../../runtime/menus/savelist.h"
 #include "../../runtime/battle/stop_magic.h"
+#include "../../runtime/rooms/kh2_placements.h"
 #include "../../runtime/plugins/plugins.h"
 #include "../settings/settings_model.h"
 #include "../settings/settings_sample.h"
@@ -1119,6 +1120,7 @@ static int host_thread(void *unused)
         if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F12) {
             khdays_log_mark();     /* F12 marks the session log: "the player saw something here" */
             khdays_display_mark(); /* and saves what the DS shows then (runtime/display/display.c) */
+            khdays_kh2_mark();     /* the camera and a cutscene's stage (runtime/rooms/kh2_placements.h) */
         }
         if (khdays_room_screen_event(&event)) {
             /* a field of the list of rooms takes what is typed (Escape there is its own); the

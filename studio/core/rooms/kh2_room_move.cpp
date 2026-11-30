@@ -136,8 +136,19 @@ struct Clouds {
     std::array<double, 4> floor_box{1e300, 1e300, -1e300, -1e300};
 };
 
-Clouds clouds(const RoomCollision& room, const Kh2MapGeometry& map, const Similarity& fit, const PinSearch& search) {
+Clouds clouds(const RoomCollision& room, const Kh2MapGeometry& map, const Similarity& fit, PinSearch search) {
     Clouds c;
+    if (search.heights[0] > search.heights[1]) {  // the room's floors' heights, on the map
+        double lo = 1e300, hi = -1e300;
+        for (const RoomFace& f : room.faces[kGround])
+            for (std::size_t k = 0; k < f.corners && k < f.v.size(); ++k) {
+                lo = std::min(lo, f.v[k][1] / 4096.0);
+                hi = std::max(hi, f.v[k][1] / 4096.0);
+            }
+        if (lo > hi)
+            lo = hi = 0;
+        search.heights = {lo * fit.scale + fit.shift[1] - 1.0, hi * fit.scale + fit.shift[1] + 3.0};
+    }
     const double ylo = (search.heights[0] - fit.shift[1]) / fit.scale,
                  yhi = (search.heights[1] - fit.shift[1]) / fit.scale;
     for (const RoomFace& f : room.faces[kWall])
@@ -349,6 +360,30 @@ bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std:
                 *why = "line " + std::to_string(number) + ": write `pin <x> <z> <map x> <map z>`";
                 return false;
             }
+        } else if (word == "drop") {
+            std::array<double, 4> d{};
+            if (words >> d[0] >> d[1] >> d[2] >> d[3]) {
+                out->drops.push_back(d);
+            } else if (why != nullptr) {
+                *why = "line " + std::to_string(number) + ": write `drop <x0> <z0> <x1> <z1>`";
+                return false;
+            }
+        } else if (word == "place") {
+            khdays::assets::days::Placed h;
+            if (words >> h.at[0] >> h.at[1] >> h.at[2] >> h.map[0] >> h.map[1] >> h.map[2]) {
+                out->places.push_back(h);
+            } else if (why != nullptr) {
+                *why = "line " + std::to_string(number) + ": write `place <x> <y> <z> <map x> <map y> <map z>`";
+                return false;
+            }
+        } else if (word == "grow") {
+            khdays::assets::days::Grown g;
+            if (words >> g.at[0] >> g.at[1] >> g.at[2] >> g.factor) {
+                out->growths.push_back(g);
+            } else if (why != nullptr) {
+                *why = "line " + std::to_string(number) + ": write `grow <x> <y> <z> <factor>`";
+                return false;
+            }
         }
     }
     return true;
@@ -452,6 +487,24 @@ bool kh2_map_geometry(const std::vector<std::uint8_t>& data, std::uint64_t group
     return true;
 }
 
+void drop_kh2_faces(Kh2MapGeometry* map, const std::vector<std::array<double, 4>>& drops) {
+    if (map == nullptr || drops.empty())
+        return;
+    const auto inside = [&](const std::array<std::array<float, 3>, 3>& t) {
+        for (const auto& d : drops) {
+            bool all = true;
+            for (const auto& c : t)
+                all = all && c[0] >= std::min(d[0], d[2]) && c[0] <= std::max(d[0], d[2]) &&
+                      c[2] >= std::min(d[1], d[3]) && c[2] <= std::max(d[1], d[3]);
+            if (all)
+                return true;
+        }
+        return false;
+    };
+    for (auto* list : {&map->grounds, &map->walls, &map->ceilings})
+        list->erase(std::remove_if(list->begin(), list->end(), inside), list->end());
+}
+
 bool load_kh2_map_geometry(const std::vector<Mod>& mods, const std::string& map, std::uint64_t groups,
                            Kh2MapGeometry* out, std::string* why) {
     const fs::path file = in_mods(mods, map);
@@ -487,6 +540,8 @@ RoomMove kh2_room_move(const Kh2RoomSettings& s, const std::vector<Pin>& pins, c
         map_grounds.push_back(d);
     }
     m.set_grounds(room_ground_triangles(room), std::move(map_grounds));
+    m.set_places(s.places);
+    m.set_growths(s.growths);
     return m;
 }
 
@@ -512,6 +567,18 @@ PinFound find_pins(const RoomCollision& room, const Kh2MapGeometry& map, const S
     PinFound out;
     out.before_median = score(RoomMove(fit, {}), c, near).median;
     std::vector<Pin> chosen = start;
+    // with fewer than three pins the plan cannot bend: one pin shifts the whole room by its miss (RoomMove's mean),
+    // which only helps a room the fit misses as a whole. Anchors at the floor's corners first, each where the fit puts
+    // it: the fit kept where it is right, each pin found bending the plan about itself alone
+    if (chosen.size() < 3 && c.floor_box[0] <= c.floor_box[2]) {
+        const RoomMove flat(fit, {});
+        for (const double x : {c.floor_box[0], c.floor_box[2]})
+            for (const double z : {c.floor_box[1], c.floor_box[3]}) {
+                const auto q = flat.plan(x, z);
+                chosen.push_back({x, z, q[0], q[1]});
+            }
+        out.log.push_back("anchored at the floor's four corners where the fit puts them");
+    }
     const auto stopped = [&] { return cancel != nullptr && cancel->load(); };
     // the room's walls within `radius` of a spot, where the plan puts them (each planned once a plan)
     std::vector<P2> planned(c.room.size());
@@ -569,6 +636,9 @@ PinFound find_pins(const RoomCollision& room, const Kh2MapGeometry& map, const S
             good.push_back({s.l.median, i});
         }
         std::sort(good.begin(), good.end());
+        out.log.push_back("round " + std::to_string(round + 1) + ": " + std::to_string(spots.size()) +
+                          " spots aligned, " + std::to_string(good.size()) + " held (walls within " +
+                          fixed(search.tight) + ", both ways, as their neighbours)");
         int added = 0;
         double current = score(warp, c, near).mean;
         for (const auto& [median, i] : good) {

@@ -1,6 +1,8 @@
 // KINGDOM HEARTS II's maps drawn in place of Days's room models (kh2_map.h, docs/KH2_MAPS.md).
 #include "kh2_map.h"
+#include "kh2_collision.h"
 #include "kh2_map_fog.h"
+#include "kh2_placements.h"
 
 #include <algorithm>
 #include <array>
@@ -125,7 +127,8 @@ struct Map final {
     // drawn moved into its frame by this fit (the room's frame onto the map's) undone: a room only over the map
     bool room_framed = false;
     std::array<double, 5> room_frame{1.0, 0.0, 0.0, 0.0, 0.0};
-    bool glow = false; // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
+    bool cutscene_told = false; // its cutscene frame said in the session log (once while drawn in one)
+    bool glow = false;          // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
     std::unordered_map<int, int> glare; // each HD picture's glare (kh2map/<name>/assets.txt)
     // `group <n>`: while a KH2 map is drawn, this model is not drawn, the map's group n shown while the game draws it
     int group = -1;
@@ -175,6 +178,11 @@ Map *drawing = nullptr;
 // last drawn in (0: never), its bit then shown while it was drawn in this frame or the last (drawn before or after the
 // map); another map's groups of the same number are its own
 unsigned map_frame = 0;
+// said in the session log: the map's room model draws begun since the map was last drawn (one with no shape of the
+// game's draws no map), the room material's alpha it was last drawn with and how many of its changes were said
+unsigned begun_undrawn = 0;
+int drawn_alpha = -1;
+unsigned alpha_said = 0;
 std::unordered_map<std::string, std::array<unsigned, 64>> group_frame;
 std::unordered_map<std::string, std::array<bool, 64>> group_linked;
 Mat position{}, projection{};
@@ -182,6 +190,9 @@ Mat position{}, projection{};
 // the map was drawn
 const Map *lit_map = nullptr;
 Mat begun_world{}, room_world{};
+// the camera a map was last drawn with: its eye in Days's world (the game's camera matrix inverted), the game frame
+std::array<float, 3> drawn_eye{};
+unsigned drawn_eye_frame = 0;
 int last_light = -1;                  // the colour last given (each change said with KHDAYS_TRACE_KH2_LIGHT)
 std::vector<std::uint32_t> ik_seen;   // (ik_ray's)
 constexpr float kColorCell = 1000.0F; // KH2 units
@@ -911,7 +922,8 @@ struct Sender final {
             for (KhdaysG3dClipVertex &o : v)
                 o.z = sky != 0 ? o.z : far_pressed(o.z, o.w) - kAlphaNearer * o.w;
             khdays_g3d_set_effect_key(key, p.first + static_cast<std::uint32_t>(i));
-            khdays_g3d_effect_polygon(v, 3, p.replacement, p.gs_alpha, sky != 0 ? KHDAYS_G3D_EFFECT_SKY : 0);
+            khdays_g3d_effect_polygon(v, 3, p.replacement, p.gs_alpha,
+                                      KHDAYS_G3D_EFFECT_WORLD | (sky != 0 ? KHDAYS_G3D_EFFECT_SKY : 0));
         }
     }
 };
@@ -1178,12 +1190,64 @@ void begin(const char *file, u32 offset)
     drawing = it != maps.end() ? it->second.get() : nullptr;
     if (drawing != nullptr)
         drawing->closed_now = false;
+    if (drawing != nullptr && drawing->group < 0 && !drawing->hide)
+        ++begun_undrawn;
     float vector[16];
     khdays_g3d_matrices(position.data(), vector, projection.data());
     // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone
-    if (drawing != nullptr && drawing->room_framed)
+    if (drawing != nullptr && drawing->room_framed) {
         position = mul(position, affine_inverse(fit_matrix(drawing->room_frame)));
+    } else if (drawing != nullptr && khdays_kh2_cutscene() == 0 && drawing->cutscene_told) {
+        drawing->cutscene_told = false;
+        khdays_log("kh2 map: %s drawn in the gameplay frame again", drawing->file.c_str());
+    } else if (drawing != nullptr && khdays_kh2_cutscene() != 0) {
+        // a cutscene: its places are the room's own (not moved), so the map is drawn in the room's frame, by its
+        // room's fit undone (its scale, turn and place alone: a map is not bent as the pins bend the room's places)
+        if (const auto frame = khdays::kh2_collision::cutscene_frame(drawing->file)) {
+            const auto &f = *frame;
+            if (!drawing->cutscene_told) {
+                drawing->cutscene_told = true;
+                khdays_log("kh2 map: %s drawn in a cutscene's frame: scale %.6f turn %.4f degrees at %.4f %.4f %.4f "
+                           "undone",
+                           drawing->file.c_str(), f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0],
+                           f.shift[1], f.shift[2]);
+            }
+            const std::array<double, 5> fit{f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0], f.shift[1],
+                                            f.shift[2]};
+            position = mul(position, affine_inverse(fit_matrix(fit)));
+        }
+    }
     begun_world = mul(draw_to_world(), position);
+    {
+        float camera[16];
+        if (khdays_g3d_camera(camera) != 0) {
+            Mat c{};
+            std::copy(camera, camera + 16, c.begin());
+            const Mat world = affine_inverse(c);
+            const std::array<float, 3> eye{world[12], world[13], world[14]};
+            // a cutscene's camera said as it moves (half a unit, at most twice a second): where its shots stand
+            static std::array<float, 3> said{1e9F, 1e9F, 1e9F};
+            static unsigned said_frame;
+            const unsigned now = khdays_link_frame();
+            if (khdays_kh2_cutscene() != 0 && now - said_frame >= 30U &&
+                std::hypot(eye[0] - said[0], eye[1] - said[1], eye[2] - said[2]) > 0.5F) {
+                said = eye;
+                said_frame = now;
+                khdays_log("kh2 map: a cutscene's camera at %.3f %.3f %.3f (Days's world), %s drawn", eye[0], eye[1],
+                           eye[2], drawing != nullptr ? drawing->file.c_str() : "a map");
+            }
+            drawn_eye = eye;
+            drawn_eye_frame = now;
+        }
+    }
+    // KHDAYS_TRACE_KH2_PLACES: where each map is drawn (its origin in Days's world), every 60th draw
+    static const bool trace = std::getenv("KHDAYS_TRACE_KH2_PLACES") != nullptr;
+    static unsigned draws;
+    if (trace && drawing != nullptr && draws++ % 60 == 0)
+        khdays_log("kh2 map: %s drawn with its origin at %.3f %.3f %.3f (Days's world), its x axis %.3f %.3f %.3f",
+                   drawing->file.c_str(), static_cast<double>(begun_world[12]), static_cast<double>(begun_world[13]),
+                   static_cast<double>(begun_world[14]), static_cast<double>(begun_world[0]),
+                   static_cast<double>(begun_world[1]), static_cast<double>(begun_world[2]));
 }
 
 void shape(const KhdaysG3dMaterial &material)
@@ -1212,6 +1276,14 @@ void shape(const KhdaysG3dMaterial &material)
     }
 }
 
+bool camera_eye(std::array<float, 3> &eye)
+{
+    if (drawn_eye_frame == 0 || khdays_link_frame() - drawn_eye_frame > 2U)
+        return false;
+    eye = drawn_eye;
+    return true;
+}
+
 void end(const KhdaysG3dMaterial &material)
 {
     Map *map = drawing;
@@ -1223,6 +1295,21 @@ void end(const KhdaysG3dMaterial &material)
     if (map == nullptr || map->hide || map->failed || map->group >= 0)
         return;
     const unsigned now = khdays_link_frame();
+    // a map not drawn for more than a frame, or drawn at another alpha of the room's material, said (the first 200)
+    const unsigned alpha = (material.attr >> 16) & 31u;
+    if (map_frame != 0 && now - map_frame > 1U && lit_map == map && alpha_said < 200U) {
+        ++alpha_said;
+        khdays_log("kh2 map: %s drawn again after %u game frames without it (%u of its room model's draws had no "
+                   "shape of the game's)",
+                   map->file.c_str(), now - map_frame - 1U, begun_undrawn > 0U ? begun_undrawn - 1U : 0U);
+    }
+    if (static_cast<int>(alpha) != drawn_alpha && drawn_alpha >= 0 && alpha_said < 200U) {
+        ++alpha_said;
+        khdays_log("kh2 map: %s drawn at the room material's alpha %u of 31 (was %d)", map->file.c_str(), alpha,
+                   drawn_alpha);
+    }
+    drawn_alpha = static_cast<int>(alpha);
+    begun_undrawn = 0;
     map_frame = now;
     lit_map = map;
     room_world = begun_world;
@@ -1327,15 +1414,14 @@ void end(const KhdaysG3dMaterial &material)
     const std::uint64_t key =
         (static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(map)) * 0x9e3779b97f4a7c15ULL) | 1ULL;
 
-    // the skies first, around the camera (the room's turn alone): KH2 draws a sky's opaque pass, then its alpha
-    // pass, depth-tested among themselves, then clears the Z buffer (kn::VU1Draw::flush): here each pixel's depth its
-    // distance behind everything else (KHDAYS_G3D_SKY_DISTANCE). (A second sky is tested against the first, not
-    // drawn over it as KH2's sky 1 is; tt08 has one.) Sky 0 is never fogged: dk::Sky::Sky gives a sky of type 0
-    // DrawParam flag 2, a fixed fog of 0xff (none, kn::DrawParam::setPacket); sky 1 takes the map's
-    Mat turned = position;
-    turned[12] = turned[13] = turned[14] = 0.0F;
+    // the skies first, placed as the background is: dk::Map::create makes each at the origin, unturned, scale 1, and
+    // dk::OctDrawFile::drawSkyObject draws it by that and the scene's camera (tt13's holds ground and cards a few
+    // dozen units past its exits, not only a dome). KH2 draws a sky's opaque pass, then its alpha pass, depth-tested
+    // among themselves, then clears the Z buffer (kn::VU1Draw::flush): here each pixel's depth its distance behind
+    // everything else (KHDAYS_G3D_SKY_DISTANCE). (A second sky is tested against the first, not drawn over it as
+    // KH2's sky 1 is; tt08 has one.) Sky 0 is never fogged: dk::Sky::Sky gives a sky of type 0 DrawParam flag 2, a
+    // fixed fog of 0xff (none, kn::DrawParam::setPacket); sky 1 takes the map's
     Sender skies = sender;
-    skies.m = mul(projection, turned);
     skies.cull = false;
     skies.sky = KHDAYS_G3D_SKY_DISTANCE;
     for (std::size_t s = 0; s < map->skies.size(); ++s) {

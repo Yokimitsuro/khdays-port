@@ -1,0 +1,8 @@
+# Twilight Town's room 8 (mi/wd/wd_tt: its room model #28 tt_13, the forest and its sky in one; collision #29) drawn as
+# KINGDOM HEARTS II's own map, tt13 (docs/KH2_MAPS.md): drawn in tt_13's place. Its groups the area's one BgFlag (all
+# six of tt13.ard's map programs set 0xfe1: 0 the forest, 5 to 11 its plants, trunks and canopy). Days's barricade at
+# exit 18 (#30 tt_13_barricade, a gate part) is the game's own, drawn where the room's fit moves it.
+map kh2map/tt13.map
+groups fe1
+# tt13 glows: its area's arif record (03system.bin, world 2 area 13) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,10 @@ std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fit
 // The move of the room the world `world` (a ModelGroup: GetTrackEntryBase's) holds when it is one of ours and moved.
 // Game thread.
 std::shared_ptr<const khdays::assets::days::RoomMove> held_move(std::uint32_t world);
+// The frame a map is drawn by (undone) while a cutscene keeps a room's own places: the settings' `cutscene_frame` of a
+// room made from map `map`, else that room's fit (rooms sharing a map share them: tt04's rooms 2 and 3, tt08's 6 and 7);
+// none when no moved room is made from it.
+std::optional<khdays::assets::days::Similarity> cutscene_frame(const std::string &map);
 
 // A room of ours as KH2's body pass reads it (kh2_body.cpp): its faces in the room model's space (Days's units, y up),
 // with their keys; what a place adds to be in that space.

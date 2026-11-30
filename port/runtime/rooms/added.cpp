@@ -820,13 +820,32 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     P2 p;
     if (!read_p2(source, &p))
         return false;
-    // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are
-    const auto collisions = kh2_maps ? khdays::kh2_collision::replacements(
-                                           world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); })
-                                     : std::map<std::size_t, std::vector<unsigned char>>{};
-    for (const auto &[member, bytes] : collisions) {
-        p.entries[member] = khdays::assets::lz11_literals(bytes);
-        p.descs[member] = static_cast<unsigned>(p.entries[member].size()) | 0x80000000u;
+    // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are, made
+    // once (the archive is merged with them and again without them). Both keep one layout: each such member takes the
+    // larger of its two collisions' room in both, the other padded (an LZ stream ends at its own size), so every other
+    // member stands at the same place in both -- a model is named by its member's place (names.cpp file_data,
+    // kh2_map::claims), and a cutscene's stage is read without them while the field's room is read with them (rom.cpp)
+    static std::map<std::string, std::map<std::size_t, std::vector<unsigned char>>> made_packed;
+    if (kh2_maps) {
+        auto &made = made_packed[world];
+        made.clear();
+        for (const auto &[member, bytes] : khdays::kh2_collision::replacements(
+                 world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); }))
+            made[member] = khdays::assets::lz11_literals(bytes);
+    }
+    const auto found = made_packed.find(world);
+    const std::map<std::size_t, std::vector<unsigned char>> no_collisions;
+    const auto &collisions = found != made_packed.end() ? found->second : no_collisions;
+    for (const auto &[member, packed] : collisions) {
+        if (member >= p.entries.size())
+            continue;
+        const std::size_t room = std::max(packed.size(), p.entries[member].size());
+        if (kh2_maps) {
+            p.entries[member] = packed;
+            p.descs[member] = 0x80000000u;
+        }
+        p.entries[member].resize(room, 0);
+        p.descs[member] = static_cast<unsigned>(room) | (p.descs[member] & 0x80000000u);
     }
     // the rooms whose collision a fitted one is (a record's +3: its collision member): their places moved onto the
     // map as the game reads them (kh2_placements.h)

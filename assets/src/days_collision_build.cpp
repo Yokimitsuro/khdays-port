@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <map>
 #include <set>
 #include <tuple>
@@ -644,10 +645,26 @@ std::array<double, 3> RoomMove::apply_flat(const std::array<double, 3>& p) const
     return {q[0], fit_.scale * p[1] + fit_.shift[1], q[1]};
 }
 
+namespace {
+// Whether two points are one (a step's point read in 20.12 from what the settings wrote in decimals)
+bool same_point(const std::array<double, 3>& a, const std::array<double, 3>& b) {
+    constexpr double kNear = 0.002;
+    return std::fabs(a[0] - b[0]) < kNear && std::fabs(a[1] - b[1]) < kNear && std::fabs(a[2] - b[2]) < kNear;
+}
+}  // namespace
+
 std::array<double, 3> RoomMove::apply(const std::array<double, 3>& p) const {
+    return apply_standing(p, std::numeric_limits<double>::infinity());
+}
+
+std::array<double, 3> RoomMove::apply_standing(const std::array<double, 3>& p, double most) const {
+    for (const Placed& h : places_)
+        if (same_point(p, h.at))
+            return h.map;
     auto out = apply_flat(p);
-    // its height over the room's ground it stands over, over the map's ground at its new place (the one nearest
-    // where the fit puts the room's: the same floor of several)
+    // its height over the room's ground it stands over, scaled as the fit scales the room, over the map's ground at
+    // its new place (the one nearest where the fit puts the room's: the same floor of several). Scaled: a shadow glob
+    // set on a wall finds the face nearest it (Ov294_TickEnemyAi), at the same place on the map's wall
     double room_ground = 0, map_ground = 0;
     if (!ground_below(room_grounds_, p[0], p[2], p[1], &room_ground))
         return out;
@@ -658,7 +675,7 @@ std::array<double, 3> RoomMove::apply(const std::array<double, 3>& p) const {
     if (std::fabs(map_ground - expected) > kReach)
         return out;
     ground_below(map_grounds_, out[0], out[2], map_ground, &map_ground);  // (on top of a plate lying on it)
-    out[1] = map_ground + (p[1] - room_ground);
+    out[1] = map_ground + fit_.scale * std::min(p[1] - room_ground, most);
     return out;
 }
 
@@ -686,6 +703,13 @@ double RoomMove::scale_at(double x, double z) const {
     double j[2][2];
     jacobian(x, z, j);
     return std::sqrt(std::fabs(j[0][0] * j[1][1] - j[0][1] * j[1][0]));
+}
+
+double RoomMove::length_scale(const std::array<double, 3>& p) const {
+    for (const Grown& g : growths_)
+        if (same_point(p, g.at))
+            return g.factor;
+    return scale_at(p[0], p[2]);
 }
 
 std::int32_t RoomMove::apply_facing(std::int32_t facing, double x, double z) const {
@@ -716,6 +740,9 @@ std::array<double, 3> RoomMove::unapply(const std::array<double, 3>& p) const {
 }
 
 std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p) const {
+    for (const Placed& h : places_)
+        if (same_point(p, h.map))
+            return h.at;
     auto out = unapply(p);
     // apply()'s rule the other way: its height over the map's ground, over the room's ground at the room's place
     double map_ground = 0, room_ground = 0;
@@ -728,7 +755,7 @@ std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p)
     if (std::fabs(room_ground - expected) > kReach / fit_.scale)
         return out;
     ground_below(room_grounds_, out[0], out[2], room_ground, &room_ground);
-    out[1] = room_ground + (p[1] - map_ground);
+    out[1] = room_ground + (p[1] - map_ground) / fit_.scale;
     // (apply() may pick another of the map's grounds where two lie near: one step towards what it gives)
     const auto back = apply(out);
     out[1] += p[1] - back[1];
@@ -757,7 +784,8 @@ void transform_collision(RoomCollision* c, const RoomMove& m) {
     auto ms = markers(*c);
     for (Marker& marker : ms) {
         const auto at = units(marker.place);
-        marker.place = fx(m.apply(at));
+        const bool arrival = marker.name.rfind("pent", 0) == 0;
+        marker.place = fx(arrival ? m.apply_standing(at, kArrivalHeight) : m.apply(at));
         marker.extra = m.apply_facing(marker.extra, at[0], at[2]);
     }
     set_markers(c, ms);

@@ -16,6 +16,7 @@ extern "C" {
 #include "../menus/saveworld.h"
 #include "../rooms/added.h"
 #include "../rooms/kh2_maps_switch.h"
+#include "../rooms/kh2_placements.h" // khdays_kh2_cutscene
 
 #include "khdays/assets/message.h" // lz_decompress
 #include "khdays/vfs/filesystem.h"
@@ -122,6 +123,9 @@ struct GameFile {
     // archive whole into its buffer, assumed so for any read from its start)
     std::vector<u8> without_kh2_maps;
     int serving_kh2_maps = -1;
+    // a cutscene's stage's member (its bytes' range): read with the game's own collision while the cutscene runs (its
+    // places are the room's own, the map drawn in the room's frame, rooms/kh2_map.cpp); 0, 0 none
+    u32 stage_from = 0, stage_to = 0;
 };
 std::vector<GameFile> files;
 std::vector<std::string> game_paths; // by file id: the FNT's name, or _unnamed/file_NNNNN.bin
@@ -261,7 +265,33 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
                 g.serving_kh2_maps = khdays_kh2_maps_wanted();
                 khdays_kh2_maps_served(g.serving_kh2_maps);
             }
-            std::memcpy(out, (g.serving_kh2_maps != 0 ? g.bytes : g.without_kh2_maps).data() + at, size);
+            // a cutscene's stage (Ov023_CmdLoadActor -> Archive_LoadFile reads its member at its own place): the member
+            // its 1.0 names (`2:<member>`), read with the game's own collision while the cutscene runs, whenever its
+            // reads come; every other member as served (both versions keep one layout, so a read may mix them)
+            if (g.serving_kh2_maps == 0 || khdays_kh2_cutscene() == 0) {
+                g.stage_from = g.stage_to = 0;
+            } else if (khdays_kh2_stage_member() >= 0 && g.bytes.size() >= 0x10) {
+                const std::vector<u8> &b = g.bytes;
+                const u32 count = (b[2] | (b[3] << 8)) & 0x1ffu, base = le32(b.data() + 0xc);
+                const u32 sizes = 0x10 + ((count + 1) / 2) * 4, e = static_cast<u32>(khdays_kh2_stage_member());
+                if (e < count && sizes + 4 * e + 4 <= b.size()) {
+                    const u32 from = base + ((b[0x10 + 2 * e] | (b[0x11 + 2 * e] << 8)) << 9);
+                    const u32 to = from + (le32(b.data() + sizes + 4 * e) & 0x7fffffffu);
+                    if (from != g.stage_from || to != g.stage_to)
+                        khdays_log("rom: %s member %u read with the game's own collision while the cutscene runs (its "
+                                   "stage)",
+                                   g.path.filename().string().c_str(), e);
+                    g.stage_from = from;
+                    g.stage_to = to;
+                }
+            }
+            const bool kh2 = g.serving_kh2_maps != 0;
+            std::memcpy(out, (kh2 ? g.bytes : g.without_kh2_maps).data() + at, size);
+            if (kh2 && g.stage_to > g.stage_from) {
+                const u32 from = std::max(at, g.stage_from), to = std::min(at + size, g.stage_to);
+                if (from < to)
+                    std::memcpy(out + (from - at), g.without_kh2_maps.data() + from, to - from);
+            }
             return;
         }
         if (!g.bytes.empty()) {
@@ -429,6 +459,22 @@ extern "C" int khdays_rom_init(void)
             std::vector<u8> without;
             if (game_path.rfind("mi/wd/wd_", 0) == 0 && added_rooms(game_path, *path, without, false) &&
                 without != worded) {
+                // one layout (added.cpp): every member at the same place in both, as the models are named by it
+                const auto place = [](const std::vector<u8> &b, u32 e) {
+                    return b.size() >= 0x12 + 2 * e ? b[0x10 + 2 * e] | (b[0x11 + 2 * e] << 8) : -1;
+                };
+                const u32 members = worded.size() >= 4 ? ((worded[2] | (worded[3] << 8)) & 0x1ffu) : 0u;
+                u32 differs = members;
+                for (u32 e = 0; e < members && differs == members; ++e)
+                    if (place(worded, e) != place(without, e))
+                        differs = e;
+                if (differs == members)
+                    khdays_log("rom: %s with and without KH2's maps' collisions: one layout (%u members)",
+                               game_path.c_str(), members);
+                else
+                    khdays_log("rom: %s with and without KH2's maps' collisions: member %u stands elsewhere (its "
+                               "models are named by their place: a cutscene's stage may be drawn as the game's)",
+                               game_path.c_str(), differs);
                 const std::size_t longest = std::max(worded.size(), without.size());
                 worded.resize(longest, 0);
                 without.resize(longest, 0);

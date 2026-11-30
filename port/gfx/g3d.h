@@ -73,6 +73,11 @@ typedef struct KhdaysG3dPreInfo {
 #define KHDAYS_G3D_EFFECT_DEPTH_WRITE 0x2000000   /* writes its depth (the GS's ZBUF without ZMSK) */
 #define KHDAYS_G3D_EFFECT_DEPTH_ONLY 0x4000000    /* its depth alone, no colour (the GS's TEST 0x72001) */
 #define KHDAYS_G3D_EFFECT_NO_DEPTH_TEST 0x8000000 /* drawn whatever lies nearer (TEST 0x3000d) */
+/* The world's own (a KH2 map's alpha pass, runtime/rooms/kh2_map.cpp): after the opaque polygons and the shadows'
+ * receivers, before the translucent polygons, in the order sent, as KH2 draws a map's alpha pass before its characters
+ * and effects (after them, Days's translucent prizes, effects and enemies behind it were drawn over). An effect's
+ * triangle alone: bit 23 is a shadow sprite's receiver ID's otherwise (character_shadow.h), which no effect is. */
+#define KHDAYS_G3D_EFFECT_WORLD 0x800000
 /* (khdays_g3d_effect_polygon's `effect_flags` only) in the sky at its distance (KHDAYS_G3D_SKY_DISTANCE) */
 #define KHDAYS_G3D_EFFECT_SKY KHDAYS_G3D_SKY
 /* Its picture the 3D drawn the frame before, each corner showing it at the place its s, t give: sent as the screen's

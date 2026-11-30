@@ -1,0 +1,39 @@
+# Twilight Town's room 9 collision (mi/wd/wd_tt #33) made again from KINGDOM HEARTS II's hb32 (the maintainer's
+# choice), its ID_ and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0x600000000ffffc03).
+# Room 9 is the forecourt before the mansion's fence (its closed gate Days's #32 tt_14_close); hb32's walkable part is
+# the same forecourt: a flat floor from the fence (z 16.1) to the path's narrows, its gate shut by an invisible wall.
+map kh2map/hb32.map
+groups 600000000ffffc03
+# The exit is hb32's own: its wall across the path's narrows (group 62, surface 0x972, x -11.5..0.5 at z 32..34, the
+# only faces of that group) named Days's gate 19, so Days's own gate face is not kept.
+wall 62 gate19
+# Fitted by hand (docs/KH2_MAP_ROOMS.md): Days's forecourt is 23 wide and 29 deep, hb32's 28 and 17. The least-squares
+# similarity of the landmarks below (scale 0.754, so lengths 0.754 times Days's), each then pinned where it is on hb32.
+fit 0.754067 -2.971 -0.424 0 18.687
+# cutscene_frame (docs/KH2_MAP_ROOMS.md, "Cutscenes"): no similarity takes a room 1.3 times as wide and 0.6 as deep, so
+# the least enlargement leaves hb32's walls up to 3.76 inside Days's at the fence's west end and by the exit; the six
+# characters standing in the game's cutscenes here are mid-room (Days's -0.1 0, -2..-0.7 10), on hb32's flat floor
+# (y 0).
+cutscene_frame 0.750620 -2.5363 -0.0181 0.0000 19.3650
+# Pins: the fence's corners and its middle before the gate, the side walls' bends into the funnel, the funnel's bends,
+# the exit's ends (Days's gate19) across hb32's narrows.
+pin -11.79 -7.22 -15.0 16.1
+pin 9.24 -7.18 12.2 16.3
+pin 0.0 -7.2 0.0 16.1
+pin -11.28 4.84 -15.0 23.0
+pin 10.28 6.14 12.7 25.1
+pin 4.14 16.26 4.0 29.7
+pin -0.46 20.11 0.2 31.0
+pin -6.58 19.30 -8.2 30.0
+pin -6.20 21.21 -7.8 32.5
+pin -1.70 22.03 -1.6 33.0
+# Mission 151's Dire Plants: five on a circle 11 wide (group 13) about three alone inside it (14, 15, 16). The move
+# squeezes the room front to back (0.6) and widens it (1.3), so the circle, grown by the plan's own scale there (0.87),
+# reached the arrival points. The cluster is kept as Days has it, shrunk by 0.55 (`grow`, the circle 6 wide, the three
+# at Days's offsets from its middle times 0.55) and its middle put 0.7 nearer the fence: 2.5 from the fence and 2.0 from
+# the nearest arrival point (Days: 5.6 and 3.8).
+place -1.015 0.01 3.92 -1.86 0.01 21.6
+grow -1.015 0.01 3.92 0.55
+place -1.144 0.009 2.207 -1.93 0.01 20.66
+place -3.162 0.012 5.187 -3.04 0.01 22.3
+place 0.989 0.01 5.262 -0.76 0.01 22.34

@@ -610,6 +610,7 @@ int room_places_cli(const fs::path& root, const std::vector<std::string>& args) 
                      why.empty() ? "the room has no KH2 settings with a fit" : why.c_str());
         return 1;
     }
+    drop_kh2_faces(&map, s.drops);
     const PinFound now = measure_pins(p.collision, map, s.fit, s.pins);
     std::printf("%s: %zu pins; walls' median %.3f (the fit alone %.3f), %.0f%% within 0.25, bend %.2f\n",
                 u8(s.file).c_str(), s.pins.size(), now.after_median, now.before_median, now.within_quarter * 100,
@@ -617,8 +618,7 @@ int room_places_cli(const fs::path& root, const std::vector<std::string>& args) 
     if (args.size() > 3 && args[3] == "find") {
         const PinFound found = find_pins(p.collision, map, s.fit, {});
         for (const std::string& line : found.log)
-            if (line.rfind("round", 0) == 0)
-                std::printf("%s\n", line.c_str());
+            std::printf("%s\n", line.c_str());
         for (const Pin& pin : found.pins)
             std::printf("pin %.2f %.2f %.3f %.3f\n", pin.x, pin.z, pin.map_x, pin.map_z);
         std::printf("found: %zu pins; walls' median %.3f, %.0f%% within 0.25, bend %.2f\n", found.pins.size(),

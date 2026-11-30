@@ -148,8 +148,16 @@ EFFECT_PAGE_NAMES = {"../limit/us/riku.bar": "US_riku_bar{}.dds"}
 MAPS = {
     "tt02": FIRST,  # Twilight Town's Usual Spot, for wd_tt's room 0
     "tt03": FIRST,  # Twilight Town's Back Alley, for wd_tt's room 1
+    "tt04": FIRST,  # Twilight Town's Station Heights, for wd_tt's rooms 2 and 3
+    "tt06": FIRST,  # Twilight Town's Tram Common, for wd_tt's room 4
+    "tt07": FIRST,  # Twilight Town's largest street map, for wd_tt's room 5
     "tt08": FIRST,  # Twilight Town's Sandlot, for wd_tt's rooms 6, 7, 14 and 15
+    "tt13": FIRST,  # Twilight Town's forest, for wd_tt's room 8
+    "hb32": FIFTH,  # for wd_tt's room 9 (the maintainer's choice; its area file is in kh2_fourth: AREALESS)
 }
+# Maps whose area file (ard/us) is not copied: it is in an archive the tool does not read, and their settings name
+# their groups (`groups`; the port reads the area only for `program`)
+AREALESS = {"hb32"}
 THORN_ROOMS = ("al#30", "aw#26", "bb#48", "eh#39", "he#15", "nm#21", "pp#14", "tt#45", "tw#5", "zz#6")
 TEXTURES = (
     (
@@ -505,7 +513,8 @@ def make(
             put(page, mod / "kh2fx" / file.split(".")[0] / page.name)
     for name, archive in MAPS.items():
         put(archives[archive] / "original" / "map" / f"{name}.map", mod / "kh2map" / f"{name}.map")
-        put(archives[archive] / "original" / "ard" / "us" / f"{name}.ard", mod / "kh2map" / f"{name}.ard")
+        if name not in AREALESS:
+            put(archives[archive] / "original" / "ard" / "us" / f"{name}.ard", mod / "kh2map" / f"{name}.ard")
         pages = archives[archive] / "remastered" / "map" / f"{name}.map"
         found = sorted(pages.glob("-*.dds")) if pages.is_dir() else []
         if not found:

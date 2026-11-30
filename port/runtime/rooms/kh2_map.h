@@ -34,6 +34,8 @@ bool light(float rgb[3]);
 // the `ik` bit in the groups shown): the first point of the segment `from`-`to` (Days's world) on one into `hit`. False
 // with no such map (the game's collision then) or none met.
 bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, std::array<float, 3> &hit);
+// The eye of the camera a KH2 map was drawn with this game frame or the last (Days's world). False with none.
+bool camera_eye(std::array<float, 3> &eye);
 
 // It ends: the map drawn with the game's `material` (its attributes: alpha, polygon ID, fog), as begin() placed it.
 void end(const KhdaysG3dMaterial &material);

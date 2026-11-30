@@ -1,0 +1,138 @@
+# Twilight Town's room 5 collision (mi/wd/wd_tt #20) made again from KINGDOM HEARTS II's tt07, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0x3f17; groups 8 to 13 have no faces), the
+# shutter's (group 3) named the room's col_wall, the wall Days turns on and off with gate 14
+# (Ov002_ConfigureGateFromPeerRow). Left out: group 6 (358 faces of invisible walls KH2's events put up, standing
+# across ground Days walks), 7 (on the walls of its pieces) and the fight walls 61 to 63. Days's own nohit walls
+# (exit 15's frame, and gates 13, 14, 16) stand on tt07's faces but gate 13's. Exits 13 to 16 have thorns.
+# The room's markers and exits moved onto the map by `fit` (kh2_room_fit: Days built the room 1.2 times tt07,
+# unturned, in place; median 0.18 off).
+map kh2map/tt07.map
+groups 3f17
+wall 3 col_wall
+fit 0.833292 -0.006 -0.0023 -0.0320 0.0013
+# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
+# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
+# enlargement; the worst left 0.55 inside (a roof's edge tt07 cuts otherwise). Edit by hand if a cutscene shows
+# otherwise.
+# Its y puts tt07's street at the feet of the characters standing on it in the game's cutscenes here; tt07's other
+# levels stand a little higher than Days's: a step at 2.15 and a roof at 9 sink 0.05 and 0.06, the low south passage
+# 0.21 and the east roof at 7.67 0.34 (no one y holds them all).
+cutscene_frame 0.830728 0.0895 -0.1811 -0.0162 0.2218
+# Put by hand (`place <x> <y> <z> <map x> <map y> <map z>`, docs/KH2_MAP_ROOMS.md): mission 106's shadow glob of
+# spawner group 4 (Days 24.5 4.5 20) hangs on a block's wall 2.1 under its top (6.6); tt07's block is lower (5.5) and
+# the glob keeps its size, so its height by the ground left its edge over the roof: 2.1 under tt07's top.
+place 24.5 4.5 20.0 20.47 3.40 16.51
+# Spawner group 6's (Days 26.3 4.8 1.165) lies on a tall wall's face (x 26.3); tt07 stands a low block (top 5.5) a
+# unit in front of that wall, so the glob sank into it: put on the low block's face (x 20.90), 2.1 under its top.
+place 26.3 4.8 1.165 20.85 3.40 0.91
+# Mission 160's chest 3 (Days -40.825 7.25 41.088) on a roof landed among tt07's pipes (posts 0.13 away; Days left it
+# 1.54 from any wall): put on that roof's clear part, where the maintainer chose.
+place -40.825 7.25 41.088 -32.149 6 37.499
+# Pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"), found by the studio's search over the walls at every level (its
+# default band, the room's floors run from -6 to 9): four anchors at the floor's corners, then where Days built the
+# walls a little apart from tt07's. Days's walls after them a median 0.049 from tt07's (0.072 by the fit alone), 88%
+# within 0.25; the floor bent 1.30 at most. Checked: the room's 90 mission places on tt07's floors, their heights
+# over them kept.
+pin -58.37 -52.80 -48.635 -43.999
+pin -58.37 64.80 -48.645 53.994
+pin 66.70 -52.80 55.582 -43.988
+pin 66.70 64.80 55.572 54.005
+pin 55.63 1.20 46.339 0.984
+pin 55.63 -4.80 46.329 -4.027
+pin 61.63 25.20 51.321 21.156
+pin 57.63 23.20 47.993 19.536
+pin 59.63 29.20 49.659 24.527
+pin 13.63 -52.80 11.538 -44.062
+pin 13.63 27.20 11.315 22.785
+pin 19.63 -52.80 16.330 -44.059
+pin 49.63 -52.80 41.169 -43.981
+pin 9.63 29.20 7.984 24.454
+pin -10.37 17.20 -8.717 14.392
+pin 27.63 -20.80 23.115 -17.363
+pin -14.37 59.20 -11.778 49.435
+pin 5.63 11.20 4.777 9.294
+pin 23.63 -0.80 19.678 -0.761
+pin 9.63 15.20 8.087 12.633
+pin 1.63 41.20 1.392 34.334
+pin 61.63 -18.80 51.324 -15.734
+pin 35.63 33.20 29.794 27.768
+pin 17.63 25.20 14.308 20.894
+pin 5.63 35.20 4.675 29.386
+pin 9.63 9.20 8.115 7.633
+pin 55.63 -20.80 46.334 -17.377
+pin 27.63 11.20 22.993 9.512
+pin 53.63 -30.80 44.567 -25.835
+pin 7.63 23.20 6.435 19.430
+pin 25.63 19.20 21.466 15.840
+pin 21.63 -48.80 17.991 -40.751
+pin 37.63 5.20 31.405 4.342
+pin 31.63 29.20 25.720 24.639
+pin 9.63 37.20 8.001 31.220
+pin 37.63 -28.80 31.152 -23.996
+pin 21.63 3.20 17.980 2.597
+pin 23.63 31.20 19.491 26.248
+pin -34.37 33.20 -28.614 27.780
+pin 13.63 33.20 11.284 27.756
+pin 19.63 21.20 16.066 17.594
+pin -12.37 39.20 -10.309 32.792
+pin 27.63 29.20 22.932 24.780
+pin 29.63 -6.80 24.607 -5.765
+pin 19.63 -20.80 16.415 -17.352
+pin 35.63 37.20 30.337 31.201
+pin 15.63 45.20 13.108 37.860
+pin 31.63 -32.80 26.368 -27.435
+pin 55.63 -8.80 46.344 -7.310
+pin 31.63 -24.80 26.382 -20.479
+pin -52.37 53.20 -43.626 44.255
+pin 61.63 -2.80 51.337 -2.439
+pin 59.63 -12.80 49.659 -10.626
+pin 55.63 -12.80 46.334 -10.620
+pin 11.63 23.20 9.693 19.277
+pin 9.63 49.20 8.089 41.022
+pin -10.37 55.20 -8.700 46.446
+pin -46.37 55.20 -38.754 46.083
+pin -20.37 57.20 -16.736 47.678
+pin -46.37 59.20 -38.728 49.370
+pin 33.63 -18.80 27.911 -15.693
+pin -6.37 53.20 -5.369 44.849
+pin -56.37 59.20 -46.984 49.675
+pin 55.63 -24.80 46.310 -20.434
+pin -6.37 41.20 -5.393 34.267
+pin 25.63 -4.80 21.363 -3.998
+pin 37.63 -18.80 31.219 -15.804
+pin 33.63 11.20 28.124 9.856
+pin -16.37 55.20 -13.372 46.012
+pin -56.37 55.20 -46.968 46.272
+pin 41.63 3.20 34.648 2.872
+pin 17.63 -0.80 14.670 -0.633
+pin 21.63 -6.80 18.120 -5.699
+pin 17.63 3.20 14.655 2.687
+pin 59.63 -22.80 49.663 -18.994
+pin 31.63 35.20 26.769 29.481
+pin -10.37 35.20 -8.618 29.420
+pin 31.63 15.20 26.266 12.726
+pin 19.63 29.20 16.069 24.693
+pin 27.63 -28.80 23.110 -23.995
+pin 33.63 -6.80 28.060 -5.718
+pin 17.63 35.20 14.348 29.211
+pin 21.63 17.20 17.989 14.316
+pin 15.63 39.20 13.148 32.839
+pin -38.37 39.20 -31.764 33.343
+pin 5.63 27.20 4.477 22.747
+pin -52.37 59.20 -43.615 49.492
+pin 21.63 25.20 17.786 20.821
+pin 37.63 -52.80 30.971 -44.268
+pin 33.63 -12.80 28.117 -10.795
+pin 49.63 -14.80 41.382 -12.328
+pin 35.63 29.20 29.327 24.463
+pin 49.63 -10.80 41.429 -8.958
+pin 39.63 13.20 32.990 11.366
+pin 39.63 -24.80 32.789 -20.492
+pin 39.63 -46.80 32.642 -39.053
+pin 35.63 -24.80 29.544 -20.473
+pin 27.63 -24.80 23.114 -20.477
+pin 5.63 31.20 4.698 25.904
+pin 1.63 33.20 1.373 27.580
+pin 21.63 35.20 17.720 29.229
+pin 51.63 1.20 43.073 0.981
+pin 23.63 -52.80 19.642 -44.174

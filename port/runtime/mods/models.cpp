@@ -1439,6 +1439,7 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         light_tint(light_room); /* (before a KH2 map takes the room's draw: the room's colour, not an object's) */
     if (khdays::kh2_map::claims(file, offset)) {
         kh2_map_drawn = true;
+        shapes = 0; /* its own: the room's material taken at its first shape, not the last mod model's left over */
         khdays::kh2_map::begin(file, offset);
         return; /* a KH2 map drawn in the room model's place, with or without HD graphics */
     }

@@ -47,6 +47,15 @@ bool literal_int(const ScriptStep& s, int k, int* value) {
     return true;
 }
 
+// The room a player's start naming `room` is placed in (days::StepFrame::marker), of an area loading `loaded` (slot ->
+// room): `room` while loaded, else the one room loaded, else `room`
+template <typename Loaded> int marker_room(int room, const Loaded& loaded) {
+    std::set<int> rooms;
+    for (const auto& load : loaded)
+        rooms.insert(load.second);
+    return rooms.count(room) != 0 || rooms.size() != 1 ? room : *rooms.begin();
+}
+
 std::vector<std::uint8_t> read_file(const fs::path& p) {
     std::ifstream in(p, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
@@ -90,9 +99,15 @@ AreaRooms area_rooms(const ScriptArchive& a) {
             int slot = 0, peer = 0;
             if (st.group == 2 && st.command == 26 && literal_int(st, 0, &slot) && literal_int(st, 1, &peer))
                 r.first_loads.emplace(slot, peer);
+        }
+    for (const Script& s : a.scripts)
+        for (const ScriptStep& st : s.steps) {
             const days::StepPlaces* l = days::step_places(st.group, st.command);
             int room = 0;
-            if (l != nullptr && l->by == days::StepFrame::room && literal_int(st, l->frame, &room)) {
+            const bool by_room = l != nullptr && (l->by == days::StepFrame::room || l->by == days::StepFrame::marker);
+            if (by_room && literal_int(st, l->frame, &room)) {
+                if (l->by == days::StepFrame::marker)
+                    room = marker_room(room, r.first_loads);
                 r.named.insert(room);
                 const int p0 = l->points[0];
                 if (p0 != kNo && literal(slot_of(st, p0)) && literal(slot_of(st, p0 + 1)) &&
@@ -364,9 +379,11 @@ bool collect_room_places(const fs::path& nitrofs, const fs::path& mod_dir, const
                     // its room
                     int in_room = -1;
                     bool guessed = false;
-                    if (l->by == days::StepFrame::room) {
+                    if (l->by == days::StepFrame::room || l->by == days::StepFrame::marker) {
                         if (!literal_int(st, l->frame, &in_room))
                             continue;  // a room the script reckons
+                        if (l->by == days::StepFrame::marker)
+                            in_room = marker_room(in_room, loaded);
                     } else {
                         int slot = 0;  // (slot 0's: a scene's stage; the players' room for the local player's steps)
                         if (l->by == days::StepFrame::slot && !literal_int(st, l->frame, &slot))

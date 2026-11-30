@@ -100,18 +100,43 @@ struct Pin {
     double x = 0, z = 0, map_x = 0, map_z = 0;
 };
 
+// A point of the room put on the map by hand (both the room's units): a place read exactly there goes exactly there,
+// whatever the fit, pins and grounds say (a shadow glob under a roof's edge the map's lower roof would leave showing).
+struct Placed {
+    std::array<double, 3> at{}, map{};
+};
+
+// A place's lengths grown by hand: a step read exactly at `at` (the room's units) has its lengths (radii, spreads)
+// times `factor` in place of the floor plan's own scale there (a spawner's circle in a room the move squeezes).
+struct Grown {
+    std::array<double, 3> at{};
+    double factor = 1.0;
+};
+
 // Ground triangles (the room's units), for a point's height over the ground under it.
 using GroundTriangles = std::vector<std::array<std::array<double, 3>, 3>>;
 
 // A room's places moved onto its map (docs/KH2_MAP_ROOMS.md, "Pins and heights"): the floor plan by the fit bent
 // through the pins (a thin-plate spline over what the fit misses at each: exact at every pin); a point's height as
-// it stands over the room's ground, over the map's ground under its new place (a flier keeps its height above it).
+// it stands over the room's ground, scaled by the fit, over the map's ground under its new place (a flier keeps its
+// height above it as the room's walls are scaled).
 class RoomMove {
 public:
     RoomMove() = default;
     RoomMove(const Similarity& fit, std::vector<Pin> pins);
     // the room's own grounds and the map's: heights kept over the ground (none: the fit's height)
     void set_grounds(GroundTriangles room, GroundTriangles map);
+    // the points put on the map by hand (apply() takes each exactly there, unapply_grounded() back)
+    void set_places(std::vector<Placed> places) {
+        places_ = std::move(places);
+    }
+    const std::vector<Placed>& places() const {
+        return places_;
+    }
+    // the places whose lengths grow by hand (length_scale() takes each one's factor)
+    void set_growths(std::vector<Grown> growths) {
+        growths_ = std::move(growths);
+    }
 
     const Similarity& fit() const {
         return fit_;
@@ -127,6 +152,8 @@ public:
     std::array<double, 2> plan(double x, double z) const;
     // a point moved, its height over the ground kept
     std::array<double, 3> apply(const std::array<double, 3>& p) const;
+    // as apply(), its height over the ground no more than `most` (the room's units, before the fit's scale)
+    std::array<double, 3> apply_standing(const std::array<double, 3>& p, double most) const;
     // a point moved, its height by the fit alone (a face's corner)
     std::array<double, 3> apply_flat(const std::array<double, 3>& p) const;
     // a point on the map back in the room (its height by the fit)
@@ -137,6 +164,8 @@ public:
     // the turn (radians, as Similarity::turn) and scale of the floor plan at (x, z)
     double turn_at(double x, double z) const;
     double scale_at(double x, double z) const;
+    // what the lengths of a place read at `p` (the room's) grow by: its factor grown by hand, else scale_at() there
+    double length_scale(const std::array<double, 3>& p) const;
     // a facing (65536ths) at (x, z) turned as the floor plan turns there
     std::int32_t apply_facing(std::int32_t facing, double x, double z) const;
 
@@ -146,6 +175,8 @@ private:
     std::vector<std::array<double, 2>> weights_;     // the spline's, one per pin
     std::array<std::array<double, 2>, 3> affine_{};  // its affine part: 1, x, z
     GroundTriangles room_grounds_, map_grounds_;
+    std::vector<Placed> places_;
+    std::vector<Grown> growths_;
     void jacobian(double x, double z, double j[2][2]) const;
 };
 
@@ -155,7 +186,12 @@ bool ground_below(const GroundTriangles& grounds, double x, double z, double y, 
 // The ground of `grounds` under (x, z) nearest to height `y`; false when none is under it.
 bool ground_nearest(const GroundTriangles& grounds, double x, double z, double y, double* out);
 
-// `c`'s faces moved by `m` (their corners' heights by its fit) and its markers (with their height over the ground).
+// An arrival point (`pentKK_i`) moved stands on the floor, no higher over it than this: Days sets them a level 0.05 or
+// 0.06 up, standing over a level floor (Twilight Town's rooms 3 and 7), over room 8's coarse sloping forest up to 0.34
+constexpr double kArrivalHeight = 0.06;
+
+// `c`'s faces moved by `m` (their corners' heights by its fit) and its markers (with their height over the ground; an
+// arrival point's no more than kArrivalHeight).
 void transform_collision(RoomCollision* c, const RoomMove& m);
 
 // What a made room should tell the modder (the window says it in their

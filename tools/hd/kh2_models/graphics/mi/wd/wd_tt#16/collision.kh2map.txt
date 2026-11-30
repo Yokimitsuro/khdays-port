@@ -1,0 +1,61 @@
+# Twilight Town's Tram Common collision (mi/wd/wd_tt #16, room 4's) made again from KINGDOM HEARTS II's tt06, its ID_ and
+# CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0x557; group 4's two faces close the raised
+# north way as the panel drawn there does). Its exits (2, 3, 4, 5) have thorns, no shutter.
+# The room's markers and exits moved onto the map by `fit`, set by hand (kh2_room_fit's search, from the room's own
+# place, finds none: 0.85 units off): Days built the room 1.2 times tt06, unturned, elsewhere. From the lower plaza's
+# divider (Days's x 13.9..27.0 at z 14.75, tt06's 4.0..15.0 at 12.25: 0.833333 and x -7.58, z -0.04) and its floor
+# (Days's -6.5 on tt06's -5.5: y -0.08); checked: the east exit on tt06's (x 23.5, z 8.0..15.6 on 22.8..27.0,
+# 8.1..16.0), the raised north exit's arrival points (8.6) before tt06's panel at 7.1, every wall of the street, the
+# plazas and the south bay on tt06's.
+map kh2map/tt06.map
+groups 557
+fit 0.833333 0 -7.58 -0.08 -0.04
+# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
+# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
+# enlargement; the worst left 0.59 inside (2026-11-27). Edit by hand if a cutscene shows otherwise.
+# Its y puts the map's floor at or just under Days's (the feet on it, not in it).
+cutscene_frame 0.832323 0.2617 -7.1781 -0.0610 -0.1949
+# Pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"), found by the studio's search over the walls between heights -6.5
+# and 3 (the south plaza's floor at -5.5 and the street's): four anchors at the floor's corners, then where Days built
+# the walls a little apart from tt06's. Days's walls after them a median 0.049 from tt06's (0.28 by the fit alone),
+# 82% within 0.25; the floor bent 1.30 at most. Checked: the room's 76 mission places on tt06's floors, their heights
+# over them kept.
+pin -15.11 -45.90 -20.173 -38.289
+pin -15.11 34.80 -20.173 28.961
+pin 41.76 -45.90 27.220 -38.289
+pin 41.76 34.80 27.220 28.961
+pin 18.89 28.10 8.376 23.188
+pin -9.11 2.10 -15.188 2.017
+pin 12.89 4.10 4.004 3.091
+pin 0.89 -19.90 -7.402 -17.110
+pin -3.11 2.10 -10.469 2.061
+pin 10.89 16.10 1.497 13.697
+pin 22.89 26.10 11.718 21.930
+pin 6.89 -23.90 -1.486 -19.830
+pin -1.11 -23.90 -9.346 -20.368
+pin 24.89 30.10 13.452 25.868
+pin -5.11 6.10 -11.985 5.662
+pin 2.89 -1.90 -4.490 -1.324
+pin 12.89 28.10 2.503 23.970
+pin 6.89 0.10 -0.526 -0.030
+pin 0.89 -11.90 -6.897 -9.904
+pin 14.89 16.10 4.884 13.371
+pin 12.89 12.10 3.151 10.334
+pin 28.89 20.10 16.897 17.107
+pin 28.89 26.10 17.307 22.440
+pin 32.89 8.10 20.380 6.627
+pin 32.89 18.10 20.129 15.058
+pin 32.89 12.10 20.295 10.101
+pin 2.89 -15.90 -5.611 -13.419
+pin 32.89 22.10 20.328 18.955
+pin 24.89 22.10 13.286 18.752
+pin 36.89 24.10 23.658 20.604
+pin 10.89 -5.90 2.699 -5.264
+pin 12.89 34.10 2.519 28.926
+pin 40.89 12.10 28.085 10.017
+pin 32.89 26.10 20.978 22.430
+pin 38.89 16.10 26.399 13.367
+pin 24.89 34.10 13.227 29.287
+pin -1.11 -15.90 -8.651 -13.538
+pin 0.89 4.10 -6.785 3.742
+pin 38.89 8.10 26.575 6.899

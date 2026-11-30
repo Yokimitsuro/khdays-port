@@ -15,6 +15,10 @@ enum class StepFrame : std::uint8_t {
     slot,   // the operand is a slot (the room loaded there: an actor's +0x66, a scene's container)
     slot0,  // slot 0's (a scene's stage)
     local,  // the local player's slot (the commands that move or aim every player, a sound)
+    // a player's start (a session marker): the room named while its area loads it, else the one room the area loads
+    // -- Ov022_BeginScene's Ov002_RefreshSessionMarkerDestinations moves a marker whose room is in no slot to a loaded
+    // room (Ov002_FindCodeOwner); every game area whose 2.12 names a room it doesn't load loads one other room
+    marker,
 };
 
 constexpr int kNoOperand = -1;

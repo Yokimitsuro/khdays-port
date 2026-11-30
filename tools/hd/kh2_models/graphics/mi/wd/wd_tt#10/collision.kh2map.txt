@@ -1,0 +1,53 @@
+# Twilight Town's Station Heights collision (mi/wd/wd_tt #10, room 2's) made again from KINGDOM HEARTS II's tt04, its
+# ID_ and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0xfffc0000407: group 0 holds all its
+# floors and walls; the fights' invisible walls, groups 20, 21 and 62, left out). Its exits (10, 11, 12) have thorns,
+# no shutter. The room's markers and exits moved onto the map by `fit`: Days built the room 1.182 times tt04, in its
+# place (tools/hd/kh2_room_fit.py: median distance between the two collisions after it 0.247 units).
+map kh2map/tt04.map
+groups fffc0000407
+fit 0.846228 -0.107 0.0509 -0.0585 0.0945
+# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
+# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
+# enlargement; the worst left 0.25 inside (2026-11-27). Edit by hand if a cutscene shows otherwise.
+# Its y puts the map's floor at or under the feet of every character standing in the game's cutscenes here.
+cutscene_frame 0.838632 -0.9263 -0.0334 -0.0296 -0.0020
+# Pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"), found by the studio's search (khdays-studio --room-pins tt 2 find):
+# the first four anchor the floor's corners where the fit puts them (the fit is right for the room as a whole), the
+# rest bend it where Days built the walls a little apart from tt04's (its west side 1.6, its north-west corner 1).
+# Days's walls after them a median 0.083 from tt04's (0.206 by the fit alone), 77% within 0.25; the floor bent 1.30 at
+# most. Checked: the room's 77 mission places on tt04's floors, their heights over them kept.
+pin -45.00 -45.00 -37.958 -38.057
+pin -45.00 27.20 -38.072 23.040
+pin 45.00 -45.00 38.202 -37.915
+pin 45.00 27.20 38.088 23.182
+pin 11.00 -9.00 9.219 -7.664
+pin -17.00 -25.00 -14.767 -21.899
+pin 27.00 -15.00 23.650 -13.187
+pin 17.00 13.00 14.369 10.946
+pin -23.00 15.00 -20.370 12.819
+pin 13.00 -19.00 10.955 -16.482
+pin -13.00 -1.00 -10.817 -0.858
+pin -13.00 3.00 -10.757 2.753
+pin -13.00 -13.00 -11.375 -10.679
+pin -13.00 -7.00 -10.813 -5.835
+pin 9.00 -23.00 7.755 -19.924
+pin -9.00 -23.00 -7.017 -19.781
+pin -9.00 -19.00 -7.347 -16.386
+pin 31.00 -13.00 26.947 -11.722
+pin 17.00 -19.00 14.172 -16.625
+pin -19.00 9.00 -16.259 6.700
+pin -17.00 -17.00 -15.152 -14.413
+pin 21.00 -21.00 17.986 -18.812
+pin -3.00 15.00 -2.740 13.007
+pin 9.00 19.00 6.913 16.779
+pin 5.00 -17.00 4.396 -14.656
+pin -13.00 -25.00 -11.338 -21.785
+pin -13.00 -21.00 -11.123 -17.901
+pin -25.00 9.00 -21.902 6.889
+pin 25.00 -7.00 21.025 -5.372
+pin 17.00 -1.00 14.182 -0.323
+pin -19.00 13.00 -16.965 10.610
+pin 9.00 -19.00 7.653 -16.522
+pin 31.00 -17.00 27.262 -15.100
+pin -17.00 -21.00 -14.905 -18.141
+pin -13.00 -17.00 -11.462 -14.276

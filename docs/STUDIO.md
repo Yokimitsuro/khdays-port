@@ -261,8 +261,9 @@ group's classes, `Ms/<class>.p`) are characters: the studio draws its own plain 
 face. A place with nothing drawn (a task, a trigger, an arrival point) is its box. A spawner's enemies stand on its
 layout's spots (`Ov107_Spawner_PlaceActors`, mode and size its operands 9 and 10 as `Ov002_CreateSpawner` stores them:
 at its point, at random in a square that wide -- the studio's spots a grid in it --, in a line along x, up or along z,
-evenly on a circle that wide). A step naming a slot hangs in the room whose floor is below it however high (a shadow
-glob on a wall, 6.5 up).
+evenly on a circle that wide); on a KH2 map about its moved point, the layout's lengths grown as the port grows them
+(KH2_MAP_ROOMS.md, `grow`), its axes the room's. A step naming a slot hangs in the room whose floor is below it
+however high (a shadow glob on a wall, 6.5 up).
 
 Every radius, square, line and box a place has is drawn (the chosen's, or every place's when asked), through the move
 on the KH2 map: a spawner's layout, its spread (operand 8), keep-near (11) and trigger sphere (its second point, radius

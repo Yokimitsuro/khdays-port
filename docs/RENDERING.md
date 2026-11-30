@@ -527,7 +527,8 @@ pixel (the render test's limits, docs/BUILD.md).
 
 A KH2 effect's triangles (`runtime/mods/kh2_corridors.cpp`, the Dark Corridor) are polygons of their own
 (`KHDAYS_G3D_EFFECT`, `khdays_g3d_effect_polygon`): drawn after the translucent polygons and before the selection
-markers, in the order sent (KH2's: its layers', a model's primitives far to near), each with the PS2's blend its GS
+markers (with `_WORLD`, a KH2 map's alpha pass, after the opaque polygons and the shadows' receivers and before the
+translucent polygons), in the order sent (KH2's: its layers', a model's primitives far to near), each with the PS2's blend its GS
 ALPHA byte names (`pltt`) and its depth rules: tested nearer unless `_NO_DEPTH_TEST`, written with `_DEPTH_WRITE`,
 the depth alone with `_DEPTH_ONLY` (the corridor's mask, which hides its bowl outside its opening). The colour is the
 picture's times the vertex colour (x 2 at most, as the GS's 0x80 is 1); without a picture it is the vertex colour

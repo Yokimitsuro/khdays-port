@@ -1209,8 +1209,9 @@ void khdays_g3d_effect_polygon(const KhdaysG3dClipVertex *v, int n, int32_t repl
      * 1024 texture repeated as a mod model's when it has a picture */
     const uint32_t tex = replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) | (1u << 17) | (1u << 16) : 0u;
     const int flags =
-        KHDAYS_G3D_EFFECT | (int)(effect_flags & (KHDAYS_G3D_EFFECT_DEPTH_WRITE | KHDAYS_G3D_EFFECT_DEPTH_ONLY |
-                                                  KHDAYS_G3D_EFFECT_NO_DEPTH_TEST | KHDAYS_G3D_EFFECT_SCREEN));
+        KHDAYS_G3D_EFFECT |
+        (int)(effect_flags & (KHDAYS_G3D_EFFECT_DEPTH_WRITE | KHDAYS_G3D_EFFECT_DEPTH_ONLY |
+                              KHDAYS_G3D_EFFECT_NO_DEPTH_TEST | KHDAYS_G3D_EFFECT_SCREEN | KHDAYS_G3D_EFFECT_WORLD));
     mod_polygon(v, n, 0xc0u | (31u << 16), tex, gs_alpha & 0xffu, replacement, 1,
                 (effect_flags & KHDAYS_G3D_EFFECT_SKY) ? KHDAYS_G3D_SKY_DISTANCE : 0, flags);
     g.effect_key = 0; /* (one triangle's) */
@@ -1317,6 +1318,11 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
         if (l->polys[i].flags & KHDAYS_G3D_SHADOW_RECEIVER)
             order[n++] = l->polys[i];
     }
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* the world's own KH2 effects (a map's alpha pass) */
+        if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
+            (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD))
+            order[n++] = l->polys[i];
+    }
     first_translucent = n;
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
         if (l->polys[i].translucent &&
@@ -1327,7 +1333,8 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
         qsort(order + first_translucent, (size_t)(n - first_translucent), sizeof(order[0]), compare_translucent);
     }
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* KH2's effects: after the world, as sent */
-        if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_MARKER)) == KHDAYS_G3D_EFFECT)
+        if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
+            KHDAYS_G3D_EFFECT)
             order[n++] = l->polys[i];
     }
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {

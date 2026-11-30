@@ -7,6 +7,32 @@ map kh2map/tt08.map
 groups 67
 wall 3 col_wall
 fit 0.855548 -0.158 0.3582 -0.0450 0.2865
+# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
+# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
+# enlargement; the worst left 0.30 inside (2026-11-27). Edit by hand if a cutscene shows otherwise.
+# Its y puts the map's floor at or under the feet of every character standing in the game's cutscenes here.
+cutscene_frame 0.848643 -0.1500 0.3755 0.0295 -0.0377
 # The room's own invisible fence, kept: six `nohit` walls (x -27.53..-15.22, z -11.35..6.34) shutting off the west
 # pocket with exit gate01 and its arrival points; nothing drawn there, nothing of tt08's in its place.
 keep nohit -27.6 -11.4 -15.2 6.4
+# Pins: the search's four anchors (the floor's corners where the fit puts them: it found nothing else to correct,
+# walls median 0.109); exit 1's doorway (gate01, the face Days's light wall and thorn close: its jambs and the walls'
+# corners beside them) on tt08's doorway walls along the gate's line, tt08's being 1.3 times Days's fitted (6.43
+# against 4.92: a light wall fitted alone left 1.5 units open at its south end); and places about it held where the fit
+# has them, exit 0's face and the west wall among them (2026-11-27).
+pin -33.00 -35.70 -27.791 -30.337
+pin -33.00 17.99 -27.917 15.597
+pin 29.19 -35.70 25.412 -30.190
+pin 29.19 17.99 25.285 15.743
+pin -26.40 1.00 -22.000 1.750
+pin -28.30 -4.43 -24.360 -5.070
+pin -24.10 1.00 -20.260 1.530
+pin -26.20 -5.90 -22.000 -5.500
+pin -26.20 -18.20 -22.014 -15.346
+pin -22.37 -20.01 -18.733 -16.886
+pin -24.32 -20.01 -20.401 -16.890
+pin -15.00 -2.20 -12.470 -1.631
+pin -15.00 10.00 -12.499 8.807
+pin -15.00 -15.00 -12.440 -12.582
+pin -20.00 -10.00 -16.729 -8.316
+pin -20.00 6.00 -16.767 5.373

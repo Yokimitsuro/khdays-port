@@ -10,6 +10,11 @@ map kh2map/tt03.map
 groups 7
 wall 3 col_wall
 fit 0.833333 0 4.85 -0.04 11.85
+# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
+# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
+# enlargement; the worst left 0.18 inside (2026-11-27). Edit by hand if a cutscene shows otherwise.
+# Its y puts the map's floor at or under the feet of every character standing in the game's cutscenes here.
+cutscene_frame 0.832156 -0.4687 4.0914 0.0207 12.4763
 # Where the fit alone misses (Days rebuilt the alley out of proportion: its west plaza about a unit off, its middle
 # 0.6), pins bend the floor plan onto tt03's (docs/KH2_MAP_ROOMS.md, "Pins and heights"): each a spot of the room where
 # its walls within 4 units were aligned to tt03's (2D, point to line), kept only where they hold in both directions, agree
