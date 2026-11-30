@@ -37,6 +37,9 @@ struct Kh2RoomSettings {
     Similarity cutscene;
     bool has_frame = false;  // `map_frame`: the map's place in the room while the port's maps are not scaled
     khdays::assets::days::MapFrame frame;
+    // a model's settings (`mdl/<name>.kh2map.txt`) drawing the map over a room left as the game has it: its
+    // `room_frame` read as `fit`, its `map_frame` in place of it in every mode
+    bool drawn_only = false;
     std::vector<std::string> lines;  // every line as read, the pins' too
 };
 
@@ -54,6 +57,12 @@ std::string kh2_room_settings_path(const std::string& code, int member);
 // (`why` empty) or they cannot be read.
 bool find_kh2_room_settings(const std::vector<Mod>& mods, const std::string& code, int member, Kh2RoomSettings* out,
                             std::string* why);
+
+// A room with no KH2 collision whose map is only drawn: the first settings of one of its models (`members`, in the
+// room's order) naming a `map` with a `room_frame` or `map_frame`, from the first of `mods` holding them; false when
+// none does (`why` empty) or they cannot be read.
+bool find_kh2_drawn_settings(const std::vector<Mod>& mods, const std::string& code, const std::vector<int>& members,
+                             Kh2RoomSettings* out, std::string* why);
 bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std::string* why);
 
 // The settings' text with its pins made `pins`: the old `pin` lines left out, the new ones where the first was (else

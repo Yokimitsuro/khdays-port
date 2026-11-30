@@ -324,6 +324,12 @@ cutscene frame undone; **Save the frame** writes `map_frame` into the room's col
 is loaded again (its archive is made as the port starts); copy the line into `tools/hd/kh2_models` too, or the HD
 tool puts the old settings back.
 
+A room whose map is only drawn over it (no KH2 collision: Twilight Town's rooms 14 and 15) is found by its models'
+settings instead (`mdl/<name>.kh2map.txt` under one of the room's model members, the first naming a `map` with a
+`room_frame` or `map_frame`). Its frame starts as `room_frame` undone, and **Save the frame** writes `map_frame` into
+those settings after `room_frame`; the port then draws the map by it in every mode. Such a room has no pins: its
+own collision and places stay as the game has them.
+
 ## Missions
 
 A mission is changed in place (`core/missions/mission_edit.h`): a step's

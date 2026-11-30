@@ -127,6 +127,14 @@ struct Map final {
     // drawn moved into its frame by this fit (the room's frame onto the map's) undone: a room only over the map
     bool room_framed = false;
     std::array<double, 5> room_frame{1.0, 0.0, 0.0, 0.0, 0.0};
+    // `map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>`: such a room's map put by this frame in place of
+    // room_frame (days::MapFrame; the studio's Map fit saves it)
+    bool map_framed = false;
+    khdays::assets::days::MapFrame frame;
+    // `hide_faces <x0 y0 z0 x1 y1 z1> [<dx dy dz>]` (the map's units): the background's triangles wholly in the box
+    // (and facing within 60 degrees of the direction, when one is given) taken out as the map is loaded, in this
+    // model's place alone (room 14's: the inner side of the black box's south wall); 6-8 the direction, 0 none
+    std::vector<std::array<float, 9>> hides;
     bool cutscene_told = false;    // its cutscene frame said in the session log (once while drawn in one)
     bool glow = false;             // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
     std::vector<std::string> keep; // `keep <shape>`: the game's shapes of this model still drawn, moved onto the map
@@ -291,6 +299,31 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                            "drawn unmoved",
                            path.c_str(), number);
             }
+        } else if (word == "hide_faces") {
+            std::array<float, 9> b{};
+            if (words >> b[0] >> b[1] >> b[2] >> b[3] >> b[4] >> b[5]) {
+                for (std::size_t k = 0; k < 3; ++k)
+                    if (b[k] > b[k + 3])
+                        std::swap(b[k], b[k + 3]);
+                if (!(words >> b[6] >> b[7] >> b[8]))
+                    b[6] = b[7] = b[8] = 0.0F;
+                map->hides.push_back(b);
+            } else {
+                khdays_log("kh2 map: %s line %d: write `hide_faces <x0> <y0> <z0> <x1> <y1> <z1> [<facing x y z>]` "
+                           "(the map's units); nothing hidden by it",
+                           path.c_str(), number);
+            }
+        } else if (word == "map_frame") {
+            std::string rest;
+            std::getline(words, rest);
+            if (khdays::assets::days::parse_map_frame(rest, &map->frame)) {
+                map->map_framed = true;
+                map->room_framed = true;
+            } else {
+                khdays_log("kh2 map: %s line %d: write `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> <z>`, "
+                           "the scales above 0; its room_frame kept",
+                           path.c_str(), number);
+            }
         } else if (word == "group" && (words >> value)) {
             char *end = nullptr;
             const long n = std::strtol(value.c_str(), &end, 10);
@@ -333,8 +366,9 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                            path.c_str(), number);
         } else {
             khdays_log("kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide`, `group <n>`, "
-                       "`keep <shape>`, `move_group <group> <from x y z> <to x y z> <turn>` or `room_frame <scale> "
-                       "<turn> <x> <y> <z>`",
+                       "`keep <shape>`, `move_group <group> <from x y z> <to x y z> <turn>`, `room_frame <scale> "
+                       "<turn> <x> <y> <z>`, `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> <z>` or "
+                       "`hide_faces <x0> <y0> <z0> <x1> <y1> <z1> [<facing x y z>]`",
                        path.c_str(), number, word.c_str());
         }
     }
@@ -676,6 +710,45 @@ void load_pieces(Map &map, const std::vector<std::uint8_t> &data, const kh2::Map
     }
 }
 
+bool in_box(const std::array<float, 9> &b, const Corner &c)
+{
+    return c.x >= b[0] && c.x <= b[3] && c.y >= b[1] && c.y <= b[4] && c.z >= b[2] && c.z <= b[5];
+}
+
+// Whether triangle `t` faces within 60 degrees of hide box `b`'s direction (any way when it has none): its front by
+// its corners' order, (1 - 0) x (2 - 0), the way the port draws it (tt08's clock face +z, south)
+bool facing(const std::array<float, 9> &b, const Triangle &t)
+{
+    const float d = std::sqrt(b[6] * b[6] + b[7] * b[7] + b[8] * b[8]);
+    if (d <= 0.0F)
+        return true;
+    const Corner &a = t.corners[0], &p = t.corners[1], &q = t.corners[2];
+    const float e0[3] = {p.x - a.x, p.y - a.y, p.z - a.z}, e1[3] = {q.x - a.x, q.y - a.y, q.z - a.z};
+    const float n[3] = {e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2], e0[0] * e1[1] - e0[1] * e1[0]};
+    const float l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    return l > 0.0F && (n[0] * b[6] + n[1] * b[7] + n[2] * b[8]) / (l * d) > 0.5F;
+}
+
+// The background's triangles wholly in one of the map's `hide_faces` boxes (facing its way) taken out, before its
+// draw entries count them
+void take_out_hidden(Map &map, std::string &report)
+{
+    if (map.hides.empty())
+        return;
+    std::size_t taken = 0;
+    for (Packet &p : map.background) {
+        const auto end = std::remove_if(p.triangles.begin(), p.triangles.end(), [&](const Triangle &t) {
+            for (const auto &b : map.hides)
+                if (in_box(b, t.corners[0]) && in_box(b, t.corners[1]) && in_box(b, t.corners[2]) && facing(b, t))
+                    return true;
+            return false;
+        });
+        taken += static_cast<std::size_t>(p.triangles.end() - end);
+        p.triangles.erase(end, p.triangles.end());
+    }
+    report += " " + std::to_string(taken) + " triangles hidden;";
+}
+
 void load(Map &map)
 {
     map.loaded = true;
@@ -709,6 +782,7 @@ void load(Map &map)
         for (const kh2::MapPart &part : file.parts) {
             if (part.name == "MAP") {
                 map.background = make_packets(data, file, part, stem, report, 0, &map.glare);
+                take_out_hidden(map, report);
             } else if (part.name.rfind("SK", 0) == 0) {
                 map.skies.push_back(make_packets(data, file, part, stem, report, 0, &map.glare));
                 map.sky_names.push_back(part.name);
@@ -1273,9 +1347,10 @@ void begin(const char *file, u32 offset)
     begun_game = position;
     const bool scaled = khdays_kh2_maps_scaled() != 0;
     kept_moved = drawing != nullptr && !drawing->room_framed && khdays_kh2_cutscene() == 0 && scaled;
-    // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone
+    // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone (or by its `map_frame`)
     if (drawing != nullptr && drawing->room_framed) {
-        position = mul(position, affine_inverse(fit_matrix(drawing->room_frame)));
+        position = mul(position, drawing->map_framed ? frame_matrix(drawing->frame)
+                                                     : affine_inverse(fit_matrix(drawing->room_frame)));
     } else if (drawing != nullptr && khdays_kh2_cutscene() == 0 && scaled && drawing->cutscene_told) {
         drawing->cutscene_told = false;
         khdays_log("kh2 map: %s drawn in the gameplay frame again", drawing->file.c_str());

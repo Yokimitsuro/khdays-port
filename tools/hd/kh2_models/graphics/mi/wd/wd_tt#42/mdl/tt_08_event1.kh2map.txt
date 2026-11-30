@@ -10,3 +10,9 @@ groups 67
 room_frame 0.833333 0 0 0 0
 # tt08 glows: its area's arif record (03system.bin, world 2 area 8) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
 glow
+# The cutscenes' camera goes behind the characters, into the black box behind the lip (under its red slab), where
+# the inner side of its south wall stands before it: the columns' backs and the lintel's (z -19.0 and -18.89, chains
+# 277 and 522) and the black strip under them down to the lip (chain 303, y 31.55..32.65), all facing north -- 50
+# triangles, not drawn (tt08's units; facing 0 0 -1). The wall's outer side (facing south, z -18.5) stays for the
+# shots from the front (the maintainer's choice).
+hide_faces -4.1 31.45 -19.35 4.1 35.1 -18.85 0 0 -1

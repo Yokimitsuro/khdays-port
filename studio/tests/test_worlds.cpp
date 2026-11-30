@@ -3,6 +3,7 @@
 // replaced in a mod and given back. Every file made here.
 #include "test.h"
 
+#include "core/rooms/kh2_room_move.h"
 #include "core/rooms/room_change.h"
 #include "core/rooms/room_collision.h"
 #include "core/rooms/room_music.h"
@@ -512,6 +513,38 @@ TEST(a_map_frame_undoes_its_rooms_fit_and_reads_back_from_its_line) {
     CHECK(khdays::assets::days::parse_map_frame(line.substr(10), &read));
     CHECK(read.scale == f.scale && read.turn == f.turn && read.shift == f.shift);
     CHECK(!khdays::assets::days::parse_map_frame("1 0 1 0 0 0 0 0 0", &read));  // a scale of 0
+}
+
+TEST(a_drawn_only_maps_settings_are_found_by_the_rooms_models_and_take_their_frame_after_room_frame) {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "khdays_drawn_only_map_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    const fs::path mdl = root / "HD PACK" / "graphics" / "mi" / "wd" / "wd_tt#47" / "mdl";
+    fs::create_directories(mdl);
+    std::ofstream(mdl / "tt_95_1.kh2map.txt", std::ios::binary)
+        << "# a note\nmap kh2map/tt08.map\ngroups 67\nroom_frame 0.855548 -0.158 0.3582 -0.0450 0.2865\nglow\n";
+    const std::vector<Mod> mods{{"HD PACK", root / "HD PACK"}};
+    Kh2RoomSettings s;
+    std::string why;
+    CHECK(!find_kh2_room_settings(mods, "tt", 49, &s, &why) && why.empty());  // no collision settings
+    CHECK(!find_kh2_drawn_settings(mods, "tt", {46}, &s, &why) && why.empty());
+    CHECK(find_kh2_drawn_settings(mods, "tt", {45, 47}, &s, &why));
+    CHECK(s.drawn_only && s.has_fit && s.map == "kh2map/tt08.map" && s.groups == 0x67);
+    CHECK(std::fabs(s.fit.scale - 0.855548) < 1e-9 && std::fabs(s.fit.shift[2] - 0.2865) < 1e-9);
+    // its frame: the room_frame undone until a map_frame is saved, which goes right after room_frame
+    khdays::assets::days::MapFrame f = kh2_room_frame(s);
+    CHECK(std::fabs(f.scale[0] - 1.0 / 0.855548) < 1e-9);
+    f.scale = {1.1, 1.2, 1.3};
+    CHECK(write_kh2_room_frame(s, f, &why));
+    Kh2RoomSettings again;
+    CHECK(find_kh2_drawn_settings(mods, "tt", {47}, &again, &why) && again.has_frame);
+    CHECK(again.frame.scale == f.scale && kh2_room_frame(again).scale == f.scale);
+    const std::string text = kh2_room_settings_with_frame(again, f);
+    const auto at_room = text.find("room_frame 0.855548"), at_frame = text.find("map_frame ");
+    CHECK(at_room != std::string::npos && at_frame > at_room && at_frame < text.find("glow"));
+    CHECK(text.find("in place of room_frame") != std::string::npos);
+    fs::remove_all(root, ec);
 }
 
 TEST(names_given_to_a_model_land_in_their_slots) {

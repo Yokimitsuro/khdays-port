@@ -63,6 +63,9 @@ everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exi
 A room played over a map rather than on it (Twilight Town's room 15, a boss's floor in the air) is not fitted at all:
 its collision settings are left out and the map is drawn into the room's frame (`room_frame` in the map's model
 settings, docs/KH2_MAPS.md). A boss and its attacks keep places and heights of the game's own that no fit reaches.
+Such a map is placed by hand with a `map_frame` line in the same model settings (the studio's Map fit writes it after
+`room_frame`), which puts the map in place of `room_frame` whether KH2 scaled maps are on or off: the room is never
+moved, so there is only the one frame.
 
 ### Pins and heights
 

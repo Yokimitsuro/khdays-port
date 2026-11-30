@@ -360,7 +360,7 @@ bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std:
                        ": write `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> <z>`, the scales above 0";
                 return false;
             }
-        } else if (word == "fit") {
+        } else if (word == "fit" || word == "room_frame") {
             double s = 0, t = 0, x = 0, y = 0, z = 0;
             if (words >> s >> t >> x >> y >> z && s > 0) {
                 out->has_fit = true;
@@ -368,7 +368,7 @@ bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std:
                 out->fit.turn = t * kPi / 180.0;
                 out->fit.shift = {x, y, z};
             } else if (why != nullptr) {
-                *why = "line " + std::to_string(number) + ": write `fit <scale> <turn> <x> <y> <z>`";
+                *why = "line " + std::to_string(number) + ": write `" + word + " <scale> <turn> <x> <y> <z>`";
                 return false;
             }
         } else if (word == "pin") {
@@ -427,6 +427,50 @@ bool find_kh2_room_settings(const std::vector<Mod>& mods, const std::string& cod
         return false;
     }
     return true;
+}
+
+bool find_kh2_drawn_settings(const std::vector<Mod>& mods, const std::string& code, const std::vector<int>& members,
+                             Kh2RoomSettings* out, std::string* why) {
+    if (why != nullptr)
+        why->clear();
+    std::error_code ec;
+    for (const int member : members) {
+        const std::string folder = "graphics/mi/wd/wd_" + code + "#" + std::to_string(member) + "/mdl";
+        for (const Mod& m : mods) {
+            const fs::path dir = m.dir / fs::path(std::u8string(folder.begin(), folder.end()));
+            if (!fs::is_directory(dir, ec))
+                continue;
+            std::vector<fs::path> files;
+            for (const auto& e : fs::directory_iterator(dir, ec)) {
+                const auto name = e.path().filename().u8string();
+                const std::u8string tail = u8".kh2map.txt";
+                if (e.is_regular_file(ec) && name.size() > tail.size() &&
+                    name.compare(name.size() - tail.size(), tail.size(), tail) == 0)
+                    files.push_back(e.path());
+            }
+            std::sort(files.begin(), files.end());
+            for (const fs::path& file : files) {
+                const auto bytes = read_file(file);
+                Kh2RoomSettings s;
+                s.file = file;
+                std::string reason;
+                if (!parse_kh2_room_settings(std::string(bytes.begin(), bytes.end()), &s, &reason)) {
+                    if (why != nullptr) {
+                        const auto name = file.u8string();
+                        *why = std::string(name.begin(), name.end()) + ": " + reason;
+                    }
+                    return false;
+                }
+                if (s.map.empty() || (!s.has_fit && !s.has_frame))
+                    continue;
+                s.drawn_only = true;
+                s.has_fit = true;  // (only a map_frame: an unmoved fit, the room's places shown where they are)
+                *out = std::move(s);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 std::string kh2_room_settings_with_pins(const Kh2RoomSettings& s, const std::vector<Pin>& pins) {
@@ -489,18 +533,23 @@ std::string kh2_room_settings_with_frame(const Kh2RoomSettings& s, const khdays:
     bool has = false;
     for (const std::string& l : s.lines)
         has = has || first(l) == "map_frame";
-    // with none: after `cutscene_frame`, else after `fit`, else at the end
+    // with none: after `cutscene_frame`, else after `fit` (`room_frame` in a model's), else at the end
     std::string after = "";
     for (const std::string& l : s.lines)
         if (first(l) == "cutscene_frame")
             after = "cutscene_frame";
     if (after.empty())
         for (const std::string& l : s.lines)
-            if (first(l) == "fit")
-                after = "fit";
+            if (first(l) == "fit" || first(l) == "room_frame")
+                after = first(l);
     const std::string note =
-        "# map_frame (the studio's Map fit): the map's place in the room while the port's KH2 scaled maps are off --\n"
-        "# its scale on x, y and z, its turn about y, x and z (degrees), and where it stands (docs/KH2_MAP_ROOMS.md).\n";
+        s.drawn_only
+            ? "# map_frame (the studio's Map fit): the map's place in the room, in place of room_frame -- its scale\n"
+              "# on x, y and z, its turn about y, x and z (degrees), and where it stands (docs/KH2_MAP_ROOMS.md).\n"
+            : "# map_frame (the studio's Map fit): the map's place in the room while the port's KH2 scaled maps are "
+              "off --\n"
+              "# its scale on x, y and z, its turn about y, x and z (degrees), and where it stands "
+              "(docs/KH2_MAP_ROOMS.md).\n";
     std::string out;
     bool placed = false;
     for (const std::string& l : s.lines) {

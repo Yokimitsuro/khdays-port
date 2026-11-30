@@ -140,6 +140,7 @@ struct View {
     // the Map fit (draw_map_fit): the KH2 map put in Days's room by a frame of its own, as the port puts it while
     // its KH2 scaled maps are off (port/runtime/rooms/kh2_collision.cpp frame_of)
     bool fit_open = false;
+    std::vector<int> object_members;  // the room's models' world members (a drawn-only map's settings are under one)
     days::MapFrame fit, fit_saved;
     bool fit_uniform = true;
     int fit_view = 0;  // FitView
@@ -300,6 +301,7 @@ void frame_the_room() {
 void load_room_models(App& app) {
     v.models.clear();
     v.textures.clear();
+    v.object_members.clear();
     World w;
     std::string why;
     const Mod* mod = app.current_mod();
@@ -319,6 +321,7 @@ void load_room_models(App& app) {
         return;
     const fs::path dump = resolve(app.settings, app.settings.graphics_dump);
     for (const auto& o : w.rooms[static_cast<std::size_t>(v.room)].objects) {
+        v.object_members.push_back(o.member);
         const std::string prefix = world_path(v.world) + "#" + std::to_string(o.member) + "/mdl/";
         for (const auto& it : app.catalog.items) {
             if (it.kind != Kind::model || it.key.rfind(prefix, 0) != 0)
@@ -362,10 +365,19 @@ void adopt_kh2_model() {
                                 cells[{std::lround(x.position[0] * unit * sx * 4),
                                        std::lround(x.position[1] * unit * sy * 4),
                                        std::lround(x.position[2] * unit * sz * 4)}] = true;
+                    // a corner within a cell of a model point: hb32's drawn paving stands ~0.15 over its collision
+                    // (11% of its corners in the very cell, 56% within one; tt08 52% and 88%)
                     int hits = 0;
-                    for (const F3& c : corners)
-                        hits +=
-                            cells.count({std::lround(c[0] * 4), std::lround(c[1] * 4), std::lround(c[2] * 4)}) ? 1 : 0;
+                    for (const F3& c : corners) {
+                        const std::array<long, 3> at{std::lround(c[0] * 4), std::lround(c[1] * 4),
+                                                     std::lround(c[2] * 4)};
+                        bool hit = false;
+                        for (long dx = -1; dx <= 1 && !hit; ++dx)
+                            for (long dy = -1; dy <= 1 && !hit; ++dy)
+                                for (long dz = -1; dz <= 1 && !hit; ++dz)
+                                    hit = cells.count({at[0] + dx, at[1] + dy, at[2] + dz}) > 0;
+                        hits += hit ? 1 : 0;
+                    }
                     if (hits > best) {
                         best = hits;
                         best_unit = unit;
@@ -377,6 +389,13 @@ void adopt_kh2_model() {
     v.has_kh2_model = best > static_cast<int>(corners.size() / 4);  // (else not the same map: its floors shown)
 }
 
+// The room's KH2 settings: its collision's, else (a map only drawn over the room) one of its models'
+bool find_room_kh2_settings(App& app, Kh2RoomSettings* out, std::string* why) {
+    if (find_kh2_room_settings(app.mods, v.world, v.places.collision_member, out, why))
+        return out->has_fit;
+    return why->empty() && find_kh2_drawn_settings(app.mods, v.world, v.object_members, out, why);
+}
+
 void load_kh2(App& app) {
     v.has_kh2 = false;
     v.has_kh2_model = false;
@@ -385,8 +404,7 @@ void load_kh2(App& app) {
     v.pins_changed = false;
     v.pin = -1;
     std::string why;
-    if (!find_kh2_room_settings(app.mods, v.world, v.places.collision_member, &v.settings, &why) ||
-        !v.settings.has_fit) {
+    if (!find_room_kh2_settings(app, &v.settings, &why)) {
         v.kh2_note = why.empty() ? tr(app.language, S::rp_no_kh2) : why;
         return;
     }
@@ -1421,6 +1439,10 @@ void draw_pins(App& app) {
         ImGui::TextWrapped("%s", v.kh2_note.c_str());
         return;
     }
+    if (v.settings.drawn_only) {  // the room's own collision and places kept: nothing to bend
+        ImGui::TextWrapped("%s", tr(lang, S::rp_pins_drawn_only));
+        return;
+    }
     ImGui::TextWrapped("%s", fmt(lang, S::rp_pins_measure,
                                  {number(v.measured.after_median, 3), number(v.measured.before_median, 3),
                                   number(v.measured.within_quarter * 100, 0), number(v.measured.worst_stretch, 2)})
@@ -1485,7 +1507,7 @@ void draw_pins(App& app) {
             v.message = fmt(lang, S::rp_pins_saved, {u8(v.settings.file)});
             v.pins_changed = false;
             Kh2RoomSettings again;
-            if (find_kh2_room_settings(app.mods, v.world, v.places.collision_member, &again, &why))
+            if (find_room_kh2_settings(app, &again, &why))
                 v.settings = again;
         } else {
             v.message = why;
@@ -1856,7 +1878,7 @@ void draw_map_fit(App& app) {
         if (write_kh2_room_frame(v.settings, v.fit, &why)) {
             v.fit_message = fmt(lang, S::fit_saved, {u8(v.settings.file)});
             Kh2RoomSettings again;
-            if (find_kh2_room_settings(app.mods, v.world, v.places.collision_member, &again, &why))
+            if (find_room_kh2_settings(app, &again, &why))
                 v.settings = again;
             v.fit_saved = v.fit;
         } else {

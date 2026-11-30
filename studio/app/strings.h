@@ -877,6 +877,7 @@ enum class S {
     rp_pin_remove,
     rp_pins_finding,
     rp_pins_find,
+    rp_pins_drawn_only,
     rp_pins_save,
     rp_pins_saved,
     rp_unsaved,

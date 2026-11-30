@@ -19,6 +19,11 @@ program 72            # (without `groups`) its groups the BgFlag the area's map 
 hide                  # (instead of map) nothing drawn in this model's place: another of the room's models has it
 room_frame 0.855548 -0.158 0.3582 -0.0450 0.2865   # (with map) the room left where the game has it, the map drawn
                       # into its frame by this fit (the room's onto the map's) undone
+map_frame 1.1 1.1 1.2 0 0 0 0.4 0 -0.3   # (with room_frame) the map put by this frame in its place, in every mode
+                      # (scale x y z, yaw pitch roll degrees, place: days::MapFrame; the studio's Map fit saves it)
+hide_faces -4.1 31.45 -19.35 4.1 35.1 -18.85 0 0 -1  # the background's triangles wholly in this box (the map's
+                      # units), facing within 60 degrees of the direction when one is given, not drawn in this
+                      # model's place: taken out as the map loads (room 14's black box's south wall, inside)
 group 3 unscrolled    # (with `map`, the map whose group it is) while that map is drawn, this model is left out and
                       # the map's group 3 shown
                       # while the game draws a shape of it not wholly see-through (`unscrolled`: and its texture
@@ -234,7 +239,7 @@ under Days's floor). tt36 glows (world 2 area 36, flags 0x10).
 
 ## On and off
 
-The settings' Enhancements > KH2 maps (`[enhancements] kh2_maps`, on by default) turns the maps on or off. They
+The settings' Enhancements > KH2 maps (`[enhancements] kh2_maps`, off by default) turns the maps on or off. They
 are always off in a multiplayer session (`khdays_net_in_session`): a copy without the maps would stand, collide and
 find its places in another room's shape than the others. The map's draw, its collision and the room's places moved
 onto it have to change together, and the collision is part of the world's archive that the ROM image is made with
