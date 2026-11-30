@@ -184,6 +184,54 @@ its group 62 wall across the narrows (surface 0x972) named `gate19` (`wall 62 ga
 frame leaves hb32's walls up to 3.76 inside Days's at the fence's west end and by the exit; the characters in its
 cutscenes stand mid-room. hb32 glows (world 4 area 32, flags 0x10).
 
+Room 11 (`wd_tt#36` `tt_37`, collision `#37`) is drawn and collides as tt37 (`kh2_fifth`, with its area file; all four
+of `tt37.ard`'s map programs set group 0 alone, `groups 1`). Days built it from tt37 at tt37's own size, 13.9 further
+south and 5.1 lower: `kh2_room_fit.py`, which starts from no shift and searches 1.5 units about each point, found a
+wrong match (median 0.78 off); started from the exits' match (scale 1.08, shift (0, 5, -14)) the same ICP gives scale
+0.999 and a median 0.20, and 60 pins take that to 0.044. Its four exits lead where Days's do (tt36 south to room 10,
+tt03 west to room 1, tt08 north to room 6, tt07 east to room 5). tt37's exit triggers (`tt37.ard` `m_10` to `m_13`)
+each stand on an invisible wall (surface 0x172) 2.5 to 4.7 past Days's gate on the map; those walls are named Days's
+gates (`name`, as room 8's) and each exit's arrival points moved with it, so they land on tt37's own entrances
+(`m_00`) but the south's, 2.3 nearer the room. Its cutscene frame leaves no shared wall more than 0.30 inside Days's.
+tt37 glows (world 2 area 37, flags 0x10). In `03system.bin`'s `arif`, two u32s (a version, 1, and the worlds, 19)
+come before the worlds' (count, offset) pairs, the offsets from the entry's start.
+
+Days's room 11 has three shutters of its own, closed panels in its room model `tt_37` (shapes `tt_37_39`, material
+`3702d`, and `tt_37_43`, `3702h`; Days's z -4.2, 17.9 and 24.1), drawn only (no collision of their own, no animation:
+the member holds no BTA0, BMA0 or BVA0) and standing on Days's walls where tt37 has a passage north, a sloping passage
+and a doorway. A map's model settings keep such shapes with `keep <shape>` (a prefix ending in `*`): `models.cpp`
+finds their lists in the game's model (`decode_model_geometry`: a mesh's name and list place) and sends each as the
+game's, its matrix multiplied first by the room's move (`kh2_map::kept_shape_move`: the fit, shifted so the shape's
+middle lands where the pinned move puts it; the current matrix C times B m B^-1 C, B the room model's at the draw's
+start), in gameplay only (a cutscene or a map in a room's frame draws them where the game has them). Their walls are
+kept with `keep walls` (docs/KH2_MAP_ROOMS.md), so the shutters are shut. Mission 102's grilles (`koushi`, `mo/mo` 57
+to 60, actor pieces) are the game's pieces and already moved onto the map. Each gate's parts (the world's gate models,
+entry 1: a u32 key, then five 0x1c-byte parts; 255 the gate's own, 45 its thorns) are `place`d with their exit onto
+tt37's exit wall, as its arrival points are: moved by the fit alone they stood where Days's gate was, 2.5 to 4.7 short
+of the wall that stops, and the thorns were walked through.
+
+Room 10 (`wd_tt#34` `tt_36`, collision `#35`) is drawn and collides as tt36 (`kh2_fifth`, with its area file). Days
+built it from tt36's main room and its winding south-east passage at tt36's size, 12.6 units east and 8.8 lower
+(`kh2_room_fit.py`'s ICP started there: scale 1.005, turn -0.75 degrees, median 0.44), leaving out tt36's long north
+passage. Its one exit (`gate20`) leads north to room 11 (tt37). tt36's exit wall to tt37 (surface 0x172, z -19.2, its
+trigger `m_11`) is named `gate20`, 6.06 past Days's gate on the map, and the arrival points and gate parts are
+`place`d with it, as room 11's. tt36's second exit, south-east to tt10 (`m_10`, an invisible wall at z 22.3), is a
+dead end in Days: Days closes that arch with a shutter in its room model (`tt_36`'s shape `04_22`, material `3600w`).
+tt36's own shutter (group 1: a drawn panel and 16 faces, shown by four of `tt36.ard`'s nine map programs) closes its
+north arch instead, the way Days leaves. So the maps' settings (model's and collision's) move it with
+`move_group <group> <from x y z> <to x y z> <turn degrees>` (the room's units: `days::GroupMove`, turned about y
+around `from`, as `fit`'s turn, then `from` put at `to`): `kh2_map.cpp` moves the packets of that group's draw
+entries (each packet is listed by one entry) and their boxes once as the map is read, `kh2_collision.cpp` the
+group's ID_ and CH_ faces as they are taken. Room 10's shutter is turned half round to face the passage and set in
+the south-east arch's middle on its floor (x 18.0, y 4.0) at the z the fit puts Days's shutter (21.77): the two
+arches are near the same size (5.1 and 5.8 wide; 6.4 and 7.0 high), so the panel (6.1 wide, 6.9 high) fills it.
+Groups 0 and 1 are shown; group 20 (four invisible walls one program raises) is left out. Room 10's cutscenes (65
+characters standing in them) name its collision member as their stage, `2:35`, not its model: drawn by the fit alone
+the characters floated 0.17 over tt36's floor and the passage's corner stood 1.65 inside Days's room, a character
+Days stands behind it drawn in the opening. Its cutscene frame (scale 0.9934, turn -0.09, the pinned move's middle)
+leaves no shared wall more than 0.32 inside Days's, and its y (8.65) the floor at every one's feet (a median 0.05
+under Days's floor). tt36 glows (world 2 area 36, flags 0x10).
+
 ## On and off
 
 The settings' Enhancements > KH2 maps (`[enhancements] kh2_maps`, on by default) turns the maps on or off. They
@@ -293,7 +341,11 @@ added to an accumulator each tick, `getUValueF`: `(acc * cw / tw) >> 16 & 0xfff`
 moves the texture's used region once each 2^28 of it, a KH2 tick (60 a second). KH2 draws its background in its
 vertex colours, the room material's lighting not taken, modulated (the picture times the vertex colour over 0x80): the
 port drops the room material's colour mode (a toon or highlight room's would take Days's toon table). tt08 has no
-vertex colour over 0x80.
+vertex colour over 0x80. The map is drawn opaque whatever the room material's alpha: it is the whole room, and the
+model it stands in for may fade on its own (tt08's stands in for Days's sky, `tt_08_1`, whose material fades in over
+about 60 game frames as the room is entered). The material is the room model's own, taken at its first shape in that
+draw (`models.cpp`; until 2026-11-29 the shape count was not reset for a map's draw, and the map took the material
+the last mod model drawn before it left, fading with Roxas as the camera neared him).
 
 **Glow.** An area glows when its `arif` record (`03system.bin`) has bit 4 (`YS::AREAINFO::IsGlow`); the map's
 settings say so with `glow` (tt08's record: 0x10). Each HD picture has a glare in its record of the remaster's
@@ -464,7 +516,10 @@ piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2'
   moving down and its feet reach the face's plane -- on a face of KH2's kind WALL it stays in the air, and the wall
   pass takes it down the slope; on the ground it follows a face no lower than Hofs - Height - 0.01 (0.24) below the
   move, whatever its kind. No slope limit: what is stood on is the face's kind and facing. On the ground the move
-  is laid along the floor, its length kept (`YS::OBJ::calc_land_movement`).
+  is laid along the floor, its length kept (`YS::OBJ::calc_land_movement`). Landing ends a slide (mover flag 0x80,
+  the slide at +0x20, which `Mover_Step` moves the mover by instead of its walk), as `Mover_ResolveFloor` does on
+  landing: a slide Days's own floor pass began (its result kept for an object it met) otherwise went on for good, the
+  player gliding over the floor until an attack's state reset it (room 11, 2026-11-29).
 - The hooks (`prepare.py`): `Mover_Step` hands the move it made (walk, push, slide) to `khdays_kh2_mover_step`, which
   first runs Days's `Actor_ResolveMove` with only the game's own faces on (`KHDAYS_KH2_CAST_GAME`: a gate's, the
   shutter's `col_wall`; objects) so an exit's press works as before, then integrates the fall as `Mover_Step` does

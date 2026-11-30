@@ -127,8 +127,12 @@ struct Map final {
     // drawn moved into its frame by this fit (the room's frame onto the map's) undone: a room only over the map
     bool room_framed = false;
     std::array<double, 5> room_frame{1.0, 0.0, 0.0, 0.0, 0.0};
-    bool cutscene_told = false; // its cutscene frame said in the session log (once while drawn in one)
-    bool glow = false;          // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
+    bool cutscene_told = false;    // its cutscene frame said in the session log (once while drawn in one)
+    bool glow = false;             // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
+    std::vector<std::string> keep; // `keep <shape>`: the game's shapes of this model still drawn, moved onto the map
+    // `move_group <group> <from x y z> <to x y z> <turn>`: that group's packets and boxes moved (the collision's
+    // settings move its faces the same way)
+    std::vector<khdays::assets::days::GroupMove> moves;
     std::unordered_map<int, int> glare; // each HD picture's glare (kh2map/<name>/assets.txt)
     // `group <n>`: while a KH2 map is drawn, this model is not drawn, the map's group n shown while the game draws it
     int group = -1;
@@ -179,10 +183,12 @@ Map *drawing = nullptr;
 // map); another map's groups of the same number are its own
 unsigned map_frame = 0;
 // said in the session log: the map's room model draws begun since the map was last drawn (one with no shape of the
-// game's draws no map), the room material's alpha it was last drawn with and how many of its changes were said
+// game's draws no map), and how many gaps were said
 unsigned begun_undrawn = 0;
-int drawn_alpha = -1;
-unsigned alpha_said = 0;
+unsigned gaps_said = 0;
+// the room model's matrix as the game gave it when the draw began, and whether its kept shapes are moved onto the map
+Mat begun_game{};
+bool kept_moved = false;
 std::unordered_map<std::string, std::array<unsigned, 64>> group_frame;
 std::unordered_map<std::string, std::array<bool, 64>> group_linked;
 Mat position{}, projection{};
@@ -193,7 +199,6 @@ Mat begun_world{}, room_world{};
 // the camera a map was last drawn with: its eye in Days's world (the game's camera matrix inverted), the game frame
 std::array<float, 3> drawn_eye{};
 unsigned drawn_eye_frame = 0;
-int last_light = -1;                  // the colour last given (each change said with KHDAYS_TRACE_KH2_LIGHT)
 std::vector<std::uint32_t> ik_seen;   // (ik_ray's)
 constexpr float kColorCell = 1000.0F; // KH2 units
 
@@ -274,6 +279,8 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             map->glow = true;
         } else if (word == "hide") {
             map->hide = true;
+        } else if (word == "keep" && (words >> value)) {
+            map->keep.push_back(value);
         } else if (word == "room_frame") {
             std::array<double, 5> f{};
             if (words >> f[0] >> f[1] >> f[2] >> f[3] >> f[4] && f[0] > 0.0) {
@@ -314,9 +321,20 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 khdays_log("kh2 map: %s line %d: write `groups <mask>` in hexadecimal (bit n group n); all shown",
                            path.c_str(), number),
                     map->groups = ~0ULL;
+        } else if (word == "move_group") {
+            std::string rest;
+            std::getline(words, rest);
+            khdays::assets::days::GroupMove m;
+            if (khdays::assets::days::parse_group_move(rest, &m))
+                map->moves.push_back(m);
+            else
+                khdays_log("kh2 map: %s line %d: write `move_group <group 0-63> <from x y z> <to x y z> <turn "
+                           "degrees>` (the room's units); not moved",
+                           path.c_str(), number);
         } else {
-            khdays_log("kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide`, `group <n>` "
-                       "or `room_frame <scale> <turn> <x> <y> <z>`",
+            khdays_log("kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide`, `group <n>`, "
+                       "`keep <shape>`, `move_group <group> <from x y z> <to x y z> <turn>` or `room_frame <scale> "
+                       "<turn> <x> <y> <z>`",
                        path.c_str(), number, word.c_str());
         }
     }
@@ -765,6 +783,41 @@ void load(Map &map)
             }
             map.entry_triangles.push_back(n);
         }
+        // `move_group`: its entries' packets (each listed by one entry alone) moved, corners in the room's units,
+        // and its boxes (KH2's world axes: the room's (x, -y, -z) over kDaysPerKh2), so it is culled where it is
+        for (const khdays::assets::days::GroupMove &m : map.moves) {
+            std::size_t entries_moved = 0;
+            for (kh2::DrawOctreeEntry &e : map.octree.entries) {
+                if (e.group != m.group)
+                    continue;
+                ++entries_moved;
+                for (int p : e.packets)
+                    for (Triangle &t : map.background[static_cast<std::size_t>(p)].triangles)
+                        for (Corner &c : t.corners) {
+                            const auto at = m.apply({c.x, c.y, c.z});
+                            const auto n = m.turned({c.nx, c.ny, c.nz});
+                            c.x = static_cast<float>(at[0]), c.y = static_cast<float>(at[1]);
+                            c.z = static_cast<float>(at[2]);
+                            c.nx = static_cast<float>(n[0]), c.ny = static_cast<float>(n[1]);
+                            c.nz = static_cast<float>(n[2]);
+                        }
+                kh2::Box box{1e30F, 1e30F, 1e30F, -1e30F, -1e30F, -1e30F};
+                for (int k = 0; k < 8; ++k) {
+                    const auto at =
+                        m.apply({e.box[(k & 1) != 0 ? 3 : 0] * kDaysPerKh2, -e.box[(k & 2) != 0 ? 4 : 1] * kDaysPerKh2,
+                                 -e.box[(k & 4) != 0 ? 5 : 2] * kDaysPerKh2});
+                    const float w[3] = {static_cast<float>(at[0] / kDaysPerKh2),
+                                        static_cast<float>(-at[1] / kDaysPerKh2),
+                                        static_cast<float>(-at[2] / kDaysPerKh2)};
+                    for (int a = 0; a < 3; ++a) {
+                        box[a] = std::min(box[a], w[a]);
+                        box[3 + a] = std::max(box[3 + a], w[a]);
+                    }
+                }
+                e.box = box;
+            }
+            report += " group " + std::to_string(m.group) + " moved (" + std::to_string(entries_moved) + " entries);";
+        }
         map.alpha_packets.clear();
         for (std::size_t p = 0; p < map.background.size(); ++p)
             if (map.background[p].alpha)
@@ -1061,7 +1114,7 @@ bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, st
 Mat affine_inverse(const Mat &m);
 Mat draw_to_world();
 
-bool light(float rgb[3])
+bool light(float rgb[3], int *index_out, float at_out[3])
 {
     const unsigned now = khdays_link_frame();
     if (lit_map == nullptr || lit_map->color_faces.empty() || map_frame == 0 || now - map_frame > 1U)
@@ -1078,15 +1131,14 @@ bool light(float rgb[3])
     const float x = at(0), y = at(1), z = at(2);
     // from half a metre over its feet (a Days model stands on its origin), in the map's model axes
     const int index = color_index_at(*lit_map, {x / kDaysPerKh2, y / kDaysPerKh2 + 50.0F, z / kDaysPerKh2});
-    // KHDAYS_TRACE_KH2_LIGHT: each change of the colour given (its first 200), where the model was taken to stand
-    static const bool trace = std::getenv("KHDAYS_TRACE_KH2_LIGHT") != nullptr;
-    static int said = 0;
-    if (trace && index != last_light && said < 200) {
-        ++said;
-        khdays_log("kh2 map: light colour %d for a model at %.2f %.2f %.2f (the map's units)", index,
-                   static_cast<double>(x), static_cast<double>(y), static_cast<double>(z));
+    // (KHDAYS_TRACE_KH2_LIGHT is said by the caller, each model's own: models.cpp)
+    if (index_out != nullptr)
+        *index_out = index;
+    if (at_out != nullptr) {
+        at_out[0] = x;
+        at_out[1] = y;
+        at_out[2] = z;
     }
-    last_light = index;
     const kh2::Rgba &color = lit_map->color.on_colors[static_cast<std::size_t>(index)];
     for (int k = 0; k < 3; ++k)
         rgb[k] = static_cast<float>(color[static_cast<std::size_t>(k)]) / 128.0F;
@@ -1194,6 +1246,9 @@ void begin(const char *file, u32 offset)
         ++begun_undrawn;
     float vector[16];
     khdays_g3d_matrices(position.data(), vector, projection.data());
+    // (its kept shapes: moved onto the map from the room model's place as the game gave it, in gameplay alone)
+    begun_game = position;
+    kept_moved = drawing != nullptr && !drawing->room_framed && khdays_kh2_cutscene() == 0;
     // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone
     if (drawing != nullptr && drawing->room_framed) {
         position = mul(position, affine_inverse(fit_matrix(drawing->room_frame)));
@@ -1295,20 +1350,13 @@ void end(const KhdaysG3dMaterial &material)
     if (map == nullptr || map->hide || map->failed || map->group >= 0)
         return;
     const unsigned now = khdays_link_frame();
-    // a map not drawn for more than a frame, or drawn at another alpha of the room's material, said (the first 200)
-    const unsigned alpha = (material.attr >> 16) & 31u;
-    if (map_frame != 0 && now - map_frame > 1U && lit_map == map && alpha_said < 200U) {
-        ++alpha_said;
+    // a map not drawn for more than a frame, said (the first 200)
+    if (map_frame != 0 && now - map_frame > 1U && lit_map == map && gaps_said < 200U) {
+        ++gaps_said;
         khdays_log("kh2 map: %s drawn again after %u game frames without it (%u of its room model's draws had no "
                    "shape of the game's)",
                    map->file.c_str(), now - map_frame - 1U, begun_undrawn > 0U ? begun_undrawn - 1U : 0U);
     }
-    if (static_cast<int>(alpha) != drawn_alpha && drawn_alpha >= 0 && alpha_said < 200U) {
-        ++alpha_said;
-        khdays_log("kh2 map: %s drawn at the room material's alpha %u of 31 (was %d)", map->file.c_str(), alpha,
-                   drawn_alpha);
-    }
-    drawn_alpha = static_cast<int>(alpha);
     begun_undrawn = 0;
     map_frame = now;
     lit_map = map;
@@ -1391,10 +1439,11 @@ void end(const KhdaysG3dMaterial &material)
     Sender sender;
     sender.m = mul(projection, position);
     sender.view = position;
-    // the room's attributes, its faces the triangle's; a room drawn at alpha 30 of 31 drawn opaque (models.cpp)
+    // the room's attributes, its faces the triangle's; opaque (alpha 31): the map is the whole room, and the material
+    // it is drawn in place of may fade on its own (tt08's in place of Days's sky, tt_08_1, which fades in over 60
+    // game frames as the room is entered: the whole map with it)
     sender.attr = fogged ? material.attr & ~0x8000u : material.attr;
-    if (((material.attr >> 16) & 31u) >= 30u)
-        sender.attr = (sender.attr & ~(31u << 16)) | (31u << 16);
+    sender.attr = (sender.attr & ~(31u << 16)) | (31u << 16);
     // modulated (the GS's TFX MODULATE: the picture times the vertex colour over 0x80), whatever the room's mode: a
     // toon or highlight room's would take its colours from Days's toon table
     sender.attr &= ~0x30u;
@@ -1542,6 +1591,40 @@ void end(const KhdaysG3dMaterial &material)
                                map->effect_runs.end());
     }
     khdays_g3d_mod_kh2_fog(0);
+}
+
+std::vector<std::string> kept_shapes(const char *file, u32 offset)
+{
+    const auto it = maps.find(key_of(file, offset));
+    if (it == maps.end() || it->second == nullptr || it->second->hide || it->second->group >= 0)
+        return {};
+    return it->second->keep;
+}
+
+bool kept_shape_move(const std::array<float, 3> &centre, float out[16])
+{
+    if (drawing == nullptr || !kept_moved)
+        return false;
+    const auto move = khdays::kh2_collision::map_move(drawing->file);
+    if (move == nullptr)
+        return false;
+    // the room's fit, shifted so the shape's middle lands where the room's move (its pins, its ground) puts it
+    const auto &f = move->fit();
+    const std::array<double, 3> c{centre[0], centre[1], centre[2]};
+    const auto fitted = f.apply(c);
+    const auto moved = move->apply(c);
+    Mat m = fit_matrix({f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0], f.shift[1], f.shift[2]});
+    for (std::size_t k = 0; k < 3; ++k)
+        m[12 + k] += static_cast<float>(moved[k] - fitted[k]);
+    // the current matrix C (the room model's B times the shape's node) times x is B m B^-1 C: the shape moved in the
+    // room's frame, whatever node and scale it is drawn under
+    float now[16], vector[16], projected[16];
+    khdays_g3d_matrices(now, vector, projected);
+    Mat current{};
+    std::copy(now, now + 16, current.begin());
+    const Mat x = mul(affine_inverse(current), mul(begun_game, mul(m, mul(affine_inverse(begun_game), current))));
+    std::copy(x.begin(), x.end(), out);
+    return true;
 }
 
 } // namespace khdays::kh2_map

@@ -151,7 +151,11 @@ entry 1 the gate models, then each room's collision and its KAPH models.
 - **A face**: 3 or 4 corners in 20.12, the corners' bounds on x and z, its flags
   (0x4000 skipped, 0x8000 the last of its node's run), its plane and four edge
   planes (stored computed; the game computes them again at load,
-  `RoomPoly_BuildPlanes`), four slots and, for a ground, one more word not read.
+  `RoomPoly_BuildPlanes`), four slots and, for a ground, one more word: its low
+  halfword the RGB555 colour a character standing on it is drawn in (the actor's
+  contact face, +0x6c, read by `func_ov022_020965b8` into its scene node's +0x104,
+  flag 0x40, which `NNSi_G3dFuncSbc_MAT` scales its materials by; 0 keeps the
+  last, 0x7fff is white). Room 11 of Twilight Town: all 0x7fff.
   Slots 0-2 name records (0xff: none) by a convention the game's data keeps: 0
   gates, 1 and 2 surface attributes and walls that open (the camera's cast reads
   1 and 2, `Ov002_CollCastResolvePassThrough`); a ground's slot 3 is a small

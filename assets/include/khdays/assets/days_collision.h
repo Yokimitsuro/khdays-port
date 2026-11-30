@@ -12,8 +12,8 @@
 namespace khdays::assets::days {
 
 // A face: 3 or 4 corners in 20.12, their bounds on x and z, its flags, its plane and edge planes,
-// four slots (0 gates, 1 and 2 surfaces and opening walls; a ground's 3 a kind) and a ground's word
-// not read (docs/FORMATS.md, "Mission worlds").
+// four slots (0 gates, 1 and 2 surfaces and opening walls; a ground's 3 a kind) and a ground's word,
+// its low halfword the colour a character on it is drawn in (docs/FORMATS.md, "Mission worlds").
 struct RoomFace {
     std::array<std::int32_t, 4> bounds{};  // min x, min z, max x, max z
     std::uint16_t flags = 0;

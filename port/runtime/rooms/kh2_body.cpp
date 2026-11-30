@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "kh2_collision.h"
@@ -31,6 +32,10 @@ void khdays_models_actor_ground(void *mover); // (mods/models.h: the feet's IKAd
 namespace {
 
 namespace kc = khdays::kh2_collision;
+
+unsigned verbose_passes = 0; // (KHDAYS_TRACE_KH2_BODY) passes still said each, after a mover's room changed
+// (KHDAYS_TRACE_KH2_BODY) each mover's place as its last pass wrote it, 20.12: a change by the game itself is said
+std::unordered_map<KhdaysRef, std::array<std::int32_t, 3>> written_place;
 
 // The player's body (P_EX110.mdlx's collision entry 0x17, its first record of type 0 or 4: YS::OBJ::set_clsn): a
 // sphere of radius 90 whose centre is 115 (Hofs) above the feet, Height 90; KH2 units, 0.01 of ours as the map is drawn.
@@ -417,6 +422,58 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
     if (slot < 0)
         return 0;
     const auto room = kc::body_room(GetTrackEntryBase(slot));
+    // KHDAYS_TRACE_KH2_BODY: each mover's room as it changes (none: the game's own pass), and every pass of its first
+    // 90 in a room (else every 15th: verbose_passes)
+    static const bool tracing = std::getenv("KHDAYS_TRACE_KH2_BODY") != nullptr;
+    if (tracing) {
+        static std::unordered_map<KhdaysRef, const void *> room_of;
+        const void *now = room.get();
+        const auto [it, fresh] = room_of.try_emplace(mover, now);
+        if (fresh || it->second != now) {
+            it->second = now;
+            verbose_passes = 90;
+            const KhdaysRef owner = rd32(mover);
+            khdays_log("kh2 body: mover 0x%08x (slot %d, world 0x%08x) %s; at %.2f %.2f %.2f, flags 0x%x, speed %d",
+                       mover, slot, GetTrackEntryBase(slot),
+                       room != nullptr ? "in one of our rooms" : "in none of ours: the game's own pass",
+                       khdays_game_ram(owner + 0xb4) ? static_cast<std::int32_t>(rd32(owner + 0xa8)) / 4096.0 : 0.0,
+                       khdays_game_ram(owner + 0xb4) ? static_cast<std::int32_t>(rd32(owner + 0xac)) / 4096.0 : 0.0,
+                       khdays_game_ram(owner + 0xb4) ? static_cast<std::int32_t>(rd32(owner + 0xb0)) / 4096.0 : 0.0,
+                       rd32(mover + 4), static_cast<std::int32_t>(rd32(mover + 0x38)));
+        }
+        // player 0's session marker as it changes (Ov002_WriteSessionMarker: *data_ov002_0207fa00 + 0x8bcc, +4 its
+        // markers, 0x44 each: place, owner, kind, name), and a mover the game moved itself since this pass last wrote it
+        const KhdaysRef root = khdays_game_ram(0x0207fa00u) ? rd32(0x0207fa00u) : 0;
+        const KhdaysRef markers = root != 0 && khdays_game_ram(root + 0x8bd0) ? rd32(root + 0x8bd0) : 0;
+        if (markers != 0 && khdays_game_ram(markers + 0x44)) {
+            static std::array<std::uint32_t, 5> said{};
+            const std::array<std::uint32_t, 5> marker{rd32(markers), rd32(markers + 4), rd32(markers + 8),
+                                                      rd32(markers + 0xc), rd32(markers + 0x10)};
+            if (marker != said) {
+                said = marker;
+                char name[0x31] = {};
+                for (unsigned k = 0; k < 0x30; ++k)
+                    name[k] = static_cast<char>(rd8(markers + 0x14 + k));
+                khdays_log("kh2 body: player 0's session marker now %.3f %.3f %.3f, owner %d, kind %d, name '%s'",
+                           static_cast<std::int32_t>(marker[0]) / 4096.0, static_cast<std::int32_t>(marker[1]) / 4096.0,
+                           static_cast<std::int32_t>(marker[2]) / 4096.0, static_cast<std::int32_t>(marker[3]),
+                           static_cast<std::int32_t>(marker[4]), name);
+            }
+        }
+        const KhdaysRef placed = rd32(mover);
+        if (const auto last = written_place.find(mover);
+            last != written_place.end() && khdays_game_ram(placed + 0xb4)) {
+            const std::array<std::int32_t, 3> at{static_cast<std::int32_t>(rd32(placed + 0xa8)),
+                                                 static_cast<std::int32_t>(rd32(placed + 0xac)),
+                                                 static_cast<std::int32_t>(rd32(placed + 0xb0))};
+            if (at != last->second)
+                khdays_log(
+                    "kh2 body: mover 0x%08x moved by the game from %.3f %.3f %.3f to %.3f %.3f %.3f (flags 0x%x, "
+                    "speed %d)",
+                    mover, last->second[0] / 4096.0, last->second[1] / 4096.0, last->second[2] / 4096.0, at[0] / 4096.0,
+                    at[1] / 4096.0, at[2] / 4096.0, rd32(mover + 4), static_cast<std::int32_t>(rd32(mover + 0x38)));
+        }
+    }
     if (room == nullptr)
         return 0;
     const KhdaysRef owner = rd32(mover);
@@ -503,7 +560,7 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
         static const bool trace = std::getenv("KHDAYS_TRACE_KH2_BODY") != nullptr;
         static unsigned passes;
         const bool keep = met && (to.air || y >= to.feet[1] - 0.01);
-        if (trace && (passes++ % 15 == 0 || met))
+        if (trace && (verbose_passes > 0 || passes++ % 15 == 0 || met))
             khdays_log("kh2 body: mover 0x%08x game floor pass at %.2f %.2f %.2f (%s, fall %.3f): landed %d, state %d, "
                        "object 0x%08x, flags 0x%x, its y %.3f against KH2's %.3f (%s): %s",
                        mover, at[0] / 4096.0, at[1] / 4096.0, at[2] / 4096.0, resting ? "resting" : "in the air",
@@ -519,6 +576,8 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
         }
     }
     write_v(pos, sub(to.feet, off));
+    if (tracing)
+        written_place[mover] = {pos[0], pos[1], pos[2]};
     if (days_floor) {
         flags = rd32(mover + 4); // (Days's pass's: 4 on its floor, 0x80 pushed off it)
         if (got.wall)
@@ -531,6 +590,12 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
             if (!to.air) {
                 speed = static_cast<std::int32_t>(0x80000000u);
                 flags |= 4;
+                // landed: the slide off a ledge or a sliding floor ends (flag 0x80, the slide +0x20), as
+                // Mover_ResolveFloor ends it on landing; a slide Days's own floor pass began (kept above) went on
+                // for good, Mover_Step moving the mover by it every frame
+                flags &= ~0x80u;
+                for (unsigned k = 0; k < 3; ++k)
+                    wr32(mover + 0x20 + 4 * k, 0);
             } else {
                 if (resting)
                     speed = 0; // (walked off: falling from rest)
@@ -540,7 +605,10 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
                 }
             }
             wr32(mover + 0x38, static_cast<std::uint32_t>(speed));
-            if (to.face != nullptr) {
+            // a ground of the room's ground list alone: the actor's +0x6c, whose +0x84 Days lights the model by
+            // (func_ov022_020965b8: RGB555); a leaning wall KH2 stands on has none there (the next face's bounds:
+            // Roxas black mid-jump on tt37, 0x1000 read as 0,0,4)
+            if (to.face != nullptr && to.face->list == 0) {
                 wr32(mover + 0x48, room->model);
                 wr32(mover + 0x4c, to.face->ref);
                 wr32(mover + 0x50, 0);
@@ -577,15 +645,18 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
     // its ground told to the models' feet (IKAdjust), as Mover_ResolveFloor does for every mover with gravity
     if (gravity)
         khdays_models_actor_ground(mover_host);
-    // KHDAYS_TRACE_KH2_BODY: each mover's place, ground and contacts, every 15th move
+    // KHDAYS_TRACE_KH2_BODY: each mover's place, ground and contacts, every 15th move (each of verbose_passes)
     static const bool trace = std::getenv("KHDAYS_TRACE_KH2_BODY") != nullptr;
     static unsigned moves;
-    if (trace && moves++ % 15 == 0)
-        khdays_log("kh2 body: mover 0x%08x at %.2f %.2f %.2f asked %.3f %.3f moved %.3f %.3f %.3f: %s, ground %s%s%s",
-                   mover, to.feet[0], to.feet[1], to.feet[2], asked[0] / 4096.0, asked[2] / 4096.0, move[0], move[1],
-                   move[2], to.air ? "in the air" : "on it",
+    if (trace && (verbose_passes > 0 || moves++ % 15 == 0))
+        khdays_log("kh2 body: mover 0x%08x from %.2f %.2f %.2f at %.2f %.2f %.2f asked %.3f %.3f moved %.3f %.3f %.3f "
+                   "(speed %d, flags 0x%x): %s, ground %s%s%s",
+                   mover, from[0], from[1], from[2], to.feet[0], to.feet[1], to.feet[2], asked[0] / 4096.0,
+                   asked[2] / 4096.0, move[0], move[1], move[2], speed, flags, to.air ? "in the air" : "on it",
                    to.face != nullptr ? (kc::wall_kind(to.face->key) ? "of kind WALL" : "a floor") : "none",
                    got.wall ? ", a wall" : "", got.ceiling ? ", a ceiling" : "");
+    if (verbose_passes > 0)
+        --verbose_passes;
     if (trace && (got.undone || (to.air && to.face != nullptr && move[1] < 0.0 && got.above <= 0.01)))
         khdays_log("kh2 body: mover 0x%08x: move undone %d, feet %.4f over the ground's plane (sphere %.2f, %.2f up)",
                    mover, got.undone ? 1 : 0, got.above, body.radius, body.centre);

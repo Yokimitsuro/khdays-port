@@ -51,7 +51,10 @@ Nothing else is needed: the port finds the rooms whose collision that member is 
 entry 0) as it serves the world, and moves everything below. A settings-only change needs no rebuild. A room whose
 collision has something the map lacks (room 7's invisible fence, docs/KH2_MAPS.md) keeps those faces of the game's
 with `keep <name> <x0> <z0> <x1> <z1>` (the faces naming it wholly in that box, the room's own units), moved by the
-fit as the exits are. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name
+fit as the exits are; `move_group <group> <from x y z> <to x y z> <turn>` moves one of the map's groups, its faces here
+and its drawing in the model's settings (the same line in both: room 10's tt36 shutter, docs/KH2_MAPS.md); `keep
+walls <box>` keeps the game's walls naming nothing (room 11's under Days's shutters, where
+tt37 has openings). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name
 <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, named so and stopping
 everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md).
 
@@ -140,6 +143,14 @@ fixed point (one unit 4096); headings are in degrees in scripts and tables (`fun
   tag 1 gives the actor's landing point (`Ov022_ApplySurfaceReactions`, `Ov022_TrackWallPress`), the next room's
   `pentCC_<player>` marker places it (`Ov022_EndSceneForEachPlayer` -> `Ov002_WriteSessionMarker` ->
   `Ov002_ResolveNamedPlacement`).
+- **The room's heights** (the room record's +0x10, `Ov002_GetSlotGround`; +0xc, `Ov002_GetPeerRecordValue`; +8,
+  `Ov002_GetSlotFloor`; all hooked to `khdays_kh2_room_height`): `Ov022_ActorUpdate` puts a player down to 2.0 under
+  the first whenever one stands at or over that, `Ov002_ResolveCameraAgainstCollision` keeps the camera under the
+  second, and `Ov022_SelectForcedState` kills a player (party members too) who stays under the third, so all three
+  move up and down with the room by its fit (the room's own in a cutscene). Nothing else in the game reads them;
+  enemies, prizes and pieces keep no height of the room's. Unmoved, room 10's 9.0s held the player at 7.0,
+  two under tt36's floor once the room stood 8.8 higher (it fell out of the map), and the camera under the floor
+  (2026-11-30).
 - **Script steps** (`rooms/kh2_placements.cpp`, joined in `Game_RunActionScript` before both of its handler calls): a
   step that puts something at a point of a moved room has its literal operands moved in place, once (each step's
   slots kept as read and as moved: run again, resumed or loaded again, it is moved once). The table `kLayouts` names,
@@ -241,8 +252,8 @@ places, so the fit alone draws a map's walls inside Days's room where the pins c
 scratch tool) so that no wall both rooms have is drawn inside Days's -- a Days wall point's match on the map by the
 room's pinned move, its inside the side Days's floor is on (a wall's winding front, the same in every room where the
 floor tells: 161 to 0) -- at the least enlargement: the worst left 0.16 (tt02), 0.18 (tt03), 0.25 (tt04, rooms 2 and 3
-together), 0.59 (tt06), 0.55 (tt07), 0.30 (tt08, rooms 6 and 7) and 1.13 (tt13, room 8: its worst walls on opposite
-sides) units inside, where the two rooms' shapes differ more than one scale, turn and place can take; most walls stand
+together), 0.59 (tt06), 0.55 (tt07), 0.30 (tt08, rooms 6 and 7), 1.13 (tt13, room 8: its worst walls on opposite
+sides), 0.30 (tt37, room 11) and 0.32 (tt36, room 10) units inside, where the two rooms' shapes differ more than one scale, turn and place can take; most walls stand
 0.07 to 0.47 outside. Its y puts the map's floor at or just under Days's, where the cutscene's characters stand (the
 fit's drew tt03's 0.02, tt08's 0.04 above: the feet sank); tt07's levels stand at other heights than Days's, so its y is
 the street's (the feet on it), and on a step, a roof, the low passage and the east roof the feet sink 0.05 to 0.34. The

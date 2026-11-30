@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 extern "C" {
 #include "../gfx/character_shadow.h"
@@ -165,7 +167,15 @@ bool claims(const char *, unsigned int)
 }
 void begin(const char *, unsigned int) {}
 void shape(const KhdaysG3dMaterial &) {}
-bool light(float[3])
+bool light(float[3], int *, float[3])
+{
+    return false;
+}
+std::vector<std::string> kept_shapes(const char *, unsigned int)
+{
+    return {};
+}
+bool kept_shape_move(const std::array<float, 3> &, float[16])
 {
     return false;
 }
@@ -347,6 +357,13 @@ void khdays_g3d_material(KhdaysG3dMaterial *out)
 void khdays_g3d_light(const KhdaysG3dMaterial *, const float[3], float rgb[3])
 {
     rgb[0] = rgb[1] = rgb[2] = 1.0F;
+}
+
+void khdays_g3d_words(const uint32_t *, uint32_t) {}
+void khdays_g3d_lights(int colors[4][3], int vectors[4][3])
+{
+    std::memset(colors, 0, sizeof(int[4][3]));
+    std::memset(vectors, 0, sizeof(int[4][3]));
 }
 
 void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *, int, uint32_t, uint32_t, int32_t, int, int) {}

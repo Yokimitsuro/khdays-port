@@ -926,6 +926,16 @@ void khdays_g3d_material(KhdaysG3dMaterial *out)
     }
 }
 
+void khdays_g3d_lights(int colors[4][3], int vectors[4][3])
+{
+    for (int i = 0; i < 4; ++i) {
+        for (int c = 0; c < 3; ++c) {
+            colors[i][c] = g.light_color[i][c];
+            vectors[i][c] = (int)g.light_vec[i][c];
+        }
+    }
+}
+
 /* normal()'s steps, in floats: the lights' vectors and colours, the
  * material's colours and the shininess table as they are now. */
 void khdays_g3d_light(const KhdaysG3dMaterial *m, const float n[3], float rgb[3])

@@ -57,13 +57,15 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 // The settings: `map <file>`, `groups <mask>` (hexadecimal: the groups whose faces are kept, all when not said),
 // `wall <group> <name>` (that group's faces kept whatever `groups` says, named so: a Days gate's wall, col_wall<key>,
 // which the game turns on and off with its gate), `keep <name> <x0> <z0> <x1> <z1>` (the game's faces naming it whose
-// corners lie in that box, the room's own units, kept beside the map's: what the map lacks), `pin <x> <z> <map x>
+// corners lie in that box, the room's own units, kept beside the map's: what the map lacks; `keep walls` its walls
+// naming nothing), `pin <x> <z> <map x>
 // <map z>` (a point of the room's floor plan and where it is on the map, both the room's units: what `fit` misses),
 // `place <x> <y> <z> <map x> <map y> <map z>` (a place read exactly at that point of the room put there on the map),
 // `grow <x> <y> <z> <factor>` (a place read exactly there: its lengths times the factor, not the move's own scale),
 // `drop <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, left out: a wall the map
 // puts across a way the room keeps open), `name <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box named
-// so and stopping everyone, as a `wall` group's: the map's own wall at its exit made the room's gate)
+// so and stopping everyone, as a `wall` group's: the map's own wall at its exit made the room's gate), `move_group
+// <group> <from x y z> <to x y z> <turn>` (that group's faces moved: days::GroupMove, as the map's settings draw it)
 struct Keep final {
     std::string name;
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -106,23 +108,28 @@ struct Settings final {
     // when not given (docs/KH2_MAP_ROOMS.md, "Cutscenes")
     bool cutscene_framed = false;
     days::Similarity cutscene;
+    std::vector<days::GroupMove> moves; // `move_group`: a group's faces moved (as the map's settings draw it)
 };
 
-// The game's faces each `keep` asks for (before the fit moves them: the box is in the room's own units)
+// The game's faces each `keep` asks for (before the fit moves them: the box is in the room's own units); `keep walls`
+// its walls naming nothing (a wall the map opens: room 11's under Days's shutters)
 std::set<std::pair<int, std::size_t>> kept_faces(const days::RoomCollision &c, const std::vector<Keep> &keeps)
 {
     std::set<std::pair<int, std::size_t>> out;
     for (const Keep &k : keeps) {
         const double x0 = std::min(k.x0, k.x1) * 4096.0, x1 = std::max(k.x0, k.x1) * 4096.0;
         const double z0 = std::min(k.z0, k.z1) * 4096.0, z1 = std::max(k.z0, k.z1) * 4096.0;
-        for (int l = 0; l < 3; ++l) {
+        const bool plain = k.name == "walls";
+        for (int l = plain ? 1 : 0; l < (plain ? 2 : 3); ++l) {
             const auto &faces = c.faces[static_cast<std::size_t>(l)];
             for (std::size_t i = 0; i < faces.size(); ++i) {
                 const days::RoomFace &f = faces[i];
                 bool names = false;
                 for (std::size_t p = 0; p < 4; ++p)
                     names = names || (days::slot_names(l, p) && f.slots[p] < c.named.size() &&
-                                      c.named[f.slots[p]].text() == k.name);
+                                      (plain || c.named[f.slots[p]].text() == k.name));
+                if (plain)
+                    names = !names;
                 bool inside = names && f.corners > 0;
                 for (std::size_t j = 0; inside && j < f.corners && j < 4; ++j)
                     inside = f.v[j][0] >= x0 && f.v[j][0] <= x1 && f.v[j][2] >= z0 && f.v[j][2] <= z1;
@@ -237,12 +244,23 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                 khdays_log("kh2 collision: %s line %d: write `keep <name> <x0> <z0> <x1> <z1>` (the room's units); "
                            "none kept",
                            path.c_str(), number);
+        } else if (word == "move_group") {
+            std::string rest;
+            std::getline(words, rest);
+            days::GroupMove m;
+            if (days::parse_group_move(rest, &m))
+                out.moves.push_back(m);
+            else
+                khdays_log("kh2 collision: %s line %d: write `move_group <group 0-63> <from x y z> <to x y z> <turn "
+                           "degrees>` (the room's units, as the map's settings); not moved",
+                           path.c_str(), number);
         } else {
             khdays_log("kh2 collision: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, "
                        "`wall <group> <name>`, `keep <name> <x0> <z0> <x1> <z1>`, `fit <scale> <turn> <x> <y> <z>`, "
                        "`pin <x> <z> <map x> <map z>`, `place <x> <y> <z> <map x> <map y> <map z>`, "
-                       "`grow <x> <y> <z> <factor>`, `drop <x0> <z0> <x1> <z1>`, `name <name> <x0> <z0> <x1> <z1>` or "
-                       "`cutscene_frame <scale> <turn> <x> <y> <z>`",
+                       "`grow <x> <y> <z> <factor>`, `drop <x0> <z0> <x1> <z1>`, `name <name> <x0> <z0> <x1> <z1>`, "
+                       "`move_group <group> <from x y z> <to x y z> <turn>` or `cutscene_frame <scale> <turn> <x> <y> "
+                       "<z>`",
                        path.c_str(), number, word.c_str());
         }
     }
@@ -260,7 +278,7 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
     if (!file.collision)
         throw std::runtime_error("the map has no collision (entry 0x06, ID_)");
     days::CollisionSource source;
-    std::size_t left_out = 0, hidden = 0, cut = 0, named = 0, camera = 0, read = 0;
+    std::size_t left_out = 0, hidden = 0, cut = 0, named = 0, camera = 0, read = 0, moved = 0;
     // the places a ledge may be caught: the corners of KH2's dangle faces (dk::OctCollFile::getDanglePoint: mask
     // 0x400, any kind, their nearest edge); every other ground is `nocatch` for Days's climb (Ov022_FindClimbTarget)
     const auto id_faces = kh2::read_collision(data.data(), data.size(), file.entries[*file.collision].offset);
@@ -320,6 +338,14 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
             for (std::size_t c = 0; c < 3; ++c)
                 for (std::size_t k = 0; k < 3; ++k)
                     t[c][k] = f.corners[c][k] * kDaysPerKh2;
+            for (const days::GroupMove &m : s.moves)
+                if (m.group == f.group) {
+                    for (auto &c : t) {
+                        const auto p = m.apply({c[0], c[1], c[2]});
+                        c = {static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+                    }
+                    ++moved;
+                }
             const auto add = [&](const std::array<std::array<float, 3>, 3> &tri) {
                 if (!give.empty()) {
                     rules.names_by_triangle[source.triangles.size()].push_back(give);
@@ -348,7 +374,8 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
     report = std::to_string(read) + " faces: " + std::to_string(source.triangles.size()) + " triangles taken (" +
              std::to_string(camera) + " the camera's), " + std::to_string(left_out) + " left out by their flags, " +
              std::to_string(hidden) + " of groups not shown, " + std::to_string(cut) + " in `drop` boxes, " +
-             std::to_string(named) + " named as walls that open, " + std::to_string(caught) +
+             std::to_string(named) + " named as walls that open, " + std::to_string(moved) +
+             " moved with their group (`move_group`), " + std::to_string(caught) +
              " grounds a ledge may be caught on, " + std::to_string(uncaught) + " nocatch";
     return source;
 }
@@ -607,6 +634,15 @@ std::optional<days::Similarity> cutscene_frame(const std::string &map)
             return room.move->fit();
     }
     return std::nullopt;
+}
+
+std::shared_ptr<const days::RoomMove> map_move(const std::string &map)
+{
+    std::lock_guard<std::mutex> hold(lock);
+    for (const auto &[name, room] : rooms)
+        if (room.map == map && room.move != nullptr && !room.move->identity())
+            return room.move;
+    return nullptr;
 }
 
 std::shared_ptr<const days::RoomMove> held_move(std::uint32_t world)

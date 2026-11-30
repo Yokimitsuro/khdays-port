@@ -1,0 +1,120 @@
+# Twilight Town's room 11 collision (mi/wd/wd_tt #37) made again from KINGDOM HEARTS II's tt37, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (1; all its faces are group 0's).
+map kh2map/tt37.map
+groups 1
+# Days built room 11 from tt37 at its own size, 13.9 further south and 5.1 lower (kh2_room_fit's trimmed ICP started
+# from the exits' match: its own start, unmoved, found a wrong match; median 0.20 off after it, the walls on tt37's).
+fit 0.999224 0.011 -1.3222 5.1166 -13.8827
+# cutscene_frame (docs/KH2_MAP_ROOMS.md, "Cutscenes"): no wall both rooms have drawn more than 0.30 inside Days's
+# (by the east and west gates), most 0.01; its y puts tt37's floor at the feet of the 20 characters standing in
+# the game's cutscenes here (all mid-room, on Days's floor at 0), the floor otherwise 0.03 under them.
+cutscene_frame 0.998062 0.0595 -1.2001 5.0394 -13.8499
+# The exits are tt37's own: its invisible walls (surface 0x172) where its exit triggers lie (tt37.ard m_10 to m_13:
+# boxes at z 26.3 south, x -29.2 west, z -50.2 north, x 28.2 east, across each way) are named Days's gates (`name`,
+# docs/KH2_MAP_ROOMS.md); Days's own gate faces, 2.5 to 4.7 short of them on the map, are then not kept.
+name gate21 -11.05 26.25 -4.95 26.35
+name gate22 -29.25 -25.55 -29.15 -19.45
+name gate23 2.45 -50.25 8.55 -50.15
+name gate24 28.15 -22.55 28.25 -16.45
+# Days's shutters (#36's kept shapes, drawn on the map) stand on Days's own walls where tt37 has openings (a passage
+# north at the shutter by z -4.2, a sloping passage at 17.9, a doorway at 24.1): those walls kept (`keep walls`, the
+# game's walls naming nothing in each box, the room's units), so the shutters are shut as in Days.
+keep walls 0.9 -4.6 9.85 -4.0
+keep walls 9.3 17.7 18.35 18.35
+keep walls 0.15 23.65 8.45 24.3
+# Pins (kh2_room_fit's ICP refined by the studio's pin finder, docs/KH2_MAP_ROOMS.md): 60, Days's walls a median
+# 0.044 off tt37's after them (the fit alone 0.20), 84% within 0.25, the room stretched at most 1.28 times.
+pin -27.61 -35.89 -28.919 -49.738
+pin -27.61 41.12 -28.904 27.216
+pin 31.68 -35.89 30.324 -49.750
+pin 31.68 41.12 30.339 27.204
+pin 4.39 0.11 3.070 -13.924
+pin 6.39 -15.89 5.032 -29.697
+pin -5.61 16.11 -6.865 2.376
+pin 26.39 -11.89 25.142 -25.723
+pin 26.39 16.11 25.149 2.100
+pin 22.39 12.11 21.062 -1.901
+pin 26.39 -15.89 25.154 -29.608
+pin 20.39 8.11 19.108 -5.798
+pin 16.39 4.11 15.142 -9.705
+pin -17.61 36.11 -18.849 22.070
+pin 10.39 -9.89 8.937 -23.875
+pin 18.39 -7.89 17.137 -21.923
+pin -7.61 26.11 -8.824 12.298
+pin 12.39 8.11 11.217 -5.701
+pin 12.39 -29.89 11.023 -43.889
+pin 12.39 -5.89 10.937 -19.916
+pin 12.39 -15.89 11.023 -29.665
+pin 16.39 34.11 14.970 20.108
+pin -3.61 22.11 -4.829 8.317
+pin 20.39 34.11 18.962 20.102
+pin -7.61 20.11 -8.892 6.352
+pin 6.39 20.11 4.999 6.289
+pin 16.39 30.11 14.955 16.102
+pin 2.39 8.11 1.302 -5.818
+pin -1.61 26.11 -2.778 12.267
+pin 12.39 12.11 11.182 -2.082
+pin 24.39 -5.89 23.164 -20.182
+pin 18.39 14.11 16.911 0.102
+pin 10.39 26.11 9.105 12.271
+pin 2.39 28.11 1.083 14.254
+pin 26.39 -1.89 25.166 -15.137
+pin 8.39 10.11 7.079 -3.912
+pin 2.39 -15.89 1.035 -29.693
+pin 8.39 14.11 7.132 0.092
+pin 12.39 30.11 11.199 16.122
+pin 2.39 20.11 1.058 6.268
+pin 0.39 12.11 -0.572 -1.933
+pin 6.39 30.11 5.061 16.212
+pin 28.39 12.11 27.174 -1.795
+pin 10.39 22.11 9.113 8.080
+pin -27.61 -3.89 -28.868 -17.781
+pin -27.61 -7.89 -29.225 -21.805
+pin -7.61 -3.89 -8.874 -17.595
+pin -7.61 2.11 -8.766 -11.895
+pin -9.61 -9.89 -11.086 -23.599
+pin 6.39 4.11 4.902 -9.866
+pin -27.61 -13.89 -28.699 -27.843
+pin 12.39 2.11 11.037 -11.765
+pin -11.61 -1.89 -12.900 -15.520
+pin -7.61 10.11 -8.812 -3.927
+pin -1.61 -1.89 -2.744 -15.753
+pin -9.61 -13.89 -11.016 -27.618
+pin -23.61 -1.89 -24.731 -15.970
+pin -11.61 2.11 -13.075 -11.771
+pin -9.61 6.11 -10.898 -7.957
+pin -3.61 2.11 -5.124 -11.872
+# The arrival points (pentKK_i, pentryKK) as far from each exit as in Days: moved with their gate from Days's gate
+# face onto tt37's exit wall (+4.07 south, -2.55 west, -2.83 north, +2.41 east), each 0.05 over tt37's floor; they
+# land on tt37's own entrances (m_00) but the south's, 2.3 nearer the room (Days's stand further from that gate).
+place -6.777 -5.000 30.057 -8.089 0.050 20.223
+place -8.552 -5.000 30.944 -9.861 0.050 21.110
+place -5.003 -5.000 30.944 -6.315 0.050 21.109
+place -6.777 -5.000 31.832 -8.088 0.050 21.996
+place -6.778 -5.000 32.954 -8.089 0.050 23.118
+place -19.848 1.000 -8.595 -23.704 6.050 -22.468
+place -20.735 1.000 -10.370 -24.591 6.050 -24.241
+place -20.735 1.000 -6.821 -24.590 6.050 -20.694
+place -21.622 1.000 -8.595 -25.477 6.050 -22.467
+place -22.576 1.000 -8.586 -26.429 6.140 -22.458
+place 6.824 5.000 -28.123 5.491 10.050 -44.819
+place 8.599 5.000 -28.906 7.264 10.050 -45.601
+place 5.050 5.000 -28.906 3.718 10.050 -45.601
+place 6.824 5.000 -29.793 5.491 10.050 -46.487
+place 6.845 5.000 -30.783 5.512 10.140 -47.477
+place 22.331 0.000 -5.573 23.404 5.050 -19.456
+place 23.218 0.000 -7.348 24.290 5.050 -21.230
+place 23.218 0.000 -3.799 24.291 5.050 -17.683
+place 24.105 0.000 -5.573 25.177 5.140 -19.456
+place 25.351 0.000 -5.532 26.421 5.140 -19.416
+# Each gate's parts (Twilight Town's gate models: entry 255 the gate's own, 45 its thorns, gate_lock2) with its exit:
+# moved as its arrival points are, onto tt37's exit wall, as high over tt37's floor as over Days's (the thorns stood
+# where Days's gate was, short of the wall that stops, and were walked through).
+place -6.669922 -5.030029 35.500000 -7.980 -0.262 25.662
+place -6.774414 -5.031982 36.268799 -8.084 -0.418 26.430
+place -25.239990 0.969971 -8.580078 -29.092 6.427 -22.451
+place -25.350586 0.968018 -8.608643 -29.202 6.469 -22.480
+place 6.840088 4.968018 -33.350098 5.506 10.405 -50.042
+place 6.864990 4.968018 -33.399902 5.531 10.425 -50.091
+place 27.000000 0.000000 -5.570068 28.069 5.448 -19.454
+place 26.699951 0.239990 -5.592041 27.769 5.568 -19.476

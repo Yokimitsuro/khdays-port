@@ -454,7 +454,11 @@ The native build prints these to stderr when the variable is set:
   taken again (section 7, "The screen blends at the port's resolution").
 - `KHDAYS_TRACE_INPUT` -- each step of a `KHDAYS_INPUT` script, with the
   VBlank, the game's frame count and the pad reads so far.
-- `KHDAYS_TRACE_PLAYER[=N]` -- the field players' positions every N frames (30 if no number is given).
+- `KHDAYS_TRACE_PLAYER[=N]` -- the field players' positions every N frames (30 if no number is given), in the
+  session log.
+- `KHDAYS_TRACE_KH2_LIGHT` -- on a KH2 map, each model's light colour as it changes (its number, factors and where the
+  model was taken to stand; the first 400), and each mod's model drawn dark (its vertices' mean lit colour, tinted,
+  under 8 of 63) or bright again, with the tint, the game's material and the four lights (`models.cpp` `say_dark`).
 - `KHDAYS_TRACE_SCRIPT` -- each step of the action-script interpreter.
 - `KHDAYS_TRACE_SCENES` -- the field's event scenes (section 21): the field's record and script,
   the scene controller's pending scene, the event's status, each skip target set and cleared, the
@@ -4402,7 +4406,8 @@ movement rows in the game (the native build, `KHDAYS_TRACE_PLAYER`).
   (0x84) and the named records (0x14). A face: bounds (min x, min z, max x, max z -- all 14,264
   faces), flags (0x8000 the last of its node's run; nothing else on disk), 3 or 4 corners (convex
   but one), its plane, slots at +0x80 (0 gates; 1 and 2 surface tags and walls that open; a
-  ground's slot 3 a small number 0-14 that is no name) and, for a ground, one word not read.
+  ground's slot 3 a small number 0-14 that is no name) and, for a ground, one word: its low halfword the colour
+  (RGB555) a character on it is drawn in (docs/FORMATS.md, "A face").
 - **Where the game puts its surface tags** (2026-11-20, `khdays-studio --world-info` over every mission room):
   `nohit` on 1,526 walls of 63 rooms and on no ground nor ceiling; `nocam` on 99 walls and 6 grounds; `sicon` on 83
   walls; `slide` (no jump lands, `Ov022_StepJumpState`) on 138 grounds of 20 rooms and no wall; `nocatch` on 266
@@ -5988,7 +5993,8 @@ and the `missions_waves` mission played in one, 2026-11-02. The port puts the ro
   again and again (`KHDAYS_WATCH` on his height: `Ov022_ActorUpdate`); up a ramp he stopped at exactly 2.50. The
   collision was right all along: the enemies stood on it. Now each added room has its own floors' heights
   (`ground_heights`, `runtime/rooms/added.cpp`): the fall's 30 m under its lowest ground, the camera's top 30 m over
-  its highest and the player's 100.
+  its highest and the player's 100. Room 10 of Twilight Town has -34.6, 9.0 and 9.0. Nothing else reads the
+  record's heights: the enemies, prizes and pieces do not.
 - **A mission's room is the room's index** in that table, not its id: `room = 5` loads the sixth record (eh's index 5
   is a room with an empty collision, which `Coll_ResolveModelBlobPointers` cannot read). The ids repeat (eh has four
   id 0s).

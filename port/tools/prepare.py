@@ -4024,6 +4024,30 @@ HOOKS["ov022@020a0008"].append(  # Ov022_ActorUpdate: a party member's
 HOOKS.setdefault("ov022@0208aa28", []).append(  # Ov022_CastMove: a thrown or flying part's
     kh2_cast_scope("int Ov022_CastMove(struct ReactionCtx *pCtx, struct MoveProbe *pProbe)\n{", 2)
 )
+# A moved room's heights (its record's +0x10: Ov022_ActorUpdate holds a player 2.0 under it; +0xc: the camera's
+# ceiling; +8: the floor a player dies under, Ov022_SelectForcedState) moved with the room (runtime/rooms/
+# kh2_placements.h, docs/KH2_MAP_ROOMS.md)
+HOOKS.setdefault("ov002@020728f4", []).append(
+    (  # Ov002_GetSlotFloor
+        "    return *(int *)(c + 8);\n",
+        "    { extern int khdays_kh2_room_height(int room, int height);\n"
+        "      return khdays_kh2_room_height(arg0, *(int *)(c + 8)); }\n",
+    )
+)
+HOOKS.setdefault("ov002@02072978", []).append(
+    (  # Ov002_GetSlotGround
+        "    return *(int *)(c + 0x10);\n",
+        "    { extern int khdays_kh2_room_height(int room, int height);\n"
+        "      return khdays_kh2_room_height(arg0, *(int *)(c + 0x10)); }\n",
+    )
+)
+HOOKS.setdefault("ov002@02072964", []).append(
+    (  # Ov002_GetPeerRecordValue (Ov002_ResolveCameraAgainstCollision's ceiling)
+        "    return *(int *)(c + 0xc);\n",
+        "    { extern int khdays_kh2_room_height(int room, int height);\n"
+        "      return khdays_kh2_room_height(arg0, *(int *)(c + 0xc)); }\n",
+    )
+)
 # A room made from a KINGDOM HEARTS II map: its movers' and enemies' moves resolved by KH2's body collision
 # (runtime/rooms/kh2_body.h, docs/KH2_MAPS.md "The body"); the game's own rooms go on as they are.
 HOOKS["main@0202da08"].append(

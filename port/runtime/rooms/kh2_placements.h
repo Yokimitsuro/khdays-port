@@ -20,6 +20,9 @@ int khdays_kh2_room_fitted(int room);
 void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);
 /* A length (20.12: a radius, a spread) of room `room` scaled. */
 int khdays_kh2_room_length(int room, int length);
+/* A height of room `room`'s record (+0x10, Ov002_GetSlotGround, the players' cap; +0xc, Ov002_GetPeerRecordValue, the
+ * camera's ceiling; +8, Ov002_GetSlotFloor, the floor they die under) moved with the room; as it is in a cutscene. */
+int khdays_kh2_room_height(int room, int height);
 /* The other way: a point on the map back in the room's own frame (what its minimap picture draws). */
 void khdays_kh2_room_unplace(int room, int *xyz);
 

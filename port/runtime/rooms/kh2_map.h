@@ -6,6 +6,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 extern "C" {
 #include "../../gfx/g3d.h"
@@ -28,7 +29,8 @@ void shape(const KhdaysG3dMaterial &material);
 // The light colour of a model whose draw begins now (its matrices the game's), standing in a KH2 map drawn this game
 // frame or the last, as KH2 lights what stands there: the map's colour (0x80 one, `rgb` each channel's factor) of
 // the colour collision's face beneath it (docs/KH2_MAPS.md, "The colours and the fog"). False with no such map.
-bool light(float rgb[3]);
+// `index` (if given) the colour's number, `at` (if given) where the model was taken to stand (the room's units).
+bool light(float rgb[3], int *index = nullptr, float at[3] = nullptr);
 
 // Feet on a KH2 map drawn this game frame or the last (KH2's IKAdjust: dk::Octree::intersectLineIk, its ID_'s faces of
 // the `ik` bit in the groups shown): the first point of the segment `from`-`to` (Days's world) on one into `hit`. False
@@ -39,5 +41,14 @@ bool camera_eye(std::array<float, 3> &eye);
 
 // It ends: the map drawn with the game's `material` (its attributes: alpha, polygon ID, fog), as begin() placed it.
 void end(const KhdaysG3dMaterial &material);
+
+// The game's shapes of the model at `file`@`offset` its map settings' `keep` lines name (shape names; a prefix ending in
+// *): drawn as the game draws them, with the map. Empty when it keeps none or is no map's.
+std::vector<std::string> kept_shapes(const char *file, u32 offset);
+// A kept shape of the map being drawn (begun), `centre` its middle in the room model's units: the matrix (16 floats,
+// as khdays_g3d_matrices') its current one is multiplied by to put it on the map where the room's move puts that
+// middle, the room's fit turning and scaling it. False when it is drawn where the game has it (a cutscene, a map in a
+// room's frame, a room not moved).
+bool kept_shape_move(const std::array<float, 3> &centre, float out[16]);
 
 } // namespace khdays::kh2_map

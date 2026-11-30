@@ -350,6 +350,17 @@ extern "C" int khdays_kh2_room_length(int room, int length)
     return m != nullptr ? static_cast<int>(std::lround(length * m->fit().scale)) : length;
 }
 
+// A height of room `room`'s record: +0x10 (Ov002_GetSlotGround: Ov022_ActorUpdate holds a player 2.0 under it), +0xc
+// (Ov002_GetPeerRecordValue: the camera's ceiling) or +8 (Ov002_GetSlotFloor: a player dies under it), moved with the
+// room by its fit; the room's own in a cutscene. Room 10's 9.0s held the player and camera under tt36's floor.
+extern "C" int khdays_kh2_room_height(int room, int height)
+{
+    const kp::Move m = khdays_kh2_cutscene() != 0 ? nullptr : kp::room_fit(room);
+    if (m == nullptr)
+        return height;
+    return static_cast<int>(std::lround((m->fit().scale * height / 4096.0 + m->fit().shift[1]) * 4096.0));
+}
+
 extern "C" void khdays_kh2_room_unplace(int room, int *xyz)
 {
     const kp::Move m = kp::room_fit(room);

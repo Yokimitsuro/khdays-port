@@ -34,6 +34,9 @@ std::shared_ptr<const khdays::assets::days::RoomMove> held_move(std::uint32_t wo
 // room made from map `map`, else that room's fit (rooms sharing a map share them: tt04's rooms 2 and 3, tt08's 6 and 7);
 // none when no moved room is made from it.
 std::optional<khdays::assets::days::Similarity> cutscene_frame(const std::string &map);
+// The move of the room made from map `map` (its fit and pins, as gameplay moves its places): the first such room's;
+// none when no moved room is made from it.
+std::shared_ptr<const khdays::assets::days::RoomMove> map_move(const std::string &map);
 
 // A room of ours as KH2's body pass reads it (kh2_body.cpp): its faces in the room model's space (Days's units, y up),
 // with their keys; what a place adds to be in that space.

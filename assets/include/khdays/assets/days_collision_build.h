@@ -92,6 +92,19 @@ struct Similarity {
     }
 };
 
+// A map's group moved (`move_group <group> <from x y z> <to x y z> <turn degrees>` in its settings, the room's units):
+// turned about y around `from` (as Similarity's turn), then put with `from` at `to`. Room 10's tt36 shutter, from its
+// north arch to the south-east one, where Days's own stands (docs/KH2_MAPS.md).
+struct GroupMove {
+    int group = -1;
+    std::array<double, 3> from{}, to{};
+    double turn = 0.0;                                                   // radians
+    std::array<double, 3> apply(const std::array<double, 3>& p) const;   // a point
+    std::array<double, 3> turned(const std::array<double, 3>& v) const;  // a direction
+};
+// The words after `move_group` (group, from, to, turn in degrees); false when one is missing or the group is not 0-63.
+bool parse_group_move(const std::string& words, GroupMove* out);
+
 // `c`'s faces (corners, bounds, planes) and markers (places, facings) moved by `f` (20.12 in, 20.12 out).
 void transform_collision(RoomCollision* c, const Similarity& f);
 

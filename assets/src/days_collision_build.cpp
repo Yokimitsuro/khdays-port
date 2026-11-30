@@ -10,6 +10,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <sstream>
 #include <tuple>
 #include <utility>
 
@@ -450,6 +451,28 @@ std::array<double, 3> Similarity::apply(const std::array<double, 3>& p) const {
     const double c = std::cos(turn), s = std::sin(turn);
     return {scale * (c * p[0] + s * p[2]) + shift[0], scale * p[1] + shift[1],
             scale * (-s * p[0] + c * p[2]) + shift[2]};
+}
+
+std::array<double, 3> GroupMove::turned(const std::array<double, 3>& v) const {
+    const double c = std::cos(turn), s = std::sin(turn);
+    return {c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]};
+}
+
+std::array<double, 3> GroupMove::apply(const std::array<double, 3>& p) const {
+    const auto v = turned({p[0] - from[0], p[1] - from[1], p[2] - from[2]});
+    return {v[0] + to[0], v[1] + to[1], v[2] + to[2]};
+}
+
+bool parse_group_move(const std::string& words, GroupMove* out) {
+    std::istringstream in(words);
+    GroupMove m;
+    double degrees = 0.0;
+    if (!(in >> m.group >> m.from[0] >> m.from[1] >> m.from[2] >> m.to[0] >> m.to[1] >> m.to[2] >> degrees) ||
+        m.group < 0 || m.group > 63)
+        return false;
+    m.turn = degrees * 3.14159265358979323846 / 180.0;
+    *out = m;
+    return true;
 }
 
 std::int32_t Similarity::apply_facing(std::int32_t facing) const {
@@ -977,7 +1000,8 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         for (std::size_t k = 0; k < others.size(); ++k)
             f.slots[1 + k] = static_cast<std::uint8_t>(others[k]);
         if (list == kGround) {
-            // slot 3 and the last word: the nearest original ground's (not read), the kind the source's if given
+            // slot 3 and the last word (its colour for a character on it): the nearest original ground's, the kind
+            // the source's if given
             const Vec3d mid = {(static_cast<double>(f.bounds[0]) + f.bounds[2]) / 2, static_cast<double>(f.v[0][1]),
                                (static_cast<double>(f.bounds[1]) + f.bounds[3]) / 2};
             double best = -1;

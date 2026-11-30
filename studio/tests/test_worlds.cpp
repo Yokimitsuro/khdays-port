@@ -469,6 +469,24 @@ TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) 
     CHECK(std::fabs(move.turn_at(0, 0) - 0.1) < 0.05);
 }
 
+TEST(a_moved_group_turns_about_its_from_point_and_lands_on_its_to_point) {
+    using khdays::assets::days::GroupMove;
+    using khdays::assets::days::parse_group_move;
+    GroupMove m;
+    CHECK(parse_group_move(" 1  -0.15 9 -15.9  18 4 21.3  180", &m));
+    CHECK(m.group == 1);
+    // `from` lands on `to`; a point a unit east and in front of it ends a unit west and behind (turned half round)
+    const auto at = m.apply({-0.15, 9.0, -15.9});
+    CHECK(std::fabs(at[0] - 18.0) < 1e-9 && std::fabs(at[1] - 4.0) < 1e-9 && std::fabs(at[2] - 21.3) < 1e-9);
+    const auto east = m.apply({0.85, 10.0, -14.9});
+    CHECK(std::fabs(east[0] - 17.0) < 1e-9 && std::fabs(east[1] - 5.0) < 1e-9 && std::fabs(east[2] - 20.3) < 1e-9);
+    const auto n = m.turned({0.0, 0.0, 1.0});
+    CHECK(std::fabs(n[2] + 1.0) < 1e-9);
+    // a missing number or a group past 63 is no move
+    CHECK(!parse_group_move("1 0 0 0 1 1 1", &m));
+    CHECK(!parse_group_move("64 0 0 0 1 1 1 0", &m));
+}
+
 TEST(names_given_to_a_model_land_in_their_slots) {
     const RoomCollision original = room();
     CollisionRules rules;

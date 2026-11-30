@@ -120,8 +120,8 @@ static void trace_player(u32 frame)
         actor = in_game_ram(entry) ? *(const volatile u32 *)KHDAYS_W(entry + 0x20) : 0;
         if (in_game_ram(actor)) {
             const volatile s32 *pos = (const volatile s32 *)KHDAYS_W(actor + 0x48c);
-            fprintf(stderr, "player: frame %u, entry %u, actor %08x at (%.2f, %.2f, %.2f)\n", frame, i, actor,
-                    pos[0] / 4096.0, pos[1] / 4096.0, pos[2] / 4096.0);
+            khdays_log("player: frame %u, entry %u, actor %08x at (%.2f, %.2f, %.2f)", frame, i, actor, pos[0] / 4096.0,
+                       pos[1] / 4096.0, pos[2] / 4096.0);
         }
     }
 }

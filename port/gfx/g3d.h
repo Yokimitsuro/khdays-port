@@ -322,6 +322,9 @@ void khdays_g3d_texture_matrix(float out[16]);
  * floats and not rounded; `m->color` when it turns none on. 6 bits a
  * channel. */
 void khdays_g3d_light(const KhdaysG3dMaterial *m, const float n[3], float rgb[3]);
+/* The four lights now (a diagnosis's): each one's colour, 5 bits a channel, and its vector as LIGHT_VECTOR
+ * left it (in the vector matrix's space, 1.0 the DS's 0x1000). */
+void khdays_g3d_lights(int colors[4][3], int vectors[4][3]);
 
 /* A vertex of a mod's polygon in clip space, in floats (1.0 the DS's
  * 0x1000). */

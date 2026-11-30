@@ -1,0 +1,12 @@
+# Twilight Town's room 10 (mi/wd/wd_tt: its room model #34 tt_36; collision #35) drawn as KINGDOM HEARTS II's own map,
+# tt36 (docs/KH2_MAPS.md): drawn in tt_36's place. Groups 0 (the whole map) and 1 (its shutter); 20, four invisible
+# walls one of tt36.ard's map programs (9f) raises, left out.
+map kh2map/tt36.map
+groups 3
+# tt36 glows: its area's arif record (03system.bin, world 2 area 36) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow
+# tt36's one shutter (group 1) closes its north arch, the way Days's room 10 leaves to room 11. Days's own shutter
+# (tt_36's shape 04_22) shuts the south-east arch instead, the way to tt10 that Days never opens: tt36's shutter is
+# moved there (the maintainer's choice), turned half round to face the passage, set in that arch's middle (x 18.0;
+# Days's 17.86 by the fit), on its floor (4.0) and at Days's z (21.77). The collision's settings move its faces alike.
+move_group 1 -0.15 9.0 -15.9 18.0 4.0 21.77 180
