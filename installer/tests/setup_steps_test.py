@@ -361,6 +361,7 @@ class PortModsInTheHdPack(unittest.TestCase):
             "menu_overhaul": False,
             "kh2_prizes": False,
             "kh2_enemies": False,
+            "hd_world_title_animations": False,
             "c1525": Path("c1525"),
             **chosen,
         }
@@ -533,6 +534,7 @@ class HdMenusAndKh2Models(unittest.TestCase):
                             menu_overhaul=True,
                             kh2_prizes=False,
                             kh2_enemies=False,
+                            hd_world_title_animations=False,
                             c1525=Path("c1525"),
                         )
                     )

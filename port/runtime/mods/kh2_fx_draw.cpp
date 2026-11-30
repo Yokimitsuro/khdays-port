@@ -34,6 +34,41 @@ int Pages::add(const std::vector<const kh2::EffectBlock *> &blocks, const std::s
     return static_cast<int>(palette_of.size());
 }
 
+// `rgba` (width x height) averaged in blocks of fx x fy texels, a texel's colour weighted by its alpha (no dark
+// fringe at the edge of a glyph). A factor that does not divide the picture is lowered until it does.
+static void box_shrink(std::vector<std::uint8_t> &rgba, int &width, int &height, int fx, int fy)
+{
+    while (fx > 1 && width % fx != 0)
+        --fx;
+    while (fy > 1 && height % fy != 0)
+        --fy;
+    if (fx <= 1 && fy <= 1)
+        return;
+    const int w = width / fx, h = height / fy;
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4U);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            double sum[3] = {0, 0, 0}, alpha = 0;
+            for (int j = 0; j < fy; ++j)
+                for (int i = 0; i < fx; ++i) {
+                    const std::uint8_t *p =
+                        &rgba[(static_cast<std::size_t>(y * fy + j) * static_cast<std::size_t>(width) +
+                               static_cast<std::size_t>(x * fx + i)) * 4U];
+                    for (int c = 0; c < 3; ++c)
+                        sum[c] += static_cast<double>(p[c]) * p[3];
+                    alpha += p[3];
+                }
+            std::uint8_t *o = &out[(static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                                    static_cast<std::size_t>(x)) * 4U];
+            for (int c = 0; c < 3; ++c)
+                o[c] = alpha > 0 ? static_cast<std::uint8_t>(sum[c] / alpha + 0.5) : 0;
+            o[3] = static_cast<std::uint8_t>(alpha / (fx * fy) + 0.5);
+        }
+    rgba = std::move(out);
+    width = w;
+    height = h;
+}
+
 int Pages::page(std::uint64_t tex0, bool hd)
 {
     const auto key = std::make_pair(tex0, hd);
@@ -57,6 +92,8 @@ int Pages::page(std::uint64_t tex0, bool hd)
             auto t = dds ? khdays::assets::read_dds(file) : khdays::assets::read_image(file);
             // the same view, larger: its fractions name the same places
             if (static_cast<long long>(t.width) * height == static_cast<long long>(t.height) * width) {
+                if (const auto s = shrink_.find(static_cast<std::uint16_t>(tbp)); s != shrink_.end())
+                    box_shrink(t.rgba, t.width, t.height, s->second.first, s->second.second);
                 texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(t.rgba)));
                 id = khdays_textures_add(name, t.width, t.height, texels_.back()->data());
             } else
@@ -73,6 +110,14 @@ int Pages::page(std::uint64_t tex0, bool hd)
         texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(p.rgba)));
         id = khdays_textures_add(name, p.width, p.height, texels_.back()->data());
     }
+    if (tracing) { // KHDAYS_TRACE_TITLES=1: each page as the port draws it (HD or original), saves/dump/kh2fx/<page>.png
+        std::string file = "saves/dump/kh2fx/" + std::string(name) + ".png";
+        for (std::size_t i = 17; i < file.size() - 4; ++i)
+            if (file[i] == '/' || file[i] == '@' || file[i] == ':' || file[i] == '\\')
+                file[i] = '_';
+        if (const KhdaysTextureReplacement *r = khdays_textures_replacement(id); r != nullptr)
+            khdays_textures_write_png(file.c_str(), reinterpret_cast<const std::uint8_t *>(r->rgba), r->width, r->height);
+    }
     if (tracing)
         khdays_log("kh2 effects: %s page %04x (palette %04x, %d x %d) %s", name_.c_str(), tbp, cbp, width, height,
                    hd_made ? "from its HD picture"
@@ -82,11 +127,11 @@ int Pages::page(std::uint64_t tex0, bool hd)
     return id;
 }
 
-void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages)
+void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages, bool on_top)
 {
     const bool hd = khdays_textures_hd() != 0;
     for (const kh2::EffectDraw &d : draws) {
-        if (d.screen) // the screen behind as its picture: not drawn by the port yet
+        if (d.screen || (on_top && d.depth_only)) // the screen behind as its picture: not drawn by the port yet
             continue;
         const int id = d.tex0 != 0 ? pages.page(d.tex0, hd) : -1;
         if (d.tex0 != 0 && id < 0)
@@ -113,7 +158,7 @@ void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages
             // its identity from tick to tick: the pictures between two game frames place it between
             const std::size_t n = t / 3;
             khdays_g3d_set_effect_key(d.key, std::uint32_t(n < d.triangle_keys.size() ? d.triangle_keys[n] : n));
-            khdays_g3d_effect_polygon(tri, 3, id, d.alpha, flags);
+            khdays_g3d_effect_polygon(tri, 3, id, d.alpha, on_top ? uint32_t{KHDAYS_G3D_EFFECT_NO_DEPTH_TEST} : flags);
         }
     }
 }

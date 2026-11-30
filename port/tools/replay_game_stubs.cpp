@@ -151,6 +151,12 @@ extern "C" int khdays_kh2_corridors_begin(const void *, const void *)
 extern "C" void khdays_kh2_corridors_node(unsigned) {}
 extern "C" void khdays_kh2_corridors_shape(void) {}
 
+// no HD world title animations offline: the replay draws no mission's title
+extern "C" int khdays_hd_title_animations_begin(const void *)
+{
+    return 0;
+}
+
 extern "C" int khdays_host_graphics_flags(void) // the default settings (host.h)
 {
     return 0;

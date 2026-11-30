@@ -703,13 +703,13 @@ begin
         SuppressibleMsgBox(JsonValue(Json, 'message'), mbInformation, MB_OK, IDOK);
     end;
     { the port's own mods put inside the HD PACK after the HD pieces: the Menu Overhaul (made from the HD menus'
-      pieces) with the HD menus, KH2's prizes, Dark Corridors and enemies and the Walk with KH2's models }
+      pieces) with the HD menus, KH2's prizes, Dark Corridors, enemies, world titles and the Walk with KH2's models }
     if DataOk and (HdMenus.Checked or HdKh2.Checked) then begin
       WizardForm.StatusLabel.Caption := CustomMessage('ModsMaking');
       WizardForm.Refresh;
       Args := 'build-mods "' + ExpandConstant('{app}') + '"';
       if HdMenus.Checked then Args := Args + ' --menu-overhaul';
-      if HdKh2.Checked then Args := Args + ' --walk --kh2-prizes --kh2-enemies';
+      if HdKh2.Checked then Args := Args + ' --walk --kh2-prizes --kh2-enemies --hd-world-title-animations';
       Args := Args + ' --1525 "' + HdFolder(0) + '"';
       if RunHelperIn(ExpandConstant('{app}'), Args, Json) <> 0 then
         SuppressibleMsgBox(CustomMessage('ModsFailed') + #13#10#13#10 + JsonValue(Json, 'message'), mbError, MB_OK, IDOK)

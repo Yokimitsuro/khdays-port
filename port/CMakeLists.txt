@@ -458,9 +458,15 @@ add_executable(khdays-kh2-corridor-test tests/kh2_corridor_test.cpp)
 target_link_libraries(khdays-kh2-corridor-test PRIVATE khdays-kh2-sequence)
 target_compile_options(khdays-kh2-corridor-test PRIVATE /W4 /std:c++20 /EHsc)
 add_test(NAME khdays-kh2-corridor COMMAND khdays-kh2-corridor-test)
-add_executable(khdays-kh2-effect-dump tools/kh2_effect_dump.cpp)
-target_link_libraries(khdays-kh2-effect-dump PRIVATE khdays-kh2-sequence)
-target_compile_options(khdays-kh2-effect-dump PRIVATE /W4 /std:c++20 /EHsc)
+# KH2's world titles in Days's: a mod's rows read, where an effect falls on the screen, its clock (no game state).
+add_executable(khdays-hd-title-animations-test tests/hd_title_animations_test.cpp)
+target_link_libraries(khdays-hd-title-animations-test PRIVATE khdays-kh2-sequence)
+target_compile_options(khdays-hd-title-animations-test PRIVATE /W4 /std:c++20 /EHsc)
+add_test(NAME khdays-hd-title-animations COMMAND khdays-hd-title-animations-test)
+add_executable(khdays-hd-title-animations-keys-test tests/hd_title_animations_keys_test.cpp)
+target_link_libraries(khdays-hd-title-animations-keys-test PRIVATE khdays-kh2-sequence)
+target_compile_options(khdays-hd-title-animations-keys-test PRIVATE /W4 /std:c++20 /EHsc)
+add_test(NAME khdays-hd-title-animations-keys COMMAND khdays-hd-title-animations-keys-test)
 
 add_executable(khdays-kh2-limit-timing-test tests/kh2_limit_timing_test.c)
 target_include_directories(khdays-kh2-limit-timing-test PRIVATE "${DECOMP}/include")
@@ -725,6 +731,7 @@ add_executable(khdays-native
     runtime/mods/models.cpp
     runtime/mods/kh2_corridors.cpp      # Days's standing ovals as KH2's Dark Corridor
     runtime/mods/kh2_fx_draw.cpp        # ... KH2's effects drawn (the corridor's, the KH2 enemies')
+    runtime/mods/hd_title_animations.cpp         # KH2's world titles in place of Days's, drawn with the above
     runtime/kh2_enemies/shell/tick.cpp        # KH2's enemies in Days's enemies' places: made, gone, ticked
     runtime/kh2_enemies/shell/files.cpp       # ... the mod's files and KH2's system tables
     runtime/kh2_enemies/shell/field.cpp       # ... the scripts' world as Days's field answers it

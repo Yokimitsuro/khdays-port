@@ -42,17 +42,26 @@ public:
         return pictures_.size();
     }
     bool tracing = false; // each page made told in the session log
+    // The HD picture of the page at `tbp` made `x` times narrower and `y` times lower (whole numbers, 1 to 8) once
+    // read: the port samples a picture without mip levels, so a picture drawn much smaller than it is skips texels
+    // (jagged edges, dashed thin lines); averaging them first draws it clean.
+    void shrink(std::uint16_t tbp, int x, int y)
+    {
+        shrink_[tbp] = {x, y};
+    }
 
 private:
     std::string name_;
     std::vector<const kh2::EffectPicture *> pictures_; // kept by the blocks, which outlive this
     std::vector<HdPage> hd_;
     std::map<std::pair<std::uint64_t, bool>, int> pages_;            // (TEX0, HD) -> the texture added, -1 none
+    std::map<std::uint16_t, std::pair<int, int>> shrink_; // tbp -> the factors of shrink()
     std::vector<std::unique_ptr<std::vector<std::uint8_t>>> texels_; // theirs: textures.h keeps them, never copied
 };
 
 // What an effect drew (its clip space divided by `units`, as KH2's camera for it makes it: multiplied back) as the
-// port's polygons, each draw's page from `pages`.
-void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages);
+// port's polygons, each draw's page from `pages`. `on_top`: a 2D effect laid over the list (a world's title, in
+// hd_title_animations.cpp): drawn with no depth test, its depth-only draws left out.
+void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages, bool on_top = false);
 
 } // namespace khdays::kh2_fx
