@@ -12,6 +12,7 @@ extern "C" {
 #include "khdays/assets/message.h" // lz_decompress, lz11_literals
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -805,7 +806,7 @@ static void dump(const std::string &world, const std::vector<unsigned char> &out
 }
 
 bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned char> &source,
-                        std::vector<unsigned char> &out, const KhdaysGameFiles &game, bool kh2_maps)
+                        std::vector<unsigned char> &out, const KhdaysGameFiles &game, int kh2_maps)
 {
     if (game_path == "UI/btl/mapchr.p2")
         return merge_pictures(source, out);
@@ -820,38 +821,50 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     P2 p;
     if (!read_p2(source, &p))
         return false;
-    // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are, made
-    // once (the archive is merged with them and again without them). Both keep one layout: each such member takes the
-    // larger of its two collisions' room in both, the other padded (an LZ stream ends at its own size), so every other
-    // member stands at the same place in both -- a model is named by its member's place (names.cpp file_data,
-    // kh2_map::claims), and a cutscene's stage is read without them while the field's room is read with them (rom.cpp)
-    static std::map<std::string, std::map<std::size_t, std::vector<unsigned char>>> made_packed;
-    if (kh2_maps) {
+    // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are: made once,
+    // scaled and framed, as the archive is merged scaled (then framed, then without them). All three keep one layout:
+    // each such member takes the largest of its collisions' room in each, the others padded (an LZ stream ends at its
+    // own size), so every other member stands at the same place in all -- a model is named by its member's place
+    // (names.cpp file_data, kh2_map::claims), and a cutscene's stage is read without them while the field's room is
+    // read with them (rom.cpp)
+    static std::map<std::string, std::array<std::map<std::size_t, std::vector<unsigned char>>, 2>> made_packed;
+    if (kh2_maps == 1) {
         auto &made = made_packed[world];
-        made.clear();
-        for (const auto &[member, bytes] : khdays::kh2_collision::replacements(
-                 world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); }))
-            made[member] = khdays::assets::lz11_literals(bytes);
+        for (int f = 0; f < 2; ++f) {
+            made[static_cast<std::size_t>(f)].clear();
+            for (const auto &[member, bytes] : khdays::kh2_collision::replacements(
+                     world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); }, f == 1))
+                made[static_cast<std::size_t>(f)][member] = khdays::assets::lz11_literals(bytes);
+        }
     }
     const auto found = made_packed.find(world);
-    const std::map<std::size_t, std::vector<unsigned char>> no_collisions;
-    const auto &collisions = found != made_packed.end() ? found->second : no_collisions;
-    for (const auto &[member, packed] : collisions) {
+    std::set<std::size_t> members;
+    if (found != made_packed.end())
+        for (const auto &made : found->second)
+            for (const auto &[member, packed] : made)
+                members.insert(member);
+    for (const std::size_t member : members) {
         if (member >= p.entries.size())
             continue;
-        const std::size_t room = std::max(packed.size(), p.entries[member].size());
-        if (kh2_maps) {
-            p.entries[member] = packed;
-            p.descs[member] = 0x80000000u;
+        std::size_t room = p.entries[member].size();
+        for (const auto &made : found->second)
+            if (const auto m = made.find(member); m != made.end())
+                room = std::max(room, m->second.size());
+        if (kh2_maps != 0) {
+            const auto &made = found->second[kh2_maps == 1 ? 0 : 1];
+            if (const auto m = made.find(member); m != made.end()) {
+                p.entries[member] = m->second;
+                p.descs[member] = 0x80000000u;
+            }
         }
         p.entries[member].resize(room, 0);
         p.descs[member] = static_cast<unsigned>(room) | (p.descs[member] & 0x80000000u);
     }
     // the rooms whose collision a fitted one is (a record's +3: its collision member): their places moved onto the
-    // map as the game reads them (kh2_placements.h)
+    // map as the game reads them (kh2_placements.h); the maps framed, their heights alone put on its floor
     std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fitted;
-    if (kh2_maps)
-        fitted = khdays::kh2_collision::fits(world);
+    if (kh2_maps != 0)
+        fitted = khdays::kh2_collision::fits(world, kh2_maps == 2);
     if (!fitted.empty()) {
         const std::vector<unsigned char> rooms_table = unpacked(p, 0);
         const unsigned room_count = rooms_table.empty() ? 0u : rooms_table[0];
@@ -861,14 +874,15 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
                 continue;
             const auto f = fitted.find(rooms_table[at + 3]);
             if (f != fitted.end())
-                khdays::kh2_placements::fit_room(world, static_cast<int>(r), f->second);
+                khdays::kh2_placements::fit_room(world, static_cast<int>(r), f->second, kh2_maps == 2);
         }
     }
     if (!adds) {
-        if (collisions.empty())
+        if (members.empty())
             return false;
         out = write_p2(p);
-        dump(world, out);
+        if (kh2_maps == 1)
+            dump(world, out);
         return true;
     }
     std::vector<Added *> here; // those plan placed
@@ -927,7 +941,7 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     p.entries[0] = std::move(made);
     p.descs[0] = static_cast<unsigned>(p.entries[0].size()); // written unpacked
     out = write_p2(p);
-    if (kh2_maps)
+    if (kh2_maps == 1)
         dump(world, out);
     return true;
 }

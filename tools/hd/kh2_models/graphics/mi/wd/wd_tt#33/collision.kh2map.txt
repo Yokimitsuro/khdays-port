@@ -15,6 +15,9 @@ fit 0.754067 -2.971 -0.424 0 18.687
 # characters standing in the game's cutscenes here are mid-room (Days's -0.1 0, -2..-0.7 10), on hb32's flat floor
 # (y 0).
 cutscene_frame 0.750620 -2.5363 -0.0181 0.0000 19.3650
+# map_frame (the studio's Map fit): the map's place in the room while the port's KH2 scaled maps are off --
+# its scale on x, y and z, its turn about y, x and z (degrees), and where it stands (docs/KH2_MAP_ROOMS.md).
+map_frame 0.868230 0.870230 1.674230 0.0000 0.0000 0.0000 -0.0426 -0.0000 -34.2295
 # Pins: the fence's corners and its middle before the gate, the side walls' bends into the funnel, the funnel's bends,
 # the exit's ends (Days's gate19) across hb32's narrows.
 pin -11.79 -7.22 -15.0 16.1

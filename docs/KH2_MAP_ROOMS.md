@@ -51,7 +51,9 @@ Nothing else is needed: the port finds the rooms whose collision that member is 
 entry 0) as it serves the world, and moves everything below. A settings-only change needs no rebuild. A room whose
 collision has something the map lacks (room 7's invisible fence, docs/KH2_MAPS.md) keeps those faces of the game's
 with `keep <name> <x0> <z0> <x1> <z1>` (the faces naming it wholly in that box, the room's own units), moved by the
-fit as the exits are; `move_group <group> <from x y z> <to x y z> <turn>` moves one of the map's groups, its faces here
+fit as the exits are; `map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>` puts the map in Days's room while the
+port's KH2 scaled maps are off (docs/KH2_MAPS.md, "On and off"; the studio's Map fit writes it), its cutscene frame
+undone when not given; `move_group <group> <from x y z> <to x y z> <turn>` moves one of the map's groups, its faces here
 and its drawing in the model's settings (the same line in both: room 10's tt36 shutter, docs/KH2_MAPS.md); `keep
 walls <box>` keeps the game's walls naming nothing (room 11's under Days's shutters, where
 tt37 has openings). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name

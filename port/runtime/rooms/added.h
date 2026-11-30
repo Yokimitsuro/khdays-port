@@ -27,10 +27,11 @@ struct KhdaysGameFiles {
 bool khdays_rooms_serves(const std::string &game_path);
 
 /* `game_path`'s bytes `source` with what the mods' rooms add to it into `out`; false when nothing is added (a file
- * they do not add to, or none adds to it). Without `kh2_maps`, a world's rooms keep the game's collision, not the
- * KH2 maps' (kh2_collision.h), and no room's places are moved onto a map. */
+ * they do not add to, or none adds to it). `kh2_maps` 1: a world's rooms take the KH2 maps' collisions at KH2's scale
+ * (kh2_collision.h), their places moved onto the maps; 2: those collisions in each room's own frame, its places as they
+ * are; 0: the game's collisions. Merge a world scaled first (it makes both sets), then framed and without. */
 bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned char> &source,
-                        std::vector<unsigned char> &out, const KhdaysGameFiles &game = {}, bool kh2_maps = true);
+                        std::vector<unsigned char> &out, const KhdaysGameFiles &game = {}, int kh2_maps = 1);
 
 /* A world's archive a mod replaces (`archive`, the studio's --replace-room's) beside the game's own (`game`): each room
  * whose collision is not the game's and whose floors its record's heights do not hold (a floor above the player's or

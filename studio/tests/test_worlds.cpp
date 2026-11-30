@@ -487,6 +487,33 @@ TEST(a_moved_group_turns_about_its_from_point_and_lands_on_its_to_point) {
     CHECK(!parse_group_move("64 0 0 0 1 1 1 0", &m));
 }
 
+TEST(a_map_frame_undoes_its_rooms_fit_and_reads_back_from_its_line) {
+    using khdays::assets::days::MapFrame;
+    using khdays::assets::days::Similarity;
+    Similarity fit;
+    fit.scale = 0.83;
+    fit.turn = 0.3;
+    fit.shift = {-7.2, 0.4, 2.5};
+    // the map put back in the room by the room's fit undone: a room point, onto the map and back, is where it was
+    const MapFrame back = MapFrame::undoing(fit);
+    const std::array<double, 3> p{4.0, 1.5, -9.0};
+    const auto there = back.apply(fit.apply(p));
+    CHECK(std::fabs(there[0] - p[0]) < 1e-9 && std::fabs(there[1] - p[1]) < 1e-9 && std::fabs(there[2] - p[2]) < 1e-9);
+    // a frame of its own: each axis scaled, then rolled, pitched and turned, then moved
+    MapFrame f;
+    f.scale = {2.0, 0.5, 1.0};
+    f.turn = {90.0, 0.0, 0.0};
+    f.shift = {1.0, 2.0, 3.0};
+    const auto q = f.apply({1.0, 4.0, 0.0});  // scaled (2, 2, 0), turned a quarter about y: x' = z, z' = -x
+    CHECK(std::fabs(q[0] - 1.0) < 1e-9 && std::fabs(q[1] - 4.0) < 1e-9 && std::fabs(q[2] - 1.0) < 1e-9);
+    MapFrame read;
+    const std::string line = khdays::assets::days::map_frame_line(f);
+    CHECK(line.rfind("map_frame ", 0) == 0);
+    CHECK(khdays::assets::days::parse_map_frame(line.substr(10), &read));
+    CHECK(read.scale == f.scale && read.turn == f.turn && read.shift == f.shift);
+    CHECK(!khdays::assets::days::parse_map_frame("1 0 1 0 0 0 0 0 0", &read));  // a scale of 0
+}
+
 TEST(names_given_to_a_model_land_in_their_slots) {
     const RoomCollision original = room();
     CollisionRules rules;

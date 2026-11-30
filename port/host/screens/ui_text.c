@@ -97,6 +97,19 @@ static const char *const texts[TXT_COUNT][5] = {
          "Los mapas de KH2 en lugar de las salas de Days -- dibujados, recorridos y colocados como en KH2 -- hechos "
          "por el HD PACK desde tu 1.5+2.5. Desactivado muestra las de Days. Siempre desactivado en multijugador. Se "
          "aplica desde la siguiente zona."},
+    [TXT_HUD_KH2_SCALED_MAPS] = {"KH2 scaled maps (experimental)", "Cartes de KH2 à l’échelle (expérimental)",
+                                 "KH2-Karten im Maßstab (experimentell)", "Mappe di KH2 in scala (sperimentale)",
+                                 "Mapas de KH2 a escala (experimental)"},
+    [TXT_HUD_KH2_SCALED_MAPS_NOTE] =
+        {"Attempts to scale maps and spawns to match the KH2 accurate map scale. Currently causes many issues.",
+         "Tente de mettre les cartes et les apparitions à l’échelle exacte des cartes de KH2. Cause actuellement de "
+         "nombreux problèmes.",
+         "Versucht, Karten und Spawnpunkte an den genauen Kartenmaßstab von KH2 anzupassen. Verursacht derzeit viele "
+         "Probleme.",
+         "Tenta di adattare le mappe e i punti di comparsa alla scala esatta delle mappe di KH2. Al momento causa "
+         "molti problemi.",
+         "Intenta escalar los mapas y las apariciones a la escala exacta de los mapas de KH2. Actualmente causa "
+         "muchos problemas."},
     [TXT_HUD_CORRIDORS] = {"KH2 Dark Corridors", "Couloirs des Ténèbres de KH2", "Korridore der Finsternis aus KH2",
                            "Corridoi Oscuri di KH2", "Pasillos Oscuros de KH2"},
     [TXT_HUD_CORRIDORS_NOTE] =

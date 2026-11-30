@@ -9,6 +9,7 @@
 #include "../preview3d.h"
 
 #include "core/files/paths.h"
+#include "core/models/bones.h"
 #include "core/models/game_model.h"
 #include "core/models/model_files.h"
 #include "core/rooms/kh2_room_move.h"
@@ -136,6 +137,23 @@ struct View {
     std::string handle_length;
     bool handle_diameter = false;
     P3 handle_centre{};
+    // the Map fit (draw_map_fit): the KH2 map put in Days's room by a frame of its own, as the port puts it while
+    // its KH2 scaled maps are off (port/runtime/rooms/kh2_collision.cpp frame_of)
+    bool fit_open = false;
+    days::MapFrame fit, fit_saved;
+    bool fit_uniform = true;
+    int fit_view = 0;  // FitView
+    bool fit_days = true, fit_kh2 = true, fit_kh2_collision = false, fit_days_collision = false, fit_pieces = true,
+         fit_effects = true, fit_places = true;
+    float fit_alpha = 0.7f;
+    float fit_yaw = 30.0f, fit_pitch = 55.0f, fit_distance = 40.0f;
+    std::array<float, 3> fit_target{0, 0, 0};
+    std::unique_ptr<Preview> fit_preview;
+    std::string fit_message;
+    // the map's floor against Days's under the frame measured last (median, 90th percentile of the distance)
+    days::MapFrame fit_measured;
+    bool fit_has_measure = false;
+    double fit_median = 0.0, fit_p90 = 0.0;
 };
 
 View v;
@@ -378,6 +396,9 @@ void load_kh2(App& app) {
     }
     drop_kh2_faces(&v.map, v.settings.drops);
     v.has_kh2 = true;
+    v.fit = v.fit_saved = kh2_room_frame(v.settings);
+    v.fit_has_measure = false;
+    v.fit_message.clear();
     v.pins = v.settings.pins;
     v.room_grounds = room_ground_triangles(v.places.collision);
     rebuild_move();
@@ -1475,6 +1496,408 @@ void draw_pins(App& app) {
         ImGui::TextDisabled("%s", line.c_str());
 }
 
+// --- the Map fit: the KH2 map put in Days's room by a frame of its own (MapFrame), both drawn over each other ---
+
+enum FitView { fit_3d, fit_top, fit_bottom, fit_front, fit_back, fit_left, fit_right, fit_plan };
+
+F3 fit_put(const F3& p) {
+    const P3 q = v.fit.apply({p[0], p[1], p[2]});
+    return {static_cast<float>(q[0]), static_cast<float>(q[1]), static_cast<float>(q[2])};
+}
+
+// A direction (a normal) turned and scaled by the frame's axes, made unit again
+F3 fit_turned(const F3& n) {
+    const auto m = v.fit.matrix();
+    F3 o{};
+    for (std::size_t i = 0; i < 3; ++i)
+        o[i] = static_cast<float>(m[4 * i] * n[0] + m[4 * i + 1] * n[1] + m[4 * i + 2] * n[2]);
+    const float l = std::sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
+    if (l > 0.0f)
+        for (auto& c : o)
+            c /= l;
+    return o;
+}
+
+bool same_frame(const days::MapFrame& a, const days::MapFrame& b) {
+    return a.scale == b.scale && a.turn == b.turn && a.shift == b.shift;
+}
+
+std::vector<std::array<std::array<float, 3>, 3>> fit_faces(const std::vector<std::array<std::array<float, 3>, 3>>& t) {
+    std::vector<std::array<std::array<float, 3>, 3>> out;
+    out.reserve(t.size());
+    for (const auto& tri : t)
+        out.push_back({fit_put(tri[0]), fit_put(tri[1]), fit_put(tri[2])});
+    return out;
+}
+
+// Days's own walls (its collision's second list) as triangles, and whether each names a gate
+std::vector<std::pair<std::array<std::array<float, 3>, 3>, bool>> days_walls() {
+    std::vector<std::pair<std::array<std::array<float, 3>, 3>, bool>> out;
+    const days::RoomCollision& c = v.places.collision;
+    for (int l = 0; l < 3; ++l)
+        for (const days::RoomFace& f : c.faces[static_cast<std::size_t>(l)]) {
+            bool gate = false;
+            for (std::size_t q = 0; q < 4; ++q)
+                gate = gate || (days::slot_names(l, q) && f.slots[q] < c.named.size() &&
+                                c.named[f.slots[q]].text().rfind("gate", 0) == 0);
+            if (l != 1 && !gate)
+                continue;
+            const auto at = [&](std::size_t j) {
+                return F3{f.v[j][0] / 4096.0f, f.v[j][1] / 4096.0f, f.v[j][2] / 4096.0f};
+            };
+            for (std::size_t k = 2; k < f.corners && k < f.v.size(); ++k)
+                out.push_back({{at(0), at(k - 1), at(k)}, gate});
+        }
+    return out;
+}
+
+// The map's floor against Days's under the frame: over the middle of each of Days's grounds, the map's ground nearest
+// its height (moved by the frame), how far above (+) or below it lies
+void measure_fit() {
+    GroundTriangles mg;
+    for (const auto& t : v.map.grounds) {
+        std::array<std::array<double, 3>, 3> d{};
+        for (std::size_t c = 0; c < 3; ++c)
+            d[c] = v.fit.apply({t[c][0], t[c][1], t[c][2]});
+        mg.push_back(d);
+    }
+    std::vector<double> off, far;
+    for (const auto& t : v.room_grounds) {
+        const P3 m{(t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3,
+                   (t[0][2] + t[1][2] + t[2][2]) / 3};
+        double g = 0;
+        if (days::ground_nearest(mg, m[0], m[2], m[1], &g) && std::fabs(g - m[1]) < 4.0) {
+            off.push_back(g - m[1]);
+            far.push_back(std::fabs(g - m[1]));
+        }
+    }
+    v.fit_measured = v.fit;
+    v.fit_has_measure = !off.empty();
+    if (off.empty())
+        return;
+    std::sort(off.begin(), off.end());
+    std::sort(far.begin(), far.end());
+    v.fit_median = off[off.size() / 2];
+    v.fit_p90 = far[far.size() * 9 / 10];
+}
+
+// The view's camera: the orbit's in 3D, else looking straight along an axis (`dir`: from what is looked at toward the
+// eye) with `up` up the picture
+void fit_axes(F3* dir, F3* up) {
+    switch (v.fit_view) {
+    case fit_bottom: *dir = {0, -1, 0}, *up = {0, 0, -1}; break;
+    case fit_front: *dir = {0, 0, 1}, *up = {0, 1, 0}; break;
+    case fit_back: *dir = {0, 0, -1}, *up = {0, 1, 0}; break;
+    case fit_left: *dir = {-1, 0, 0}, *up = {0, 1, 0}; break;
+    case fit_right: *dir = {1, 0, 0}, *up = {0, 1, 0}; break;
+    default: *dir = {0, 1, 0}, *up = {0, 0, -1}; break;  // the top, and the plan: north (-z) up
+    }
+}
+
+F3 cross3(const F3& a, const F3& b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+F3 unit3(F3 a) {
+    const float l = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    if (l > 0.0f)
+        for (auto& c : a)
+            c /= l;
+    return a;
+}
+float dot3(const F3& a, const F3& b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+Mat fit_view_projection(int w, int h) {
+    const float aspect = static_cast<float>(w) / static_cast<float>(h);
+    if (v.fit_view == fit_3d)
+        return orbit_view_projection(v.fit_target, v.fit_yaw, v.fit_pitch, v.fit_distance, aspect);
+    F3 dir, up;
+    fit_axes(&dir, &up);
+    // orthographic: as wide as the distance, deep enough for any room
+    const float depth = v.fit_distance * 20.0f + 400.0f;
+    const F3 eye{v.fit_target[0] + dir[0] * depth * 0.5f, v.fit_target[1] + dir[1] * depth * 0.5f,
+                 v.fit_target[2] + dir[2] * depth * 0.5f};
+    const F3 f = unit3({-dir[0], -dir[1], -dir[2]});
+    const F3 s = unit3(cross3(f, up));
+    const F3 u = cross3(s, f);
+    const Mat view{s[0], u[0], -f[0], 0, s[1],          u[1],          -f[1],        0,
+                   s[2], u[2], -f[2], 0, -dot3(s, eye), -dot3(u, eye), dot3(f, eye), 1};
+    const float hh = v.fit_distance * 0.5f, hw = hh * aspect, n = 0.01f, fz = depth;
+    const Mat proj{1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (fz - n), 0, 0, 0, -(fz + n) / (fz - n), 1};
+    return mat_mul(proj, view);
+}
+
+void draw_fit_scene(Preview& pv) {
+    if (v.fit_days)
+        for (const auto& rm : v.models)
+            draw_game_meshes(
+                pv, rm.game, rm.palette, game_looks(rm.game, {}, 0.0f),
+                [&rm](const std::string& texture, const std::string& palette) {
+                    const Texture* t = texture_of(rm.game, texture, palette);
+                    return t != nullptr ? PreviewImage{t->rgba.data(), t->width, t->height} : PreviewImage{};
+                },
+                [](std::array<float, 3>&, std::array<float, 3>&) {}, true);
+    // the map's model (its pieces among its meshes, placed as the map places them) by the frame, see-through
+    const bool blended = v.fit_alpha < 0.999f;
+    if (v.has_kh2_model && (v.fit_kh2 || v.fit_pieces)) {
+        for (const auto& mesh : v.kh2_model.model.meshes) {
+            if (mesh.sky)
+                continue;
+            const bool piece = mesh.name.rfind("bob", 0) == 0 || mesh.material_name.rfind("bob_", 0) == 0;
+            if (piece ? !v.fit_pieces : !v.fit_kh2)
+                continue;
+            const assets::DecodedTexture* t = nullptr;
+            for (const auto& [name, decoded] : v.kh2_model.textures)
+                if (name == mesh.texture_name && !decoded.rgba.empty())
+                    t = &decoded;
+            PreviewImage image;
+            if (t != nullptr)
+                image = {t->rgba.data(), t->width, t->height};
+            const float tw = t != nullptr ? static_cast<float>(t->width) : 1.0f;
+            const float th = t != nullptr ? static_cast<float>(t->height) : 1.0f;
+            auto vertex = [&](const assets::NeutralVertex& x) {
+                PreviewVertex o;
+                F3 p{}, n{};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    p[k] = x.position[k] * v.kh2_unit * v.kh2_axes[k];
+                    n[k] = x.normal[k] * v.kh2_axes[k];
+                }
+                o.position = fit_put(p);
+                o.normal = fit_turned(n);
+                o.uv = {x.texcoord[0] / tw, x.texcoord[1] / th};
+                o.colour = {x.color[0] / 255.0f, x.color[1] / 255.0f, x.color[2] / 255.0f,
+                            x.color[3] / 255.0f * v.fit_alpha};
+                return o;
+            };
+            const bool mirrored = v.kh2_axes[0] * v.kh2_axes[1] * v.kh2_axes[2] < 0;
+            for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+                pv.triangle(vertex(mesh.vertices[mesh.indices[i]]),
+                            vertex(mesh.vertices[mesh.indices[mirrored ? i + 2 : i + 1]]),
+                            vertex(mesh.vertices[mesh.indices[mirrored ? i + 1 : i + 2]]), image, !mesh.double_sided,
+                            {1, 1, 1}, blended ? PreviewAlpha{PreviewAlpha::Mode::blend} : PreviewAlpha{});
+        }
+    } else if (v.fit_kh2) {  // (no model made yet: its floors and walls)
+        draw_triangles(pv, fit_faces(v.map.grounds), {0.72f, 0.72f, 0.7f}, v.fit_alpha);
+        draw_triangles(pv, fit_faces(v.map.walls), {0.5f, 0.52f, 0.58f}, v.fit_alpha * 0.6f);
+    }
+    if (v.fit_kh2_collision) {
+        draw_triangles(pv, fit_faces(v.map.grounds), {0.3f, 0.55f, 1.0f}, 0.35f);
+        draw_triangles(pv, fit_faces(v.map.walls), {0.2f, 0.35f, 0.9f}, 0.35f);
+    }
+    if (v.fit_days_collision) {
+        std::vector<std::array<std::array<float, 3>, 3>> g, w;
+        for (const auto& t : v.room_grounds)
+            g.push_back(
+                {{{static_cast<float>(t[0][0]), static_cast<float>(t[0][1]) + 0.01f, static_cast<float>(t[0][2])},
+                  {static_cast<float>(t[1][0]), static_cast<float>(t[1][1]) + 0.01f, static_cast<float>(t[1][2])},
+                  {static_cast<float>(t[2][0]), static_cast<float>(t[2][1]) + 0.01f, static_cast<float>(t[2][2])}}});
+        for (const auto& [t, gate] : days_walls())
+            w.push_back(t);
+        draw_triangles(pv, g, {0.4f, 0.85f, 0.4f}, 0.35f);
+        draw_triangles(pv, w, {1.0f, 0.35f, 0.35f}, 0.35f);
+    }
+    if (v.fit_effects)
+        for (const auto& e : v.map.effects) {
+            const F3 c = fit_put(e);
+            draw_box(pv, turned_box({c[0], c[1], c[2]}, {0, 0, 0}, {0.2, 0.2, 0.2}, 0.0), {1.0f, 0.3f, 1.0f}, 0.9f);
+        }
+    if (v.fit_places)
+        for (const RoomPlace& p : v.places.places)
+            if (visible(p))
+                draw_box(pv, turned_box(p.at, {0, 0.15, 0}, {0.15, 0.15, 0.15}, p.heading), kind_colour(p.what), 0.9f);
+}
+
+// The plan: a top view drawn flat, as the fits have been checked -- the map's floors by the frame shaded by height,
+// its walls dark, Days's walls red and its gates orange, the map's effects magenta, the places in their colours
+void draw_fit_plan(ImDrawList* list, ImVec2 at, ImVec2 size) {
+    const float k = size.y / std::max(1.0f, v.fit_distance);
+    const ImVec2 middle(at.x + size.x * 0.5f, at.y + size.y * 0.5f);
+    const auto to = [&](float x, float z) {
+        return ImVec2(middle.x + (x - v.fit_target[0]) * k, middle.y + (z - v.fit_target[2]) * k);
+    };
+    list->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), IM_COL32(250, 250, 250, 255));
+    if (v.fit_kh2 || v.fit_kh2_collision) {
+        const auto grounds = fit_faces(v.map.grounds);
+        float lo = 1e9f, hi = -1e9f;
+        for (const auto& t : grounds)
+            for (const auto& c : t)
+                lo = std::min(lo, c[1]), hi = std::max(hi, c[1]);
+        for (const auto& t : grounds) {
+            const float y = (t[0][1] + t[1][1] + t[2][1]) / 3.0f;
+            const int shade = 215 - static_cast<int>(90.0f * (hi > lo ? (y - lo) / (hi - lo) : 0.0f));
+            list->AddTriangleFilled(to(t[0][0], t[0][2]), to(t[1][0], t[1][2]), to(t[2][0], t[2][2]),
+                                    IM_COL32(shade, shade, shade, 255));
+        }
+        for (const auto& t : fit_faces(v.map.walls))
+            for (int e = 0; e < 3; ++e)
+                list->AddLine(
+                    to(t[static_cast<std::size_t>(e)][0], t[static_cast<std::size_t>(e)][2]),
+                    to(t[static_cast<std::size_t>((e + 1) % 3)][0], t[static_cast<std::size_t>((e + 1) % 3)][2]),
+                    IM_COL32(40, 40, 40, 200), 1.0f);
+    }
+    if (v.fit_days || v.fit_days_collision)
+        for (const auto& [t, gate] : days_walls())
+            for (int e = 0; e < 3; ++e)
+                list->AddLine(
+                    to(t[static_cast<std::size_t>(e)][0], t[static_cast<std::size_t>(e)][2]),
+                    to(t[static_cast<std::size_t>((e + 1) % 3)][0], t[static_cast<std::size_t>((e + 1) % 3)][2]),
+                    gate ? IM_COL32(255, 140, 0, 255) : IM_COL32(220, 40, 40, 200), gate ? 3.0f : 1.5f);
+    if (v.fit_effects)
+        for (const auto& e : v.map.effects) {
+            const F3 c = fit_put(e);
+            const ImVec2 p = to(c[0], c[2]);
+            list->AddLine(ImVec2(p.x - 5, p.y - 5), ImVec2(p.x + 5, p.y + 5), IM_COL32(220, 60, 220, 255), 2.0f);
+            list->AddLine(ImVec2(p.x - 5, p.y + 5), ImVec2(p.x + 5, p.y - 5), IM_COL32(220, 60, 220, 255), 2.0f);
+        }
+    if (v.fit_places)
+        for (const RoomPlace& p : v.places.places)
+            if (visible(p))
+                list->AddCircleFilled(to(static_cast<float>(p.at[0]), static_cast<float>(p.at[2])), 4.0f,
+                                      colour32(kind_colour(p.what)));
+}
+
+void draw_fit_view(App& app, ImVec2 size) {
+    const int w = std::max(64, static_cast<int>(size.x)), h = std::max(64, static_cast<int>(size.y));
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    if (v.fit_view == fit_plan) {
+        ImDrawList* list = ImGui::GetWindowDrawList();
+        list->PushClipRect(at, ImVec2(at.x + static_cast<float>(w), at.y + static_cast<float>(h)), true);
+        draw_fit_plan(list, at, ImVec2(static_cast<float>(w), static_cast<float>(h)));
+        list->PopClipRect();
+        ImGui::Dummy(ImVec2(static_cast<float>(w), static_cast<float>(h)));
+    } else {
+        if (!v.fit_preview)
+            v.fit_preview = std::make_unique<Preview>(app.device);
+        Preview& pv = *v.fit_preview;
+        pv.collect();
+        F3 dir, up;
+        fit_axes(&dir, &up);
+        pv.begin(w, h, fit_view_projection(w, h),
+                 v.fit_view == fit_3d ? orbit_eye_direction(v.fit_yaw, v.fit_pitch)
+                                      : unit3({dir[0] + 0.3f, dir[1] + 0.6f, dir[2] + 0.2f}));
+        draw_fit_scene(pv);
+        SDL_GPUTexture* tex = pv.finish();
+        if (tex != nullptr)
+            ImGui::Image(ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(tex))),
+                         ImVec2(static_cast<float>(w), static_cast<float>(h)));
+        else
+            ImGui::Dummy(ImVec2(static_cast<float>(w), static_cast<float>(h)));
+    }
+    ImGui::SetCursorScreenPos(at);
+    ImGui::InvisibleButton("##fit_view", ImVec2(static_cast<float>(w), static_cast<float>(h)),
+                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
+                               ImGuiButtonFlags_MouseButtonMiddle);
+    const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    ImGuiIO& io = ImGui::GetIO();
+    if (hovered && io.MouseWheel != 0.0f)
+        v.fit_distance = std::clamp(v.fit_distance * std::pow(0.88f, io.MouseWheel), 1.0f, 600.0f);
+    if (v.fit_view == fit_3d) {
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+            v.fit_yaw -= io.MouseDelta.x * 0.4f;
+            v.fit_pitch = std::clamp(v.fit_pitch + io.MouseDelta.y * 0.4f, -89.0f, 89.0f);
+        }
+        orbit_move(v.fit_target, v.fit_yaw, v.fit_pitch, v.fit_distance, static_cast<float>(h),
+                   hovered && !io.WantTextInput);
+    } else if (ImGui::IsItemActive() &&
+               (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle))) {
+        // moved across the picture as far as it moves under the mouse
+        F3 dir, up;
+        fit_axes(&dir, &up);
+        const F3 f = unit3({-dir[0], -dir[1], -dir[2]});
+        const F3 s = unit3(cross3(f, up)), u = cross3(s, f);
+        const float per_pixel = v.fit_distance / static_cast<float>(h);
+        for (std::size_t c = 0; c < 3; ++c)
+            v.fit_target[c] += (-s[c] * io.MouseDelta.x + u[c] * io.MouseDelta.y) * per_pixel;
+    }
+}
+
+void draw_map_fit(App& app) {
+    const Language lang = app.language;
+    ImGui::SetNextWindowSize(ImVec2(1200, 780), ImGuiCond_FirstUseEver);
+    const std::string title =
+        std::string(tr(lang, S::fit_title)) + " - " + v.world + " " + std::to_string(v.room) + "###map_fit";
+    if (!ImGui::Begin(title.c_str(), &v.fit_open)) {
+        ImGui::End();
+        return;
+    }
+    const float side = 400 * ImGui::GetStyle().FontScaleDpi;
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    ImGui::BeginChild("##fit_side", ImVec2(side, avail.y), ImGuiChildFlags_Borders);
+    ImGui::TextWrapped("%s", tr(lang, S::fit_note));
+    ImGui::Separator();
+    // the frame
+    ImGui::Checkbox(tr(lang, S::fit_uniform), &v.fit_uniform);
+    if (v.fit_uniform) {
+        double s = v.fit.scale[0];
+        if (ImGui::DragScalar(tr(lang, S::fit_scale), ImGuiDataType_Double, &s, 0.0005f, nullptr, nullptr, "%.5f") &&
+            s > 0.0)
+            v.fit.scale = {s, s, s};
+    } else {
+        std::array<double, 3> s = v.fit.scale;
+        if (ImGui::DragScalarN(tr(lang, S::fit_scale), ImGuiDataType_Double, s.data(), 3, 0.0005f, nullptr, nullptr,
+                               "%.5f") &&
+            s[0] > 0.0 && s[1] > 0.0 && s[2] > 0.0)
+            v.fit.scale = s;
+    }
+    ImGui::DragScalarN(tr(lang, S::fit_turn), ImGuiDataType_Double, v.fit.turn.data(), 3, 0.02f, nullptr, nullptr,
+                       "%.3f");
+    ImGui::DragScalarN(tr(lang, S::fit_place), ImGuiDataType_Double, v.fit.shift.data(), 3, 0.005f, nullptr, nullptr,
+                       "%.4f");
+    if (ImGui::Button(tr(lang, S::fit_from_cutscene)))
+        v.fit = days::MapFrame::undoing(v.settings.has_cutscene ? v.settings.cutscene : v.settings.fit);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(same_frame(v.fit, v.fit_saved));
+    if (ImGui::Button(tr(lang, S::fit_revert)))
+        v.fit = v.fit_saved;
+    ImGui::SameLine();
+    if (ImGui::Button(tr(lang, S::fit_save))) {
+        std::string why;
+        if (write_kh2_room_frame(v.settings, v.fit, &why)) {
+            v.fit_message = fmt(lang, S::fit_saved, {u8(v.settings.file)});
+            Kh2RoomSettings again;
+            if (find_kh2_room_settings(app.mods, v.world, v.places.collision_member, &again, &why))
+                v.settings = again;
+            v.fit_saved = v.fit;
+        } else {
+            v.fit_message = why;
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::TextDisabled("%s", days::map_frame_line(v.fit).c_str());
+    if (!v.fit_has_measure || !same_frame(v.fit, v.fit_measured))
+        measure_fit();
+    if (v.fit_has_measure)
+        ImGui::TextWrapped("%s", fmt(lang, S::fit_floor, {number(v.fit_median, 3), number(v.fit_p90, 3)}).c_str());
+    if (!v.fit_message.empty())
+        ImGui::TextWrapped("%s", v.fit_message.c_str());
+    ImGui::Separator();
+    // the view
+    const S views[] = {S::fit_view_3d,   S::fit_view_top,  S::fit_view_bottom, S::fit_view_front,
+                       S::fit_view_back, S::fit_view_left, S::fit_view_right,  S::fit_view_plan};
+    if (ImGui::BeginCombo(tr(lang, S::fit_view), tr(lang, views[v.fit_view]))) {
+        for (int i = 0; i < 8; ++i)
+            if (ImGui::Selectable(tr(lang, views[i]), i == v.fit_view))
+                v.fit_view = i;
+        ImGui::EndCombo();
+    }
+    ImGui::Checkbox(tr(lang, S::fit_show_days), &v.fit_days);
+    ImGui::Checkbox(tr(lang, S::fit_show_kh2), &v.fit_kh2);
+    ImGui::Checkbox(tr(lang, S::fit_show_pieces), &v.fit_pieces);
+    ImGui::Checkbox(tr(lang, S::fit_show_effects), &v.fit_effects);
+    ImGui::Checkbox(tr(lang, S::fit_show_kh2_collision), &v.fit_kh2_collision);
+    ImGui::Checkbox(tr(lang, S::fit_show_days_collision), &v.fit_days_collision);
+    ImGui::Checkbox(tr(lang, S::fit_show_places), &v.fit_places);
+    ImGui::SliderFloat(tr(lang, S::fit_opacity), &v.fit_alpha, 0.1f, 1.0f, "%.2f");
+    ImGui::TextWrapped("%s", tr(lang, S::fit_controls));
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("##fit_view_area", ImVec2(0, avail.y));
+    draw_fit_view(app, ImGui::GetContentRegionAvail());
+    ImGui::EndChild();
+    ImGui::End();
+}
+
 }  // namespace
 
 void draw_room_places(App& app, bool* open) {
@@ -1538,6 +1961,14 @@ void draw_room_places(App& app, bool* open) {
     if (ImGui::RadioButton(tr(lang, S::rp_frame_days), !v.on_kh2)) {
         v.on_kh2 = false;
         frame_the_room();
+    }
+    if (v.has_kh2) {
+        ImGui::SameLine();
+        if (ImGui::Button(tr(lang, S::fit_open))) {
+            v.fit_open = true;
+            v.fit_target = v.target;
+            v.fit_distance = v.distance;
+        }
     }
     ImGui::Checkbox(tr(lang, S::rp_show_room), &v.show_room);
     ImGui::SameLine();
@@ -1628,6 +2059,8 @@ void draw_room_places(App& app, bool* open) {
     draw_view(app, ImGui::GetContentRegionAvail());
     ImGui::EndChild();
     ImGui::End();
+    if (v.fit_open && v.has_kh2)
+        draw_map_fit(app);
 }
 
 }  // namespace studio

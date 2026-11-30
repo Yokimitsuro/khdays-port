@@ -96,6 +96,7 @@ add_library(khdays-studio-port STATIC
     "${ROOT}/assets/src/cell.cpp"               # and sprite cells
     "${ROOT}/assets/src/kh2_bar.cpp"            # KH2's BAR archives, which its maps are read from
     "${ROOT}/assets/src/kh2_map.cpp"            # KH2's maps, from the player's 1.5+2.5 copy
+    "${ROOT}/assets/src/kh2_effect.cpp"         # and their effects' places (the Map fit's view)
     "${ROOT}/assets/src/kh2_room.cpp"           # made into a scene for glTF
     "${ROOT}/assets/src/dds.cpp"                # and their HD pictures
     "${ROOT}/assets/src/ddd_map.cpp"            # Dream Drop Distance's rooms, from the player's 2.8 copy

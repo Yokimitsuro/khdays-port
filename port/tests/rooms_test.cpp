@@ -49,18 +49,18 @@ extern "C" const char *khdays_mods_started_path(int index)
 /* no KH2 map makes a collision here (runtime/rooms/kh2_collision.h) */
 namespace khdays::kh2_collision {
 std::map<std::size_t, std::vector<unsigned char>>
-replacements(const std::string &, std::size_t, const std::function<std::vector<unsigned char>(std::size_t)> &)
+replacements(const std::string &, std::size_t, const std::function<std::vector<unsigned char>(std::size_t)> &, bool)
 {
     return {};
 }
-std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fits(const std::string &)
+std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fits(const std::string &, bool)
 {
     return {};
 }
 } // namespace khdays::kh2_collision
 /* nor moves a room's places (runtime/rooms/kh2_placements.h) */
 namespace khdays::kh2_placements {
-void fit_room(const std::string &, int, std::shared_ptr<const khdays::assets::days::RoomMove>) {}
+void fit_room(const std::string &, int, std::shared_ptr<const khdays::assets::days::RoomMove>, bool) {}
 } // namespace khdays::kh2_placements
 extern "C" void khdays_log(const char *format, ...)
 {

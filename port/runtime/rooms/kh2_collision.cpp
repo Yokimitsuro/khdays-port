@@ -65,7 +65,9 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 // `drop <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, left out: a wall the map
 // puts across a way the room keeps open), `name <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box named
 // so and stopping everyone, as a `wall` group's: the map's own wall at its exit made the room's gate), `move_group
-// <group> <from x y z> <to x y z> <turn>` (that group's faces moved: days::GroupMove, as the map's settings draw it)
+// <group> <from x y z> <to x y z> <turn>` (that group's faces moved: days::GroupMove, as the map's settings draw it),
+// `map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>` (the map's place in the room while the maps are not
+// scaled: days::MapFrame; else the cutscene frame undone)
 struct Keep final {
     std::string name;
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -109,7 +111,18 @@ struct Settings final {
     bool cutscene_framed = false;
     days::Similarity cutscene;
     std::vector<days::GroupMove> moves; // `move_group`: a group's faces moved (as the map's settings draw it)
+    // `map_frame`: the map's place in the room while the maps are not scaled (else the cutscene frame undone)
+    bool map_framed = false;
+    days::MapFrame frame;
 };
+
+// The map's place in the room while the maps are not scaled: `map_frame`, else `cutscene_frame` undone, else `fit`'s
+days::MapFrame frame_of(const Settings &s)
+{
+    if (s.map_framed)
+        return s.frame;
+    return days::MapFrame::undoing(s.cutscene_framed ? s.cutscene : s.fit);
+}
 
 // The game's faces each `keep` asks for (before the fit moves them: the box is in the room's own units); `keep walls`
 // its walls naming nothing (a wall the map opens: room 11's under Days's shutters)
@@ -244,6 +257,15 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                 khdays_log("kh2 collision: %s line %d: write `keep <name> <x0> <z0> <x1> <z1>` (the room's units); "
                            "none kept",
                            path.c_str(), number);
+        } else if (word == "map_frame") {
+            std::string rest;
+            std::getline(words, rest);
+            if (days::parse_map_frame(rest, &out.frame))
+                out.map_framed = true;
+            else
+                khdays_log("kh2 collision: %s line %d: write `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> "
+                           "<z>` (scales above 0, degrees, the room's units); the cutscene frame used",
+                           path.c_str(), number);
         } else if (word == "move_group") {
             std::string rest;
             std::getline(words, rest);
@@ -259,8 +281,8 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                        "`wall <group> <name>`, `keep <name> <x0> <z0> <x1> <z1>`, `fit <scale> <turn> <x> <y> <z>`, "
                        "`pin <x> <z> <map x> <map z>`, `place <x> <y> <z> <map x> <map y> <map z>`, "
                        "`grow <x> <y> <z> <factor>`, `drop <x0> <z0> <x1> <z1>`, `name <name> <x0> <z0> <x1> <z1>`, "
-                       "`move_group <group> <from x y z> <to x y z> <turn>` or `cutscene_frame <scale> <turn> <x> <y> "
-                       "<z>`",
+                       "`move_group <group> <from x y z> <to x y z> <turn>`, `map_frame <scale x y z> <yaw> <pitch> "
+                       "<roll> <x> <y> <z>` or `cutscene_frame <scale> <turn> <x> <y> <z>`",
                        path.c_str(), number, word.c_str());
         }
     }
@@ -396,6 +418,8 @@ struct Room final {
     std::shared_ptr<const days::RoomMove> move; // its own frame onto the map's (settings `fit`, `pin`)
     std::string map;                            // its settings' `map` (kh2map/<name>.map)
     std::optional<days::Similarity> cutscene;   // its settings' `cutscene_frame`
+    days::MapFrame frame;                       // the map's place in the room while not scaled (frame_of)
+    bool framed = false;                        // made in that frame (the maps not scaled), the room's own places
 };
 
 constexpr std::array<unsigned, 3> kListAt{0xa0, 0xa4, 0xa8}; // the lists (resolved: references)
@@ -507,6 +531,8 @@ bool stops(std::uint16_t key, int who)
 
 namespace {
 std::map<std::string, std::map<std::size_t, std::shared_ptr<const days::RoomMove>>> made_fits; // by world, member
+// ... the maps framed: each room's heights alone put on its map's floor
+std::map<std::string, std::map<std::size_t, std::shared_ptr<const days::RoomMove>>> made_framed_fits;
 
 // The room's grounds (its own frame) and the map's (the triangles of `source` named a ground that stop someone)
 days::GroundTriangles room_grounds(const days::RoomCollision &c)
@@ -615,11 +641,12 @@ bool floor_kind(std::uint16_t key)
     return (key & kFloorKind) != 0;
 }
 
-std::map<std::size_t, std::shared_ptr<const days::RoomMove>> fits(const std::string &code)
+std::map<std::size_t, std::shared_ptr<const days::RoomMove>> fits(const std::string &code, bool framed)
 {
     std::lock_guard<std::mutex> hold(lock);
-    const auto found = made_fits.find(code);
-    return found == made_fits.end() ? std::map<std::size_t, std::shared_ptr<const days::RoomMove>>{} : found->second;
+    const auto &made = framed ? made_framed_fits : made_fits;
+    const auto found = made.find(code);
+    return found == made.end() ? std::map<std::size_t, std::shared_ptr<const days::RoomMove>>{} : found->second;
 }
 
 std::optional<days::Similarity> cutscene_frame(const std::string &map)
@@ -633,6 +660,15 @@ std::optional<days::Similarity> cutscene_frame(const std::string &map)
         if (room.move != nullptr && !room.move->identity())
             return room.move->fit();
     }
+    return std::nullopt;
+}
+
+std::optional<days::MapFrame> map_frame(const std::string &map)
+{
+    std::lock_guard<std::mutex> hold(lock);
+    for (const auto &[name, room] : rooms)
+        if (room.map == map)
+            return room.frame;
     return std::nullopt;
 }
 
@@ -659,12 +695,14 @@ std::shared_ptr<const days::RoomMove> held_move(std::uint32_t world)
     if (rooms.empty())
         return nullptr;
     const Held *h = find_held(model);
-    return h->room == nullptr || h->room->move == nullptr || h->room->move->identity() ? nullptr : h->room->move;
+    return h->room == nullptr || h->room->move == nullptr || (h->room->move->identity() && !h->room->move->grounded())
+               ? nullptr
+               : h->room->move;
 }
 
 std::map<std::size_t, std::vector<unsigned char>>
 replacements(const std::string &code, std::size_t members,
-             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked)
+             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked, bool framed)
 {
     std::map<std::size_t, std::vector<unsigned char>> out;
     for (std::size_t m = 1; m < members; ++m) {
@@ -691,31 +729,51 @@ replacements(const std::string &code, std::size_t members,
             std::string why, report;
             if (!days::parse_collision(unpacked(m), &original, &why))
                 throw std::runtime_error("the game's collision #" + std::to_string(m) + " cannot be read: " + why);
-            // the game's exits, walls that open and markers where they stand on the map
             days::CollisionRules rules;
             rules.keep_faces = kept_faces(original, s.keeps);
-            const days::CollisionSource source = source_of(data, s, rules, report);
-            auto move = std::make_shared<days::RoomMove>(s.fit, s.pins);
-            move->set_grounds(room_grounds(original), map_grounds(source));
-            move->set_places(s.places);
-            move->set_growths(s.growths);
-            days::transform_collision(&original, *move);
+            std::shared_ptr<days::RoomMove> move;
+            days::CollisionSource source;
+            const days::MapFrame frame = frame_of(s);
+            if (framed) {
+                // the map put in the room by its frame (its `name`d exit walls with it): the room's places where Days
+                // has them on its floor plan, each at its height over the room's ground over the map's ground under it
+                // (a map's levels need not stand at Days's: tt07's upper level 0.56 under Days's, its lower 0.6 over)
+                source = source_of(data, s, rules, report);
+                for (auto &t : source.triangles)
+                    for (auto &c : t) {
+                        const auto p = frame.apply({c[0], c[1], c[2]});
+                        c = {static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
+                    }
+                move = std::make_shared<days::RoomMove>(days::Similarity{}, std::vector<days::Pin>{});
+                move->set_grounds(room_grounds(original), map_grounds(source));
+                days::transform_collision(&original, *move);
+            } else {
+                // the game's exits, walls that open and markers where they stand on the map
+                source = source_of(data, s, rules, report);
+                move = std::make_shared<days::RoomMove>(s.fit, s.pins);
+                move->set_grounds(room_grounds(original), map_grounds(source));
+                move->set_places(s.places);
+                move->set_growths(s.growths);
+                days::transform_collision(&original, *move);
+            }
             days::CollisionReport built;
             if (!days::build_collision(source, original, rules, &made, &built, &why))
                 throw std::runtime_error(why);
             out[m] = days::write_collision(made);
             {
-                const std::string name = "wd_" + code + " #" + std::to_string(m);
+                const std::string name = "wd_" + code + " #" + std::to_string(m) + (framed ? " (framed)" : "");
                 Room room = make_room(name, out[m], built, source);
                 room.move = move;
                 room.map = s.map;
+                room.frame = frame;
+                room.framed = framed;
                 if (s.cutscene_framed)
                     room.cutscene = s.cutscene;
                 std::lock_guard<std::mutex> hold(lock);
                 held.clear(); // (its Room's address may move)
                 rooms[name] = std::move(room);
-                if (!move->identity())
-                    made_fits[code][m] = move;
+                if (!move->identity() || move->grounded())
+                    (framed ? made_framed_fits : made_fits)[code][m] = move;
             }
             khdays_log("kh2 collision: wd_%s #%zu made from %s (%s): %zu grounds, %zu walls, %zu ceilings, %zu "
                        "bytes",

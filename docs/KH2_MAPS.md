@@ -246,6 +246,30 @@ is served is chosen when the game starts reading it (`khdays_kh2_maps_wanted`), 
 made room. A change therefore applies from the next area. Multiplayer is off for now; maps shared by every copy of
 a room are for later.
 
+Enhancements > KH2 scaled maps (experimental) (`[enhancements] kh2_scaled_maps`, off by default) chooses how a map
+stands in its room. On, the map keeps KH2's scale and the room is moved onto it: its fit, pins, `place` and `grow`
+lines move every place the game puts there, and the room record's heights move with it (docs/KH2_MAP_ROOMS.md). Off
+(framed), the map is put in Days's room instead, by the room's frame -- its collision settings' `map_frame <sx> <sy>
+<sz> <yaw> <pitch> <roll> <x> <y> <z>` (`days::MapFrame`: each axis scaled, turned about z, x then y, moved; the
+room's units and degrees), else its `cutscene_frame` undone (the frame cutscenes already drew it by), else its fit
+undone. The map is drawn by that frame (`kh2_map.cpp` begin: its pieces and its own effects with it, as they are
+drawn through the map's matrix), its lights and the feet's rays find the map through `room_world` (the map's place,
+frame and all), and its collision (ID_ and CH_, its shown groups, `move_group`, `drop`, `name`d walls) is built
+moved by the frame over Days's own collision, which stays as it is: Days's exits, `col_wall`s and markers where Days
+has them. The room's places keep Days's floor plan; each one's height over Days's ground is put over the map's ground
+under it (a `RoomMove` with no fit and no pins but both rooms' grounds: `RoomMove::grounded`), because one frame
+cannot put every level at Days's height (tt07's upper level stands 0.56 under Days's, its lower 0.6 over: its
+arrival points would stand under the floor). The room record's heights do not move. The world's archive is made
+three times for this (scaled, framed and without the maps: `khdays_rooms_merge`'s `kh2_maps` 1, 2, 0), one layout,
+and the choice latched with the rest (`khdays_kh2_maps_scaled`).
+
+With the frames of 2026-11-30 (each room's cutscene frame), a check of every place every mission puts in rooms 0 to
+11 (a scratch tool on the studio's `collect_room_places`) found the map's floor within 0.05 of Days's at the median
+in every room but room 8 (tt13's forest: 0.3, its ground Days's own shape nowhere) and room 2 (0.14 under), Days's
+exits reachable from their arrival points (the walls crossing them: room 9's `gate19` fence, room 6's shutter
+`col_wall`, room 4's wall of surface 0x22, which stops enemies alone), and one place off every map floor: mission
+153's start in room 6, 1.1 past tt08's floor (to fit by hand: the studio's Map fit).
+
 ## The map's parts
 
 A map is a BAR. Entries by type (`kEntry...` in `kh2_map.h`):

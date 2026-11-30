@@ -60,7 +60,8 @@ void khdays_kh2_mark(void);
 namespace khdays::kh2_placements {
 // Room `room` of world `code` (wd_<code>) is drawn as a map: its places moved by `move` (the world's merge,
 // rooms/added.cpp, from its collision settings: its fit and pins, its grounds).
-void fit_room(const std::string &code, int room, std::shared_ptr<const khdays::assets::days::RoomMove> move);
+void fit_room(const std::string &code, int room, std::shared_ptr<const khdays::assets::days::RoomMove> move,
+              bool framed = false);
 } // namespace khdays::kh2_placements
 #endif
 

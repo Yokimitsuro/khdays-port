@@ -1,5 +1,6 @@
 #include "core/rooms/kh2_room_move.h"
 
+#include "khdays/assets/kh2_effect.h"
 #include "khdays/assets/kh2_map.h"
 #include "khdays/assets/kh2_room.h"
 
@@ -341,6 +342,24 @@ bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std:
             std::string v;
             words >> v;
             out->groups = std::strtoull(v.c_str(), nullptr, 16);
+        } else if (word == "cutscene_frame") {
+            double s = 0, t = 0, x = 0, y = 0, z = 0;
+            if (words >> s >> t >> x >> y >> z && s > 0) {
+                out->has_cutscene = true;
+                out->cutscene.scale = s;
+                out->cutscene.turn = t * kPi / 180.0;
+                out->cutscene.shift = {x, y, z};
+            }
+        } else if (word == "map_frame") {
+            std::string rest;
+            std::getline(words, rest);
+            if (khdays::assets::days::parse_map_frame(rest, &out->frame)) {
+                out->has_frame = true;
+            } else if (why != nullptr) {
+                *why = "line " + std::to_string(number) +
+                       ": write `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> <z>`, the scales above 0";
+                return false;
+            }
         } else if (word == "fit") {
             double s = 0, t = 0, x = 0, y = 0, z = 0;
             if (words >> s >> t >> x >> y >> z && s > 0) {
@@ -453,6 +472,75 @@ bool write_kh2_room_pins(const Kh2RoomSettings& s, const std::vector<Pin>& pins,
     return true;
 }
 
+khdays::assets::days::MapFrame kh2_room_frame(const Kh2RoomSettings& s) {
+    if (s.has_frame)
+        return s.frame;
+    return khdays::assets::days::MapFrame::undoing(s.has_cutscene ? s.cutscene : s.fit);
+}
+
+std::string kh2_room_settings_with_frame(const Kh2RoomSettings& s, const khdays::assets::days::MapFrame& frame) {
+    const std::string line = khdays::assets::days::map_frame_line(frame);
+    const auto first = [](const std::string& l) {
+        std::istringstream words(l.substr(0, l.find('#')));
+        std::string word;
+        words >> word;
+        return word;
+    };
+    bool has = false;
+    for (const std::string& l : s.lines)
+        has = has || first(l) == "map_frame";
+    // with none: after `cutscene_frame`, else after `fit`, else at the end
+    std::string after = "";
+    for (const std::string& l : s.lines)
+        if (first(l) == "cutscene_frame")
+            after = "cutscene_frame";
+    if (after.empty())
+        for (const std::string& l : s.lines)
+            if (first(l) == "fit")
+                after = "fit";
+    const std::string note =
+        "# map_frame (the studio's Map fit): the map's place in the room while the port's KH2 scaled maps are off --\n"
+        "# its scale on x, y and z, its turn about y, x and z (degrees), and where it stands (docs/KH2_MAP_ROOMS.md).\n";
+    std::string out;
+    bool placed = false;
+    for (const std::string& l : s.lines) {
+        if (first(l) == "map_frame") {
+            out += line + "\n";
+            placed = true;
+            continue;
+        }
+        out += l + "\n";
+        if (!has && !placed && !after.empty() && first(l) == after) {
+            out += note + line + "\n";
+            placed = true;
+        }
+    }
+    if (!placed)
+        out += note + line + "\n";
+    return out;
+}
+
+bool write_kh2_room_frame(const Kh2RoomSettings& s, const khdays::assets::days::MapFrame& frame, std::string* why) {
+    std::error_code ec;
+    if (s.file.empty()) {
+        if (why != nullptr)
+            *why = "the room has no KH2 settings to hold its frame: add its collision.kh2map.txt first";
+        return false;
+    }
+    fs::copy_file(s.file, fs::path(s.file).concat(".bak"), fs::copy_options::overwrite_existing, ec);
+    std::ofstream o(s.file, std::ios::binary);
+    const std::string text = kh2_room_settings_with_frame(s, frame);
+    o.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!o) {
+        if (why != nullptr) {
+            const auto name = s.file.u8string();
+            *why = "could not write " + std::string(name.begin(), name.end()) + ": is it open in another program?";
+        }
+        return false;
+    }
+    return true;
+}
+
 bool kh2_map_geometry(const std::vector<std::uint8_t>& data, std::uint64_t groups, Kh2MapGeometry* out,
                       std::string* why) {
     *out = {};
@@ -478,6 +566,14 @@ bool kh2_map_geometry(const std::vector<std::uint8_t>& data, std::uint64_t group
                 out->walls.push_back(t);
             else if (m.rfind("ceiling", 0) == 0)
                 out->ceilings.push_back(t);
+        }
+        // its effects' places: each element's translate (KH2's centimetres, the map's (x, -y, -z), as kh2_map.cpp)
+        if (file.pax) {
+            const auto& pax = file.entries[*file.pax];
+            if (pax.offset + pax.size <= data.size())
+                for (const kh2::EffectElement& el : kh2::read_effect_elements(data.data() + pax.offset, pax.size))
+                    out->effects.push_back({el.translate[0] * kDaysPerKh2, -el.translate[1] * kDaysPerKh2,
+                                            -el.translate[2] * kDaysPerKh2});
         }
     } catch (const std::exception& e) {
         if (why != nullptr)

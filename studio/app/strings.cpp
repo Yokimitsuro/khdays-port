@@ -3969,6 +3969,92 @@ constexpr Row rows[] =
           "Teile der Karte (BOB)",
           "Pezzi della mappa (BOB)",
           "Piezas del mapa (BOB)"}},
+        {S::fit_open,
+         {"Fit the map...", "Ajuster la carte...", "Karte anpassen...", "Adatta la mappa...", "Ajustar el mapa..."}},
+        {S::fit_title,
+         {"Map fit", "Ajustement de la carte", "Kartenanpassung", "Adattamento della mappa", "Ajuste del mapa"}},
+        {S::fit_note,
+         {"The KH2 map put in Days' room by its frame, as the port draws it and collides with it while KH2 scaled maps "
+          "is off. Days' places stay where Days has them, at their height over the map's floor.",
+          "La carte de KH2 placée dans la salle de Days par son cadre, comme le port l'affiche et la parcourt quand les "
+          "cartes de KH2 à l'échelle sont désactivées. Les lieux de Days restent où Days les met, à leur hauteur "
+          "au-dessus du sol de la carte.",
+          "Die Karte aus KH2 durch ihren Rahmen in den Raum von Days gesetzt, wie der Port sie zeichnet und mit ihr "
+          "kollidiert, solange KH2-Karten im Maßstab aus sind. Die Orte von Days bleiben, wo Days sie hat, in ihrer "
+          "Höhe über dem Boden der Karte.",
+          "La mappa di KH2 messa nella stanza di Days dalla sua cornice, come il port la disegna e la percorre quando "
+          "le mappe di KH2 in scala sono disattivate. I luoghi di Days restano dove Days li mette, alla loro altezza "
+          "sul pavimento della mappa.",
+          "El mapa de KH2 puesto en la sala de Days por su marco, como el port lo dibuja y lo recorre mientras los "
+          "mapas de KH2 a escala están desactivados. Los lugares de Days quedan donde Days los pone, a su altura "
+          "sobre el suelo del mapa."}},
+        {S::fit_scale,
+         {"Scale (x y z)", "Échelle (x y z)", "Maßstab (x y z)", "Scala (x y z)", "Escala (x y z)"}},
+        {S::fit_uniform,
+         {"Same on every axis", "Identique sur chaque axe", "Gleich auf jeder Achse", "Uguale su ogni asse",
+          "Igual en cada eje"}},
+        {S::fit_turn,
+         {"Turn (yaw pitch roll, degrees)", "Rotation (lacet tangage roulis, degrés)",
+          "Drehung (Gieren Nicken Rollen, Grad)", "Rotazione (imbardata beccheggio rollio, gradi)",
+          "Giro (guiñada cabeceo alabeo, grados)"}},
+        {S::fit_place,
+         {"Position (x y z)", "Position (x y z)", "Position (x y z)", "Posizione (x y z)", "Posición (x y z)"}},
+        {S::fit_from_cutscene,
+         {"From the cutscene frame", "Depuis le cadre des cinématiques", "Aus dem Rahmen der Zwischensequenzen",
+          "Dalla cornice delle scene", "Desde el marco de las escenas"}},
+        {S::fit_revert, {"Revert", "Rétablir", "Zurücksetzen", "Ripristina", "Revertir"}},
+        {S::fit_save,
+         {"Save the frame", "Enregistrer le cadre", "Rahmen speichern", "Salva la cornice", "Guardar el marco"}},
+        {S::fit_saved,
+         {"The frame written to {0} (the game takes it when the world is loaded again)",
+          "Cadre écrit dans {0} (le jeu le prend au prochain chargement du monde)",
+          "Rahmen in {0} geschrieben (das Spiel nimmt ihn, wenn die Welt neu geladen wird)",
+          "Cornice scritta in {0} (il gioco la prende quando il mondo viene ricaricato)",
+          "Marco escrito en {0} (el juego lo toma al volver a cargar el mundo)"}},
+        {S::fit_view, {"View", "Vue", "Ansicht", "Vista", "Vista"}},
+        {S::fit_view_3d, {"3D", "3D", "3D", "3D", "3D"}},
+        {S::fit_view_top, {"Top", "Dessus", "Oben", "Sopra", "Arriba"}},
+        {S::fit_view_bottom, {"Bottom", "Dessous", "Unten", "Sotto", "Abajo"}},
+        {S::fit_view_front, {"Front", "Face", "Vorne", "Fronte", "Frente"}},
+        {S::fit_view_back, {"Back", "Arrière", "Hinten", "Retro", "Detrás"}},
+        {S::fit_view_left, {"Left", "Gauche", "Links", "Sinistra", "Izquierda"}},
+        {S::fit_view_right, {"Right", "Droite", "Rechts", "Destra", "Derecha"}},
+        {S::fit_view_plan,
+         {"Plan (floors and walls)", "Plan (sols et murs)", "Grundriss (Böden und Wände)", "Pianta (pavimenti e muri)",
+          "Plano (suelos y paredes)"}},
+        {S::fit_show_days, {"Days' room", "Salle de Days", "Raum von Days", "Stanza di Days", "Sala de Days"}},
+        {S::fit_show_kh2, {"KH2 map", "Carte de KH2", "Karte aus KH2", "Mappa di KH2", "Mapa de KH2"}},
+        {S::fit_show_kh2_collision,
+         {"KH2 collision", "Collisions de KH2", "Kollision aus KH2", "Collisioni di KH2", "Colisiones de KH2"}},
+        {S::fit_show_days_collision,
+         {"Days' collision", "Collisions de Days", "Kollision von Days", "Collisioni di Days", "Colisiones de Days"}},
+        {S::fit_show_pieces,
+         {"Map pieces (BOB)", "Pièces de la carte (BOB)", "Teile der Karte (BOB)", "Pezzi della mappa (BOB)",
+          "Piezas del mapa (BOB)"}},
+        {S::fit_show_effects,
+         {"Map effects (PAX)", "Effets de la carte (PAX)", "Effekte der Karte (PAX)", "Effetti della mappa (PAX)",
+          "Efectos del mapa (PAX)"}},
+        {S::fit_show_places,
+         {"Places", "Lieux", "Orte", "Luoghi", "Lugares"}},
+        {S::fit_opacity,
+         {"Map opacity", "Opacité de la carte", "Deckkraft der Karte", "Opacità della mappa", "Opacidad del mapa"}},
+        {S::fit_floor,
+         {"Map floor against Days': median {0}, 90% within {1}",
+          "Sol de la carte contre celui de Days : médiane {0}, 90 % à moins de {1}",
+          "Boden der Karte gegen den von Days: Median {0}, 90 % innerhalb {1}",
+          "Pavimento della mappa contro quello di Days: mediana {0}, 90% entro {1}",
+          "Suelo del mapa contra el de Days: mediana {0}, 90 % dentro de {1}"}},
+        {S::fit_controls,
+         {"3D: right drag turns, middle drag or W A S D Q E moves, the wheel zooms. Flat views: right or middle drag "
+          "moves, the wheel zooms.",
+          "3D : glisser à droite tourne, glisser au milieu ou W A S D Q E déplace, la molette zoome. Vues à plat : "
+          "glisser à droite ou au milieu déplace, la molette zoome.",
+          "3D: Ziehen mit rechts dreht, mit der Mitte oder W A S D Q E verschiebt, das Rad zoomt. Flache Ansichten: "
+          "Ziehen mit rechts oder der Mitte verschiebt, das Rad zoomt.",
+          "3D: trascinare a destra ruota, al centro o W A S D Q E sposta, la rotella ingrandisce. Viste piatte: "
+          "trascinare a destra o al centro sposta, la rotella ingrandisce.",
+          "3D: arrastrar con el derecho gira, con el central o W A S D Q E mueve, la rueda acerca. Vistas planas: "
+          "arrastrar con el derecho o el central mueve, la rueda acerca."}},
 };
 static_assert(sizeof(rows) / sizeof(rows[0]) == static_cast<std::size_t>(S::count), "one row per word");
 constexpr bool rows_in_order() {

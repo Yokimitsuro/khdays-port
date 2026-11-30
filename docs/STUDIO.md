@@ -307,6 +307,23 @@ khdays-studio --port <port folder> --room-pins tt 1 [find]
                                                  a search printed, nothing written
 ```
 
+### Map fit
+
+For a room drawn as a KH2 map, Room places' **Fit the map...** opens the Map fit: the map put in Days's room by the
+frame the port puts it there by while its KH2 scaled maps are off (docs/KH2_MAPS.md, "On and off"), Days's room
+under it. Its scale on each axis (or one for all), its turn (yaw, pitch, roll in degrees) and its position are
+dragged or typed; everything of the map follows at once -- its model (from the HD pack, as Room places makes it),
+its pieces (BOB) where it places them, its effects' places (its PAX's elements, magenta), its collision -- over Days's
+room models, Days's collision (its walls red, its gates orange) and the missions' places (Days's own, in their
+colours). The view is 3D (the orbit camera), one of six straight views without perspective (top, bottom, front, back,
+left, right), or the plan: a flat top view of the map's floors shaded by height, its walls dark and Days's walls and
+gates over them, as fits have been checked by hand. The panel says how far the map's floor lies from Days's under
+the frame (median and 90th percentile over Days's grounds). **From the cutscene frame** starts from the room's
+cutscene frame undone; **Save the frame** writes `map_frame` into the room's collision settings where they were read
+(a `.bak` of the old beside it; the line replaced, else put after `cutscene_frame`). The game takes it when the world
+is loaded again (its archive is made as the port starts); copy the line into `tools/hd/kh2_models` too, or the HD
+tool puts the old settings back.
+
 ## Missions
 
 A mission is changed in place (`core/missions/mission_edit.h`): a step's

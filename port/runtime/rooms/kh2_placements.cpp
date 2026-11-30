@@ -43,7 +43,8 @@ constexpr int kSlots = 8;  // gEntityMgr's model groups
 
 std::mutex lock;
 using Move = std::shared_ptr<const days::RoomMove>;
-std::map<std::string, std::map<int, Move>> fits; // by world code, room index
+std::map<std::string, std::map<int, Move>> fits;        // by world code, room index
+std::map<std::string, std::map<int, Move>> framed_fits; // ... the maps framed: each room's heights alone
 int world_held = -1;
 
 constexpr int kBattleOverlay = 22; // ov022: the players' actors
@@ -120,15 +121,19 @@ Move table_fit(int room, int world)
 {
     if (room < 0)
         return nullptr;
+    // (the maps scaled: the room's places moved onto the map; framed: each map put in its room, the places' heights
+    // alone put on its floor)
     if (world < 0 ? !khdays_kh2_maps_live() : !khdays_kh2_maps_wanted())
         return nullptr;
+    const bool scaled = world < 0 ? khdays_kh2_maps_scaled() != 0 : khdays_kh2_maps_scaled_wanted() != 0;
     if (world < 0)
         world = world_held;
     if (world < 0 || world >= static_cast<int>(std::size(kWorlds)))
         return nullptr;
     std::lock_guard<std::mutex> hold(lock);
-    const auto w = fits.find(kWorlds[world]);
-    if (w == fits.end())
+    const auto &table = scaled ? fits : framed_fits;
+    const auto w = table.find(kWorlds[world]);
+    if (w == table.end())
         return nullptr;
     const auto r = w->second.find(room);
     return r == w->second.end() ? nullptr : r->second;
@@ -296,10 +301,10 @@ std::array<int, 3> task_lengths(const unsigned char *args, int slots)
 
 } // namespace
 
-void fit_room(const std::string &code, int room, std::shared_ptr<const days::RoomMove> move)
+void fit_room(const std::string &code, int room, std::shared_ptr<const days::RoomMove> move, bool framed)
 {
     std::lock_guard<std::mutex> hold(lock);
-    fits[code][room] = std::move(move);
+    (framed ? framed_fits : fits)[code][room] = std::move(move);
 }
 
 } // namespace khdays::kh2_placements

@@ -105,6 +105,25 @@ struct GroupMove {
 // The words after `move_group` (group, from, to, turn in degrees); false when one is missing or the group is not 0-63.
 bool parse_group_move(const std::string& words, GroupMove* out);
 
+// A map's place in a Days room (`map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>`, the room's units and
+// degrees): a point of the map (the room's units, the map at KH2's 0.01) taken into the room as
+// p' = shift + Ry(yaw) Rx(pitch) Rz(roll) (scale * p), Ry as Similarity's turn. What the maps are drawn and collide by
+// when they are not scaled (docs/KH2_MAP_ROOMS.md); a room without one takes its cutscene frame undone.
+struct MapFrame {
+    std::array<double, 3> scale{1.0, 1.0, 1.0};
+    std::array<double, 3> turn{};  // yaw, pitch, roll in degrees
+    std::array<double, 3> shift{};
+    // rows x, y, z of the 3x4 matrix: the axes' three columns, then the shift
+    std::array<double, 12> matrix() const;
+    std::array<double, 3> apply(const std::array<double, 3>& p) const;
+    // the map put back in a room's frame by the room's fit onto it (that fit undone)
+    static MapFrame undoing(const Similarity& f);
+};
+// The words after `map_frame`; false when one is missing or a scale is not above 0.
+bool parse_map_frame(const std::string& words, MapFrame* out);
+// The settings line for `f` (`map_frame ...`, enough digits to read back the same frame).
+std::string map_frame_line(const MapFrame& f);
+
 // `c`'s faces (corners, bounds, planes) and markers (places, facings) moved by `f` (20.12 in, 20.12 out).
 void transform_collision(RoomCollision* c, const Similarity& f);
 
@@ -159,6 +178,11 @@ public:
     }
     bool identity() const {
         return fit_.identity() && pins_.empty();
+    }
+    // the room's grounds and the map's given: heights kept over the ground even where the plan moves nothing (the maps
+    // framed, the room's places put on the map's floor under them)
+    bool grounded() const {
+        return !room_grounds_.empty() && !map_grounds_.empty();
     }
 
     // (x, z) onto the map's floor plan

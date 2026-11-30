@@ -33,8 +33,16 @@ struct Kh2RoomSettings {
     std::vector<khdays::assets::days::Placed> places;  // `place <x> <y> <z> <map x> <map y> <map z>`: put by hand
     std::vector<khdays::assets::days::Grown> growths;  // `grow <x> <y> <z> <factor>`: lengths grown by hand
     std::vector<std::array<double, 4>> drops;          // `drop <x0> <z0> <x1> <z1>`: the map's faces left out
-    std::vector<std::string> lines;                    // every line as read, the pins' too
+    bool has_cutscene = false;                         // `cutscene_frame`: the map's frame in cutscenes (turn radians)
+    Similarity cutscene;
+    bool has_frame = false;  // `map_frame`: the map's place in the room while the port's maps are not scaled
+    khdays::assets::days::MapFrame frame;
+    std::vector<std::string> lines;  // every line as read, the pins' too
 };
+
+// The map's place in the room while the port's KH2 scaled maps are off: `map_frame`, else `cutscene_frame` undone, else
+// `fit` undone (port/runtime/rooms/kh2_collision.cpp frame_of)
+khdays::assets::days::MapFrame kh2_room_frame(const Kh2RoomSettings& s);
 
 // A file at `relative` in the first of `mods` holding it (the port's order); empty when none does.
 std::filesystem::path find_in_mods(const std::vector<Mod>& mods, const std::string& relative);
@@ -53,11 +61,18 @@ bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std:
 std::string kh2_room_settings_with_pins(const Kh2RoomSettings& s, const std::vector<Pin>& pins);
 // Written into `s.file` (a backup beside it, `.bak`, of what was there); false with the reason.
 bool write_kh2_room_pins(const Kh2RoomSettings& s, const std::vector<Pin>& pins, std::string* why);
+// The settings' text with its `map_frame` made `frame`: the old line replaced where it was, else put (with a comment)
+// after `cutscene_frame`, else after `fit`, else at the end; every other line as it was.
+std::string kh2_room_settings_with_frame(const Kh2RoomSettings& s, const khdays::assets::days::MapFrame& frame);
+// Written into `s.file` as write_kh2_room_pins writes.
+bool write_kh2_room_frame(const Kh2RoomSettings& s, const khdays::assets::days::MapFrame& frame, std::string* why);
 
 // The map's ID_ faces of the groups shown, in the room's units (KH2's x 0.01), as the port classes them
 // (kh2::days_collision_material): grounds, walls (stopping the player), ceilings.
 struct Kh2MapGeometry {
     std::vector<std::array<std::array<float, 3>, 3>> grounds, walls, ceilings;
+    // its own effects' places (its PAX's elements, the room's units: as port/runtime/rooms/kh2_map.cpp places them)
+    std::vector<std::array<float, 3>> effects;
 };
 bool load_kh2_map_geometry(const std::vector<Mod>& mods, const std::string& map, std::uint64_t groups,
                            Kh2MapGeometry* out, std::string* why);

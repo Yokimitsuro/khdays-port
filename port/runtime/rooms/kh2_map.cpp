@@ -1057,15 +1057,24 @@ int color_index_at(const Map &map, const std::array<float, 3> &p)
 
 } // namespace
 
+Mat affine_inverse(const Mat &m);
+
 bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, std::array<float, 3> &hit)
 {
     const unsigned now = khdays_link_frame();
     if (lit_map == nullptr || lit_map->ik_faces.empty() || map_frame == 0 || now - map_frame > 1U)
         return false;
-    // the room's units (Days's world: the map's room model stands at its origin, unturned) in KH2's, the model's axes
-    const std::array<float, 3> a{from[0] / kDaysPerKh2, from[1] / kDaysPerKh2, from[2] / kDaysPerKh2};
-    const std::array<float, 3> d{(to[0] - from[0]) / kDaysPerKh2, (to[1] - from[1]) / kDaysPerKh2,
-                                 (to[2] - from[2]) / kDaysPerKh2};
+    // Days's world in the map's own units (as light(): the map's place undone, its frame too when it is drawn in the
+    // room's frame), then KH2's, the model's axes; the hit's fraction along the ray is the same in both
+    const Mat back = affine_inverse(room_world);
+    const auto point = [&](const std::array<float, 3> &p, float w) {
+        std::array<float, 3> q{};
+        for (std::size_t r = 0; r < 3; ++r)
+            q[r] = (back[r] * p[0] + back[4 + r] * p[1] + back[8 + r] * p[2] + w * back[12 + r]) / kDaysPerKh2;
+        return q;
+    };
+    const std::array<float, 3> a = point(from, 1.0F);
+    const std::array<float, 3> d = point({to[0] - from[0], to[1] - from[1], to[2] - from[2]}, 0.0F);
     float best = 2.0F;
     const float xs[2] = {a[0], a[0] + d[0]}, zs[2] = {a[2], a[2] + d[2]};
     std::vector<std::uint32_t> &seen = ik_seen;
@@ -1163,6 +1172,20 @@ Mat fit_matrix(const std::array<double, 5> &f)
     return m;
 }
 
+// A map's frame (its place in the room: days::MapFrame, rows of a 3x4) as a matrix of ours (column-major)
+Mat frame_matrix(const khdays::assets::days::MapFrame &f)
+{
+    const auto r = f.matrix();
+    Mat m{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        for (std::size_t j = 0; j < 3; ++j)
+            m[j * 4 + i] = static_cast<float>(r[4 * i + j]);
+        m[12 + i] = static_cast<float>(r[4 * i + 3]);
+    }
+    m[15] = 1.0F;
+    return m;
+}
+
 // The space the draw now going on places its position matrix in, into the world (models.cpp draw_space's): after
 // Flush the position started at camera x base, after FlushP at identity with camera and base in the projection, after
 // Gfx_ApplyBaseTransform at the model's place in the world
@@ -1248,28 +1271,28 @@ void begin(const char *file, u32 offset)
     khdays_g3d_matrices(position.data(), vector, projection.data());
     // (its kept shapes: moved onto the map from the room model's place as the game gave it, in gameplay alone)
     begun_game = position;
-    kept_moved = drawing != nullptr && !drawing->room_framed && khdays_kh2_cutscene() == 0;
+    const bool scaled = khdays_kh2_maps_scaled() != 0;
+    kept_moved = drawing != nullptr && !drawing->room_framed && khdays_kh2_cutscene() == 0 && scaled;
     // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone
     if (drawing != nullptr && drawing->room_framed) {
         position = mul(position, affine_inverse(fit_matrix(drawing->room_frame)));
-    } else if (drawing != nullptr && khdays_kh2_cutscene() == 0 && drawing->cutscene_told) {
+    } else if (drawing != nullptr && khdays_kh2_cutscene() == 0 && scaled && drawing->cutscene_told) {
         drawing->cutscene_told = false;
         khdays_log("kh2 map: %s drawn in the gameplay frame again", drawing->file.c_str());
-    } else if (drawing != nullptr && khdays_kh2_cutscene() != 0) {
-        // a cutscene: its places are the room's own (not moved), so the map is drawn in the room's frame, by its
-        // room's fit undone (its scale, turn and place alone: a map is not bent as the pins bend the room's places)
-        if (const auto frame = khdays::kh2_collision::cutscene_frame(drawing->file)) {
+    } else if (drawing != nullptr && (khdays_kh2_cutscene() != 0 || !scaled)) {
+        // a cutscene, or the maps not scaled: the places are the room's own (not moved), so the map is drawn in the
+        // room's frame, put there by its frame (`map_frame`, else the room's cutscene frame undone: a map is not bent
+        // as the pins bend the room's places)
+        if (const auto frame = khdays::kh2_collision::map_frame(drawing->file)) {
             const auto &f = *frame;
             if (!drawing->cutscene_told) {
                 drawing->cutscene_told = true;
-                khdays_log("kh2 map: %s drawn in a cutscene's frame: scale %.6f turn %.4f degrees at %.4f %.4f %.4f "
-                           "undone",
-                           drawing->file.c_str(), f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0],
-                           f.shift[1], f.shift[2]);
+                khdays_log("kh2 map: %s drawn in its room's frame (%s): scale %.6f %.6f %.6f, turned %.4f %.4f %.4f "
+                           "degrees, at %.4f %.4f %.4f",
+                           drawing->file.c_str(), scaled ? "a cutscene" : "the maps framed", f.scale[0], f.scale[1],
+                           f.scale[2], f.turn[0], f.turn[1], f.turn[2], f.shift[0], f.shift[1], f.shift[2]);
             }
-            const std::array<double, 5> fit{f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0], f.shift[1],
-                                            f.shift[2]};
-            position = mul(position, affine_inverse(fit_matrix(fit)));
+            position = mul(position, frame_matrix(f));
         }
     }
     begun_world = mul(draw_to_world(), position);

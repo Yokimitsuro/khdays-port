@@ -475,6 +475,70 @@ bool parse_group_move(const std::string& words, GroupMove* out) {
     return true;
 }
 
+std::array<double, 12> MapFrame::matrix() const {
+    constexpr double kDegrees = 3.14159265358979323846 / 180.0;
+    const double cy = std::cos(turn[0] * kDegrees), sy = std::sin(turn[0] * kDegrees);
+    const double cp = std::cos(turn[1] * kDegrees), sp = std::sin(turn[1] * kDegrees);
+    const double cr = std::cos(turn[2] * kDegrees), sr = std::sin(turn[2] * kDegrees);
+    // Ry (x' = c x + s z, z' = -s x + c z), Rx (y' = c y - s z, z' = s y + c z), Rz (x' = c x - s y, y' = s x + c y)
+    const double ry[3][3] = {{cy, 0, sy}, {0, 1, 0}, {-sy, 0, cy}};
+    const double rx[3][3] = {{1, 0, 0}, {0, cp, -sp}, {0, sp, cp}};
+    const double rz[3][3] = {{cr, -sr, 0}, {sr, cr, 0}, {0, 0, 1}};
+    double yx[3][3]{}, r[3][3]{};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            for (int k = 0; k < 3; ++k)
+                yx[i][j] += ry[i][k] * rx[k][j];
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            for (int k = 0; k < 3; ++k)
+                r[i][j] += yx[i][k] * rz[k][j];
+    std::array<double, 12> m{};
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j)
+            m[static_cast<std::size_t>(4 * i + j)] = r[i][j] * scale[static_cast<std::size_t>(j)];
+        m[static_cast<std::size_t>(4 * i + 3)] = shift[static_cast<std::size_t>(i)];
+    }
+    return m;
+}
+
+std::array<double, 3> MapFrame::apply(const std::array<double, 3>& p) const {
+    const auto m = matrix();
+    std::array<double, 3> out{};
+    for (std::size_t i = 0; i < 3; ++i)
+        out[i] = m[4 * i] * p[0] + m[4 * i + 1] * p[1] + m[4 * i + 2] * p[2] + m[4 * i + 3];
+    return out;
+}
+
+MapFrame MapFrame::undoing(const Similarity& f) {
+    // p = Ry(-turn) (p' - shift) / scale
+    MapFrame m;
+    const double s = f.scale > 0.0 ? f.scale : 1.0;
+    m.scale = {1.0 / s, 1.0 / s, 1.0 / s};
+    m.turn = {-f.turn * 180.0 / 3.14159265358979323846, 0.0, 0.0};
+    const double c = std::cos(-f.turn), n = std::sin(-f.turn);
+    m.shift = {-(c * f.shift[0] + n * f.shift[2]) / s, -f.shift[1] / s, -(-n * f.shift[0] + c * f.shift[2]) / s};
+    return m;
+}
+
+bool parse_map_frame(const std::string& words, MapFrame* out) {
+    std::istringstream in(words);
+    MapFrame m;
+    if (!(in >> m.scale[0] >> m.scale[1] >> m.scale[2] >> m.turn[0] >> m.turn[1] >> m.turn[2] >> m.shift[0] >>
+          m.shift[1] >> m.shift[2]) ||
+        !(m.scale[0] > 0.0 && m.scale[1] > 0.0 && m.scale[2] > 0.0))
+        return false;
+    *out = m;
+    return true;
+}
+
+std::string map_frame_line(const MapFrame& f) {
+    char line[256];
+    std::snprintf(line, sizeof(line), "map_frame %.6f %.6f %.6f %.4f %.4f %.4f %.4f %.4f %.4f", f.scale[0], f.scale[1],
+                  f.scale[2], f.turn[0], f.turn[1], f.turn[2], f.shift[0], f.shift[1], f.shift[2]);
+    return line;
+}
+
 std::int32_t Similarity::apply_facing(std::int32_t facing) const {
     // a way (sin h, cos h) turned: (sin (h + turn), cos (h + turn))
     const double steps = turn / (2.0 * 3.14159265358979323846) * 65536.0;
@@ -786,7 +850,7 @@ std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p)
 }
 
 void transform_collision(RoomCollision* c, const RoomMove& m) {
-    if (c == nullptr || m.identity())
+    if (c == nullptr || (m.identity() && !m.grounded()))
         return;
     const auto fx = [](const std::array<double, 3>& p) {
         return std::array<std::int32_t, 3>{static_cast<std::int32_t>(std::lround(p[0] * 4096.0)),

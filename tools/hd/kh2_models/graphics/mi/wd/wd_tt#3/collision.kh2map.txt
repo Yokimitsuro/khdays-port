@@ -12,6 +12,9 @@ fit 1.072769 -0.141 0.0665 -0.0063 -0.1369
 # enlargement; the worst left 0.16 inside (2026-11-27). Edit by hand if a cutscene shows otherwise.
 # Its y puts the map's floor at or under the feet of every character standing in the game's cutscenes here.
 cutscene_frame 1.053738 -0.0691 0.2398 0.0145 -0.1033
+# map_frame (the studio's Map fit): the map's place in the room while the port's KH2 scaled maps are off --
+# its scale on x, y and z, its turn about y, x and z (degrees), and where it stands (docs/KH2_MAP_ROOMS.md).
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # Pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"), found as room 1's are (wd_tt#6/collision.kh2map.txt): Days's walls
 # after them a median 0.045 from tt02's (0.085 by the fit alone), 94% within 0.25.
 pin -6.40 -0.73 -7.156 -0.863
