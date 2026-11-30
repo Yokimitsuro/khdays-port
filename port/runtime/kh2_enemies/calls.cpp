@@ -111,6 +111,28 @@ Actor *self_of(ai::Machine &m, const ai::Value &arg)
     return a != nullptr ? a : running(m);
 }
 
+// What a call on an object acts on: the object, but the form a script turned one of Days's players into (1:242: KH2's
+// player is that object then).
+Object *acted_object(ai::Machine &m, const ai::Value &arg)
+{
+    Object *o = object_of(m, arg);
+    if (o == nullptr || o->actor() != nullptr || !is_player(o))
+        return o;
+    Actor *me = running(m);
+    Actor *form = me != nullptr && me->world != nullptr ? me->world->player_turned(*o) : nullptr;
+    return form != nullptr ? form : o;
+}
+
+// Its actor: none for one of Days's players himself, whom the world answers for (not the running actor).
+Actor *acted_on(ai::Machine &m, const ai::Value &arg)
+{
+    Object *o = acted_object(m, arg);
+    if (o != nullptr && o->actor() == nullptr && is_player(o))
+        return nullptr;
+    Actor *a = o != nullptr ? o->actor() : nullptr;
+    return a != nullptr ? a : running(m);
+}
+
 Vec3 xyz(const Vec &v)
 {
     return {v.v[0], v.v[1], v.v[2]};
@@ -353,32 +375,33 @@ void add_math(ai::Calls &calls)
     // 1:228 / 1:229 a table's record of 12 bytes: its first, its second word (FUN_140431030, FUN_140431070); 2:25 a
     // record's + 0x18 (FUN_140432b00)
     calls.set(1, 228, [](ai::Machine &m, std::span<ai::Value> a) {
-        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + 12u * a[1].bits)));
+        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + sheet::kValue * a[1].bits)));
     });
     calls.set(1, 229, [](ai::Machine &m, std::span<ai::Value> a) {
-        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + 12u * a[1].bits + 4u)));
+        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + sheet::kValue * a[1].bits + sheet::kMost)));
     });
     // 1:231 / 1:232 a record's third word, the health it does not go under (YS::SHEET's HP: Hp, MaxHp, MinHp;
     // trap_sheet_set_min_hp, trap_sheet_min_hp: FUN_140431190, FUN_1404310b0) -- the shell keeps Days's hits above it;
     // 1:233 its health set, kept between the two (trap_sheet_set_hp; FUN_140431140), and given to Days's enemy
     calls.set(1, 231, [](ai::Machine &m, std::span<ai::Value> a) {
-        m.memory().set_u32(a[0].bits + 12u * a[2].bits + 8u, a[1].bits);
+        m.memory().set_u32(a[0].bits + sheet::kValue * a[2].bits + sheet::kLeast, a[1].bits);
     });
     calls.set(1, 232, [](ai::Machine &m, std::span<ai::Value> a) {
-        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + 12u * a[1].bits + 8u)));
+        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + sheet::kValue * a[1].bits + sheet::kLeast)));
     });
     calls.set(1, 233, [](ai::Machine &m, std::span<ai::Value> a) {
-        const std::uint32_t at = a[0].bits + 12u * a[2].bits;
-        const std::int32_t least = std::int32_t(m.memory().u32(at + 8)), most = std::int32_t(m.memory().u32(at + 4));
+        const std::uint32_t at = a[0].bits + sheet::kValue * a[2].bits;
+        const std::int32_t least = std::int32_t(m.memory().u32(at + sheet::kLeast)),
+                           most = std::int32_t(m.memory().u32(at + sheet::kMost));
         const std::int32_t hp = std::max(least, std::min(std::int32_t(a[1].bits), most));
         m.memory().set_u32(at, std::uint32_t(hp));
-        const std::uint32_t owner = m.memory().u32(a[0].bits + 0x268);
+        const std::uint32_t owner = m.memory().u32(a[0].bits + sheet::kOwner);
         Object *o = a[2].bits == 0 ? Object::at(m.memory(), owner) : nullptr;
         if (Actor *x = o != nullptr ? o->actor() : nullptr; x != nullptr && x->world != nullptr)
             x->world->set_health(*x, hp);
     });
     calls.set(2, 25, [](ai::Machine &m, std::span<ai::Value> a) {
-        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + 0x18u)));
+        a[0] = ai::Value::of_int(std::int32_t(m.memory().u32(a[0].bits + attack_object::kAtkp)));
     });
     // 2:26 an attack's reflection taken as played (trap_attack_exec_reflect, the PS3 build's: its + 4's 0x40): its
     // owner then plays no reflect motion nor state of it (YS::PIERROT::_OVR_exec_reflect, shell/attacks.cpp's
@@ -520,7 +543,15 @@ void add_states(ai::Calls &calls)
             running(m)->world->player_thread(*on, m, t->id);
     });
     // 1:214 the thread attached to the actor stopped (trap_obj_hook_stop; FUN_14042cab0 -> FUN_1403d76d0 with none)
-    calls.set(1, 214, [](ai::Machine &m, std::span<ai::Value> a) { self_of(m, a[0])->attach_thread(m, 0); });
+    // -- a player's, the player's thread (1:112's)
+    calls.set(1, 214, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (Object *o = object_of(m, a[0]); o != nullptr && o->actor() == nullptr && is_player(o)) {
+            if (World *w = running(m)->world)
+                w->player_thread(*o, m, 0);
+            return;
+        }
+        self_of(m, a[0])->attach_thread(m, 0);
+    });
     // 1:5 a state table emptied: its 128 entries' ids 0 (FUN_1403ca790)
     calls.set(1, 5, [](ai::Machine &m, std::span<ai::Value> a) {
         for (std::uint32_t i = 0; i < 128; ++i)
@@ -636,6 +667,12 @@ void add_actor_fields(ai::Calls &calls)
                 v.v[i] = x->f(field::kPlace + 4 * i);
         a[0] = give_vec(m, "shared", v);
     });
+    // 1:38 its team (trap_obj_set_team): the Experiment's head and arms join the player's while its body catches what
+    // he flicks at it
+    calls.set(1, 38, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (Object *x = object_of(m, a[0]))
+            x->set_u32(field::kTeam, a[1].bits);
+    });
     // 1:39 its unit's argument n (trap_obj_unit_arg; FUN_1403b5df0: + 0x9f4 + 4 n): what the room's spawn gives each
     // object, or 1:218 sets; Days's waves give none: 0
     calls.set(1, 39, [](ai::Machine &m, std::span<ai::Value> a) {
@@ -669,6 +706,10 @@ void add_actor_fields(ai::Calls &calls)
     // 1:203 a spawn unit of KH2's room let go on (trap_unit_enable; FUN_140431000: its flags' bit 0 cleared): Days's
     // waves have no KH2 units -- nothing (the enemies a boss's unit would bring do not come)
     calls.set(1, 203, [](ai::Machine &, std::span<ai::Value>) {});
+    // 1:202 one held back (trap_unit_disable): nothing so; 1:197 what is left of KH2's area's spawn cost
+    // (trap_area_cost_rest): none, 0 -- Shan-Yu asks both only in KH2's own area (1:23, 1:24)
+    calls.set(1, 202, [](ai::Machine &, std::span<ai::Value>) {});
+    calls.set(1, 197, [](ai::Machine &, std::span<ai::Value> a) { a[0] = ai::Value::of_int(0); });
     // 1:64 this tick's travel (+ 0xa28), 1:62 the tick's before (+ 0xa38), each into the call's own vector
     // (FUN_14042f160, FUN_14042f060)
     const auto travel = [](std::uint32_t at, const char *call) {
@@ -725,7 +766,11 @@ void add_actor_fields(ai::Calls &calls)
         self_of(m, a[0])->set_bits(field::kFlags, 0x8000000u, true);
     });
     calls.set(1, 69, [](ai::Machine &m, std::span<ai::Value> a) {
-        a[0] = ai::Value::of_float(self_of(m, a[0])->f(0x19c));
+        World *w = running(m)->world;
+        if (Actor *x = acted_on(m, a[0]))
+            a[0] = ai::Value::of_float(x->f(0x19c));
+        else
+            a[0] = ai::Value::of_float(w != nullptr ? w->player_motion_time(*object_of(m, a[0])) : 0.0F);
     });
     // 1:84 an object's sheet (+ 0x5c0): a player's his own (World::player_sheet), not the running enemy's
     // (Sephiroth's Heartless Angel reads the player's health)
@@ -736,7 +781,7 @@ void add_actor_fields(ai::Calls &calls)
             a[0] = ai::Value::of_address(x->world->player_sheet(*o));
             return;
         }
-        a[0] = ai::Value::of_address(self_of(m, a[0])->u32(0x5c0));
+        a[0] = ai::Value::of_address(self_of(m, a[0])->u32(field::kSheet));
     });
     // 1:361 a sheet's level (trap_sheet_level, the PS3 build's SHEET::get_level: its PartRam's, + 0x244, byte + 0xf; 0
     // none -- an enemy's): Marluxia's doom counts down from the player's
@@ -771,7 +816,7 @@ void add_actor_fields(ai::Calls &calls)
         a[0] = ai::Value::of_int(x->motions != nullptr && x->motions->hooked() ? 1 : 0);
     });
     calls.set(1, 97, [](ai::Machine &m, std::span<ai::Value> a) {
-        a[0] = ai::Value::of_address(self_of(m, a[0])->address() + field::kSpec);
+        a[0] = ai::Value::of_address(acted_object(m, a[0])->address() + field::kSpec);
     });
     calls.set(1, 179, [](ai::Machine &m, std::span<ai::Value> a) {
         if (is_player(object_of(m, a[0])))
@@ -780,14 +825,14 @@ void add_actor_fields(ai::Calls &calls)
     });
     // 1:211 / 1:212 bit n of + 0xd10 set / cleared (FUN_14042ba50, FUN_14042ba80)
     calls.set(1, 211, [](ai::Machine &m, std::span<ai::Value> a) {
-        self_of(m, a[0])->set_bits(0xd10, 1u << (a[1].bits & 31u), true);
+        object_of(m, a[0])->set_bits(field::kPatternDefault, 1u << (a[1].bits & 31u), true);
     });
     calls.set(1, 212, [](ai::Machine &m, std::span<ai::Value> a) {
-        self_of(m, a[0])->set_bits(0xd10, 1u << (a[1].bits & 31u), false);
+        object_of(m, a[0])->set_bits(field::kPatternDefault, 1u << (a[1].bits & 31u), false);
     });
     // 1:324 the same bit cleared (trap_obj_pattern_reset, FUN_14042bab0): the Hydra's
     calls.set(1, 324, [](ai::Machine &m, std::span<ai::Value> a) {
-        self_of(m, a[0])->set_bits(0xd10, 1u << (a[1].bits & 31u), false);
+        object_of(m, a[0])->set_bits(field::kPatternDefault, 1u << (a[1].bits & 31u), false);
     });
     // 1:140 whether a target record's object (its + 8) is there (FUN_1403bde30; its other test, the player's lock,
     // not here); 1:143 an actor found by its placing record's number (FUN_1403b41e0, 0x70 for 0): none of Days's,
@@ -834,14 +879,14 @@ void add_actor_fields(ai::Calls &calls)
     // 2:46 a hit's damage (YS::trap_damage_damage: YS::DAMAGE + 0x28, the PS3 build's) and 2:72 whether it cures
     // (trap_damage_is_cure: its attack's record, + 0x20, of type 5 or 6 at + 4) -- what a mission's damage trigger asks
     calls.set(2, 46, [](ai::Machine &m, std::span<ai::Value> a) {
-        a[0] = ai::Value::of_int(a[0].bits != 0 ? std::int32_t(m.memory().u32(a[0].bits + 0x28)) : 0);
+        a[0] = ai::Value::of_int(a[0].bits != 0 ? std::int32_t(m.memory().u32(a[0].bits + hit_record::kDamage)) : 0);
     });
     calls.set(2, 72, [](ai::Machine &m, std::span<ai::Value> a) {
-        const std::uint32_t params = a[0].bits != 0 ? m.memory().u32(a[0].bits + 0x20) : 0u;
+        const std::uint32_t params = a[0].bits != 0 ? m.memory().u32(a[0].bits + hit_record::kParams) : 0u;
         std::uint8_t type = 0;
         if (params != 0)
-            m.memory().read(params + 4, &type, 1);
-        a[0] = ai::Value::of_int(type == 5 || type == 6 ? 1 : 0);
+            m.memory().read(params + attack_record::kKind, &type, 1);
+        a[0] = ai::Value::of_int(attack_record::is_cure(type) ? 1 : 0);
     });
     // 1:225 whether an object is invincible (trap_obj_is_star: its motion's range 27 sets YS::MOTION's FLAG_STAR):
     // Sephiroth asks it of the player his attack landed on (his trigger 15) before following it up
@@ -874,6 +919,22 @@ void add_actor_fields(ai::Calls &calls)
             running(m)->world->player_hide(*o, false);
         else if (Actor *x = o != nullptr ? o->actor() : nullptr)
             x->hidden = false;
+    });
+    // 1:126 / 1:236 the second object's motions made to follow the first's, and no more (trap_obj_motion_sync,
+    // _unsync: Actor::synced) -- Twilight Thorn's darkness, B_EX200, carried on it, plays its motions with it
+    calls.set(1, 126, [](ai::Machine &m, std::span<ai::Value> a) {
+        Actor *x = self_of(m, a[0]);
+        Object *o = object_of(m, a[1]);
+        Actor *y = o != nullptr ? o->actor() : nullptr;
+        if (x != nullptr && y != nullptr && y != x &&
+            std::find(x->synced.begin(), x->synced.end(), y->address()) == x->synced.end())
+            x->synced.push_back(y->address());
+    });
+    calls.set(1, 236, [](ai::Machine &m, std::span<ai::Value> a) {
+        Actor *x = self_of(m, a[0]);
+        const Object *o = object_of(m, a[1]);
+        if (x != nullptr && o != nullptr)
+            std::erase(x->synced, o->address());
     });
     // 1:201 its facing as a direction (FUN_1403b56e0)
     calls.set(1, 201, [](ai::Machine &m, std::span<ai::Value> a) {
@@ -937,7 +998,7 @@ void add_actor_fields(ai::Calls &calls)
     // part, 0
     calls.set(2, 70, [](ai::Machine &m, std::span<ai::Value> a) {
         std::uint8_t part = 0;
-        m.memory().read(a[0].bits + 0x25, &part, 1);
+        m.memory().read(a[0].bits + hit_record::kPart, &part, 1);
         a[0] = ai::Value::of_int(part);
     });
     // 6:62 Jafar's carpet's idle (trap_obj_carpet_obj_idle, FUN_14053ee20: its class made 0x13, FUN_1403b4da0); that
@@ -1045,13 +1106,14 @@ void add_actor_fields(ai::Calls &calls)
             return;
         }
         Actor *x = self_of(m, a[0]);
-        const std::uint32_t sheet = x->u32(0x5c0);
+        const std::uint32_t sheet = x->u32(field::kSheet);
         if (sheet == 0) {
             a[0] = ai::Value::of_int(0);
             return;
         }
-        const std::uint32_t at = sheet + 12u * a[2].bits;
-        const std::int32_t least = std::int32_t(m.memory().u32(at + 8)), most = std::int32_t(m.memory().u32(at + 4));
+        const std::uint32_t at = sheet + sheet::kValue * a[2].bits;
+        const std::int32_t least = std::int32_t(m.memory().u32(at + sheet::kLeast)),
+                           most = std::int32_t(m.memory().u32(at + sheet::kMost));
         const std::int32_t hp =
             std::max(least, std::min(std::int32_t(m.memory().u32(at)) + std::int32_t(a[1].bits), most));
         m.memory().set_u32(at, std::uint32_t(hp));
@@ -1068,7 +1130,9 @@ void add_actor_fields(ai::Calls &calls)
     // hidePart clears them): the Prison Keeper's faces, the Hydra's heads
     const auto parts = [](bool hide) {
         return [hide](ai::Machine &m, std::span<ai::Value> a) {
-            Actor *x = self_of(m, a[0]);
+            Actor *x = acted_on(m, a[0]); // (a player turned into a form: the form's -- Luxord's die's)
+            if (x == nullptr)
+                return;
             const std::int32_t part = a[1].i();
             const std::uint32_t mask = part == -1 ? ~0u : part >= 0 && part < 32 ? 1u << part : 0u;
             x->hidden_parts = hide ? x->hidden_parts | mask : x->hidden_parts & ~mask;
@@ -1125,27 +1189,33 @@ void add_actor_fields(ai::Calls &calls)
     // reaction (3) unless the enemy's damage patterns make it none
     calls.set(2, 8, [](ai::Machine &m, std::span<ai::Value> a) {
         std::uint8_t kind = 0;
-        m.memory().read(a[0].bits + 0x26, &kind, 1);
-        const unsigned group = kind == 1 || kind == 12 ? 1u : kind;
-        a[0] = ai::Value::of_int(group > 1 ? 1 : 0);
+        m.memory().read(a[0].bits + hit_record::kReaction, &kind, 1);
+        a[0] = ai::Value::of_int(reaction_type(kind) > kReactSlide ? 1 : 0);
     });
     // 2:7 a hit's reaction kind itself (YS::DAMAGE's Reaction, + 0x26; FUN_140431f10)
     calls.set(2, 7, [](ai::Machine &m, std::span<ai::Value> a) {
         std::uint8_t kind = 0;
-        m.memory().read(a[0].bits + 0x26, &kind, 1);
+        m.memory().read(a[0].bits + hit_record::kReaction, &kind, 1);
         a[0] = ai::Value::of_int(kind);
     });
     // 2:15 a hit's reaction to be carried out (trap_damage_exec_reaction; FUN_140432050: its Flag, + 0x18, bit 0) --
     // 2:1 sets it too; the port plays a Days hit's reaction before trigger 6, so nothing waits on it
     calls.set(2, 15, [](ai::Machine &m, std::span<ai::Value> a) {
-        m.memory().set_u32(a[0].bits + 0x18, m.memory().u32(a[0].bits + 0x18) | 1u);
+        m.memory().set_u32(a[0].bits + hit_record::kFlag,
+                           m.memory().u32(a[0].bits + hit_record::kFlag) | hit_record::kReacted);
+    });
+    // 2:0 a hit's reaction carried out at once, once (trap_enemy_exec_damage): the palace gates' trigger 6 is this
+    // alone
+    calls.set(2, 0, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (Actor *x = self_of(m, a[0]); x != nullptr && x->world != nullptr)
+            x->world->damage_reaction(*x, a[1].bits);
     });
     // 2:92 whether a hit is a finishing one: its first reaction kind (OrigReaction, + 0x27) 6, 7, 10 or 11
     // (FUN_1404321f0 -> FUN_1403cedc0). A Days hit names none: no
     calls.set(2, 92, [](ai::Machine &m, std::span<ai::Value> a) {
         std::uint8_t kind = 0;
-        m.memory().read(a[0].bits + 0x27, &kind, 1);
-        a[0] = ai::Value::of_int((kind >= 6 && kind < 8) || (kind >= 10 && kind < 12) ? 1 : 0);
+        m.memory().read(a[0].bits + hit_record::kFirstReaction, &kind, 1);
+        a[0] = ai::Value::of_int(finishing_reaction(kind) ? 1 : 0);
     });
     // 1:161 whether another object carries the actor (+ 0x6a0, YS::OBJ's Attach; FUN_14042b980 -> FUN_1403da520): none
     // of Days's do
@@ -1159,9 +1229,9 @@ void add_actor_fields(ai::Calls &calls)
         if (Object *x = object_of(m, a[0]))
             x->set_u32(field::kKarmaLimit, a[1].bits);
     });
-    // the world's flags: 1:23 DAT_140717008 (the script tests 10), 1:24, 1:301 FUN_1403bbea0, 1:171 / 1:206
-    // DAT_142a11400's bits 2 / 7 -- KH2's field busy (a pause), which Days's field never is for its enemies: 0
-    // 1:24 DAT_140717009, the byte after 1:23's (the Wight Knight tests 9) -- the same
+    // 1:23 the world KH2's field is in, 1:24 its area (trap_area_world, trap_area_area): Days's field is none of KH2's,
+    // 0, so what a script does in its own area alone it does not. 1:301 whether a tutorial is open, 1:171 whether
+    // leaving is barred (trap_status_no_leave): no, 0
     for (const unsigned n : {23u, 24u, 301u, 171u})
         calls.set(1, n, [](ai::Machine &, std::span<ai::Value> a) { a[0] = ai::Value::of_int(0); });
     // 1:34 whether an event runs (YS::trap_event_is_exec -> YS::EVENT::IsExec: YS::Current set; DAT_142a11478,
@@ -1392,30 +1462,40 @@ void add_motions(ai::Calls &calls)
     // then a motion; the flag sets the two after it (+ 0x118 its fall, + 0x11c its landing); its class (1) waits in
     // + 0x648 for the motion's take-off (trigger 0, FUN_14040dd70's event 0). Class 1's movement (FUN_1403cb360) gives
     // the height by the jump's time (Jump::arc)
-    const auto begin_jump = [](Actor &x, const Vec &v) {
-        x.jump.on = true;
-        x.dashing = false;
-        x.jump.gravity = Jump{}.gravity;
-        x.jump.keep = Jump{}.keep; // class 1's steering in the air (FUN_1403cb360)
-        x.jump.slow = Jump{}.slow;
+    const auto jump_of = [](const Jump &before, const Vec &v) {
+        Jump j = before; // (a blow's mark kept: 10:22)
+        j.on = true;
+        j.gravity = Jump{}.gravity;
+        j.keep = Jump{}.keep; // class 1's steering in the air (FUN_1403cb360)
+        j.slow = Jump{}.slow;
         const float y = v.v[1], ticks = std::sqrt(std::fabs(2.0F * y / kKh2Pull));
-        x.jump.arc = true;
-        x.jump.up = 0.0F;
-        x.jump.height = 0.0F;
-        x.jump.time = y < 0.0F ? ticks : 0.0F;
-        x.jump.apex = y < 0.0F ? 0.0F : ticks;
-        x.jump.base = y < 0.0F ? y : 0.0F;
-        x.jump.rise = y < 0.0F ? 0.0F : -y;
+        j.arc = true;
+        j.up = 0.0F;
+        j.height = 0.0F;
+        j.time = y < 0.0F ? ticks : 0.0F;
+        j.apex = y < 0.0F ? 0.0F : ticks;
+        j.base = y < 0.0F ? y : 0.0F;
+        j.rise = y < 0.0F ? 0.0F : -y;
         const float flat = std::sqrt(v.v[0] * v.v[0] + v.v[2] * v.v[2]);
-        x.jump.along = flat > 0.0F ? Vec3{v.v[0] / flat * v.v[3], 0.0F, v.v[2] / flat * v.v[3]} : Vec3{};
+        j.along = flat > 0.0F ? Vec3{v.v[0] / flat * v.v[3], 0.0F, v.v[2] / flat * v.v[3]} : Vec3{};
+        return j;
+    };
+    const auto begin_jump = [jump_of](Actor &x, const Vec &v) {
+        x.jump = jump_of(x.jump, v);
+        x.dashing = false;
         x.velocity = x.jump.along;
         x.move_clock = 0.0F;
         x.steered = x.jump.along;
         x.set_bits(field::kFlags, bit::kInAir, true);
     };
-    const auto jump = [begin_jump](ai::Machine &m, std::span<ai::Value> a) {
-        Actor *x = self_of(m, a[0]);
+    const auto jump = [begin_jump, jump_of](ai::Machine &m, std::span<ai::Value> a) {
         const Vec v = read_vec(m, a[1].bits);
+        if (Object *o = object_of(m, a[0]); is_player(o)) { // one of Days's players: the world moves him along it
+            if (running(m)->world != nullptr)
+                running(m)->world->player_jump(*o, jump_of(Jump{}, v));
+            return;
+        }
+        Actor *x = self_of(m, a[0]);
         const Vec3 velocity = x->velocity, steered = x->steered;
         begin_jump(*x, v);
         x->play(std::int32_t(a[2].bits), a[3].f(), 0.0F);
@@ -1499,10 +1579,10 @@ void add_motions(ai::Calls &calls)
             x->set_yaw(std::atan2(way.v[0] * sign, way.v[2] * sign));
         x->play(std::int32_t(front ? a[2].bits : a[3].bits), 0.0F, 0.0F);
         std::uint8_t first = 0;
-        m.memory().read(hit + 0x27, &first, 1);
-        x->set_bits(0x124, 1u << 17, (first >= 6 && first < 8) || (first >= 10 && first < 12));
+        m.memory().read(hit + hit_record::kFirstReaction, &first, 1);
+        x->set_bits(0x124, 1u << 17, finishing_reaction(first));
         thrown(*x, way.v[0], way.v[2], a[5].f(), -a[4].f());
-        m.memory().set_u32(hit + 0x18, m.memory().u32(hit + 0x18) | 1u);
+        m.memory().set_u32(hit + hit_record::kFlag, m.memory().u32(hit + hit_record::kFlag) | hit_record::kReacted);
     });
     // 2:3 a hit's slide (trap_enemy_exec_damage_hitback, FUN_140431c90 -> FUN_1403d4120 -> FUN_1403d4960): unless its
     // + 0x120 bit 7 holds it, the hit's way (Dir, + 0; turned back for a speed below 0) made one long, its speed a
@@ -1512,26 +1592,63 @@ void add_motions(ai::Calls &calls)
     // turns its back to it and plays 24 (DAMAGE_L_FRONT, DAMAGE_L_BACK), its idle asked after (FUN_1403c8310: the port's
     // actor takes it at the motion's end); then the slide. The Volcanic Lord's Blizzard reaction (2:3, 0) and Hades's
     // (2:87, 0) slide by none.
-    const auto slide = [](Actor &x, ai::Machine &m, std::uint32_t hit, float speed) {
-        if ((x.u32(field::kFlags) & (1u << 7)) == 0) {
-            Vec way = read_vec(m, hit);
-            if (speed < 0.0F) {
-                speed = -speed;
-                for (float &f : way.v)
-                    f = -f;
-            }
-            const float n = std::sqrt(way.v[0] * way.v[0] + way.v[1] * way.v[1] + way.v[2] * way.v[2]);
-            x.slide = n > 0.0F ? Vec3{way.v[0] / n, way.v[1] / n, way.v[2] / n} : Vec3{};
-            if (const std::uint32_t sheet = x.u32(0x5c0); sheet != 0) { // its sheet's hitback addition (1:348)
-                const std::uint32_t bits = m.memory().u32(sheet + 0x1c8);
-                float more = 0.0F;
-                std::memcpy(&more, &bits, 4);
-                speed += more;
-            }
-            x.slide_speed = speed * 0.1F;
+    // A push back (YS::BTLOBJ::set_hitback) of an object with these flags and battle sheet: its way one long (turned
+    // back for a speed below 0) and its speed a tick, its sheet's addition counted (1:348); false when nothing pushes
+    // it
+    const auto hitback = [](ai::Machine &m, std::uint32_t flags, std::uint32_t sheet, Vec way, float speed, Vec3 &unit,
+                            float &tick) {
+        if ((flags & bit::kNoHitback) != 0)
+            return false;
+        if (speed < 0.0F) {
+            speed = -speed;
+            for (float &f : way.v)
+                f = -f;
         }
-        m.memory().set_u32(hit + 0x18, m.memory().u32(hit + 0x18) | 1u);
+        const float n = std::sqrt(way.v[0] * way.v[0] + way.v[1] * way.v[1] + way.v[2] * way.v[2]);
+        unit = n > 0.0F ? Vec3{way.v[0] / n, way.v[1] / n, way.v[2] / n} : Vec3{};
+        if (sheet != 0) {
+            const std::uint32_t bits = m.memory().u32(sheet + sheet::kHitbackMore);
+            float more = 0.0F;
+            std::memcpy(&more, &bits, 4);
+            speed += more;
+        }
+        tick = speed * kHitbackTick;
+        return true;
     };
+    const auto slide = [hitback](Actor &x, ai::Machine &m, std::uint32_t hit, float speed) {
+        hitback(m, x.u32(field::kFlags), x.u32(field::kSheet), read_vec(m, hit), speed, x.slide, x.slide_speed);
+        m.memory().set_u32(hit + hit_record::kFlag, m.memory().u32(hit + hit_record::kFlag) | hit_record::kReacted);
+    };
+    // 1:146 an object pushed back along a way at a speed (trap_obj_hitback), a hit's slide without the hit; 6:66 its
+    // push stopped (trap_obj_clear_hitback). A player's is the world's (Shan-Yu's reaction command sends Sora on so)
+    calls.set(1, 146, [hitback](ai::Machine &m, std::span<ai::Value> a) {
+        Object *o = object_of(m, a[0]);
+        if (o == nullptr)
+            return;
+        if (o->actor() != nullptr) {
+            Actor &x = *o->actor();
+            hitback(m, x.u32(field::kFlags), x.u32(field::kSheet), read_vec(m, a[1].bits), a[2].f(), x.slide,
+                    x.slide_speed);
+            return;
+        }
+        World *world = running(m) != nullptr ? running(m)->world : nullptr;
+        Vec3 unit{};
+        float tick = 0.0F;
+        if (world != nullptr && is_player(o) &&
+            hitback(m, o->u32(field::kFlags), world->player_sheet(*o), read_vec(m, a[1].bits), a[2].f(), unit, tick))
+            world->player_slide(*o, unit, tick);
+    });
+    calls.set(6, 66, [](ai::Machine &m, std::span<ai::Value> a) {
+        Object *o = object_of(m, a[0]);
+        if (o == nullptr)
+            return;
+        if (Actor *x = o->actor(); x != nullptr) {
+            x->slide = {};
+            x->slide_speed = 0.0F;
+        } else if (is_player(o) && running(m) != nullptr && running(m)->world != nullptr) {
+            running(m)->world->player_slide(*o, {}, 0.0F);
+        }
+    });
     calls.set(2, 3, [slide](ai::Machine &m, std::span<ai::Value> a) {
         slide(*self_of(m, a[0]), m, a[1].bits, a[2].f());
     });
@@ -1543,7 +1660,7 @@ void add_motions(ai::Calls &calls)
         const float sign = front ? -1.0F : 1.0F;
         if (way.v[0] != 0.0F || way.v[2] != 0.0F)
             x->set_yaw(std::atan2(way.v[0] * sign, way.v[2] * sign));
-        x->play(front ? 23 : 24, 0.0F, 0.0F);
+        x->play(front ? damage_motion::kLargeFront : damage_motion::kLargeBack, 0.0F, 0.0F);
         x->motion.queued.push_back({0, 0.0F});
         slide(*x, m, a[1].bits, a[2].f());
     });
@@ -1567,15 +1684,15 @@ void add_motions(ai::Calls &calls)
             const float sign = front ? -1.0F : 1.0F;
             if (way.v[0] != 0.0F || way.v[2] != 0.0F)
                 x->set_yaw(std::atan2(way.v[0] * sign, way.v[2] * sign));
-            x->play(own(front ? 14 : 15), 0.0F, 0.0F);
+            x->play(own(front ? damage_motion::kAirFront : damage_motion::kAirBack), 0.0F, 0.0F);
             x->motion.queued.push_back({0, 0.0F});
-            m.memory().set_u32(hit + 0x18, m.memory().u32(hit + 0x18) | 1u);
+            m.memory().set_u32(hit + hit_record::kFlag, m.memory().u32(hit + hit_record::kFlag) | hit_record::kReacted);
             return;
         }
         std::uint8_t kind = 0;
-        m.memory().read(hit + 0x24, &kind, 1);
+        m.memory().read(hit + hit_record::kKind, &kind, 1);
         const bool first = kind == 0 || (kind >= 2 && kind <= 5);
-        x->play(own((front ? 10 : 12) + (first ? 0 : 1)), 0.0F, 0.0F);
+        x->play(own((front ? damage_motion::kSmallFront : damage_motion::kSmallBack) + (first ? 0 : 1)), 0.0F, 0.0F);
         x->motion.queued.push_back({0, 0.0F});
         slide(*x, m, hit, a[2].f());
     });
@@ -1587,20 +1704,20 @@ void add_motions(ai::Calls &calls)
     calls.set(2, 86, [](ai::Machine &m, std::span<ai::Value> a) {
         const std::uint32_t hit = a[0].bits;
         std::uint8_t first = 0, reaction = 0;
-        m.memory().read(hit + 0x27, &first, 1);
-        m.memory().read(hit + 0x26, &reaction, 1);
-        const bool third = first == 3 || first == 6 || first == 8 || first == 10 || first == 13 || first == 16 ||
-                           first == 18;
+        m.memory().read(hit + hit_record::kFirstReaction, &first, 1);
+        m.memory().read(hit + hit_record::kReaction, &reaction, 1);
+        const bool third = reaction_type(first) == kReactSmall;
         World *w = running(m)->world;
-        float back = w != nullptr ? w->system_value(third ? 0x34u : 0x30u, 200.0F) : 200.0F;
-        if (const std::uint32_t record = m.memory().u32(hit + 0x20); record != 0) {
+        const std::uint32_t constant = third ? battle_constant::kSmallHitback : battle_constant::kHitback;
+        float back = w != nullptr ? w->system_value(constant, 200.0F) : 200.0F;
+        if (const std::uint32_t record = m.memory().u32(hit + hit_record::kParams); record != 0) {
             std::uint8_t two[2] = {};
-            m.memory().read(record + 0xc, two, 2);
+            m.memory().read(record + attack_record::kHitback, two, 2);
             const std::int16_t own = std::int16_t(two[0] | (two[1] << 8));
-            if (own != 0x7fff)
+            if (own != attack_record::kBattleHitback)
                 back = float(own);
         }
-        if (reaction == 12 || reaction == 13)
+        if (half_hitback(reaction))
             back *= 0.5F;
         a[0] = ai::Value::of_float(back);
     });
@@ -1609,27 +1726,19 @@ void add_motions(ai::Calls &calls)
     // 1 and 12 are 1; 3, 6, 8, 10, 13, 16, 18 are 3; 4, 7, 9, 11, 15, 17 are 4; the others themselves)
     calls.set(2, 64, [](ai::Machine &m, std::span<ai::Value> a) {
         std::uint8_t first = 0;
-        m.memory().read(a[0].bits + 0x27, &first, 1);
+        m.memory().read(a[0].bits + hit_record::kFirstReaction, &first, 1);
         a[0] = ai::Value::of_int(first);
     });
     calls.set(2, 91, [](ai::Machine &, std::span<ai::Value> a) {
-        const int k = std::int32_t(a[0].bits);
-        int kind = k;
-        if (k == 1 || k == 12)
-            kind = 1;
-        else if (k == 3 || k == 6 || k == 8 || k == 10 || k == 13 || k == 16 || k == 18)
-            kind = 3;
-        else if (k == 4 || k == 7 || k == 9 || k == 11 || k == 15 || k == 17)
-            kind = 4;
-        a[0] = ai::Value::of_int(kind);
+        a[0] = ai::Value::of_int(reaction_type(std::int32_t(a[0].bits)));
     });
     // 2:85 a hit's element (trap_damage_element, FUN_140432170: its attack's record, + 0x20, its byte + 9 -- atkp's
     // element: 0 physical, 1 fire, 2 blizzard, 3 thunder ...): the Volcanic Lord slides and changes state on Blizzard
     calls.set(2, 85, [](ai::Machine &m, std::span<ai::Value> a) {
-        const std::uint32_t record = m.memory().u32(a[0].bits + 0x20);
+        const std::uint32_t record = m.memory().u32(a[0].bits + hit_record::kParams);
         std::uint8_t element = 0;
         if (record != 0)
-            m.memory().read(record + 9, &element, 1);
+            m.memory().read(record + attack_record::kElement, &element, 1);
         a[0] = ai::Value::of_int(element);
     });
     // 1:311 its rate for an element (trap_sheet_set_element_rate, FUN_140431200 -> FUN_1403c2650: + 0x1a8 + element
@@ -1659,6 +1768,10 @@ void add_motions(ai::Calls &calls)
     // that does not loop its end. Data Roxas's slide waits for its 162's loop (frame 6 of 8); read as its end, a loop
     // never reached it
     calls.set(1, 63, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (Object *o = object_of(m, a[0]); is_player(o)) { // one of Days's players: the motion an enemy plays on him
+            a[0] = ai::Value::of_int(running(m)->world != nullptr && running(m)->world->player_in_loop(*o) ? 1 : 0);
+            return;
+        }
         const Actor *x = self_of(m, a[0]);
         const bool in_loop = x->motions != nullptr && x->motion.id >= 0 && x->motions->has(x->motion.id) &&
                              x->motion.blend <= 0.0F && x->motion.time >= x->motions->loop_from(x->motion.id);
@@ -1666,20 +1779,25 @@ void add_motions(ai::Calls &calls)
     });
     // 1:19, 1:20 a fade to gone / to seen over a time, unless held (FUN_1403b7810 on + 0xa08: a time of 2 or less is
     // 1); 1:28 gone in a tick and held (+ 0x9b8 bit 4)
-    const auto fade = [](Actor &x, float from, float to, float time) {
-        if ((x.u32(field::kFade) & bit::kFadeHeld) != 0)
+    const auto fade = [](ai::Machine &m, const ai::Value &who, float from, float to, float time) {
+        Object *o = acted_object(m, who);
+        if (o == nullptr || (o->u32(field::kFade) & bit::kFadeHeld) != 0)
             return;
         if (time <= 2.0F)
             time = 1.0F;
-        x.fade = from;
-        x.fade_step = (to - from) / time;
+        if (Actor *x = acted_on(m, who)) {
+            x->fade = from;
+            x->fade_step = (to - from) / time;
+        } else if (World *w = running(m)->world) { // one of Days's players himself
+            w->player_fade(*o, from, to, time);
+        }
     };
-    calls.set(1, 19, [fade](ai::Machine &m, std::span<ai::Value> a) { fade(*self_of(m, a[0]), 1.0F, 0.0F, a[1].f()); });
-    calls.set(1, 20, [fade](ai::Machine &m, std::span<ai::Value> a) { fade(*self_of(m, a[0]), 0.0F, 1.0F, a[1].f()); });
+    calls.set(1, 19, [fade](ai::Machine &m, std::span<ai::Value> a) { fade(m, a[0], 1.0F, 0.0F, a[1].f()); });
+    calls.set(1, 20, [fade](ai::Machine &m, std::span<ai::Value> a) { fade(m, a[0], 0.0F, 1.0F, a[1].f()); });
     calls.set(1, 28, [fade](ai::Machine &m, std::span<ai::Value> a) {
-        Actor &x = *self_of(m, a[0]);
-        fade(x, 1.0F, 0.0F, 0.0F);
-        x.set_bits(field::kFade, bit::kFadeHeld, true);
+        fade(m, a[0], 1.0F, 0.0F, 0.0F);
+        if (Object *o = acted_object(m, a[0]))
+            o->set_bits(field::kFade, bit::kFadeHeld, true);
     });
 }
 
@@ -1689,8 +1807,7 @@ void add_moving(ai::Calls &calls)
 {
     // 1:2 steered toward a point along the ground at a speed (FUN_1403b9c60: the way there, its height 0, made one
     // long at + 0x10, the speed at + 0x1c), the way's length given back; its first value the actor itself
-    // 1:148 the actor put at a point (FUN_1403b64d0: + 0x670, its w 1); 1:220 a step ahead up to a length, the room's
-    // collision stopping it (FUN_1403b9ac0: Days's collision puts it back out of the walls after).
+    // 1:148 the actor put at a point (FUN_1403b64d0: + 0x670, its w 1).
     // KH2's arenas are larger than Days's rooms: a point a script finds far off lies beyond the room's walls (Final
     // Xemnas's warp, `mode_bomb`: 18 m behind the player -- he stood outside the coliseum, behind its gate). A KH2
     // actor put so stops short of the first wall between the player it goes for and the point, swept at the higher of
@@ -1727,30 +1844,32 @@ void add_moving(ai::Calls &calls)
     calls.set(1, 217, [put](ai::Machine &m, std::span<ai::Value> a) {
         put(m, a);
         if (Object *o = object_of(m, a[0]))
-            o->set_bits(field::kFade, 1u << 12, true);
+            o->set_bits(field::kFade, bit::kMovedAtOnce, true);
     });
-    // KH2 sweeps its collision along the step and stops it at a wall (FUN_1403b9ac0); the port sweeps its body's sphere
-    // (its Days sphere's) along it against the room's walls and stops it short of the first: Days's collision pushes
-    // back only one standing in a wall, so a step through one left it outside (Roxas's 2.5 m before his hold, 1:18, out
-    // of Days's arena)
-    const auto step_to_space = [](ai::Machine &m, Actor *x, float length) {
-        const Vec3 at = x->place(), f = facing_of(x->yaw());
-        if (!(length > 0.0F))
-            return at;
-        Vec3 way = {f[0] * length, 0.0F, f[2] * length};
-        if (World *w = running(m)->world)
-            w->wall_sweep(*x, at, 0.0F, way, false);
-        return Vec3{at[0] + way[0], at[1], at[2] + way[2]};
+    // 1:220 the object moved till the room's walls are that far from it (trap_obj_move_to_space, World::move_to_space),
+    // put there as 1:217 puts one: a player before an enemy takes him in hand (Roxas's 250 cm), Demyx, Hades
+    const auto into_space = [](ai::Machine &m, std::span<ai::Value> a, Vec3 &to) {
+        Object *o = acted_object(m, a[0]);
+        Actor *me = running(m), *x = o->actor();
+        World *w = x != nullptr ? x->world : me->world;
+        to = o->place();
+        return w != nullptr && w->move_to_space(x != nullptr ? *x : *me, to, a[1].f(), a[2].bits != 0);
     };
-    calls.set(1, 220, [step_to_space](ai::Machine &m, std::span<ai::Value> a) {
-        Actor *x = self_of(m, a[0]);
-        x->set_place(step_to_space(m, x, a[1].f()));
+    calls.set(1, 220, [into_space](ai::Machine &m, std::span<ai::Value> a) {
+        Vec3 to;
+        if (!into_space(m, a, to))
+            return;
+        Object *o = acted_object(m, a[0]);
+        o->set_place(to);
+        o->set_bits(field::kFade, bit::kMovedAtOnce, true);
+        if (o->actor() == nullptr)
+            running(m)->world->player_place(*o, to);
     });
-    // 1:367 where that step would put it, given back (trap_obj_get_move_to_space_pos, FUN_14042bb40 -> FUN_1403b8510:
-    // the record's object, the length, a flag): the Lingering Will's 12 m dash's end
-    calls.set(1, 367, [step_to_space](ai::Machine &m, std::span<ai::Value> a) {
-        Actor *x = self_of(m, a[0]);
-        const Vec3 p = step_to_space(m, x, a[1].f());
+    // 1:367 where that would put it, given back (trap_obj_get_move_to_space_pos, FUN_14042bb40 -> FUN_1403b8510): the
+    // Lingering Will dashes to where 12 m round him are clear
+    calls.set(1, 367, [into_space](ai::Machine &m, std::span<ai::Value> a) {
+        Vec3 p;
+        into_space(m, a, p);
         Vec v;
         v.v[0] = p[0];
         v.v[1] = p[1];
@@ -1830,16 +1949,25 @@ void add_moving(ai::Calls &calls)
     });
     // 1:98 its place on the ground under it (FUN_1403b5b40, its y FUN_1403b87e0's); 1:99 how far above it it is,
     // KH2's way (negative up; 0 on it or below)
-    calls.set(1, 98, [](ai::Machine &m, std::span<ai::Value> a) {
-        Actor *x = self_of(m, a[0]);
-        const Vec3 at = x->place();
+    // -- a player's under him (the Experiment aims there)
+    const auto ground_under = [](ai::Machine &m, const ai::Value &who, Vec3 &at) {
+        Object *o = acted_object(m, who);
+        Actor *me = running(m), *x = o->actor();
+        at = o->place();
+        if (x != nullptr)
+            return x->world != nullptr ? x->world->ground(*x) : at[1];
+        return me->world != nullptr ? me->world->ground_at(*me, at) : at[1];
+    };
+    calls.set(1, 98, [ground_under](ai::Machine &m, std::span<ai::Value> a) {
+        Vec3 at;
         Vec r;
-        r.v[0] = at[0], r.v[1] = x->world != nullptr ? x->world->ground(*x) : at[1], r.v[2] = at[2], r.v[3] = 1.0F;
+        r.v[1] = ground_under(m, a[0], at);
+        r.v[0] = at[0], r.v[2] = at[2], r.v[3] = 1.0F;
         a[0] = give_vec(m, "1:98", r);
     });
-    calls.set(1, 99, [](ai::Machine &m, std::span<ai::Value> a) {
-        Actor *x = self_of(m, a[0]);
-        const float above = (x->world != nullptr ? x->world->ground(*x) : x->place()[1]) - x->place()[1];
+    calls.set(1, 99, [ground_under](ai::Machine &m, std::span<ai::Value> a) {
+        Vec3 at;
+        const float ground = ground_under(m, a[0], at), above = ground - at[1];
         a[0] = ai::Value::of_float(above <= 0.0F ? -0.0F : -above);
     });
     // 1:4 face a direction (FUN_1403b65c0: yaw = atan2(x, z)); 1:79 the same, its facing too (FUN_1403b6420)
@@ -2747,11 +2875,13 @@ void add_world(ai::Calls &calls)
     add_attacks(calls);
     add_shots(calls);
     // 1:87 an effect on the actor (FUN_1403b6670 -> FUN_1402c6b30 on + 0x80): its element's number, two values more
+    // (on a player turned into a form: the form's; on himself none)
     calls.set(1, 87, [](ai::Machine &m, std::span<ai::Value> a) {
-        Actor *x = self_of(m, a[0]);
-        const std::uint32_t h = x->world != nullptr ? x->world->effect(*x, std::int32_t(a[1].bits),
-                                                                       std::int32_t(a[2].bits), std::int32_t(a[3].bits))
-                                                    : 0;
+        Actor *x = acted_on(m, a[0]);
+        const std::uint32_t h =
+            x != nullptr && x->world != nullptr
+                ? x->world->effect(*x, std::int32_t(a[1].bits), std::int32_t(a[2].bits), std::int32_t(a[3].bits))
+                : 0;
         a[0] = ai::Value::of_address(h);
     });
     // 1:128 the object's class's virtual + 0x20 with a value (its native code; trigger 13 calls it with 0); 2:9 the
@@ -2804,9 +2934,48 @@ void add_world(ai::Calls &calls)
         if (carried->world != nullptr)
             carried->world->uncarry(*carried);
     });
-    // 1:278 n things made at the actor (FUN_14042a980: n times FUN_1403dc950 on DAT_142af8b48 with DAT_1405d5cc0):
-    // **likely its prizes** -- Days gives its stand-in's own
-    calls.set(1, 278, [](ai::Machine &, std::span<ai::Value>) {});
+    // 1:226 the Land of Dragons' morale orbs (trap_obj_scatter_prize_mu): so much of the mission's gauge scattered
+    // from an object
+    calls.set(1, 226, [](ai::Machine &m, std::span<ai::Value> a) {
+        Object *o = object_of(m, a[0]);
+        if (World *w = running(m)->world; w != nullptr && o != nullptr)
+            w->scatter_orbs(*o, a[1].f());
+    });
+    // The Hostile Program's data (PRIZE_TR), where its battle places them: 1:278 n scattered from an object
+    // (trap_obj_scatter_prize_tr), 1:279 from a point (trap_prize_appear_tr), 1:327 all taken by an object
+    // (trap_prize_get_all_tr)
+    calls.set(1, 278, [](ai::Machine &m, std::span<ai::Value> a) {
+        Object *o = object_of(m, a[0]);
+        World *w = running(m)->world;
+        if (w == nullptr || o == nullptr)
+            return;
+        Vec3 at = o->place();
+        w->aim_point(*o, at);
+        w->scatter_data(at, a[1].i());
+    });
+    calls.set(1, 279, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (World *w = running(m)->world)
+            w->scatter_data(xyz(read_vec(m, a[0].bits)), a[1].i());
+    });
+    calls.set(1, 327, [](ai::Machine &m, std::span<ai::Value> a) {
+        Object *o = object_of(m, a[0]);
+        if (World *w = running(m)->world; w != nullptr && o != nullptr)
+            w->take_data(*o);
+    });
+    // 1:326 how fast the room's textures scroll (trap_bg_set_animation_speed): the Hostile Program's Freeze stops them
+    calls.set(1, 326, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (World *w = running(m)->world)
+            w->map_speed(a[0].f());
+    });
+    // 7:0 a stop on every enemy of the field, 7:1 off every object (trap_enemy_stop_all_start, _end): the Freeze
+    calls.set(7, 0, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (World *w = running(m)->world)
+            w->stop_enemies(a[0].i());
+    });
+    calls.set(7, 1, [](ai::Machine &m, std::span<ai::Value> a) {
+        if (World *w = running(m)->world)
+            w->stop_end_all(a[0].i());
+    });
     // 2:9 its health's record made from a battle entry (FUN_140411350 -> FUN_1403c0280: + 0x5c0; 12 bytes a value,
     // the first its health now and at most -- what 1:84, 1:228 and 1:229 read, the scripts' "hp_rate"; + 0x268 the
     // actor): its health -- its battle entry's (the second value: 00battle.bin's enmp, the Soldier's 33, Hades's 19 or
@@ -2815,9 +2984,9 @@ void add_world(ai::Calls &calls)
     // the old one let go, FUN_1403c06b0's new one at + 0x5c0, its + 0x268 the actor): Larxene's 216 as she begins
     calls.set(2, 95, [](ai::Machine &m, std::span<ai::Value> a) {
         Actor *x = self_of(m, a[0]);
-        const std::uint32_t record = m.memory().add(0x270, x->name() + "'s health");
-        m.memory().set_u32(record + 0x268, x->address());
-        x->set_u32(0x5c0, record);
+        const std::uint32_t record = m.memory().add(sheet::kSize, x->name() + "'s health");
+        m.memory().set_u32(record + sheet::kOwner, x->address());
+        x->set_u32(field::kSheet, record);
         if (x->world != nullptr) {
             x->world->battle_entry(*x, a[1].i());
             x->world->health(*x);
@@ -2825,10 +2994,10 @@ void add_world(ai::Calls &calls)
     });
     calls.set(2, 9, [](ai::Machine &m, std::span<ai::Value> a) {
         Actor *x = self_of(m, a[0]);
-        if (x->u32(0x5c0) == 0) {
-            const std::uint32_t record = m.memory().add(0x270, x->name() + "'s health");
-            m.memory().set_u32(record + 0x268, x->address());
-            x->set_u32(0x5c0, record);
+        if (x->u32(field::kSheet) == 0) {
+            const std::uint32_t record = m.memory().add(sheet::kSize, x->name() + "'s health");
+            m.memory().set_u32(record + sheet::kOwner, x->address());
+            x->set_u32(field::kSheet, record);
         }
         if (x->world != nullptr) {
             x->world->battle_entry(*x, a[1].i());
@@ -3004,16 +3173,15 @@ void add_world(ai::Calls &calls)
             a[0] = ai::Value::of_int(me->world != nullptr ? me->world->mission(n, a[0].i(), second) : 0);
         });
     // 4:8 a gauge's level set, 4:9 so much added (a float, the gauge's index), 4:12 its level over its most
-    // (trap_mission_set_gauge, _add_gauge, _get_gauge_ratio: FUN_140433740, FUN_140433750, FUN_140433770): World::
-    // mission_gauge
-    for (const unsigned n : {8u, 9u})
+    // (trap_mission_set_gauge, _add_gauge, _get_gauge_ratio): World::mission_gauge
+    for (const unsigned n : {unsigned(kSetGauge), unsigned(kAddGauge)})
         calls.set(4, n, [n](ai::Machine &m, std::span<ai::Value> a) {
             if (World *w = running(m)->world)
                 w->mission_gauge(n, a[1].i(), a[0].f());
         });
     calls.set(4, 12, [](ai::Machine &m, std::span<ai::Value> a) {
         World *w = running(m)->world;
-        a[0] = ai::Value::of_float(w != nullptr ? w->mission_gauge(12, a[0].i(), 0.0F) : 0.0F);
+        a[0] = ai::Value::of_float(w != nullptr ? w->mission_gauge(kGaugeRatio, a[0].i(), 0.0F) : 0.0F);
     });
     // 4:57 a gauge's warning on or off (trap_mission_warning_gauge -> YS::MISSION::WarningGauge(on, its index): Vexen's
     // once his count of full gauges reaches 5); 4:50 and 4:58 a counter's on and off (trap_mission_warning_count,
@@ -3425,13 +3593,12 @@ void add_friend_calls(ai::Calls &calls)
     calls.set(10, 17, [](ai::Machine &m, std::span<ai::Value> a) {
         Object *x = a[0].bits != 0 ? object_of(m, a[0]) : nullptr;
         const std::uint32_t record = x != nullptr ? x->u32(field::kEntry) : 0u;
-        a[0] = ai::Value::of_int(record != 0 && (m.memory().u32(record + 4) & 0xff) == 4 ? 1 : 0);
+        a[0] = ai::Value::of_int(entry_kind(m.memory(), record) == kEntryEnemy ? 1 : 0);
     });
     calls.set(10, 18, [](ai::Machine &m, std::span<ai::Value> a) {
         Object *x = a[0].bits != 0 ? object_of(m, a[0]) : nullptr;
         const std::uint32_t record = x != nullptr ? x->u32(field::kEntry) : 0u;
-        const std::uint32_t kind = record != 0 ? m.memory().u32(record + 4) & 0xff : 0u;
-        a[0] = ai::Value::of_int(kind == 3 || kind == 0xc ? 1 : 0);
+        a[0] = ai::Value::of_int(boss_kind(entry_kind(m.memory(), record)) ? 1 : 0);
     });
     // 10:24 whether it has an ability (kn::tarp_friend_is_equiped_ability -> Friend::equipedAbility)
     calls.set(10, 24, [](ai::Machine &m, std::span<ai::Value> a) {

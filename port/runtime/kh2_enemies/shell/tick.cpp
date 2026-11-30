@@ -108,6 +108,7 @@ void allies_close()
                 mod().memory.remove(record);
         by_actor.erase(e.actor.get());
         friends.erase(e.days);
+        drop_prizes(e.days);
         it = allies.erase(it);
     }
     float camera[16];
@@ -148,6 +149,7 @@ void allies_close()
             if (partner != friends.end())
                 friend_tick(partner->second, e, place); // a party member: KH2's party AI moves it
             one_tick(e, s, place);
+            npc_tick(e);
             if (turned != nullptr) {
                 keep_off_enemies(e, place); // the player's form: out of the enemies' bodies
                 e.actor->set_place(place);
@@ -173,7 +175,7 @@ void allies_close()
         float view[16];
         row_matrix_mul(mine, camera, view);
         draw_effects(e, view, e.pure);
-        const unsigned alpha = unsigned(std::lround(drawn_fade(e) * 31.0F));
+        const unsigned alpha = unsigned(std::lround(drawn_fade(e) * float(kWholeAlpha)));
         if (alpha == 0 || e.pose.empty())
             continue;
         std::vector<float> bones(e.pose.size() * 16);
@@ -193,6 +195,23 @@ void allies_close()
 
 using namespace khdays::kh2_enemies;
 using namespace khdays::kh2_enemies::shell;
+
+namespace {
+// A tick of the players in an enemy's motions (1:29), and their ends
+void held_players_tick(Enemy &e)
+{
+    for (auto &[object, h] : held)
+        if (h.enemy == e.days)
+            hold_tick(e, object, h);
+    for (auto h = held.begin(); h != held.end();) {
+        const auto next = std::next(h);
+        if (h->second.enemy == e.days && (h->second.idle || h->second.landed))
+            let_go(h->first, h->second.landed ? "his jump's landing (KH2's class 1 lands in a motion of his own)"
+                                              : "its motion back to its own idle (range 2)");
+        h = next;
+    }
+}
+} // namespace
 
 extern "C" void khdays_kh2_enemies_made(int row, void *actor)
 {
@@ -222,6 +241,7 @@ extern "C" void khdays_kh2_enemies_area_left(void)
     reference_blow = 0; // the next area's first hit measures its KH2 enemies anew
     khdays_sound_shots_stop();
     khdays_kh2_shell_area_left();
+    khdays_models_room_scroll(1.0F); // (one a script left stopped)
     made_row.clear();
     row_kinds.clear();
     kh2_rows = false;
@@ -229,6 +249,7 @@ extern "C" void khdays_kh2_enemies_area_left(void)
     enemies.clear();
     ghosts.clear();
     allies.clear();
+    drop_prizes(0);
     allies_made = 0;
     accompanied.clear();
     for (const std::uint32_t v : vacuums)
@@ -241,8 +262,10 @@ extern "C" void khdays_kh2_enemies_area_left(void)
     appeared.clear();
     forget_teamwork();
     held.clear();
+    player_jumps.clear();
     for (auto &[object, hidden] : hidden_players) // (shown again as the next area holds them)
         hidden = false;
+    player_fades_over();
     // what the area's enemies offered or played for its players: the next area's objects may stand at the same
     // addresses (a mission played again), so none of it may carry over -- the deck's rows drawn as Days's own
     script_offer = {};
@@ -379,18 +402,29 @@ extern "C" void khdays_kh2_enemies_tick(void *actor, int delta)
             if (t == 0 && !shouts.empty())
                 send_shouts();
             lights.tick();
+            player_fades_tick();
+            prizes_tick();
             screen_shake_tick();
             screen_white_tick();
             laser_tick();
             if (kh2_mission) { // its script, its timer (KH2's 60 ticks a second); its pieces' time
                 Kh2Mission &m = *kh2_mission;
                 ++m.ticks;
+                if (m.others_go) {
+                    m.others_go = false;
+                    battle_over(m.name);
+                }
+                // as the pause's Give Up ends it; asked again while the game holds the field (a pause, a talk)
+                if (m.lost && khdays_link_leave_mission() == nullptr) {
+                    m.lost = false;
+                    khdays_log("kh2 enemies: mission %s failed: Days's ended", m.name.c_str());
+                }
                 if (!m.over) {
                     m.actor->machine().tick();
                     // dk::timerTask: down to 0, or up to its most, while its pieces are up; its end tells the field
                     // 74 (the mission fails on it)
                     for (MissionPiece &p : m.pieces)
-                        if (p.kind == 4 && m.shown && !m.time_up) {
+                        if (p.kind == kTimerPiece && m.shown && !m.time_up) {
                             p.value = p.down ? std::max(0, p.value - 1) : std::min(p.value + 1, std::max(p.most, 1));
                             if (p.down ? p.value == 0 : p.most > 0 && p.value >= p.most) {
                                 m.time_up = true;
@@ -429,7 +463,7 @@ extern "C" void khdays_kh2_enemies_tick(void *actor, int delta)
         }
         e = start(days, *k, s);
     }
-    if (e->released || khdays_stop_held(actor) || !e->stops.empty())
+    if (e->released)
         return;
     // two of KH2's ticks to one of Days's field steps (0x1000 a 30th of a second)
     static bool told_step = false;
@@ -438,6 +472,19 @@ extern "C" void khdays_kh2_enemies_tick(void *actor, int delta)
         khdays_log("kh2 enemies: the field's step is %d", delta);
     }
     const int ticks = delta > 0 ? std::max(1, int(std::lround(2.0 * double(delta) / 4096.0))) : 0;
+    if (khdays_stop_held(actor) || !e->stops.empty()) {
+        // it stands (YS::OBJ::is_stop), but not a player in its motion: the Hostile Program's Freeze is his
+        for (int t = 0; t < ticks; ++t)
+            held_players_tick(*e);
+        return;
+    }
+    // a player in its hands put on it (1:18 on him) stands where it does: Days's collision between the two moves
+    // neither (else they drift apart)
+    if (e->placed &&
+        std::any_of(held.begin(), held.end(), [days](const auto &h) { return h.second.carried_by == days; })) {
+        s.place[0] = e->place[0];
+        s.place[2] = e->place[2];
+    }
     // run into a wall: Days's collision moved it off the place it was given (by 1 cm or more). KH2 stops its
     // steering then (FUN_140421450: its wall's push at + 0xa78, + 0x1c 0): a lunge runs until a wall stops it.
     // The push a tick along the ground is its + 0xa78 (KH2's actor's update writes it, FUN_1403b9420; 6:24 reads it), and
@@ -488,8 +535,11 @@ extern "C" void khdays_kh2_enemies_tick(void *actor, int delta)
         const float kept[3] = {s.place[0], height, s.place[2]};
         place[1] = to_kh2(kept)[1];
     }
-    if (s.above != -1.0F) { // (-1: no ground under it; below 0: sunk into it) -- from the place it was given
-        e->floor = (e->placed ? to_kh2(e->place)[1] : place[1]) + s.above * kKh2PerDays;
+    // (-1: no ground under it; below 0: sunk into it) -- measured from the higher of the place it was given and
+    // where a blow threw it up before (Days lowers a stand-in off the ground after it measures)
+    if (s.above != -1.0F) {
+        const float measured[3] = {s.place[0], e->placed ? std::max(s.place[1], e->place[1]) : s.place[1], s.place[2]};
+        e->floor = (e->placed ? to_kh2(measured)[1] : place[1]) + s.above * kKh2PerDays;
         e->floor_known = true;
     }
     // set going by a wave: on its floor, as KH2's area spawns put their objects on their points on the floor --
@@ -509,15 +559,7 @@ extern "C" void khdays_kh2_enemies_tick(void *actor, int delta)
     put_on_carrier(*e, place); // (its floor what carries it, not Days's ground under it)
     for (int t = 0; t < ticks; ++t) {
         one_tick(*e, s, place);
-        for (auto &[object, h] : held)
-            if (h.enemy == days)
-                hold_tick(*e, object, h);
-        for (auto h = held.begin(); h != held.end();) {
-            const auto next = std::next(h);
-            if (h->second.enemy == days && h->second.idle)
-                let_go(h->first, "its motion back to its own idle (range 2)");
-            h = next;
-        }
+        held_players_tick(*e);
         // a carry with its flag bit 0 ends as KH2's actor's update ends it (FUN_1403b4a12): its carrier gone or no
         // longer holding it (its + 0x18c bit 15, its motion's range 13) -- Scar, put on the player he pins, comes off
         // as he throws him; 1:161 then says so and his catch goes on

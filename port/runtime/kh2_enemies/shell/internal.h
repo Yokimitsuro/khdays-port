@@ -207,6 +207,15 @@ struct Shape final {
     float height = 0.0F, radius = 0.0F;
 };
 
+// An effect element's flags the port reads: deleted as the motion it began in ends, or as its object goes; once
+// deleted, its loops closed, else faded out, else it plays on (PAX::MANAGER::system_delete)
+enum ElementFlags : std::uint32_t {
+    kElementLinked = 0x20,
+    kElementFades = 0x40,
+    kElementCloses = 0x80,
+    kElementGoesWithObject = 0x200,
+};
+
 // An effect's element, as KH2FM.exe's FUN_1402c6b30 starts one (the PAX's records of 0x50 bytes from + 0x10, their
 // count at + 8): u16 its effect (the 0x82 directory's entry of that number), u16 its number (what a motion's trigger 1
 // and 1:87 name), + 6 u16 the bone it follows (0x4000 none: the actor itself; FUN_1403b50f0), + 0x10 flags, + 0x14
@@ -215,7 +224,8 @@ struct Shape final {
 struct Element final {
     std::size_t effect = 0, emitter = 0; // in KindFiles::fx
     int bone = kNoBone;
-    std::uint32_t flags = 0;
+    std::uint32_t flags = 0; // + 0x10: ElementFlags
+    int fade = 0;            // + 5: the frames it fades out over (kElementFades), 0 at once
     float start = 0.0F;
     int sound = 0;
     std::array<float, 3> place{}, turn{}, size{1.0F, 1.0F, 1.0F};
@@ -490,6 +500,8 @@ struct Enemy final {
         float age = 0.0F;
         bool sounded = false;
         unsigned player = 0; // cast by the motion of its set a player it holds plays (his object): on his bones
+        unsigned motion = 0; // the motion running as it started (its owner's count: linked to it, Element::flags)
+        bool deleted = false; // deleted (PAX::MANAGER::system_delete runs once): ending, its way
         // on his weapon (the keyblade in his hand: its bones are its element's), and the files its element is of (none:
         // the enemy's kind's; KH2's keyblade's, W_EX010.a.us, for its swing's trail, YS::WEAPON::locus)
         bool on_weapon = false;
@@ -512,6 +524,7 @@ struct Enemy final {
         float fade = 1.0F, fade_step = 0.0F;
         bool paused = false; // held where it is (0:66, ryj::EFFECT::stop(true)): drawn as it stands, not run
         int dome = 0; // one of the laser dome's (LaserDome): 1 its lasers', 2 hits', 3 bounces', 4 bursts' -- 0 none
+        int prizes = 0; // a file's prizes' (their PrizeKind + 1, prizes.cpp): they are its points -- 0 none
         // its two points when last drawn (a swing trail's base and tip): the ticks between two draws take theirs
         // between those and the new ones, as KH2's bones give a new pair each tick
         std::vector<kh2::EffectPoint> points_before;
@@ -522,6 +535,10 @@ struct Enemy final {
     // + 0xc): one at a time, a new one taking its place when asked with a priority as high or higher
     int voice_shot = 0, voice_priority = 0;
     unsigned hit_kinds = 0; // the last Days hit's kinds (its packet's high flags): its element (2:85) is of them
+    // the Days hit landing now a full one (its packet's flag 0x20, Ov022_RunContactMode0's: a hit cm.b marks so -- the
+    // combo's finishers', Roxas's attacks 2 and 5 --, or every hit at full health with the ability that asks it): KH2's
+    // finishing reaction (khdays_kh2_enemies_hit)
+    bool days_full = false;
     // its battle entry's health over KH2's Soldier's (2:9; 0 none: Days's own HP stands), and from Days's first hit on
     // a KH2 enemy its health in Days's damage (kSoldierBlows x that share blows of that hit's size) and the most of it;
     // -1 until then (Days's own HP stands). Days's fields show its share (shown_health), up to shown_most
@@ -533,7 +550,9 @@ struct Enemy final {
     // Days's first hit gave its health
     std::int64_t record_most = 0;
     double start_share = 1.0;
-    int battle_level = 0;       // its battle entry's level (enmp + 2: YS::LEVELPARAM's for its attacks), 0 none known
+    int battle_number = 0;      // its battle entry (2:9), 0 none known
+    int battle_level = 0;       // its level (enmp + 2: YS::LEVELPARAM's for its attacks), 0 the area's (battle_level)
+    int hurt_motion = -1;       // a battle NPC's damage motion (npc_hurt), -1 none
     bool held_at_least = false; // the last Days hit's damage kept off by its least health (1:231): a hit all the same
     // what the last hit's damage was kept to (khdays_kh2_enemies_damage) and the frame it was, for its class's own
     // working out of it (khdays_kh2_enemies_dealt); -1 none
@@ -634,6 +653,8 @@ struct Kh2Mission final {
     bool shown = true;   // its pieces up (4:14 / 4:15; 4:21): up from its start, as KH2's after its start camera
     bool locked = false; // 4:54 / 4:55
     bool over = false;   // completed, failed, its boss dead or left (4:3, 4:11, 4:16, 4:22)
+    bool others_go = false; // ended by its boss's end (4:16): its battle's others to be sent away (battle_over)
+    bool lost = false;      // failed (4:11): Days's mission to be ended (KH2's game over)
     std::string end;
 };
 inline std::unique_ptr<Kh2Mission> kh2_mission;
@@ -684,6 +705,8 @@ struct Held final {
     bool idle = false;            // its motion blends back to the player's own idle (range 2): let go
     Vec3 move{};                  // a script's move of him this tick (1:89), KH2's cm
     Vec3 steer{};                 // a script's steering of him, each tick till another (1:111), KH2's cm
+    Vec3 slide{};                 // a script's push of him (1:146): its way, one long
+    float slide_speed = 0.0F;     // and its speed a tick (KH2's cm), 0.9 of itself each tick till below 1 (6:66: 0)
     bool own_queued = false;      // his own motion asked for (1:13): taken once this one ends or blends to idle
     int own_motion = 0;           // which (its number)
     // the blend 1:29 asked for (its fourth value: YS::MOTION::start_motion's blend, above 2 a blend), counted as an
@@ -694,10 +717,29 @@ struct Held final {
     unsigned started = 0;    // which motion this is (a new one each 1:29): his model blends from the pose before
     std::uint32_t trail = 0; // his weapon's swing's trail running (its handle), 0 none
     unsigned carried_by = 0; // the KH2 actor he is put on (1:18: its Days number), where he stands; 0 none
+    bool landed = false;     // his jump (player_jumps) met the ground: let go, his landing motion his own
 };
 inline std::map<unsigned, Held> held; // by the Days player's object
+// a jump a script gave a Days player (1:55 on him, World::player_jump), by his object: hold_tick moves him along it
+// while an enemy's motion holds him (1:29), till he lands -- he is let go then, his landing his own
+inline std::map<unsigned, Jump> player_jumps;
 // the Days players a script hid (1:133) by their object, their models' hiding as last told (khdays_kh2_enemies_holding)
 inline std::map<unsigned, bool> hidden_players, hidden_told;
+// A Days model's materials' alpha: all of it
+constexpr int kWholeAlpha = 31;
+// a Days player's fade a script asked for (1:19, 1:20, 1:28 on him), by his object: how much of his model is drawn, its
+// change a tick, the model's alpha as last told; gone once he is drawn whole again
+struct PlayerFade final {
+    float now = 1.0F, step = 0.0F;
+    int told = kWholeAlpha;
+};
+inline std::map<unsigned, PlayerFade> player_fades;
+// whether one is faded out whole (his model and his weapons not drawn)
+bool player_gone(unsigned object);
+void player_fades_tick();
+void player_fades_over();
+// One of Days's players as a KH2 object (its Spec Sora's: 03system.bin's prty 1, his object entry's + 0x4e)
+Object &player_object(unsigned object);
 
 // A Days player a KH2 script turned into a form (1:242, YS::CHANGEFORM::Capture: KH2's player's form 12 -- Luxord's
 // card M_EX950_CARD and die M_EX950_DICE): the form's object made an ally (allies) at his place and drawn in his stead
@@ -1031,9 +1073,9 @@ struct Friend final {
 };
 inline std::map<unsigned, Friend> friends; // by their ally's number
 // The KH2 collision type of a shape (its kind's low byte: YS::COLLISION's TYPE_*): 1 TYPE_OBJ, an object's body (what
-// LASER::check_obj_hit tests, YS::OBJ::get_collision(1)); 2 TYPE_HIT, the spheres on its bones an attack strikes; 16
-// TYPE_STUN, where its knock-out stars stand
-constexpr int kTypeObj = 1, kTypeHit = 2, kTypeStun = 16;
+// LASER::check_obj_hit tests, YS::OBJ::get_collision(1)); 2 TYPE_HIT, the spheres on its bones an attack strikes; 6
+// an attack's spheres; 16 TYPE_STUN, where its knock-out stars stand
+constexpr int kTypeObj = 1, kTypeHit = 2, kTypeAttack = 6, kTypeStun = 16;
 
 // The party members an enemy's attacks may reach: each standing, its health known
 template <typename F> void each_member(F &&f)
@@ -1044,6 +1086,19 @@ template <typename F> void each_member(F &&f)
             continue;
         f(*it->second, member);
     }
+}
+
+int object_team(const Object &o);
+bool strikes_team(int team, int target);
+// The battle NPCs an attack of `team` may strike (shell/npc.cpp): the allies with a sheet of their own (2:9), no party
+// members, not kept from hits (YS::OBJ::is_hit_attack)
+template <typename F> void each_npc(int team, F &&f)
+{
+    for (auto &[id, npc] : allies)
+        if (npc && !npc->released && npc->started && npc->actor && friends.count(id) == 0 &&
+            npc->actor->u32(field::kSheet) != 0 && strikes_team(team, object_team(*npc->actor)) &&
+            (npc->actor->u32(field::kFlags) & bit::kNoHitAttack) == 0)
+            f(*npc);
 }
 
 // KH2's object pictures (1:285: YS::STDOBJ::show_picture, a dk::Layout of its archive's first entry of type 0x2e) by
@@ -1082,9 +1137,22 @@ inline int reference_blow = 0;
 // entry's number, + 2 its level -- the Data Organization's 99 --, + 4 its 32 health values, the first its own: KH2
 // times it by LVPM's for the level, which the share between two entries leaves out); zeros when the mod's file has
 // no such entry
+constexpr int kPercent = 100, kPerTenThousand = 10000;
+constexpr int kElements = 6;             // an attack's elements (0 physical, 1 fire, 2 blizzard, 3 thunder ...)
+constexpr int kEveryElement = kElements; // a battle row's rate for every hit
 struct BattleRow final {
     int health = 0, level = 0;
+    // the most and the least of its health a hit takes before its power's rates (+ 0x44, + 0x46, per ten thousand:
+    // YS::SHEET::set), and its rates (percent) by element, then every hit's (+ 0x48)
+    int most = kPerTenThousand, least = 0;
+    std::array<int, kElements + 1> rates{100, 100, 100, 100, 100, 100, 100};
 };
+
+// v / per, rounded up (KH2's damage's sums)
+constexpr std::int64_t rounded_up(std::int64_t v, std::int64_t per)
+{
+    return (v + per - 1) / per;
+}
 
 // KH2's level parameters (00battle.bin's lvpm, YS::LEVELPARAM: 12 bytes a level from 1 -- + 0 its health's
 // percentage, + 2 strength, + 4 defence, + 6 the most and + 8 the least of an enemy's strength over a defence, + 10
@@ -1125,10 +1193,11 @@ struct PlayerFiles final {
 // kh2/00battle.bin or no such attack
 struct AttackParam final {
     int power = 0, team = 0, reaction = 0;
-    int hitback = 0x7fff; // + 0xc, a short: how far its hit throws (KH2's cm), 0x7fff the battle constant's
+    int hitback = attack_record::kBattleHitback; // + 0xc, a short: how far its hit throws (KH2's cm)
     int add_drive = 0;    // + 0x29 (the PS3 build's ATTACKPARAM::AddDrive): what a landed one takes off a form's time
     int revenge = 0;      // + 0x2a (RevengeDamage): the karma a landed one adds (YS::ENEMY::_OVR_exec_damage)
     int kind = 0;         // + 4 (Type): 5 and 6 a cure's (YS::SHEET::calc_damage, BTLOBJ::add_damage), else damage
+    bool magic = false;   // + 5: its strength its owner's magic, which an enemy's sheet has none of (SHEET::set)
     int element = 0;      // + 9: 0 physical, 1 fire, 2 blizzard, 3 thunder ...
     int blow_along = 0;   // + 0xe, a short: a blow's speed along (YS::DAMAGE::get_blow; + 0xc then its speed up)
     // its reflection's (the PS3 build's ATTACKPARAM): what it does itself once reflected (+ 0x13, RefactSelf) and what
@@ -1190,10 +1259,18 @@ public:
     void health(Actor &a) override;
 
     void battle_entry(Actor &a, int entry) override;
+    void damage_reaction(Actor &a, std::uint32_t hit) override;
+    void scatter_orbs(Object &o, float value) override;
+    void scatter_data(const Vec3 &at, int n) override;
+    void take_data(Object &by) override;
+    void map_speed(float ratio) override;
+    void stop_enemies(int stop) override;
 
     void set_health(Actor &a, int hp) override;
 
     float ground(Actor &a) override;
+    float ground_at(Actor &by, const Vec3 &place) override;
+    bool move_to_space(Actor &by, Vec3 &place, float length, bool air) override;
 
     void broadcast(Actor &a, const std::string &name, float delay) override;
 
@@ -1302,7 +1379,7 @@ public:
     void check_warning(const Kh2Mission &m, MissionPiece &p, int value);
     void mission_warning(int kind, int index, bool on) override;
     void set_gauge(Kh2Mission &m, int index, float level);
-    float mission_gauge(unsigned number, int index, float value) override;
+    float mission_gauge(unsigned call, int index, float value) override;
     Object *attack_owner(std::uint32_t at) override;
     bool star(const Object &o) override;
     std::uint32_t player_sheet(const Object &o) override;
@@ -1328,7 +1405,13 @@ public:
     void player_move(Object &o, const Vec3 &way, float speed) override;
     void player_carry(Object &o, Object *by) override;
     void player_hide(Object &o, bool hidden) override;
+    void player_fade(Object &o, float from, float to, float time) override;
+    float player_motion_time(Object &o) override;
+    Actor *player_turned(Object &o) override;
     void player_steer(Object &o, const Vec3 &way, float speed) override;
+    void player_slide(Object &o, const Vec3 &way, float speed) override;
+    void player_jump(Object &o, const Jump &jump) override;
+    bool player_in_loop(Object &o) override;
     void player_yaw(Object &o, float yaw) override;
     void player_let_go(Object &o, const char *why) override;
     void player_thread(Object &o, ai::Machine &m, std::uint32_t id) override;
@@ -1357,6 +1440,7 @@ std::string kh2_mod_of(const std::string &rel, const std::string &first = {});
 std::vector<Shape> read_shapes(const std::vector<std::uint8_t> &mdlx, std::uint32_t *default_groups = nullptr);
 int trigger_sound(const kh2::MotionAttributes::Trigger &t);
 const KindFiles &system_effects();
+KindFiles *prize_files(const std::string &name, const std::set<int> &sounds);
 Mod &mod();
 KindFiles *files_of(const std::string &name, bool form = false);
 std::uint32_t entry_record(const std::string &name);
@@ -1371,8 +1455,22 @@ const AttackParam &attack_param(int atkp);
 int attack_key(const Actor &a, int atkp);
 int attack_power(int atkp);
 int attack_team(int atkp);
+int entry_team(const std::string &name);
+int made_team(int atkp, const Object *owner);
+int attack_team_made(int team);
 bool attack_reacts(int atkp);
 const std::vector<DamagePattern> &damage_patterns();
+
+// The health a cure gives (YS::SHEET::calc_damage): its power's share of `most` times the strength (kCureShare), or
+// of the strength (kCure); -1 for an attack that is no cure
+inline int cure_amount(const AttackParam &ap, std::int64_t most, std::int64_t strength)
+{
+    if (ap.kind == attack_record::kCureShare)
+        return int(rounded_up(most * strength * ap.power, kPerTenThousand));
+    if (ap.kind == attack_record::kCure)
+        return int(rounded_up(strength * ap.power, kPercent));
+    return -1;
+}
 
 // field.cpp -- The scripts' world as Days's field answers it (Field, World's calls).
 Field &the_field();
@@ -1388,11 +1486,13 @@ Enemy *start_ally(KindFiles &k, const Vec3 &place, float yaw, unsigned anchor, b
 std::vector<kh2::Mat4> pose_at(kh2::MotionPlayer &player, const kh2::Motion &motion, float ticks);
 void pose(Enemy &e);
 void days_point(const Enemy &e, const KhdaysKh2Shell &s, int bone, const Vec3 &at, float out[3]);
-void sound(const Enemy &e, int id);
+void sound(const Enemy &e, int id, const KindFiles *files = nullptr);
+unsigned motion_of(const Enemy &e, unsigned player);
 std::uint32_t cast(Enemy &e, int number, unsigned player = 0, bool on_weapon = false, const KindFiles *files = nullptr);
 void weapon_trail(Enemy &e, unsigned object, Held &h, bool swing);
 bool effect_place(const Enemy &e, std::uint32_t handle, Vec3 &out);
 bool wall_sweep(unsigned shell, const Vec3 &place, float radius, Vec3 &way, bool slide);
+bool move_to_space(unsigned shell, Vec3 &place, float length, bool air);
 void one_tick(Enemy &e, const KhdaysKh2Shell &s, Vec3 &place);
 Enemy *find(unsigned days);
 
@@ -1403,7 +1503,7 @@ std::uint32_t motion_attack(Enemy &e, int atkp);
 void attack(Enemy &e, const KhdaysKh2Shell &s);
 int hit_pattern_reaction(const Actor &a, int first, bool not_player = false);
 void blow_reaction(Enemy &t, int atkp);
-void strike_enemies(Enemy &e, const KhdaysKh2Shell &s, std::size_t r, int group, int atkp);
+void strike_enemies(Enemy &e, const KhdaysKh2Shell &s, std::size_t r, int group, int atkp, int team = kTeamPlayer);
 void hitback_push(int atkp, float dx, float dz, float push[3]);
 void strike(AttackObject &o, Object &target);
 void reflect_motion(Enemy &e, const AttackParam &p);
@@ -1452,6 +1552,21 @@ void draw_weapon(const Friend &f, const float view[16], const float projection[1
 void friend_blows(Friend &f, Enemy &e, const KhdaysKh2Shell &s);
 bool member_reached(const Enemy &m, const Vec3 &centre, float radius, float up, int type);
 void member_hurt(Enemy &by, Enemy &m, Friend &f, int atkp);
+int hit_reaction(Enemy &m, const Vec3 &way, int reaction, const AttackParam &ap);
+Vec3 hit_way(const Actor &by, const Actor &to);
+int battle_level(const Enemy &e);
+void strike_npcs(Enemy &e, const KhdaysKh2Shell &s, std::size_t range, int group, int atkp, int team);
+void npc_hurt(Enemy &by, Enemy &npc, int atkp);
+void npc_tick(Enemy &npc);
+void scatter_gauge_prizes(const Vec3 &at, float value);
+bool place_prizes(const std::string &name, const Vec3 &at, unsigned anchor);
+void scatter_data_prizes(const Vec3 &at, int n);
+void take_data_prizes(Object &by);
+void prizes_tick();
+void give_prizes(const Enemy &e, Enemy::Running &r);
+void take_prizes(Enemy::Running &r);
+void drop_prizes(unsigned holder);
+Vec3 to_effect_space(const Enemy &e, const Vec3 &k, bool way);
 
 // laser_dome.cpp -- Final Xemnas's laser dome.
 void laser_tick();
@@ -1477,7 +1592,8 @@ float apart(const float a[3], const float b[3]);
 void ghosts_close();
 
 // mission.cpp -- KH2's missions: their pieces, counts, gauges and timers.
-void mission_damage(std::uint32_t object, std::int64_t damage);
+void mission_damage(std::uint32_t object, std::int64_t damage, std::uint32_t attacker, int kind = 0);
+void battle_over(const std::string &mission);
 MissionPiece *mission_piece(Kh2Mission &m, int kind, int index);
 void start_mission(const std::string &name);
 

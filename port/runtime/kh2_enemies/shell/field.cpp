@@ -98,12 +98,15 @@ std::uint32_t Field::appear(Actor &by, std::uint32_t entry)
 {
     const auto maker = by_actor.find(&by);
     const std::string name = entry_name(entry);
-    // (an object with no script of its own and no enemy, moved by its maker's threads -- Final Xemnas's Sora,
-    // P_EX100_LAST -- is read as a form is: its empty script)
+    // (an object with no script of its own, moved by its maker's threads -- Final Xemnas's Sora, P_EX100_LAST -- or
+    // carried and played by them -- Twilight Thorn's B_EX200 --, is read as a form is: its empty script)
     const Kind *kind = name.empty() ? nullptr : find_kind(mod().kinds, name);
-    const bool puppet = kind != nullptr && kind->calls == 0 && !enemy_entry(name);
-    KindFiles *k = name.empty() || maker == by_actor.end() ? nullptr : files_of(name, puppet);
-    if (k != nullptr && !enemy_entry(name)) { // no enemy: an ally of its maker's battle, where its maker stands
+    const bool scriptless = kind != nullptr && kind->calls == 0;
+    KindFiles *k = name.empty() || maker == by_actor.end() ? nullptr : files_of(name, scriptless);
+    // no enemy (its entry's kind), or an enemy's entry with no script and nothing of its own to be struck (no
+    // collision shapes: KH2's hits never reach B_EX200, an ENEMYBASE of kind 0xc): an ally of its maker's battle, where
+    // its maker stands -- no Days enemy stands in for it
+    if (k != nullptr && (!enemy_entry(name) || (scriptless && k->shapes.empty()))) {
         Enemy *e = start_ally(*k, by.place(), by.yaw(), shell_of(*maker->second), true);
         if (tracing())
             khdays_log("kh2 enemies: %08x (%s) makes %08x, a %s (entry %u)", maker->second->days, by.kind().c_str(),
@@ -205,7 +208,7 @@ bool Field::bone_point(Actor &a, int bone, const Vec3 &local, Vec3 &out)
 void Field::health(Actor &a)
 {
     const auto it = by_actor.find(&a);
-    const std::uint32_t record = a.u32(0x5c0);
+    const std::uint32_t record = a.u32(field::kSheet);
     KhdaysKh2Shell s;
     if (it == by_actor.end() || record == 0)
         return;
@@ -220,18 +223,18 @@ void Field::health(Actor &a)
         const std::int64_t now =
             e.health == 0 ? 0 : std::max<std::int64_t>(1, std::llround(share * double(e.record_most)));
         a.memory().set_u32(record, std::uint32_t(std::min<std::int64_t>(now, 0x7fffffff)));
-        a.memory().set_u32(record + 4, std::uint32_t(std::min<std::int64_t>(e.record_most, 0x7fffffff)));
+        a.memory().set_u32(record + sheet::kMost, std::uint32_t(std::min<std::int64_t>(e.record_most, 0x7fffffff)));
         return;
     }
     if (e.health >= 0) {
         a.memory().set_u32(record, std::uint32_t(std::min<std::int64_t>(e.health, 0xffffffff)));
-        a.memory().set_u32(record + 4, std::uint32_t(std::min<std::int64_t>(e.health_most, 0xffffffff)));
+        a.memory().set_u32(record + sheet::kMost, std::uint32_t(std::min<std::int64_t>(e.health_most, 0xffffffff)));
         return;
     }
     if (!khdays_kh2_shell_read(e.days, &s))
         return;
     a.memory().set_u32(record, std::uint32_t(std::max(0, s.hp)));
-    a.memory().set_u32(record + 4, std::uint32_t(std::max(1, s.hp_max)));
+    a.memory().set_u32(record + sheet::kMost, std::uint32_t(std::max(1, s.hp_max)));
 }
 
 // 2:9's battle entry: its health KH2's over KH2's Soldier's (the entries' first health values: KH2's level
@@ -243,15 +246,78 @@ void Field::battle_entry(Actor &a, int entry)
     if (it == by_actor.end() || it->second->health_share > 0.0)
         return;
     Enemy &e = *it->second;
+    e.battle_number = entry;
     e.battle_level = battle_row(entry).level;
     const int own = battle_health(entry), soldier = battle_health(kSoldierEntry);
     if (own <= 0 || soldier <= 0)
         return;
     e.health_share = double(own) / double(soldier);
     e.record_most = own;
+    if (allies.count(e.days) != 0) { // a battle NPC, which no Days hit measures: KH2's own (SHEET::set)
+        const std::optional<LevelParam> level = level_param(battle_level(e));
+        e.record_most = rounded_up(std::int64_t(own) * (level ? level->health : kPercent), kPercent);
+        e.health = e.health_most = e.record_most;
+    }
     if (tracing())
         khdays_log("kh2 enemies: %08x's battle entry %d: %d health, %.2f KH2 Soldiers", e.days, entry, own,
                    e.health_share);
+}
+
+// 1:226 (trap_obj_scatter_prize_mu -> YS::PRIZE_MU::AppearGauge): morale orbs worth `value` of the mission's gauge from
+// its target point (OBJ::get_target_pos)
+void Field::scatter_orbs(Object &o, float value)
+{
+    Vec3 at{};
+    if (!aim_point(o, at))
+        at = o.place();
+    scatter_gauge_prizes(at, value);
+}
+
+void Field::scatter_data(const Vec3 &at, int n)
+{
+    scatter_data_prizes(at, n);
+}
+
+void Field::take_data(Object &by)
+{
+    take_data_prizes(by);
+}
+
+// 1:326 (trap_bg_set_animation_speed -> dk::Map::setAnimationSpeedRatio of type 2, kn::UVScrollWork's): the room's
+// textures' scroll's speed
+void Field::map_speed(float ratio)
+{
+    khdays_models_room_scroll(ratio);
+}
+
+// 7:0 (YS::ENEMY::StopStartAll): a stop on every enemy of the field
+void Field::stop_enemies(int stop)
+{
+    for (auto &[days, e] : enemies)
+        e->stops.insert(stop);
+    if (tracing())
+        khdays_log("kh2 enemies: stop %d put on the field's KH2 enemies", stop);
+}
+
+// 2:0 a hit's reaction carried out, its Flag's bit 0 set: once. A Days enemy's was played before its trigger 6 told
+// the script (khdays_kh2_enemies_hit); a battle NPC's is BTLOBJ's own
+void Field::damage_reaction(Actor &a, std::uint32_t hit)
+{
+    const auto it = by_actor.find(&a);
+    if (it == by_actor.end() || hit == 0 || (mod().memory.u32(hit + hit_record::kFlag) & hit_record::kReacted) != 0)
+        return;
+    mod().memory.set_u32(hit + hit_record::kFlag, mod().memory.u32(hit + hit_record::kFlag) | hit_record::kReacted);
+    Enemy &e = *it->second;
+    if (allies.count(e.days) == 0)
+        return;
+    float way[4] = {};
+    std::uint8_t reaction = 0;
+    mod().memory.read(hit + hit_record::kWay, way, sizeof way);
+    mod().memory.read(hit + hit_record::kReaction, &reaction, 1);
+    const std::uint32_t attack = mod().memory.u32(hit + hit_record::kAttack);
+    const int atkp = attack != 0 ? int(mod().memory.u32(attack + attack_object::kAtkp) & 0xffffu) : 0;
+    if (const int motion = hit_reaction(e, {way[0], way[1], way[2]}, reaction, attack_param(atkp)); motion >= 0)
+        e.hurt_motion = motion;
 }
 
 void Field::set_health(Actor &a, int hp)
@@ -283,6 +349,18 @@ float Field::ground(Actor &a)
 {
     const auto it = by_actor.find(&a);
     return it != by_actor.end() && it->second->floor_known ? it->second->floor : a.place()[1];
+}
+
+// The same under a place (a player's): Days's ground there, the place's own height when the ray meets none
+float Field::ground_at(Actor &by, const Vec3 &place)
+{
+    const auto it = by_actor.find(&by);
+    if (it == by_actor.end())
+        return place[1];
+    float from[3], to[3], hit[3];
+    to_days({place[0], place[1] - kGroundSearchUp, place[2]}, from);
+    to_days({place[0], place[1] + kGroundSearchDown, place[2]}, to);
+    return khdays_kh2_shell_ray(shell_of(*it->second), from, to, hit) ? to_kh2(hit)[1] : place[1];
 }
 
 // 1:90: a state every enemy of the field enters, at once or each after a time at random below `delay` (KH2's
@@ -318,13 +396,14 @@ void Field::attack_made(std::uint32_t at, Actor &by, Object *owner, int atkp, in
     o.enemy = it->second->days;
     o.owner = owner != nullptr ? owner->address() : 0u;
     o.players = owner != nullptr && days_object(*owner) != 0;
+    o.team = made_team(atkp, owner); // (YS::ATTACK_MAGIC's: 2:10's object its owner)
     o.atkp = atkp;
     o.group = group;
     o.sub = sub;
     attacks[at] = o;
-    mod().memory.set_u32(at + 0x18, std::uint32_t(atkp)); // (2:25, as a motion's attack: motion_attack)
+    mod().memory.set_u32(at + attack_object::kAtkp, std::uint32_t(atkp)); // (2:25, as a motion's attack)
     if (tracing())
-        khdays_log("kh2 enemies: %08x makes an attack (atkp %d, group %d)%s", o.enemy, atkp, group,
+        khdays_log("kh2 enemies: %08x makes an attack (atkp %d, group %d, team %d)%s", o.enemy, atkp, group, o.team,
                    o.players ? " of KH2's player" : "");
 }
 
@@ -362,7 +441,7 @@ void Field::attack_follow(std::uint32_t at, std::uint32_t effect)
 void Field::attack_team(std::uint32_t at, int team)
 {
     if (const auto o = attacks.find(at); o != attacks.end())
-        o->second.team = team;
+        o->second.team = attack_team_made(team);
 }
 
 void Field::attack_strike(std::uint32_t at, Object *target)
@@ -428,8 +507,10 @@ bool Field::attack_can_hit(std::uint32_t at, Object *target)
     const auto o = attacks.find(at);
     if (o == attacks.end() || target == nullptr)
         return false;
-    const bool player = days_object(*target) != 0;
-    return o->second.players ? !player && target->actor() != nullptr : player;
+    // (YS::ATTACK::is_strike's teams: a player of the player's, an enemy its own)
+    if (days_object(*target) != 0)
+        return strikes_team(o->second.team, kTeamPlayer);
+    return target->actor() != nullptr && strikes_team(o->second.team, object_team(*target));
 }
 
 void Field::attack_line(std::uint32_t at, const Vec3 &now, const Vec3 &before)
@@ -1050,6 +1131,20 @@ bool Field::ray(Actor &a, const Vec3 &from, const Vec3 &to, int kind, Vec3 &hit)
     return true;
 }
 
+bool Field::move_to_space(Actor &by, Vec3 &place, float length, bool air)
+{
+    const auto it = by_actor.find(&by);
+    if (it == by_actor.end())
+        return false;
+    const Vec3 was = place;
+    const bool moved = shell::move_to_space(shell_of(*it->second), place, length, air);
+    if (tracing())
+        khdays_log("kh2 enemies: %08x's script wants %.0f cm of space at %.1f %.1f %.1f (KH2's cm): %s%.1f away",
+                   it->second->days, double(length), double(was[0]), double(was[1]), double(was[2]),
+                   moved ? "" : "not on ground, ", double(std::hypot(place[0] - was[0], place[2] - was[2])));
+    return moved;
+}
+
 bool Field::wall_sweep(Actor &a, const Vec3 &place, float radius, Vec3 &way, bool slide)
 {
     const auto it = by_actor.find(&a);
@@ -1217,7 +1312,7 @@ void Field::signal(int id, int argument)
 // 14)
 void Field::set_count(Kh2Mission &m, int index, int n)
 {
-    MissionPiece *c = mission_piece(m, 5, index);
+    MissionPiece *c = mission_piece(m, kCounterPiece, index);
     if (c == nullptr)
         return;
     const int was = c->value;
@@ -1244,8 +1339,8 @@ void Field::check_warning(const Kh2Mission &m, MissionPiece &p, int value)
     const bool on = p.start <= p.warning ? value >= p.warning : value <= p.warning;
     if (on != p.alert) {
         p.alert = on;
-        khdays_log("kh2 enemies: mission %s's %s %d warns%s", m.name.c_str(), p.kind == 6 ? "gauge" : "counter",
-                   p.index, on ? "" : " no more");
+        khdays_log("kh2 enemies: mission %s's %s %d warns%s", m.name.c_str(),
+                   p.kind == kGaugePiece ? "gauge" : "counter", p.index, on ? "" : " no more");
     }
 }
 
@@ -1260,14 +1355,14 @@ void Field::mission_warning(int kind, int index, bool on)
         return;
     p->alert = on;
     khdays_log("kh2 enemies: mission %s's %s %d warns%s (its script)", kh2_mission->name.c_str(),
-               kind == 6 ? "gauge" : "counter", index, on ? "" : " no more");
+               kind == kGaugePiece ? "gauge" : "counter", index, on ? "" : " no more");
 }
 
 // YS::MISSION_GAUGE::set (the PS3 build's): gauge `index` kept between 0 and its most; reaching 0 from above
 // sends 136, its most from below 137, with its index, while its pieces are up
 void Field::set_gauge(Kh2Mission &m, int index, float level)
 {
-    MissionPiece *g = mission_piece(m, 6, index);
+    MissionPiece *g = mission_piece(m, kGaugePiece, index);
     if (g == nullptr)
         return;
     const float was = g->level, most = float(g->most);
@@ -1287,17 +1382,17 @@ void Field::set_gauge(Kh2Mission &m, int index, float level)
         khdays_log("kh2 enemies: mission %s's gauge %d at %.2f", m.name.c_str(), index, double(level));
 }
 
-float Field::mission_gauge(unsigned number, int index, float value)
+float Field::mission_gauge(unsigned call, int index, float value)
 {
-    if (!kh2_mission)
+    if (!kh2_mission || kh2_mission->over) // (over, KH2's is gone: YS::MISSION::end)
         return 0.0F;
     Kh2Mission &m = *kh2_mission;
-    const MissionPiece *g = mission_piece(m, 6, index);
+    const MissionPiece *g = mission_piece(m, kGaugePiece, index);
     if (g == nullptr)
         return 0.0F;
-    if (number == 12) // GetGaugeRatio
+    if (call == kGaugeRatio)
         return g->most != 0 ? g->level / float(g->most) : 0.0F;
-    if (number == 8) { // SetGauge
+    if (call == kSetGauge) {
         set_gauge(m, index, value);
         return 0.0F;
     }
@@ -1347,10 +1442,10 @@ std::uint32_t Field::player_sheet(const Object &o)
     const int most = std::max(1, khdays_kh2_shell_player_most_hp(actor->second));
     const int level = khdays_kh2_shell_player_level(actor->second);
     mod().memory.set_u32(s.sheet, std::uint32_t(hp));
-    mod().memory.set_u32(s.sheet + 4, std::uint32_t(most));
-    mod().memory.set_u32(s.sheet + 8, 0);
-    mod().memory.set_u32(s.sheet + 0x244, s.part);
-    mod().memory.set_u32(s.sheet + 0x268, o.address());
+    mod().memory.set_u32(s.sheet + sheet::kMost, std::uint32_t(most));
+    mod().memory.set_u32(s.sheet + sheet::kLeast, 0);
+    mod().memory.set_u32(s.sheet + sheet::kPart, s.part);
+    mod().memory.set_u32(s.sheet + sheet::kOwner, o.address());
     // (KH2's levels end at 99: Marluxia's doom counts down from it in two figures -- a Days player at 100 began
     // at "00")
     mod().memory.set_u32(s.part + 0xc, std::uint32_t(std::clamp(level, 0, 99)) << 24);
@@ -1388,7 +1483,7 @@ int Field::mission(unsigned number, int first, int second)
         return 0;
     Kh2Mission &m = *kh2_mission;
     const auto count = [&](int index) {
-        const MissionPiece *c = mission_piece(m, 5, index);
+        const MissionPiece *c = mission_piece(m, kCounterPiece, index);
         return c != nullptr ? c->value : 0;
     };
     const auto end = [&](const char *how) {
@@ -1403,8 +1498,14 @@ int Field::mission(unsigned number, int first, int second)
     };
     switch (number) {
     case 3: end("completed"); break;
-    case 11: end("failed"); break;
-    case 16: end("over: its boss defeated"); break;
+    case 11: // YS::MISSION::Failed -> GAMEOVER::MissionFailed: Days's mission ends too (at the next tick)
+        m.lost = !m.over;
+        end("failed");
+        break;
+    case 16: // its battle's others go (battle_over, at the next tick: this is its script's)
+        m.others_go = !m.over;
+        end("over: its boss defeated");
+        break;
     case 22: end("left"); break;
     // (4:5 and 4:41 name the count first, then the counter: YS::MISSION::SetCount(n, index), AddCount(n, index))
     case 5: set_count(m, second, first); break;
@@ -1491,30 +1592,28 @@ bool Field::on_screen(Actor &a)
 Object *Field::player(Actor &a)
 {
     const auto it = by_actor.find(&a);
-    if (it == by_actor.end())
+    const Enemy *e = it != by_actor.end() ? it->second : nullptr;
+    if (e == nullptr && kh2_mission && kh2_mission->actor.get() == &a && !enemies.empty())
+        e = enemies.begin()->second.get(); // a mission's script, in the field its enemies are in
+    if (e == nullptr)
         return nullptr;
-    std::vector<KhdaysKh2Player> list(
-        std::size_t(std::max(0, khdays_kh2_shell_players(shell_of(*it->second), nullptr, 0))));
-    const int n = khdays_kh2_shell_players(shell_of(*it->second), list.data(), int(list.size()));
+    std::vector<KhdaysKh2Player> list(std::size_t(std::max(0, khdays_kh2_shell_players(shell_of(*e), nullptr, 0))));
+    const int n = khdays_kh2_shell_players(shell_of(*e), list.data(), int(list.size()));
     const Vec3 at = a.place();
     Object *best = nullptr;
     float best_d = 0.0F;
     for (int i = 0; i < n && i < int(list.size()); ++i) {
-        auto &o = players[list[std::size_t(i)].object];
-        if (!o) {
-            o = std::make_unique<Object>(mod().memory, "a player");
-            o->set_bits(field::kFlags6c8, bit::kPlayer, true); // KH2's player (FUN_1403a7a40)
-        }
+        Object &o = player_object(list[std::size_t(i)].object);
         if (const auto h = held.find(list[std::size_t(i)].object); h != held.end()) {
-            o->set_place(h->second.place); // where the script and its motion put it
-            o->set_yaw(h->second.yaw);
+            o.set_place(h->second.place); // where the script and its motion put it
+            o.set_yaw(h->second.yaw);
         } else {
-            o->set_place(to_kh2(list[std::size_t(i)].place));
+            o.set_place(to_kh2(list[std::size_t(i)].place));
         }
-        const Vec3 p = o->place();
+        const Vec3 p = o.place();
         const float d = (p[0] - at[0]) * (p[0] - at[0]) + (p[2] - at[2]) * (p[2] - at[2]);
         if (best == nullptr || d < best_d)
-            best = o.get(), best_d = d;
+            best = &o, best_d = d;
     }
     return best;
 }
@@ -1564,10 +1663,83 @@ void Field::player_carry(Object &o, Object *by)
     if (h == held.end())
         return;
     h->second.carried_by = it != by_actor.end() ? it->second->days : 0u;
+    // what carries him (1:161 asks: the Experiment's catch lasts while it does)
+    o.set_u32(field::kCarrier, by != nullptr && h->second.carried_by != 0 ? by->address() : 0u);
+    if (h->second.carried_by != 0 && player_jumps.erase(object) != 0) // his jump over: he is where it stands
+        o.set_bits(field::kFlags, bit::kInAir, false);
     if (tracing())
         khdays_log(h->second.carried_by != 0 ? "kh2 enemies: player %08x put on %08x (1:18)"
                                              : "kh2 enemies: player %08x let down (1:102)",
                    object, h->second.carried_by);
+}
+
+Object &player_object(unsigned object)
+{
+    auto &o = players[object];
+    if (!o) {
+        o = std::make_unique<Object>(mod().memory, "a player");
+        o->set_bits(field::kFlags6c8, bit::kPlayer, true); // KH2's player (FUN_1403a7a40)
+        o->set_u32(field::kTeam, kTeamPlayer);
+        // its Spec (1:97), Sora's (03system.bin's prty 1): Final Xemnas's Riku jumps by it
+        constexpr float kWalk = 2.0F, kRun = 8.0F, kJump = 185.0F, kTurn = 0.262F;
+        o->set_f(field::kWalkSpeed, kWalk);
+        o->set_f(field::kRunSpeed, kRun);
+        o->set_f(field::kJumpHeight, kJump);
+        o->set_f(field::kTurnSpeed, kTurn);
+    }
+    return *o;
+}
+
+void Field::player_fade(Object &o, float from, float to, float time)
+{
+    const unsigned object = days_object(o);
+    if (object == 0)
+        return;
+    PlayerFade &f = player_fades[object];
+    f.now = from;
+    f.step = (to - from) / time;
+    if (tracing())
+        khdays_log("kh2 enemies: player %08x fades %s in %.0f ticks (1:%d)", object, to < from ? "out" : "in",
+                   double(time), to < from ? 19 : 20);
+}
+
+bool player_gone(unsigned object)
+{
+    const auto f = player_fades.find(object);
+    return f != player_fades.end() && f->second.now <= 0.0F;
+}
+
+// A tick of the players' fades (KH2's 60 a second)
+void player_fades_tick()
+{
+    for (auto &[object, f] : player_fades)
+        if (f.step != 0.0F) {
+            f.now = std::clamp(f.now + f.step, 0.0F, 1.0F);
+            if (f.now <= 0.0F || f.now >= 1.0F)
+                f.step = 0.0F;
+        }
+}
+
+// Every player drawn whole again (the area left: his model stays loaded, its materials' alpha with it)
+void player_fades_over()
+{
+    for (const auto &[object, f] : player_fades)
+        if (const auto actor = player_actors.find(object); actor != player_actors.end() && f.told != kWholeAlpha)
+            khdays_kh2_shell_player_alpha(actor->second, kWholeAlpha);
+    player_fades.clear();
+}
+
+float Field::player_motion_time(Object &o)
+{
+    const auto h = held.find(days_object(o));
+    return h != held.end() ? h->second.time : 0.0F;
+}
+
+Actor *Field::player_turned(Object &o)
+{
+    const auto c = captures.find(days_object(o));
+    const auto f = c != captures.end() ? allies.find(c->second.form) : allies.end();
+    return f != allies.end() && !f->second->released ? f->second->actor.get() : nullptr;
 }
 
 void Field::player_hide(Object &o, bool hidden)
@@ -1582,6 +1754,39 @@ void Field::player_steer(Object &o, const Vec3 &way, float speed)
 {
     if (const auto h = held.find(days_object(o)); h != held.end())
         h->second.steer = {way[0] * speed, way[1] * speed, way[2] * speed};
+}
+
+void Field::player_slide(Object &o, const Vec3 &way, float speed)
+{
+    if (const auto h = held.find(days_object(o)); h != held.end()) {
+        h->second.slide = way;
+        h->second.slide_speed = speed;
+        if (tracing())
+            khdays_log("kh2 enemies: player %08x pushed %.2f %.2f %.2f at %.1f a tick (1:146 / 6:66)", days_object(o),
+                       double(way[0]), double(way[1]), double(way[2]), double(speed));
+    }
+}
+
+void Field::player_jump(Object &o, const Jump &jump)
+{
+    const unsigned object = days_object(o);
+    if (object == 0)
+        return;
+    player_jumps[object] = jump;
+    o.set_bits(field::kFlags, bit::kInAir, true); // (1:57, 1:60: off the ground from the jump's start)
+    if (tracing())
+        khdays_log("kh2 enemies: player %08x jumps (rising %.1f over %.1f ticks, %.1f %.1f a tick along; KH2's cm)",
+                   object, double(-jump.rise), double(jump.apex), double(jump.along[0]), double(jump.along[2]));
+}
+
+bool Field::player_in_loop(Object &o)
+{
+    const auto h = held.find(days_object(o));
+    if (h == held.end() || h->second.body == nullptr || !h->second.body->motion || h->second.blend > 0.0F)
+        return false;
+    const kh2::Motion &m = *h->second.body->motion;
+    const bool loops = m.loop_from() < m.end() && m.loop_ticks() < m.length_ticks();
+    return h->second.time >= (loops ? m.loop_ticks() : m.length_ticks());
 }
 
 void Field::player_yaw(Object &o, float yaw)

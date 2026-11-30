@@ -54,6 +54,7 @@ extern int GameState_GetField(int a, int b);
                                Ov022_RunReplayFrame leave the node undrawn (nothing of the game sets it on an
                                actor's node) */
 #define NODE_UNDRAWN 0x20u
+#define NODE_MODEL 0x7cu    /* its NNS model (Ov002_TickCameraTransition fades its materials) */
 #define NODE_ANGLE 0x80u    /* u16: the way its model looks, (sin, 0, cos) of it (Ov022_StepGlideState: the heading
                                + 0x8000, its way (-sin, -cos) of the heading) */
 
@@ -482,11 +483,51 @@ int khdays_kh2_shell_player_hp(unsigned actor)
 #define MEMBER_LEVEL 0x2u /* u8: its level less 1 */
 #define MEMBER_MADE 0x6u  /* u16: not 0 once made (runtime/net/roomlist.c's own_level) */
 
+#define PLAYER_STRENGTH_BONUS 0x91au /* s16: Ov022StatBlock's (Ov022_ComputeStrengthDamage) */
+#define MEMBER_STRENGTH 0x8u         /* u16 */
+#define STRENGTH_MOST 999            /* Ov022_ComputeStrengthDamage's */
+#define PLAIN_BLOW 0xc00             /* fx32: 0.75, Roxas's combo's first hit's factor (RUNTIME_MAP section 30) */
+#define ENEMY_DEFENCE 0x2bcu         /* s16[8]: its parts' (Ov107_CalcHitDamage); the first */
+#define FX32_SHIFT 12                /* fx32: 20.12 fixed point */
+#define FX32_ONE (1 << FX32_SHIFT)
+#define FX32_HALF (FX32_ONE / 2)
+
+extern int Ov107_CalcDamageScale(KhdaysRef enemy, int attack, int defence);
+
+int khdays_kh2_shell_plain_blow(unsigned enemy, unsigned player)
+{
+    if (enemy == 0 || player == 0 || !khdays_game_ram(player + PLAYER_STRENGTH_BONUS) ||
+        !khdays_game_ram(enemy + ENEMY_DEFENCE)) {
+        return 0;
+    }
+    const unsigned member =
+        PARTY_MEMBERS + MEMBER_SIZE * *(const unsigned char *)KHDAYS_W(player + PLAYER_MEMBER) + MEMBER_STRENGTH;
+    if (!khdays_game_ram(member)) {
+        return 0;
+    }
+    int strength = (int)checked_rd16(member) + (short)checked_rd16(player + PLAYER_STRENGTH_BONUS);
+    if (strength > STRENGTH_MOST) {
+        strength = STRENGTH_MOST;
+    }
+    const int attack = (strength * PLAIN_BLOW >> FX32_SHIFT) << FX32_SHIFT; /* whole units, as the hit's */
+    const int defence = (short)checked_rd16(enemy + ENEMY_DEFENCE) * FX32_ONE;
+    const int amount = Ov107_CalcDamageScale(enemy, attack, defence);
+    return (amount < FX32_ONE ? FX32_ONE : amount + FX32_HALF) >> FX32_SHIFT; /* rounded, at least 1 */
+}
+
 extern void Ov022_ActorSetHp(KhdaysRef actor, int hp);
+extern void NNS_G3dMdlSetMdlAlphaAll(KhdaysRef model, int alpha);
 
 int khdays_kh2_shell_player_most_hp(unsigned actor)
 {
     return actor != 0 && khdays_game_ram(actor + PLAYER_HP_MOST) ? (int)checked_rd16(actor + PLAYER_HP_MOST) : -1;
+}
+
+extern int Ov002_GetMissionLevel(void);
+
+int khdays_kh2_shell_mission_level(void)
+{
+    return Ov002_GetMissionLevel();
 }
 
 int khdays_kh2_shell_player_level(unsigned actor)
@@ -520,6 +561,15 @@ int khdays_kh2_shell_player_pad(unsigned actor, unsigned *pressed, int *heading)
     *pressed = checked_rd16(actor + PLAYER_PRESSED);
     *heading = dpad < 0 ? -1 : (int)(((unsigned)dpad + (unsigned)(short)checked_rd16(actor + PLAYER_ANGLE_BIAS)) & 0xffffu);
     return 1;
+}
+
+void khdays_kh2_shell_player_alpha(unsigned actor, int alpha)
+{
+    const unsigned node = actor != 0 && khdays_game_ram(actor + PLAYER_NODE) ? checked_rd32(actor + PLAYER_NODE) : 0u;
+    const unsigned model = node != 0 && khdays_game_ram(node + NODE_MODEL) ? checked_rd32(node + NODE_MODEL) : 0u;
+    if (model != 0 && khdays_game_ram(model)) {
+        NNS_G3dMdlSetMdlAlphaAll(model, alpha);
+    }
 }
 
 void khdays_kh2_shell_player_hidden(unsigned actor, int hidden)

@@ -4386,7 +4386,8 @@ movement rows in the game (the native build, `KHDAYS_TRACE_PLAYER`).
 - **A world** is a P2 archive: entry 0 the room table, entry 1 the gate models, then each room's
   collision and its KAPH models. A room (`Ov002_LoadPeerIntoSlot`, `Ov002PeerRecord`): +0 its id
   (what missions search; ids repeat within a world -- a room is its place in the table), +1 its
-  link rows, +2 its objects, +3 the archive entry of its collision (empty in 8 rooms), +0x14 and
+  link rows, +2 its objects, +3 the archive entry of its collision (empty in 8 rooms), +4 to +0x10
+  its heights (section 34), +0x14 and
   +0x18 two budgets (the second five times the first), +0x1c the link rows (8 bytes: key, target
   slot, pad, gate state, flags, radius), +0x20 the objects (u32: flags, archive entry -- the KAPH
   models it draws; 196 of 209 point at a KAPH, 13 at empty entries). 8 collision entries and 14
@@ -5949,9 +5950,22 @@ and the `missions_waves` mission played in one, 2026-11-02. The port puts the ro
 
 - **The room table** (`Ov002_LoadWorldLinkResources`): entry 0 of `mi/wd/wd_<code>` (LZ-packed in the game's), u8 the
   rooms' count, then each room's offset (u32, from the table). A room: s8 id, u8 exits, u8 objects, u8 its collision's
-  member (`Ov002_LoadPeerIntoSlot`), words not read (+0x14 one the studio calls a budget), its exits' offset at +0x1c
-  and its objects' at +0x20 (from the record; relocated at load), an object u8 flags, u8 its model's member. Members
-  and rooms are bytes; the P2's count is 9 bits.
+  member (`Ov002_LoadPeerIntoSlot`), its heights (+4 to +0x10, below), two words (+0x14, +0x18: the studio's budgets),
+  its exits' offset at +0x1c and its objects' at +0x20 (from the record; relocated at load), an object u8 flags, u8 its
+  model's member. Members and rooms are bytes; the P2's count is 9 bits.
+- **A room's heights** (20.12; 2026-11-23). +8 the fall's (`Ov002_GetSlotFloor`): `Ov022_SelectForcedState` counts the
+  time a player is under it and takes his HP to 0 at 3.0. +0xc the camera's top (`Ov002_GetPeerRecordValue`):
+  `Ov002_ResolveCameraAgainstCollision` (and KH2's camera's hook) puts an eye above it down to it. +0x10 the player's
+  (`Ov002_GetSlotGround`): `Ov022_ActorUpdate`, after the move, puts a player at or above it less 2.0 down to that --
+  whatever is under him: on a floor higher than it he is under the floor at once, and falls. +4 is read by nothing
+  found; it is +8 and 30 m (50 in al, 100 in eh) more. The game's rooms under an open sky have 30 m at +0xc and 100 at
+  +0x10, a closed one its own ceiling's (tt's room 0: 4.5 and 4.5, its faces ending at 4.70). An added room had room
+  0's: in tt its player was kept under 2.5 m and its camera under 4.5. Seen with a room made from KH2's mu09, its floor
+  at 5 m: the player set at (6.02, 5.00, -71.30) was at 2.50 sixteen frames later and fell through to -30.5, his HP 0,
+  again and again (`KHDAYS_WATCH` on his height: `Ov022_ActorUpdate`); up a ramp he stopped at exactly 2.50. The
+  collision was right all along: the enemies stood on it. Now each added room has its own floors' heights
+  (`ground_heights`, `runtime/rooms/added.cpp`): the fall's 30 m under its lowest ground, the camera's top 30 m over
+  its highest and the player's 100.
 - **A mission's room is the room's index** in that table, not its id: `room = 5` loads the sixth record (eh's index 5
   is a room with an empty collision, which `Coll_ResolveModelBlobPointers` cannot read). The ids repeat (eh has four
   id 0s).
@@ -6295,6 +6309,58 @@ Soldiers and a Shadow, `KHDAYS_TRACE_KH2_ENEMIES=1`; docs/KH2_ENEMIES.md):
   registers for the frame drawn, the whole screen stayed white for the 195 frames shot after (A and B 0x4010: the
   game kept the value); laid in the frame package (`KD_MASTER`, the information), with the fade back stretched 60
   times by a local test switch, the window went white (mean 231 of 255) and back to its own in about a second.
+
+- **The Experiment** (2026-11-20, window runs, nm07 made a room, level 50; docs/KH2_ENEMIES.md, "The Experiment",
+  "Teams"): a Days hit's packet flags as `Ov107_AiState_ApplyHit` hands them on (`khdays_kh2_enemies_reflected`'s
+  `flags`): 0x26 and 0x24 on swings with flag 0x20 (`HIT_FLAG_FULL`), 0x4 on a plain swing, 0x8 on magic (Blizzard,
+  Days's kinds 0x8). Roxas's `cm.b`: every hit of attacks 2 and 5 (his first keyblade's ground and air finishers)
+  carries the first flag, none of 0, 1, 3, 4. Before Days's full hits were KH2's finishing reaction, the Experiment
+  stood at 70% of its health for good (1176 of 1680: "takes 0 of 902 damage" from then on); after, a full hit at 70%
+  sent it to `barabara_normal` (160 s). Its reaction command 603 left the player held in 252 for 290 s before he could
+  jump (1:55 on him fell to the running enemy, `self_of`); with his jump he landed 1.4 s after the press when he
+  missed, and when he touched its catch was 0 ticks long (1:63 on him read the Experiment's own motion, in its loop)
+  until 1:63 and 1:161 were his own: 1.0 s, the parts' 1:38 with 1 from its first tick (822 calls in it, 20,754 with
+  2), then the throw.
+- **Twilight Thorn** (2026-11-20, window runs, tt34 made a room, level 30; docs/KH2_ENEMIES.md, "Twilight Thorn"):
+  its reaction commands' round as the first run played it -- `rc_thorn_1` 99.9 s, `_2` 106.6 s, `_3` 126.9 s (`B_EX200`
+  made, its darkness's elements 0 and 1 at 129.0 s and 137.8 s, as Twilight Thorn's 208 and 209 began), `finish`
+  137.8 s, the player let go 150.0 s -- but Twilight Thorn's own motions there (204 to 211) move it not (their roots
+  stand, but 208's and 211's 8.6 m back), yet it went 130 m off: Days's collision pushed its stand-in off the player it
+  carried (1:18 on him), he followed it each tick, and the two drifted ("pushed ... off its place"); its 1:148 to the
+  world's middle in `rc_thorn_finish` was then stopped at the platform's wall, swept from the player out there. With
+  the carry left out of Days's collision, it stays at the middle; the final blow (a KH2 player's attack, atkp 1307,
+  1652 KH2 damage, 940 Days's) threw its stand-in 1.5 m up, Days's ground 1.66 under that (the platform), while its
+  floor taken under the place given (-0.83) came out 2.5 m down, and it sank to 3.4 m under the platform, the player let
+  go there (his HP 0 as he fell, given back 3 s later). With the floor under the higher of the two places, the player
+  is let go at 14.8 cm (the platform) each round, defeated at 194 s (220 s with Days's place alone), the mission over,
+  its results shown.
+- **Shan-Yu** (2026-11-23, window runs, mu09 made a room, level 30; docs/KH2_ENEMIES.md, "Shan-Yu and his falcon"): the
+  player set at (6.02, 5.00, -71.30) fell through the room's floor each time (a room's heights: section 34); the floor
+  right, the fight went to its end -- the clash of swords at 101.4 s (commands 270 at 102.8 and 103.8 s, 271 at 104.8 s,
+  the push 10 a tick at 102.9 and 103.9), `btl_hard` and `power_up` at 188.7 s, defeated at 522.2 s -- and the mission
+  did not: the falcon, kept at a tenth of its health, went `out` at 430.9 s and came back `in` at 451.6 s, and no signal
+  4 was sent for Shan-Yu. With the signal and his battle's others sent away, the falcon's defeat met its own attack
+  (551.9 s, reflected) and it came back 0.8 s later; with that hit meeting none, all ended: 606.6 s signal 4 (21), the
+  mission over, the falcon's Days enemy defeated, mission clear at 608.0 s, the results at frame 36676. The shock waves'
+  element 11 was cast fifteen times and never over in the first fights; linked to its motion, ten of ten faded out,
+  2.2 s at most.
+- **Shan-Yu's gates and orbs** (2026-11-24, five window runs, the same mission with the gates): the clash pushed the
+  player 3.99 m from the wall he stood at (1:220's 500: at (-162.9, 7569.2), KH2's cm), then 270, 270, 271 and
+  `rush_break`; the gates (67 health at level 30) took 2 (atkp 389, 390: power 50), 3 (1735: 75) and 4 (the falcon's
+  397: 120) a blow; their target's point half a metre before them, 2 of the orbs worth 0.5 and 4 worth 0.1 for a blow
+  of 2 (Shan-Yu's: 2.98 off the gauge, 1.49 given back), one worth 2 and two worth 0.1 for one of 3; taken by the
+  player walking over them. The gauge at 0 (131.0 s: signal 136, the mission failed), Days's mission went on; ended as
+  the pause's Give Up (`Ov002_PauseMissionScene`, field 0x20ef), ov027 came up 0.9 s after ("PULSA A"), then scene 6,
+  the mission cancelled. The orbs' file has one element and one emitter (`pppRyjMegaBirthPrize`): cast as an element a
+  size, the two smaller were never drawn.
+- **A player's own model faded** (2026-11-24, read and seen in a window run of Data Luxord's fight): Days's camera
+  fades the player it comes near with his node's model's alpha (`Ov002_TickCameraTransition`: the node's model at
+  +0x7c, `NNS_G3dMdlSetMdlAlphaAll`, 0 to 31), each frame he is near; told every frame by the port too, it fades the
+  game's models and the mods' alike. Luxord's 1:19 on him took him out in 10 ticks before his card (153.8 and 279.5 s)
+  and his die (327.0 s), each then drawn in his place, and he was whole again after each.
+- **The Experiment's `atk_trap_party_fast`** (same day, window run, defeated at 414 s, signal 4, the mission over, its
+  results): 6.8 m over its ground at most in the whole fight, where it had gone up 46 m with 1:98 on the player read as
+  its own place.
 
 ## 38. Days's commands on KH2's reaction command bar
 

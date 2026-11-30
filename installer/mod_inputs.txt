@@ -1,6 +1,6 @@
 # The collection files the port's own mods' tools read (installer/setup_steps.py trace-mod-inputs):
 # '<archive> <entry>' (its data and remastered assets).
-# tools 845c5c2779962c917e5643fc0b457849f0fc810300f685ab6a306430b610a401
+# tools 89b6697964bda5eb57b4e3a5d39cefc88ee4d97f827091f8c629b1cf816320a3
 Mare data/DaysTheater.chp
 Mare fr/ctd/ct00100.ctd
 Mare fr/font/menufont.cod
@@ -130,9 +130,13 @@ kh2_fifth msn/us/HE17_MS105.bar
 kh2_fifth msn/us/HE18_MS108.bar
 kh2_fifth msn/us/LK02_MS102.bar
 kh2_fifth msn/us/LK14_MS103.bar
+kh2_fifth msn/us/MU09_MS108.bar
 kh2_fifth msn/us/NM03_MS103.bar
+kh2_fifth msn/us/NM07_MS204.bar
+kh2_fifth msn/us/TR04_MS104.bar
 kh2_fifth msn/us/TT20_MS603.bar
 kh2_fifth msn/us/TT20_MS603_RE.bar
+kh2_fifth msn/us/TT34_MS304.bar
 kh2_fifth obj/B_AL100_FIRE.a.us
 kh2_fifth obj/B_AL100_FIRE.mdlx
 kh2_fifth obj/B_AL100_FIRE.mset
@@ -169,6 +173,9 @@ kh2_fifth obj/B_CA040.mdlx
 kh2_fifth obj/B_CA040.mset
 kh2_fifth obj/B_CA060.a.us
 kh2_fifth obj/B_CA060.mdlx
+kh2_fifth obj/B_EX100.a.us
+kh2_fifth obj/B_EX100.mdlx
+kh2_fifth obj/B_EX100.mset
 kh2_fifth obj/B_EX110.a.us
 kh2_fifth obj/B_EX110.mdlx
 kh2_fifth obj/B_EX110.mset
@@ -203,6 +210,9 @@ kh2_fifth obj/B_EX170_LAST_LV99.a.us
 kh2_fifth obj/B_EX170_LAST_LV99.mdlx
 kh2_fifth obj/B_EX170_LV99.a.us
 kh2_fifth obj/B_EX170_LV99.mdlx
+kh2_fifth obj/B_EX200.a.us
+kh2_fifth obj/B_EX200.mdlx
+kh2_fifth obj/B_EX200.mset
 kh2_fifth obj/B_EX210.a.us
 kh2_fifth obj/B_EX210.mdlx
 kh2_fifth obj/B_EX210.mset
@@ -252,10 +262,31 @@ kh2_fifth obj/B_LK110.mdlx
 kh2_fifth obj/B_LK110.mset
 kh2_fifth obj/B_LK110_PHANTOM.a.us
 kh2_fifth obj/B_LK110_PHANTOM.mdlx
+kh2_fifth obj/B_MU100.a.us
+kh2_fifth obj/B_MU100.mdlx
+kh2_fifth obj/B_MU100.mset
+kh2_fifth obj/B_MU110.a.us
+kh2_fifth obj/B_MU110.mdlx
+kh2_fifth obj/B_MU110.mset
 kh2_fifth obj/B_NM000.mdlx
 kh2_fifth obj/B_NM100.a.us
 kh2_fifth obj/B_NM100.mdlx
 kh2_fifth obj/B_NM100.mset
+kh2_fifth obj/B_NM110.a.us
+kh2_fifth obj/B_NM110.mdlx
+kh2_fifth obj/B_NM110.mset
+kh2_fifth obj/B_NM110_HEAD.a.us
+kh2_fifth obj/B_NM110_HEAD.mdlx
+kh2_fifth obj/B_NM110_HEAD.mset
+kh2_fifth obj/B_NM110_L_ARM.a.us
+kh2_fifth obj/B_NM110_L_ARM.mdlx
+kh2_fifth obj/B_NM110_L_ARM.mset
+kh2_fifth obj/B_NM110_R_ARM.a.us
+kh2_fifth obj/B_NM110_R_ARM.mdlx
+kh2_fifth obj/B_NM110_R_ARM.mset
+kh2_fifth obj/B_TR000.a.us
+kh2_fifth obj/B_TR000.mdlx
+kh2_fifth obj/B_TR000.mset
 kh2_fifth obj/F_EX030.mdlx
 kh2_fifth obj/F_EX030.mset
 kh2_fifth obj/F_EX040.mset
@@ -269,6 +300,8 @@ kh2_fifth obj/F_EX040_TT.mset
 kh2_fifth obj/F_HE030_L.a.us
 kh2_fifth obj/F_HE030_L.mdlx
 kh2_fifth obj/F_HE030_L.mset
+kh2_fifth obj/F_MU030.a.us
+kh2_fifth obj/F_MU030.mdlx
 kh2_fifth obj/M_AL020_FIRE.a.us
 kh2_fifth obj/M_AL020_FIRE.mdlx
 kh2_fifth obj/M_AL020_FIRE.mset
@@ -416,6 +449,8 @@ kh2_first obj/PRIZE_BOX_YELLOW.mdlx
 kh2_first obj/W_EX010.a.us
 kh2_first obj/W_EX010.mdlx
 kh2_first se/se000.win32.scd
+kh2_first se/se688.win32.scd
+kh2_first se/se999.win32.scd
 kh2_fourth ard/us/al00.ard
 kh2_fourth ard/us/al01.ard
 kh2_fourth ard/us/al02.ard
@@ -661,6 +696,8 @@ kh2_sixth obj/N_NM070_BTL_2.a.us
 kh2_sixth obj/N_NM070_BTL_2.mdlx
 kh2_sixth obj/N_NM070_BTL_2.mset
 kh2_sixth obj/PRIZE_HE.mdlx
+kh2_sixth obj/PRIZE_MU.mdlx
+kh2_sixth obj/PRIZE_TR.mdlx
 kh2_sixth obj/P_EH000_LAST.a.us
 kh2_sixth obj/P_EH000_LAST.mdlx
 kh2_sixth obj/P_EH000_LAST.mset
@@ -681,6 +718,9 @@ kh2_sixth obj/W_EX010_ROXAS_LIGHT.mdlx
 kh2_sixth obj/W_EX010_ROXAS_LIGHT.mset
 kh2_sixth se/se000.win32.scd
 kh2_sixth se/se2984.win32.scd
+kh2_sixth se/se358.win32.scd
+kh2_sixth se/se688.win32.scd
+kh2_sixth se/se999.win32.scd
 kh2_sixth voice/us/battle/barbossa.win32.scd
 kh2_sixth voice/us/battle/barrel_boss.win32.scd
 kh2_sixth voice/us/battle/ed.win32.scd

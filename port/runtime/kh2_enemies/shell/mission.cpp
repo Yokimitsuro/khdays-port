@@ -3,10 +3,9 @@
 
 namespace khdays::kh2_enemies::shell {
 
-// KH2's damage told to its mission (YS::UNITSCRIPT::DamageCallback, the PS3 build's: its trigger 6, given the object
-// struck and the hit -- Luxord's time gauges drain there): the hit as YS::DAMAGE, its damage (+ 0x28, 2:46) in KH2's
-// measure and its attack's record (+ 0x20) of type 0 (+ 4: no cure, 2:72)
-void mission_damage(std::uint32_t object, std::int64_t damage)
+// KH2's damage told to its mission (YS::UNITSCRIPT::DamageCallback: its trigger 6, given the object struck and the
+// hit): the hit as YS::DAMAGE, its damage in KH2's measure, its attacker (0 none known) and its attack's kind (2:72)
+void mission_damage(std::uint32_t object, std::int64_t damage, std::uint32_t attacker, int kind)
 {
     if (!kh2_mission || !kh2_mission->actor || kh2_mission->over || object == 0 || damage <= 0)
         return;
@@ -15,14 +14,39 @@ void mission_damage(std::uint32_t object, std::int64_t damage)
     if (!hit)
         hit = std::make_unique<Object>(mod().memory, "a hit as a mission reads it");
     if (params == 0)
-        params = mod().memory.add(48, "a hit's attack as a mission reads it");
-    hit->set_u32(0x20, params);
-    hit->set_u32(0x28, std::uint32_t(std::min<std::int64_t>(damage, 0x7fffffff)));
+        params = mod().memory.add(attack_record::kSize, "a hit's attack as a mission reads it");
+    const std::uint8_t type = std::uint8_t(kind);
+    mod().memory.write(params + attack_record::kKind, &type, 1);
+    hit->set_u32(hit_record::kAttacker, attacker);
+    hit->set_u32(hit_record::kTarget, object);
+    hit->set_u32(hit_record::kParams, params);
+    hit->set_u32(hit_record::kDamage, std::uint32_t(std::min<std::int64_t>(damage, 0x7fffffff)));
     const ai::Value values[2] = {ai::Value::of_address(object), ai::Value::of_address(hit->address())};
     kh2_mission->actor->event(6, values);
     if (trace_level() >= 2)
         khdays_log("kh2 enemies: mission %s told %08x's damage %lld", kh2_mission->name.c_str(), object,
                    static_cast<long long>(damage));
+}
+
+// A KH2 mission ended by its boss's end (4:16): its other KH2 enemies leave (their "leave" state) and count as
+// defeated, as KH2's cutscene takes them away -- Days's wave waits for each of them (Shan-Yu's falcon never falls)
+void battle_over(const std::string &mission)
+{
+    std::vector<Enemy *> others;
+    for (auto &[days, e] : enemies) {
+        const Kind *kind = e->kind != nullptr ? find_kind(mod().kinds, e->kind->name) : nullptr;
+        if (kind != nullptr && kind->mission == mission && e->actor && !e->dying && !e->dead_marked && !e->released)
+            others.push_back(e.get());
+    }
+    for (Enemy *e : others) {
+        if (tracing())
+            khdays_log("kh2 enemies: %08x (%s) goes: its battle is over (%s)", e->days, e->kind->name.c_str(),
+                       mission.c_str());
+        Actor &a = *e->actor;
+        a.states().unlock();
+        a.states().enter(a, "leave");
+        the_field().dead_mark(a);
+    }
 }
 
 // The mission's piece of `kind` (4 a timer, 5 a counter) and number `index`, null when it has none
@@ -103,9 +127,10 @@ void start_mission(const std::string &name)
     mm.actor->machine().start_main(3);
     std::string pieces;
     for (const MissionPiece &p : mm.pieces)
-        pieces += p.kind == 4   ? " (a timer of " + std::to_string(p.most / 60) + " s)"
-                  : p.kind == 6 ? " (a gauge at " + std::to_string(p.value) + " of " + std::to_string(p.most) + ")"
-                                : " (a count of " + std::to_string(p.value) + ")";
+        pieces += p.kind == kTimerPiece ? " (a timer of " + std::to_string(p.most / 60) + " s)"
+                  : p.kind == kGaugePiece
+                      ? " (a gauge at " + std::to_string(p.value) + " of " + std::to_string(p.most) + ")"
+                      : " (a count of " + std::to_string(p.value) + ")";
     khdays_log("kh2 enemies: mission %s set going%s", name.c_str(), pieces.c_str());
 }
 } // namespace khdays::kh2_enemies::shell

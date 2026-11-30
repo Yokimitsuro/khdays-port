@@ -140,6 +140,7 @@ Enemy *start(unsigned days, KindFiles &k, const KhdaysKh2Shell &s, bool made)
     a.world = &the_field();
     a.motions = e->motions.get();
     a.set_u32(field::kEntry, entry_record(k.name));
+    a.set_u32(field::kTeam, std::uint32_t(entry_team(k.name)));
     a.set_place(to_kh2(s.place));
     e->on_floor_first = !made; // (set going by a wave: on its floor at its first tick)
     e->made = made;
@@ -184,7 +185,7 @@ Enemy *start(unsigned days, KindFiles &k, const KhdaysKh2Shell &s, bool made)
                        double(body), double(was_radius), double(was_centre));
     }
     if (const std::uint32_t entry = a.u32(field::kEntry); entry != 0) {
-        raw->large = (mod().memory.u32(entry + 4) & 0xffu) == 0xcu;
+        raw->large = entry_kind(mod().memory, entry) == kEntryLargeEnemy;
         // a pirate (its entry's + 0x48 bit 5) out of the moonlight, as every Days floor is (1:40): its parts 10 to 19
         // faded out, as YS::OBJ::exec_pirate leaves them at Place 0
         if ((mod().memory.u32(entry + 0x48) & 0x20u) != 0)
@@ -222,6 +223,8 @@ Enemy *start(unsigned days, KindFiles &k, const KhdaysKh2Shell &s, bool made)
         const float turn = a.yaw(), c = std::cos(turn), sn = std::sin(turn);
         const Vec3 at = a.place();
         for (const Companion &with : kind->with) {
+            if (place_prizes(with.name, at, days))
+                continue;
             // (an enemy's kind is made as the Days enemy it stands in: none but the boss's own others, Final Xemnas's
             // hidden one, whose script hides it at once)
             KindFiles *f = enemy_entry(with.name) && with.name != k.name ? nullptr : files_of(with.name);
@@ -276,6 +279,7 @@ Enemy *start_ally(KindFiles &k, const Vec3 &place, float yaw, unsigned anchor, b
     a.world = &the_field();
     a.motions = e->motions.get();
     a.set_u32(field::kEntry, entry_record(k.name));
+    a.set_u32(field::kTeam, std::uint32_t(entry_team(k.name)));
     a.set_place(place);
     a.set_yaw(yaw);
     to_days(place, e->place);
@@ -378,14 +382,26 @@ void days_point(const Enemy &e, const KhdaysKh2Shell &s, int bone, const Vec3 &a
 
 // A KH2 tick of the enemy: its script (not while a reaction plays), its motion and travel; KH2's gravity off the ground
 // (the room's collision puts it back on it), a jump's landing
-// KH2's sound `id` of the enemy's kind heard where the enemy was last drawn
-void sound(const Enemy &e, int id)
+// KH2's sound `id` of the enemy's kind (of `files`, an effect of other files') heard where the enemy was last drawn
+void sound(const Enemy &e, int id, const KindFiles *files)
 {
-    const auto it = e.kind->sounds.find(id);
-    const bool heard = it != e.kind->sounds.end() && khdays_sound_shot_start(it->second, 1.0F, e.pan) != 0;
+    const auto &sounds = files != nullptr ? files->sounds : e.kind->sounds;
+    const auto it = sounds.find(id);
+    const bool heard = it != sounds.end() && khdays_sound_shot_start(it->second, 1.0F, e.pan) != 0;
     if (tracing())
         khdays_log("kh2 enemies: %08x's sound %d%s", e.days, id,
                    heard ? "" : " (not heard: the mod has no kh2/se file)");
+}
+
+// The motion running on the object an effect is on, as a count of those it started: the player's in the enemy's hands
+// (0 let go), else the enemy's own
+unsigned motion_of(const Enemy &e, unsigned player)
+{
+    if (player != 0) {
+        const auto h = held.find(player);
+        return h != held.end() ? h->second.started : 0u;
+    }
+    return e.actor ? unsigned(e.actor->motion.started) : 0u;
 }
 
 // Element `number` of the kind's effects started on the enemy (`player`: cast by the motion of its set that player
@@ -403,6 +419,7 @@ std::uint32_t cast(Enemy &e, int number, unsigned player, bool on_weapon, const 
         r.fx = std::make_unique<kh2::EffectInstance>(k.fx[it->second.effect], it->second.emitter, e.fx_seed++);
         r.element = &it->second;
         r.player = player;
+        r.motion = motion_of(e, player);
         r.on_weapon = on_weapon;
         r.files = files;
         r.handle = ++next_handle != 0 ? next_handle : ++next_handle;
@@ -523,6 +540,10 @@ void cues(Enemy &e, bool again = false)
             // Frame's shockwave attaches its attack to its element 8)
             const int number = std::int16_t(t.params[0]);
             const std::uint32_t handle = cast(e, number);
+            // (the motion whose trigger it is: its script may have started another this tick, which ended it)
+            for (Enemy::Running &r : e.fx)
+                if (r.handle == handle)
+                    r.motion = m.started;
             const ai::Value told[3] = {ai::Value::of_address(a.address()), ai::Value::of_int(number),
                                        ai::Value::of_address(handle)};
             a.event(16, told);
@@ -642,8 +663,8 @@ void motion_states(Enemy &e)
                 (r.id == 36 ? enable : disable) |= 1u << (r.params[0] & 31u);
         }
     a.set_u32(field::kMotionMarks, (a.u32(field::kMotionMarks) & ~0xffu) | ai_ranges);
-    a.set_u32(0xd14, enable);
-    a.set_u32(0xd18, disable);
+    a.set_u32(field::kPatternEnable, enable);
+    a.set_u32(field::kPatternDisable, disable);
 }
 
 // A sphere of `radius` (KH2's cm) from `from` along `way` (KH2's) against the room's walls (khdays_kh2_shell_wall: Days's
@@ -709,6 +730,82 @@ bool wall_sweep(unsigned shell, const Vec3 &place, float radius, Vec3 &way, bool
 }
 namespace {
 
+// The nearest of the room's walls round a point (KH2's cm), looked for within `reach` along ways round it: how far it
+// is in `distance`, the way to it in `to`; whether there is one
+bool nearest_wall(unsigned shell, const Vec3 &at, float reach, float &distance, Vec3 &to)
+{
+    constexpr int kWays = 32;
+    constexpr float kTurn = 6.2831853F; // a whole turn
+    bool any = false;
+    for (int i = 0; i < kWays; ++i) {
+        const float turn = kTurn * float(i) / float(kWays);
+        const Vec3 w = {std::sin(turn), 0.0F, std::cos(turn)};
+        float share = 0.0F;
+        Vec3 n{};
+        if (!wall_cast(shell, at, {w[0] * reach, 0.0F, w[2] * reach}, 0.0F, share, n))
+            continue;
+        if (const float d = share * reach; !any || d < distance) {
+            any = true;
+            distance = d;
+            to = w;
+        }
+    }
+    return any;
+}
+
+// A sphere of `radius` round a place (KH2's cm) pushed along the ground out of the room's walls: away from the nearest,
+// no further than half way to what is behind it, till it is that far from them all
+void push_from_walls(unsigned shell, Vec3 &place, float radius)
+{
+    constexpr int kPasses = 16;
+    for (int pass = 0; pass < kPasses; ++pass) {
+        const Vec3 at = {place[0], place[1] - kWallRadius - kWallStepOver, place[2]};
+        float d = 0.0F;
+        Vec3 to{};
+        if (!nearest_wall(shell, at, radius, d, to))
+            return;
+        float push = radius - d, share = 0.0F;
+        Vec3 n{};
+        if (const float reach = push + radius;
+            wall_cast(shell, at, {-to[0] * reach, 0.0F, -to[2] * reach}, 0.0F, share, n))
+            push = std::min(push, std::max(0.0F, (share * reach - d) * 0.5F));
+        if (push < kWallGap)
+            return;
+        place[0] -= to[0] * push;
+        place[2] -= to[2] * push;
+    }
+}
+} // namespace
+
+// A place moved till the room's walls are `length` cm from it (YS::OBJ::get_move_to_space_pos): a sphere round it
+// pushed out of the walls, grown a step at a time; each step kept while it stands on the ground within a step of
+// where it was (`air`: wherever). Whether any step was
+bool move_to_space(unsigned shell, Vec3 &place, float length, bool air)
+{
+    constexpr float kSpaceStep = 100.0F;
+    bool moved = false;
+    for (float radius = 0.0F; radius < length;) {
+        radius = std::min(radius + kSpaceStep, length);
+        Vec3 at = place;
+        push_from_walls(shell, at, radius);
+        if (!air) {
+            float from[3], to[3], hit[3];
+            to_days({at[0], at[1] - kGroundSearchUp, at[2]}, from);
+            to_days({at[0], at[1] + kGroundSearchDown, at[2]}, to);
+            if (!khdays_kh2_shell_ray(shell, from, to, hit))
+                break;
+            const float ground = to_kh2(hit)[1];
+            if (ground - at[1] > kStep)
+                break;
+            at[1] = ground;
+        }
+        place = at;
+        moved = true;
+    }
+    return moved;
+}
+namespace {
+
 // Its way along the ground this tick (`travel`, KH2's cm, from `place`), on the ground or in the air, swept with its
 // Days sphere's radius against the room's walls (wall_sweep); whether a wall stopped it. Days's collision keeps it that
 // radius off them: a sphere any larger started in the wall it stood by, and every way, even away from it, was stopped
@@ -750,7 +847,7 @@ Vec3 vacuum_pull(Enemy &e, const Vec3 &place)
     const float weight = f32(entry + 0x50);
     if (weight == 0.0F || (a.u32(field::kFlags) & 4u) != 0 || ((a.u32(field::kStatus) >> 25) & 1u) != 0)
         return pull;
-    const unsigned kind = ((a.u32(field::kFlags6c8) >> 7) & 1u) != 0 ? 0u : (mod().memory.u32(entry + 4) & 0xffu);
+    const unsigned kind = (a.u32(field::kFlags6c8) & bit::kPlayer) != 0 ? 0u : entry_kind(mod().memory, entry);
     for (const std::uint32_t v : vacuums) {
         if ((mod().memory.u32(v + 0x10) & (1u << (kind & 31u))) != 0)
             continue;

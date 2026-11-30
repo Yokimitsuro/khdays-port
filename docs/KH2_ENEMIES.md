@@ -262,7 +262,6 @@ The calls the other enemies need (US2, "Coverage" below), read the same way:
 | 1:74 | the actor's class made class 0 (`FUN_1403b4da0`: the old one's virtual + 0x10, the new one's + 8) and + 0xba8 cleared | + 0xba8 cleared: no native classes |
 | 1:209 | the class's virtual + 0xb0 unless + 0x9b8 bit 2 (`FUN_1403d3f10`; the PS3 build's `trap_obj_dead`: its death) | a player's: Days's player's HP to 0, his own defeat; an enemy's nothing |
 | 1:272 on a player | whether he is dead (`trap_obj_is_dead`) | knocked out: Days's HP 0 |
-| 1:278 | n things made at the actor (`FUN_14042a980`: n times `FUN_1403dc950` on the manager at `DAT_142af8b48`) -- **likely its prizes** | nothing: Days gives the stand-in's |
 | 0:0, 0:2 | nothing in the PC game (`FUN_14041c9f0`, `FUN_14041ca10` are empty: debugging prints once) | nothing; 0:2's text in the trace (`KHDAYS_TRACE_KH2_ENEMIES`: "avoid start", "high_attack_min") |
 | 0:15 | a bit of KH2's story (`FUN_14039a980`: `DAT_1409ab540`'s bits, 0xffff none) | 0: none in Days's field |
 | 0:23 | a value without its sign (`FUN_14041ca90`), marked a whole number | as KH2 |
@@ -274,7 +273,7 @@ The calls the other enemies need (US2, "Coverage" below), read the same way:
 | 1:84 on a player, 1:361 | a player's sheet (KH2's player's `YS::SHEET`: + 0 his health's bar, + 0x244 his `PartRam`); a sheet's level (`trap_sheet_level`, `SHEET::get_level`: the PartRam's byte + 0xf, 0 without one) | his sheet made of Days's player's (his HP and most; his level, his member record's, `gPartyMembers` + 2, at most KH2's 99) -- until 2026-11-19 1:84 on a player gave the running enemy's own |
 | 1:83 | a point given on a bone (0x4000 the actor itself, in its own axes) in the world (`FUN_1403b50f0`: the bone's matrix, the point through it) | the pose the enemy has now |
 | 1:90 | a state's name shouted (`trap_obj_act_shout`): `FUN_1403cacd0` lists it with the shouter, `FUN_1403c9d40` sends the list to every object once a frame -- with a delay each its own time at random below it (+ 0x4c0 .. + 0x4d0, KH2's chance), else at once -- and each runs its own state of that name's shout routine (the state record's + 0x14, event 5; `FUN_1403ca950` through `FUN_1403e2000`), given its own handle and the shouter's; no state is entered | every KH2 enemy of the field, at the next frame's first tick, once the field's loose threads ran (2:20). Until 2026-11-10 the port entered the state at once: the Silver Rock, whose `rc_address_shift_appear` shouts its own name, entered it again and again within one tick and the game stood still |
-| 1:98, 1:99 | its place on the ground under it (`FUN_1403b87e0`'s ray down); how far above it it is (negative up, 0 on it or below) | the ground Days last found under it |
+| 1:98, 1:99 | its place on the ground under it (`FUN_1403b87e0`'s ray down); how far above it it is (negative up, 0 on it or below) | the ground Days last found under it; on a player the ground under him (Days's, a ray from where he is) |
 | 1:112 | a routine of the script as the actor's attached thread (`FUN_1403e1970`, `FUN_1403d76d0`: + 0xd48, the one before ended), the actor its first value, the third its second whenever it is not 0 (`trap_obj_hook`: `VM::dup` with one value or two) | as KH2 (until 2026-11-16 the second only when it named an object: Final Xemnas's Reflect thread, given a record, stopped at once) |
 | 1:140 | whether a target record's object (its + 8) is there (`FUN_1403bde30`; its other test, the player's lock, not read) | its + 8 only |
 | 1:143 | an actor found by its placing record's number (`FUN_1403b41e0`, 0x70 for 0) | none: the slot left empty |
@@ -350,6 +349,11 @@ The calls the other enemies need (US2, "Coverage" below), read the same way:
 | 0:39, 0:40, 0:67, 0:49 | an effect's size, its turn and its colour set (`trap_effect_set_scale`, `_rot`, `_color`: + 0x20, + 0x10 and + 0x30 of its transform, 1 each as it is); whether it is still alive (`trap_effect_is_alive`: its + 0xe bit 0 clear; 0:50 asks whether its instance is there) | its element's size the one given, its draws' colours times the colour (the Blizzard Lord's ice spikes at random sizes and turns, Dark Thorn's fading by its alpha); 0:49 whether it still plays, as 0:50 |
 | 1:262 | a line of its voice (`trap_obj_voice` -> the object's virtual + 0xa0, `YS::STDOBJ::_OVR_voice` -> `YS::VOICE::request`): the sound of that number in its voice bank, one at a time, a new one taking the place of one asked with no higher a priority (`exec`: the one before ended) | the mod's `kh2/voice/<kind>/<number>.wav` (below, "Voices"), heard where the enemy was last drawn; Hades's 13 |
 | 2:3, 2:87 | a hit's slide (`trap_enemy_exec_damage_hitback`, `FUN_1403d4960`): unless the actor stands firm, the hit's way made one long (turned back for a speed below 0) at a tenth of the speed given (its health record's + 0x1c8 added) a tick, 0.9 of itself each tick after, over below 1 or on a wall (`FUN_1403d4570`, `FUN_1403b9420`); a large hit (`trap_enemy_exec_damage_large`, `FUN_1403d4140`): from the front it faces the hit and plays 23, from behind it turns its back to it and plays 24, its idle asked after (`FUN_1403c8310`'s queue), then the slide | as KH2, its standing firm only + 0x120 bit 7 (the PC's `FUN_1403ba190` reads two flags of the native class's more); the health record's + 0x1c8 is none in Days's field. The bosses read slide by none: the Volcanic Lord's Blizzard reaction (2:3, 0) and Hades's (2:87, 0) |
+| 2:0 | a hit's reaction carried out at once, as the object's class does (`trap_enemy_exec_damage`: `exec_damage_reaction`), and its `Flag`'s bit 0 set | a battle NPC's (`BTLOBJ::_OVR_exec_damage_reaction`); a Days enemy's was played before its trigger 6 |
+| 1:226 | morale orbs worth so much of the mission's gauge scattered from an object (`trap_obj_scatter_prize_mu`) | as KH2 ("KH2's prizes") |
+| 1:278, 1:279, 1:327 | the Hostile Program's data: so many from an object's target point, from a point, all of them taken by an object | as KH2 ("KH2's prizes") |
+| 1:326 | the room's textures' scroll's speed (`trap_bg_set_animation_speed`: `dk::Map::setAnimationSpeedRatio` of type 2) | a replaced or added room's scroll (`khdays_models_room_scroll`), 1 again as the area is left |
+| 7:0, 7:1 | a stop put on every enemy of the field (`YS::ENEMY::StopStartAll`), taken off every object | as KH2's `stops`, on the field's KH2 enemies |
 | 2:64, 2:91, 2:85 | a hit's first reaction (`trap_damage_orig_reaction`, + 0x27); a reaction kind's kind (`trap_damage_get_reaction_type`, `FUN_1403ce980` of the value given: 1 and 12 are 1, 3 6 8 10 13 16 18 are 3, 4 7 9 11 15 17 are 4, the others themselves); its element (`trap_damage_element`: its attack's record, + 0x20, its byte + 9 -- atkp's element, 0 physical, 1 fire, 2 blizzard, 3 thunder) | as KH2 on the Days hit: its element from the hit's kinds (Days's packet's high flags: Fire, Blizzard, Thunder), below ("The second bosses") |
 | 1:311 | its rate for an element (`trap_sheet_set_element_rate`, `FUN_1403c2650`: its sheet's + 0x1a8 + element, the weakness times the rate, in percent, rounded up) | the share of Days's damage of that element it takes (`khdays_kh2_enemies_damage`): the Volcanic Lord takes no fire |
 | 1:227 | a jump at once (`trap_obj_jump_direct`: its class's virtual + 0x18, the PS3 build's `YS::ACTION::jump` -- `YS::OBJ::prepare_jump` with the vector as 1:55's, then `change_action(1)`) | as KH2: class 1 on the spot, its motion as it is, no take-off waited for |
@@ -376,8 +380,33 @@ in steps of its radius -- a sphere when its height is its radius, else a cylinde
 their address in the scripts' memory, its enemy's (the shell): an enemy's hits Days's players, each once (its `atkp`
 entry's hit, trigger 15 too); one KH2's player owns (the Neoshadow's strike: `2:10` for the player, `2:17` on itself)
 hits KH2 enemies as his blow (Days's damage his last hit's times the entry's power). An attack ends with `2:13`, its
-growth, its effect, or its enemy's defeat, and its memory is let go. Its team (`2:37`) is kept; whose effects its hits
-show (`2:22`) is Days's.
+growth, its effect, or its enemy's defeat, and its memory is let go. Its team (`2:37`) decides what it strikes (below,
+"Teams"); whose effects its hits show (`2:22`) is Days's.
+
+## Teams (2026-11-20)
+
+Every KH2 object has a team (YS::OBJ's, the PS3 build's + 0x3b0, the PC's + 0x4dc), and every attack strikes by it
+(the PS3 build's `YS::ATTACK::is_strike`, read for the Experiment, whose head and arms take the player's team in its
+reaction command):
+
+- **An object's**: its class's constructor gives it -- an enemy's 2 (`YS::ENEMYBASE`: entries of kind 3, 4 and 0xc; not
+  Mushroom XIII's, `is_kinoko`, entries 0x417 to 0x423, whose scripts set their own), the player's and his party's 1
+  (`YS::PARTY`, `YS::BTLNPC`: kind 9), a gimmick's 3 (`YS::GIMMICKOBJ`: 0x17), any other's 0 (`YS::OBJ`). `1:38`
+  (`trap_obj_set_team`, `FUN_14042bd30`) sets it. The port gives the same to its enemies and allies as it makes them,
+  the player's to Days's players and to a form he is turned into (`entry_team`, `field::kTeam`).
+- **An attack's** (`YS::ATTACK`'s constructor, its + 0x2c): its `atkp` entry's team (+ 8); its owner's when that is 0
+  (a motion's attack: the enemy playing it; `2:10`'s: the object it was given), the player's 1 when it is 1 (the player
+  made its owner); 3 made 4. `2:37` sets it (3 made 4: `YS::ATTACK::set_team`). Of 00battle.bin's 2,713 `atkp`
+  entries 2,498 are of team 0, 150 of 1, 27 of 2, 7 of 3 and 31 of 4 (`made_team`).
+- **What it strikes**: every team but its own and 0 (+ 0x2d, a byte: `~(1 << team)` with bit 0 cleared), never its
+  owner, nor an object whose script keeps hits off it (`YS::OBJ::is_hit_attack`: `FLAG_NOHIT_ATTACK`, no health left);
+  a cure (types 5, 6) strikes all (`strikes_team`). So an enemy's attack (2) strikes the player and his party; one of
+  the player's team (1) the enemies; one of 3 or 4 everyone -- the Experiment's head's traps (1488, 4) and its arms' blows
+  (1486, 4) strike its own body.
+- **In the port**: a motion's attack and one a script made strike Days's players and their party when their team
+  strikes 1, and KH2's enemies of the teams they strike (as the player's blow: Days's damage, the last Days hit's,
+  times the attack's power over 100); a player's own attack objects (the Neoshadow's strike) still hit only where their
+  script says (2:17). Days's hits (the player's team) pass a KH2 enemy of team 1 or 0 (`khdays_kh2_enemies_untouched`).
 
 ## Attacks reflected (2026-11-19)
 
@@ -551,7 +580,7 @@ enemigos"); what is built is under "Played" at the end of this section.
   | 1:148 | the actor put at a point (`FUN_1403b64d0`: + 0x670, then `FUN_1403ccb90`) |
   | 1:157 | an event sequence started by a name of up to four letters from the actor's entries of type 0x16 (`FUN_1403db2f0`: `+ 0x928`'s, made an object of kind 0xb on the actor's + 0x80), its camera's target when given ("Event sequences" below) |
   | 1:213 | its character's number (`FUN_1403b5b20`: + 8's record's + 0x4c, 00objentry.bin's: Sora 1, Roxas 14, Donald 2, Goofy 3; enemies 1000 and up) |
-  | 1:220 | a step ahead with the room's collision, up to a length (`FUN_1403b9ac0`: its collision swept in 100s, `FUN_1403b6510` puts it where it stops) |
+  | 1:220 | the object moved into space (`trap_obj_move_to_space`; `FUN_1403b9ac0`, `FUN_1403b6510` puts it: "Calls made on the player" below) |
   | 1:225 | whether its class lets hits through now (+ 0x6c8 bit 1, then its class's virtual + 0xb8: the check KH2's hit makes, `FUN_140410d60`) |
   | 1:228, 1:229 | a 12-byte record's first, second word (as 1:230's) |
   | 2:25 | a record's + 0x18 |
@@ -576,7 +605,7 @@ enemigos"); what is built is under "Played" at the end of this section.
 - **Reaction commands, how they play**: `rc_avoid` plays Cerberus's motion 222 and starts a routine of its script on
   the player (`1:112`, its code word 7435: a thread the research tool lists since it follows `1:112` and `2:20`). The
   routine puts the player at Cerberus's place and facing (`1:147`, `1:148`, `1:201`, `1:1`), hooks Cerberus onto the
-  player (`1:18`: `FUN_1403d9fe0`, + 0x6a0 its carrier, bone 0x4002, its class 3), then plays three steps: each makes
+  player (`1:18`: `FUN_1403d9fe0`, + 0x6a0 its carrier, 0x4002 -- no bone: the player's drawn matrix --, its class 3), then plays three steps: each makes
   the player play a motion of Cerberus's set made for KH2's player (`1:29`: slots 252-257, entries of type 0x14 whose
   '0010' variant is the player's body, '0011' his keyblade; entries marked as repeats point at the body's data) and
   waits until its work's + 0 is set -- its trigger 11, a message 38, 39 or 41 -- or the player's motion ends or changes
@@ -901,8 +930,8 @@ battle entry, fought in the areas `eh10` to `eh20`, `tt20`, `bb15`, `hb04` (thei
   level 32 and 99). 2:95 a sheet of her own (battle entry 216), 6:69 the others of her part number hidden as she ends,
   10:22 whether an object is blown away (KH2's blow class: 1:129, 2:1). **Seen**: her clones (`bunshin`), her claws and
   steps. Her journal names no object of hers: her stand-in's name shows.
-- **The Lingering Will** `B_EX420` (no voice bank of his own): every call of his script answered (171). 1:367 where a
-  step along his facing would end (his 12 m dash's end, 1:220's wall-stopped step), 2:82 to 2:84 and 7:32 his vacuum's
+- **The Lingering Will** `B_EX420` (no voice bank of his own): every call of his script answered (171). 1:367 where
+  12 m round him would be clear of the walls (1:220's; he dashes there), 2:82 to 2:84 and 7:32 his vacuum's
   turning, near range, rate and reach (the turning applied across the pull), 2:96 whether an attack of his still
   stands, 0:81 a pad button pressed this frame (KH2's PS2 bits as Days's buttons: he waits on L1, Days's L), 1:365
   a group of the player's commands turned off (Days's deck keeps its own: none). The object he makes, `B_EX430`
@@ -1115,6 +1144,230 @@ Data Final Xemnas (`B_EX170_LAST_LV99`, his mission `EH20_MS113_RE`) and his bat
   the same at any level); his event cameras
   ("50", "60", "61") are placed for KH2's arena and look elsewhere in Days's rooms.
 
+### The Experiment (2026-11-20)
+
+Christmas Town's Experiment (`B_NM110`, a large boss, kind 3; nm07's battle `b_60`, mission `NM07_MS204`) and its head
+and arms (`B_NM110_HEAD`, `B_NM110_L_ARM`, `B_NM110_R_ARM`, entries 1808 to 1810), which its body makes (1:0) as it
+falls apart; journal names from KH2's own journal. It is bound to no room; the test mission puts it in a room made from
+nm07 where nm07's spawn puts it and the player (KH2's (-810.4, 4.7, 894.4) and (239.6, -1.0, 894.4)).
+
+- **Its script** (43 states): combos (`atk_combo_a` to `c`), a blow, lasers (`atk_laser_linear`, `_homing`), its
+  presents (`atk_trap_party`, `_fast`, `_end`: its parts thrown about the room as traps), the reaction command's three
+  (`rc_flick_shot_wait`, `_catch`, `_shoot`), its parts' (`trap_damage`, `split_damage`, `barabara_normal` -- falling
+  apart --, `barabara_reverse`), modes by its health (`btl_normal`, `btl_hard`, `btl_super_hard`, `btl_weak`). Its
+  least health starts at 70% (1:231, 7/10 of the most); trigger 6 sends it to `barabara_normal` on a finishing hit
+  (2:92) when its health is that 70% exactly, to `barabara_reverse` at 10%.
+- **Its parts** make their team the player's (1:38, 1) while the body's flag in the memory they share (2:21, 35: its
+  + 8) is set -- from `rc_flick_shot_catch`'s start while it carries the player -- and 2 after ("Teams" above).
+- **Its reaction command** 603 ("Tiro muelle" in Spanish; its zone on the body): trigger 11 gives the player a jump
+  at it (1:55 on him, above: "His jump"), plays its 252 on him (AP50) and starts a thread of its script on him
+  (1:112, code word 408): his touch of its bone 2 is its catch -- 253 on him (AP51), `rc_flick_shot_catch`, the player
+  put on it (1:18 at 0x4002: no bone, its drawn matrix) till 253 reaches its loop -- then `rc_flick_shot_shoot`: 254 (AP52) on him, which
+  throws him at one of its parts (`rc_flick_shot_trap`), and his own control back as 254 blends to his idle.
+- **What it needed**: 1:38 and the teams; Days's finishing hits as KH2's (without them it stood at 70% for good,
+  every hit after taking nothing); 1:55, 1:63 and 1:161 on a held player.
+- **Played** (2026-11-20, window runs, level 50, the installed HD PACK, a test mod made by the tool with `--only`
+  and a room made from nm07; `chase_ax.input`): it falls apart at 70% (160 s), its parts thrown about, its head's
+  traps (1488) and its arms' blows (1486) striking its body (128, 96), four or five flick shots taken -- the jump,
+  the catch (1.0 s), the throw, the player given back --, defeated at 193 s and 252 s, the mission cleared and its
+  results shown. Not exercised: a Days blow on a part while it is of the player's team (he is carried then).
+
+### Twilight Thorn (2026-11-20)
+
+The Station of Awakening's Twilight Thorn (`B_EX100`, a large enemy, kind 0xc; tt34's battle `b_40`, mission
+`TT34_MS304`) and `B_EX200` (entry 865), which its reaction commands make. It is bound to no room; the test mission
+puts it in a room made from tt34 where tt34's spawn puts it and the player (KH2's (0, 0, 800) and (0, 0, -860), facing
+each other).
+
+- **Its script** (40 states): its grab (`atk_thorn`), `atk_brush`, `atk_ground`, `atk_final`, `idle_thorn`,
+  `move_side`, `move_side_thorn`, `footwork`, its modes by its health (`btl_normal`, `btl_hard`, `btl_super_hard`),
+  and its reaction commands' (`rc_thorn_wait`, `rc_thorn_1`, `_1_s`, `rc_thorn_2`, `_2_b`, `_2_s`, `rc_thorn_3`,
+  `rc_thorn_finish`). Trigger 11 takes 297 to 299, 345, 426, 432, 666 and 667; the player plays its 255 to 260 in its
+  hands (1:29), put on it (1:18 at 0x4002: "Numbers past the bones", above). 257 and 258 are its fall down the
+  tower's side and his climb back: their root runs 28 m below the platform and back (KH2's y down: 257's -495 to 2825,
+  258's from 2560 -- 3301 at most -- to 0, ending 2.4 m from it), the bones putting him there while he stands at its place.
+- **`B_EX200`**: bones alone (one, no collision shape, no script), made by `rc_thorn_3` (routine 0x2170: 1:0, then
+  1:133 hiding it, 1:126 tying its motions to Twilight Thorn's, 1:18 putting it on Twilight Thorn at 0x4002). Its set
+  holds only 151 to 161 (an idle) and 208 and 209 (57A, 58A), whose frame 0 starts its effect's element 0 and 1 -- the
+  darkness of Twilight Thorn's 208 and 209, which follow at once (`YS::MOTION::start_num`, below). Routine 0x1fee lets
+  it go (1:236, then 1:28) on the trigger 1:151 asks for. An enemy's entry with no script and nothing to be struck:
+  the port makes it an object of the battle (`World::appear`), no Days enemy -- KH2's hits never reach it.
+- **Motions tied together** (1:126, 1:236: `YS::trap_obj_motion_sync`, `unsync`; the PS3 build's, read): the first
+  object's YS::MOTION keeps a list of others (+ 0x94 its first, + 0x98 its last, each one's next at + 0x9c), and
+  `start_num` -- every start of a motion, by number or by id, its queue's too (`start_id`, `add_time`'s) -- starts the
+  same number with the same blend and frame on each of them once its own start took; one whose set has no such motion
+  plays on (`start_motion` of none starts nothing). `unsync` takes one off the list. The port's `Actor::synced`.
+- **What it needed**: 1:126 and 1:236; `B_EX200` made with no Days enemy; four of its sounds in bank 688, which no
+  object carries (an area's: `original/se/se688.win32.scd`, which the mod tool now reads as it does the objects'
+  banks -- Luxord's card's three in bank 358 and the Anti-Sora's one in 999 come with it); a player carried by his
+  enemy no longer pushes it ("A player in an enemy's hands"); a thrown stand-in's floor ("Days's side": "Its height is
+  KH2's").
+- **Played** (2026-11-20, window runs, level 30, the installed HD PACK, a test mod made by the tool with `--only` and a
+  room made from tt34; `chase_ax.input`): its grab and both of its reaction commands' rounds -- "Contrallave" in its
+  hand, the fall down the tower and the climb, `B_EX200`'s darkness and sounds, "Golpe final" -- the player back on the
+  platform each time, its ground attack in `btl_hard`, its grab again in `btl_super_hard`; defeated at 270 s, 220 s and
+  194 s, the mission cleared and its results shown.
+
+### Shan-Yu and his falcon (2026-11-23)
+
+The Land of Dragons' Shan-Yu (`B_MU100`) and his falcon (`B_MU110`), bosses both, in mu09's battle `b_40` (the square
+before the palace's gates), mission `MU09_MS108`. The test mission plays them in a room made from mu09, where `b_40`
+puts them and the player (KH2's (0, 0, 1300) and (-200, -400, 1100); (0, 0, 2250)).
+
+- **His script** (41 states): `atk_hayabusa`, `atk_kenmaku`, `atk_nagiharai`, `atk_hadou`, `atk_syouryu`,
+  `atk_counter`, `rush_guard_start` / `_failure` and `rush_break` (the clash of swords), `power_up`, `hawk_call` and the
+  falcon's blows he orders (`atk_howk_long`, `_short`, `_counter`), his modes by his health (`btl_normal`, `btl_hard`,
+  `btl_super_hard` and their `rvg_`). The falcon circles (`move_circle`), comes to him (`move_syan_yu`) and dives
+  (`atk_shitotsu`, `atk_eguri`, `atk_hayanie`).
+- **The clash**: his blows 389, 390, 391, 394, 1735 and 1736 on the player turn him to Shan-Yu, stop his push (6:66)
+  and give his thread 0x15b: his 252, then 253, while reaction command 270 is offered; taken (twice), thread 0x366
+  plays his 255 and pushes him on along his own facing (1:146, 100); the third, 271, his 256, Shan-Yu's guard broken.
+- **A push without a hit** (1:146 `trap_obj_hitback`, 6:66 `trap_obj_clear_hitback`): `YS::BTLOBJ::set_hitback`, what
+  a hit's slide (2:3, 2:87) calls too -- none while + 0x120 bit 7 holds it (`can_hitback`), the way made one long and
+  turned back for a power below 0, its sheet's addition (+ 0x1c8) to the power, a tenth of it a tick, 0.9 of itself
+  each tick and over below 1 (`exec_hitback`). On a held player along the ground (`World::player_slide`, `hold_tick`).
+- **His own area's**: 1:23 and 1:24 are the world and the area KH2's field is in (`trap_area_world`,
+  `trap_area_area`), which Days's field is none of: 0. `hless_call` enables the area's spawn unit 148 -- his Heartless
+  -- in mu09 alone (world 8, area 9) while the area's spawn cost left is over 30 (1:197 `trap_area_cost_rest`), and
+  disables it (1:202 `trap_unit_disable`): KH2's units are not Days's, so they do not come; a mission's author may
+  place them as a wave.
+- **The palace's gates** (`F_MU030`, entry 733, kind 9: a battle NPC of the player's team): `b_40` places them at (0,
+  0, 2715), behind the player; no model, seven cylinders of 4 m (TYPE_HIT, 1 m round) across 8 m of the doors, their
+  puff (1:87) as the battle's 410th tick goes. They come with Shan-Yu ("placed with it"; once -- his falcon, a boss of
+  the same spawn, brings none). An enemy's attack that reaches them ("Battle NPCs struck", below) takes its damage off
+  their health, 2 to 4 of 67 at level 30, and never the last (1:231, 1; pattern 1: no reaction); their trigger 6 is
+  `2:0` alone. The mission's trigger 6 takes that share of 50 off its gauge ("GATES": 50 of 100 at the start, 50 a
+  minute back on its own), twice as much for Shan-Yu's own blows (1:213, 5012: the hit's attacker, + 0x10), while its
+  player is Sora (1:213 of 1:3: a mission's script has no field of its own; the port answered none), scatters morale
+  orbs worth half of it (1:226, below), and fails at 0 (signal 136).
+- **His shock waves** (`atk_hadou`, 207's elements 10 and 11): element 11 loops and is linked to its motion (below,
+  "Effects linked to a motion"), which fades it out over 50 frames as it ends. The port linked none: one more stood at
+  each of his fifteen, the floor white for the rest of the fight.
+- **The end**: his health out (the last blow from reaction command 271's thread, his event sequence `re_b_mu100-20`),
+  his end sends signal 4 and the mission ends by its boss's end. The falcon is never beaten: kept at a tenth of its
+  health (1:231) it flies off (`out`) and comes back (`in`), so it leaves with his battle ("KH2's missions and
+  signals") -- before, a wave with both never ended.
+- **Played** (2026-11-23, window runs, level 30, the installed HD PACK, a test mod made by the tool with `--only` and a
+  room made from mu09; `chase_ax.input`, then the same inputs repeated to its end): the player set at KH2's place on
+  the floor, his blows and the falcon's, the clash of swords through all three commands (pushed on, 10 a tick),
+  `power_up`, `btl_hard` and `btl_super_hard`, his shock waves gone in 2.2 s at most (ten of them); defeated at 522 s,
+  552 s and 607 s by the command's last blow, the falcon gone with him and the mission's results shown (the last run;
+  before its fixes the mission never ended). With the gates (2026-11-24): the clash 4 m from the wall the player stood
+  at, the gates' gauge down 3 to 6 a blow and up with the orbs taken, defeated at 168 s, 184 s and 193 s with the
+  results; left to fall (the gauge at 0, at 131 s and 166 s), and with a gauge started at 4 (90 s), Days's game over
+  and the results, cancelled.
+
+### The Hostile Program (2026-11-24)
+
+Space Paranoids' Hostile Program (`B_TR000`, a boss, kind 3; tr04's battle `b_40`, mission `TR04_MS104`, its data
+`PRIZE_TR` placed beside it). The test mission plays it in a room made from tr04, where `b_40` puts it and the player
+(KH2's (0, 0, 0) and (-650, 0, 0)).
+
+- **Its script** (46 states): its arms' rays (`atk_inter_s`, `atk_inter_l`), its missiles (`atk_vulcan_search`,
+  `atk_vulcan`), `atk_sonic`, `atk_boost`, the blades of its last phase (`blade_start`, `blade_move`, `blade_set`,
+  `blade_idle`, `blade_a`, `_b`, `_c`), `charge` (it gets health back) and `aspil` (it takes the data that are left,
+  1:327), its modes by its health (`btl_normal`, `btl_hard`, `btl_super_hard`). Its trigger 6 scatters 3 data a hit (4
+  in its last mode, 1:279), and 30 more at 80%, 60% and 40% of its health (1:230), each of which takes a part of it off
+  (1:109). Kept at 80% (1:231) as the battle begins, at 40% from its first change on, at nothing once its blades are
+  out.
+- **The data** ("KH2's prizes", below): worth 1 of the mission's gauge ("CLUSTERS", 0 of 100) each; its area places
+  them as the battle begins (its spawn's entry of kind 0x16), so they are its companions -- their calls make none where
+  no area places them (the Strafer's 1:278, `M_EX610`).
+- **The Freeze**: the gauge full sends signal 137, which turns its reaction command on (1:52; 615); taken, the player
+  plays its 252 (1:29) and, as he casts it (1:151 1), every KH2 enemy stands (7:0 `trap_enemy_stop_all_start`, stop 6),
+  the room's lines stop (1:326, 0) and the gauge runs down a third a tick (4:9); empty (signal 136) both go on (7:1,
+  1:326 1). A stopped object (`YS::OBJ::is_stop`, 6:46's too): its script and its motion stand (`OBJ::sys_exec`,
+  `MOTION::exec`), it offers no reaction command (`is_disable_rc`), its attacks strike nothing (`ATTACK::is_strike`) and
+  the effects bound to it stand (`ryj::PAX::MANAGER::get_obj_data` -> `EFFECT::bind_stop`), drawn still -- the port's
+  are drawn as they are with the camera now (`EffectInstance::hold`; held by a script, 0:66, they stayed on the screen
+  as it turned). The player is no such object: his motion plays on while the enemy whose motion it is stands (the port
+  moved him with its tick: he hung in the air for the whole Freeze), and he strikes it.
+- **A hit's trigger 6 reads the health the hit left** (`PIERROT::_OVR_exec_damage`: `BTLOBJ::add_damage` before
+  `ACT::damage` and the script's callback): the port's record of it was a tick old, so a change at a share of its
+  health came a hit late (the Hostile Program's, any kind's that asks 1:230 or 1:229 there).
+- **Played** (2026-11-24, window runs, level 30, the installed HD PACK, a test mod made by the tool with `--only` and a
+  room made from tr04; `chase_long.input`, and the same blows with the player put by it every second and a half): its
+  missiles, rays, sonic waves and blades, `charge` and `aspil`, its data falling, lying, taken and filling "CLUSTERS",
+  its parts off at 80%, 60% and 40% at the hit that reaches them; the gauge full (started at 96 and 99), "Colgar"
+  taken, it standing for the gauge's ten seconds while the player struck it; defeated, the mission cleared and its
+  results shown. The field at 60 of KH2's ticks a second throughout.
+### Battle NPCs struck (2026-11-24)
+
+KH2's battle NPCs (`YS::BTLNPC`, entries of kind 9) with a battle sheet of their own (`2:9`) are struck by its enemies'
+attacks as its party is: the Land of Dragons' gates, the Hydra's Megara (entry 30). The port's are its allies
+(`shell/npc.cpp`): an enemy's motion's attack and its attacks of its own strike those of the teams they strike
+(`YS::ATTACK::is_strike`) whose collision's TYPE_HIT shapes they reach, once each, through `PIERROT::_OVR_exec_damage`:
+the damage (`SHEET::calc_damage`: the attacker's level's strength -- none for an attack of magic, `atkp`'s + 5 -- less
+their own level's defence, between the larger of the two leasts and the smaller of the two mosts -- the level's, and
+their entry's + 0x46 and + 0x44 of their health, per 10000 --, x power x their element's rate x their seventh, over a
+million, rounded up) off their health, kept to their least (1:231); the reaction their patterns leave, their state's
+routine for a hit, trigger 6, the reaction carried out (`BTLOBJ`'s, as a party member's) unless their script did
+(`2:0`), and their mission told (`UNITSCRIPT::DamageCallback`). Their health is KH2's own: the entry's times its level's
+(`SHEET::set`). A level of 0 (most entries) is the area's in KH2 (`LEVELPARAM::GetCurrent`); the port takes the
+mission's (`Ov002_GetMissionLevel`), its author's, 1 to 99 (`battle_level`).
+
+### KH2's prizes (2026-11-24)
+
+What a script scatters (`YS::PRIZEOBJ`, `YS::PRIZEEFFECT`, read in the PS3 build): the Land of Dragons' morale orbs
+(`PRIZE_MU`) and the Hostile Program's data (`PRIZE_TR`); `PRIZE_CA` is the same class.
+`runtime/kh2_enemies/shell/prizes.cpp`.
+
+- **How many**: 1:226 (`trap_obj_scatter_prize_mu` -> `PRIZE_MU::AppearGauge`), from the object's target point, for each
+  of the orbs' three sizes, worth 2, 0.5 and 0.1 of the mission's gauge, as many as make 0.9, 0.9 and all of what is
+  left; 1:278 and 1:279 (`trap_obj_scatter_prize_tr`, `trap_prize_appear_tr` -> `PRIZE_TR::AppearNum`) so many data from
+  an object's target point or from a point.
+- **How they fly** (`PRIZE::appear`, `_phase_move`): thrown 20 to 40 up and up to 20 each way a tick, pulled down 3 a
+  tick (50 at most), their way along the ground 0.95 of itself a tick and turned back on the axis a wall stopped it on
+  (a sphere of 55); on the ground -- their height under their place: 40.3, 27.9, 18.6 -- they bounce at 0.8 of their
+  fall (sound 41, twice at most) till it is 5, then lie; every 30 ticks the ground is asked for again. 900 ticks,
+  shrinking over the last 12. The data's height 31.
+- **Taken** (`PRIZE::CanGet`, `get`, `phase_get`): once falling, by a player within 120 along the ground and 30 up or
+  down; sound 42, the gauge's addition at once (`MISSION::AddGauge`), then 40 ticks round his middle, nearer and smaller.
+  1:327 (`trap_prize_get_all_tr` -> `PRIZE_TR::GetAll`): all that are not taken yet, round an object, worth nothing.
+- **Drawn** (`YS::MASSEFFECT`): one effect of the prizes' file (its one element, in the `.mdlx`'s PAX), its layer
+  `pppRyjMegaBirthPrize` a sprite at each of the game's points: their places, kinds (their size's number), alphas (0x80),
+  sizes and frames. The port gives the effect's points each draw and takes the frames back.
+
+The tool brings a prize's file and sounds with a kind or a mission whose script makes its call (`PRIZES`), and one
+its area places with its battle as its companion (`PLACED_PRIZES`).
+
+### Calls made on the player (2026-11-24)
+
+A script's call names its object, and KH2's player is an object as its enemies are; the port's is one of Days's
+players, whose model, motions and effects are Days's. Every call the merged kinds' scripts make on him was listed from
+the scripts (his handle, made by 1:3, followed through their routines): those answered by the actor whose script runs
+were wrong. They now act on him, or on the form he is turned into (1:242), which is KH2's player meanwhile:
+
+- 1:98 and 1:99 (49 uses, 25 kinds: the Experiment's, Twilight Thorn's, Shan-Yu's, the data battles'): the ground under
+  him. Read as the boss's own place, a way to him had only its height: the Experiment's `atk_trap_party_fast` flew up to
+  46 m and followed no one.
+- 1:19, 1:20 (Data Xigbar's, Data Luxord's): his model faded, as Days's camera fades him when it is near
+  (`NNS_G3dMdlSetMdlAlphaAll` of his node's model; none of it left: undrawn, his weapons too), not the boss's; gone
+  as a turned player is himself again (KH2's is made anew).
+- 1:211, 1:212: his damage patterns. Pattern 9 (`BTLOBJ::is_withstand`) on him keeps his HP from going under 1
+  (`Ov022_ActorSetHp`, prepare.py): Data Xigbar's desperate attack holds him so.
+- 1:87, 1:108, 1:109 (Luxord's card's puff, his die's part): the form's effects and parts; none on a player himself.
+- 1:214 the player's thread ended (Data Xemnas's), 1:69 the time of the motion an enemy plays on him (Data Roxas's),
+  1:97 his Spec (Sora's, 03system.bin's prty 1: walking 2, running 8, a jump 185 high, turning 0.262).
+- **1:220 is no step ahead** (`YS::OBJ::get_move_to_space_pos`, read): the object's collision's sphere is made 100,
+  200 ... up to the length, with no way of its own, put against the room (`dk::Octree::collisionToMap`) and pushed out
+  of the walls, each result kept while it is not off the ground (the third value: wherever); the object is put there
+  (`set_pos_trans`). So many centimetres clear of the walls: the player before he is held (Data Roxas 250, Shan-Yu and
+  the carpet 500), Demyx (300) and Hades (1000) themselves, 1:367 the Lingering Will's dash to where 1200 are. The port
+  (`move_to_space`, `shell/enemies.cpp`) pushes the place away from the nearest of the room's walls round it, no
+  further than half way to what is behind, till all are that far. Until 2026-11-24 it was a step along the running
+  boss's facing, stopped at a wall.
+
+### Effects linked to a motion (2026-11-24)
+
+A PAX's element's flags (+ 0x10) say how its effect on an object ends (the PS3 build's `PAX::create`,
+`PAX::MANAGER::exec`, `system_delete`, read): 0x20 links it to the object's motion (`MOTION::link_effect`), and every
+start of another motion (`MOTION::start_motion` -> `MOTION::end`), as the object's leaving does, asks for its deletion;
+0x200 deletes it as its object goes. Deleted, once: with 0x80 its loops are closed (`loop_end_kill`), else with 0x40 it
+fades out over its + 5's frames (`fadeout_kill`; 0 kills it), else it plays on. One put in the world by its script (a
+place, or let go: 0:38) is none of these. The port's `unlink` (`shell/draw.cpp`), each effect keeping the motion that
+ran as it started -- the player's, in an enemy's hands.
+
 ### The scope, the pictures and the screen's shake
 
 Xigbar's sniping, read in his script and the PS3 build (2026-11-15):
@@ -1304,7 +1557,23 @@ script makes one of them play a motion of its set (`1:29`, Cerberus's reaction c
   begins too, Scar's). A carry with its flag bit 0 ends by itself, as KH2's actor's update ends it (`FUN_1403b4a12`):
   its carrier gone or its + 0x18c bit 15 clear -- the carrier's motion's range 13 -- so Scar comes off the player he
   pins as he throws him (his 254), and his catch, waiting on `1:161`, goes on; `1:74` nothing (its class is Days's);
-  `1:213` 1.
+  `1:213` 1. Carried, his + 0x6a0 names what carries him (YS::OBJ's Attach), which `1:161` reads: the Experiment's
+  catch (`rc_flick_shot_catch`) holds him while it does. Put on it, he stands where it does and pushes it not: KH2
+  places an attached object by its carrier alone (its Pos in its carrier's frame), so Days's collision between the
+  two is left out (`khdays_kh2_enemies` takes the enemy's place it gave, not Days's, while it carries a held player).
+  Before, Days pushed Twilight Thorn's stand-in off the player it carried, he followed it, and the two drifted 130 m
+  off its platform, out of reach for good. `1:63` on him asks whether the motion an enemy plays on him
+  has reached its loop, its blend run out (one that does not loop: its end) -- before, it read the running enemy's
+  own motion and the Experiment's catch ended in the tick it began.
+- **His jump** (2026-11-20, the Experiment's reaction command 603, its trigger 11): `1:55` / `1:168` on him give him
+  class 1's jump (`World::player_jump`, the same arc an enemy's gets: `jump_of` in calls.cpp), and the shell moves
+  him along it while an enemy's motion holds him (`player_jumps`, `hold_tick`): its height by its time, its way
+  along kept 0.9 a tick and the rest the steering's (`1:111`), 0.95 kept unsteered, `1:57` and `1:60` saying he is
+  in the air. Past its top, he lands on the ground under him and is let go -- KH2's class 1 lands in a motion of his
+  own (+ 0x11c). Carried meanwhile (`1:18`), his jump is over. The Experiment throws him about 3 m up at itself so (a
+  thread of its script, code word 408, runs on him: its catch is his 0x4001 -- no bone: the middle of his first collision
+  shape of type 1 that is on, else his place (`YS::OBJ::get_bone_matrix`); the port's his middle, `World::aim_point` -- up to 1.5 m above and 2.3 m along from its bone 2); he lands 1.4 s later when he
+  misses.
 - **The command**: offered, it shows above the command deck (below, "The reaction command's bar") and KH2's mark on
   the player in the enemy's hands (below, "The reaction command's mark"); the pad's top button (KH2's triangle, the DS
   X) takes it: the command's argument sent to the enemy as a message (trigger 11).
@@ -1340,7 +1609,8 @@ script makes one of them play a motion of its set (`1:29`, Cerberus's reaction c
 Some bosses fight with KH2 objects that are no enemies of the player: the Hydra's Megara, Phil and Pegasus (their
 object entries' kind, `00objentry.bin` + 4, is 9, a friend in battle) and the urn Phil hands the player (0x17, a
 gimmick). An enemy is an entry of kind 3 (a boss), 4 (an enemy) or 0xc (a large enemy: the Hydra and its heads); every
-kind the mod held before is one of those.
+kind the mod held before is one of those. One of those with no script and no collision shape is made as such an object too: nothing of
+KH2's strikes it (Twilight Thorn's `B_EX200`, bones that play its darkness).
 
 - **Where they come from**: a script makes one (1:0: the Hydra makes Megara once its heads are reborn, its work's
   + 0x11e8 3), or KH2's area places it with its boss. An area (`ard/us/<area>.ard`, OpenKH's ARD page) holds spawn
@@ -1384,7 +1654,12 @@ names it too (operation 0x15 of the `.ard`'s script, OpenKH's ARD page: a u32, t
   down to 0.
 - **Signals**: the PS3 build's `YS::SIGNAL::Call(id, argument)` queues one; every object's script (trigger 10,
   `YS::OBJ::_OVR_signal_callback`) and the mission's hear it. An enemy's end sends 75 with its serial
-  (`YS::ZAKO::_OVR__dead`: entries of kind 4); a counter reaching its most sends 123, reaching 0 14, with its index,
+  (`YS::ZAKO::_OVR__dead`: entries of kind 4), a boss's 4 with its entry's number (`YS::BOSS::_OVR__dead`: kinds 3 and
+  0xc, its effect 0 bound to it too; the port sent it only for those whose script does, Twilight Thorn's, until
+  2026-11-24): the missions lock themselves completed on it and end so (4:16) -- Barbossa's on his own alone (1015),
+  the hyenas' counting each, the Lords' on the second. What the battle had besides goes with KH2's cutscene; Days's
+  wave waits for each of its enemies, so the other KH2 enemies of that mission leave then (their "leave") and count as
+  defeated (`battle_over`). A counter reaching its most sends 123, reaching 0 14, with its index,
   while the pieces are up (`MISSION_COUNT::set`); the time up 74 (`dk::timerTask`). The counters' calls: 4:6, 4:20
   and 4:29 the counter's index; 4:5 `trap_mission_set_count` the count, then the index, and 4:41 how many, then the
   index (`YS::MISSION::SetCount(n, index)`, `AddCount(n, index)`, the PS3 build's; until 2026-11-19 the port read
@@ -1400,8 +1675,10 @@ names it too (operation 0x15 of the `.ard`'s script, OpenKH's ARD page: a u32, t
   (`FUN_140433750`: `PO01_MS501`, `TT12_WORK_BOX`, `HB32_FM_VEX`; `TR07_MS203` rising, `TR04_MS104` falling; then
   `EH15_MS104`'s of -5 and above), and so does the port. Drawn as `dk::MISSION_GAUGE` builds it (the PS3 build's
   `create` and `updateGauge`, read): its base (3, then 4), its second (9, then 10: Saïx's claymore), its full part
-  (12) scaled across by its level over its most, its empty part (13) by the rest, its tip (14) moved that share of the
-  bar's length (14's `ex`) along; its column's clip 16, 17 or 15 by its side. Its bar's parts scroll their picture
+  (12) scaled across by its level over its most, its empty part (13) by the rest -- at the base's parameters' place
+  (clip 3's x and y: the bar's far end, 127; its picture lies back from there; until 2026-11-24 the port put it at the
+  bar's start, out of the bar) --, its tip (14) moved that share of the bar's length (14's `ex`) along; its column's clip
+  16, 17 or 15 by its side. Its bar's parts scroll their picture
   (a SEQD part's scroll: `YI::SPRITE::_Draw` moves its UVs by the scroll times the sprite's time -- the frames since it
   was made -- times the image's size, in 16ths of a pixel, the picture repeating within the part's own rectangle, the
   GS's `REGION_REPEAT`); the port's CPU drawing does the same. Its top standing is its second's last frame's (Saïx's
@@ -1425,7 +1702,10 @@ names it too (operation 0x15 of the `.ard`'s script, OpenKH's ARD page: a u32, t
 - **The port's mission**: its script's main thread (trigger 3) runs at KH2's 60 ticks a second, its timer counts
   while its bar is up, its count as `MISSION_COUNT::set` keeps it; its bar is up from its start (as KH2's after its
   start camera; whether trigger 2 is its start or its end is not known: the port runs it as it ends), its cameras and
-  event sequences are not played, and its end changes nothing of Days's mission (a failure does not fail it).
+  event sequences are not played. Failed (4:11: `YS::MISSION::Failed`, its failure's sound and camera, then
+  `GAMEOVER::MissionFailed`) it ends Days's mission as the pause's Give Up does (`khdays_link_leave_mission`): Days's
+  game over, then its results, cancelled -- until 2026-11-24 it changed nothing of Days's mission. Its other ends change
+  nothing of it: Days's wave ends with its enemies.
 - **Its pieces on the screen** (`ui/kh2_mission_2d.cpp`), as KH2's `dk::TIMER` and `dk::COUNTER` build them (the PS3
   build's, read): sprites of the sequence's clips, each playing its clip and at its end the next or gone (`dk::Sprite`)
   -- the base (3 coming, then 4; 5 leaving; 0 and 1 the warning, below), its second (the clock,
@@ -1437,7 +1717,11 @@ names it too (operation 0x15 of the `.ard`'s script, OpenKH's ARD page: a u32, t
   pieces stand in the side their table names, each below the open ones before it in that column by its base's height
   (`INFO_BASE`), half a DS dot a KH2 dot, under Days's own pieces at the top of that side as KH2's are under its
   INFORMATION window (the hearts and clock at the left, the target's name and health at the right): on one screen
-  placed as those pieces are. While Days's INFORMATION banner is up at the top they are not drawn.
+  placed as those pieces are. While Days's INFORMATION banner is up at the top they are not drawn. Their quads are
+  drawn by the window's renderer (`sequence_image.h`, as the other KH2 pieces' are), a player's half's portrait and
+  name on the CPU over them: on the CPU whole, a gauge's pulse (a new picture a step, at 8x) took 18 ms of the game's
+  thread each step, longer than a VBlank with the rest -- every mission with a gauge (Vexen's, Shan-Yu's, the Hostile
+  Program's) ran at 20 steps a second, two thirds of its speed (seen and mended 2026-11-24).
 - **Warnings** (the PS3 build's, read 2026-11-19): a counter's or a gauge's (`MISSION2D` + 0xc bit 3) goes on and off
   as its value is set (`MISSION_COUNT::set`, `MISSION_GAUGE::set` -> `MISSION2D::check_warning`): with a warning above
   0, on once the value falls to it -- or, the piece starting at or below it, once the value reaches it -- else off
@@ -1850,6 +2134,16 @@ first (+ 0x5a8, `CollisionFlagScript`, 1:52 to 1:54: a word of groups on, the ne
 then the shapes' default -- the header's + 4, a bit a group (1, the body's group 0, in every one read). The record's other bytes (+ 1, + 3,
 + 18) are **not known**.
 
+**Numbers past the bones** (`YS::OBJ::get_bone_matrix`, the PS3 build, read): a bone number of 0x4000 and up names
+no bone -- 0x4000 the object itself (its axes, its place: + 0x540, or its attachment's), 0x4001 the middle of its
+first collision shape of type 1 that is on (`YS::COLLISION_DATA::next_elem(1)`), else its place, 0x4002 its drawn
+matrix (its draw list's, + 0x670 + 0x40: its place and facing as drawn), 0x4003 / 0x4004 a point along its first or
+second weapon (`get_bone_matrix_weapon`: its length along), 0x4005 / 0x4006 that weapon's own matrix, 0x4007 /
+0x4008 a point along it scaled, 0x4009 the middle of its first shape of type 9 that is on. Scripts carry on 0x4002
+(1:18: Cerberus on the player, the Experiment's catch, Twilight Thorn's B_EX200 on itself): the port puts what it
+carries at the carrier's place, facing its way (`put_on_carrier`); 0x4001 on a player is his middle
+(`World::aim_point`).
+
 ## Effects
 
 An object's effects are its `.a.us`'s PAX (its BAR entry 0x12; docs/FORMATS.md, "KH2's effects"). Its 0x82
@@ -1864,7 +2158,7 @@ KH2 starts that PAX's first elements, each as `1:87` starts one (`FUN_1402c6b30`
 starts it; the `.a.us`'s element 0 is another, a bright orb), Scar's ghosts (0x13a2) their nine. Its HD pictures are
 in the model's own folder after its textures' (a file's pictures run through its entries in BAR order:
 `mdlx_texture_pictures`), each container of a texture entry that holds several counted (Hades's `tim_` holds two
-sets of five: his flame's pictures are `-10` and `-11`). The shell reads it (`read_model_effects`) and starts them as
+sets of five: his flame's pictures are `-10` and `-11`). The shell reads it (`model_effects`) and starts them as
 it makes the enemy (`model_effects`).
 
 Hades's flame is ten particle spawners (`0xc9`) on his head's bone 103, at its top (the element's place 24 along
@@ -2030,10 +2324,14 @@ general rates, over 1,000,000, rounded up; then the game level's, the combo's an
 (`World::battle_entry`, once, as `2:9` names it; KH2's level multiplier is the same for both, so their share leaves
 it out) times the Soldier's blows (`kSoldierBlows`, 4: a tuning value -- KH2's own tables leave the Soldier's to
 Sora's keyblade and abilities, 2 to 90 at level 99 by his strength alone) gives its blows: Hades of the cups 60, the
-Soldier 4. A blow is the area's first Days hit on a KH2 enemy (its damage before KH2's element rate), so its health
-follows Roxas's level and gear: at that first hit on it its health becomes its blows times that blow. Until then
-Days's own HP stands (the bar full). Measured against Days's Soldier instead (its HP at the mission's level times the
-share), Hades of the cups at level 99 had 32,040 health against Roxas's 15 to 74 a hit: hundreds of blows.
+Soldier 4. A blow is a plain one of the player's (the first player's) on it, so its health follows Roxas's level and
+gear: 0.75 of his strength (Roxas's combo's first hit: RUNTIME_MAP section 30) through its Days class's defence
+(`Ov107_CalcDamageScale`), worked out at the area's first hit on a KH2 enemy; at that first hit its health becomes its
+blows times that blow (until 2026-11-24 the hit's own damage was the blow: in a level 30 mission Roxas does 40 a plain
+hit, 413 a finisher and 902 an Aero, so an enemy first struck by one of these stood ten or twenty times its health -- the Hostile
+Program 24,780 for 2,400). Until then Days's own HP stands (the bar full). Measured against Days's Soldier instead (its
+HP at the mission's level times the share), Hades of the cups at level 99 had 32,040 health against Roxas's 15 to 74 a
+hit: hundreds of blows.
 
 The shell keeps that health (64 bits); Days's HP fields (signed 16 bits) show its share, up to 32,767, at least 1
 while any is left, so the bar and Days's defeat follow it. A Days hit takes its damage after the element's rate and
@@ -2063,7 +2361,16 @@ quarter of a blow, to the first swing of Wild Dance). Its reaction is its attack
 REACTION_*, the strongest of the blow's; 255, ignored, as none): the hit the scripts read carries it (+ 0x26: 2:7,
 2:8), and with none the enemy makes no reaction motion and enters no "revenge" -- it goes on as it was, trigger 6
 told (Roxas's `rc_duelbaut` under "The End", 1839; Cerberus's finish, 598). A Days hit's is a small one
-(REACTION_SMALL, 3: what most of KH2's player's attacks give, `atkp`'s player-team entries 3 or 4, none 2).
+(REACTION_SMALL, 3: what most of KH2's player's attacks give, `atkp`'s player-team entries 3 or 4, none 2). A full
+Days hit -- its packet's flag 0x20, `HIT_FLAG_FULL` (`Ov022_RunContactMode0`): a hit `cm.b` marks so, its first flag
+(Roxas's ground and air finishers, attacks 2 and 5, and his strong ones: never his chain's 0, 1, 3 and 4), or every hit
+at full health with the ability that asks it (`RULE_FULL_HEALTH`); Days gives it to the enemies that react to strong
+hits alone (their + 0x1ac bit 5) -- is a small finishing one (REACTION_F_SMALL, 6), which `2:92`
+(`trap_damage_is_finish`: REACTION_F_SMALL, F_BLOW, X_SMALL, X_BLOW -- 6, 7, 10, 11) reads as a finish: the
+Experiment falls apart to one alone at 70% of its health (`khdays_kh2_enemies_reflected` keeps the packet's flags for
+`khdays_kh2_enemies_hit`). KH2's reactions (the PS3 build's `YS::DAMAGE`): 0 NULL, 1 HITBACK, 2 SPOT, 3 SMALL, 4
+BLOW, 5 TORNADO, 6 F_SMALL, 7 F_BLOW, 8 S_SMALL, 9 S_BLOW, 10 X_SMALL, 11 X_BLOW, 12 HALF_HITBACK, 13 HALF_SMALL, 14
+LARGE, 15 P_BLOW, 16 P_SMALL, 17 PS_BLOW, 18 PS_SMALL, 255 IGNORE.
 
 **Damage patterns** (2026-11-14, a tester: Thunder on Roxas during his desperation move cut it short, the sky left
 dark, his orbs still falling while he fought on). Before a hit reaches the script, KH2 changes its reaction by the
@@ -2144,14 +2451,12 @@ shell's life:
   defeated by Days as a hit of all its health defeats it, its KH2 end its script's own.
 - **Put by a script** (1:148, 1:153, 1:220): the place its script gives it in a tick is kept (until 2026-11-11 the
   place Days had was written over it), and the place another's script gives it between two frames (the cubes put the
-  Sorcerer they made where they stand) is taken at the next frame's start, not Days's. 1:220's step stops at the
-  room's walls as KH2's sweep does (a body's sphere half a metre round swept along it, stopped at the first wall).
-  Until 2026-11-13 it stepped the whole length: Days's collision pushes back only one standing in a wall, so a step
-  through one (Roxas's 2.5 m before his hold) left it outside. A KH2 actor put by 1:148, 1:153 or 1:217 (2026-11-19)
-  stops short of the first wall between the player it goes for and the point, swept as a step at the higher of the
-  two: KH2 puts it there unchecked, its arenas being larger than Days's rooms -- Final Xemnas's warp (`mode_bomb`: 18 m
-  from the player, the player's way from the world's middle turned 157 to 203 degrees at random -- across KH2's
-  arena) left him outside the coliseum made from he00, behind its gate; a leap onto a rock (Scar's) still lands, the sweep passing over it.
+  Sorcerer they made where they stand) is taken at the next frame's start, not Days's. A KH2 actor put by 1:148, 1:153
+  or 1:217 (2026-11-19) stops short of the first wall between the player it goes for and the point, swept as a step at
+  the higher of the two: KH2 puts it there unchecked, its arenas being larger than Days's rooms -- Final Xemnas's warp
+  (`mode_bomb`: 18 m from the player, the player's way from the world's middle turned 157 to 203 degrees at random --
+  across KH2's arena) left him outside the coliseum made from he00, behind its gate; a leap onto a rock (Scar's) still
+  lands, the sweep passing over it.
 - **The room's walls stop its way** (2026-11-14): each tick its way along the ground -- its motion's root, its
   steering, its slide, a vacuum's pull, on the ground or in the air -- is swept by a sphere of its Days sphere's radius
   (half a metre at least), its centre that radius and a step (30 cm) over its feet, against the room's walls: up to the
@@ -2174,7 +2479,11 @@ shell's life:
   given; not Days's pull, `Ov107_AiState_IntegrateVelocity`, whose + 0x60 0x40 made no difference). KH2 carries it up
   and down itself, so the height given is kept when Days lowers it. Before, the Neoshadow's leap (203: up 1.8 m by its
   motion alone) came down by frame 33, before its dive's attack (frame 40). Days lifting it is kept only out of the
-  ground: up to the ground under the place given (+ 0x13c below 0: sunk), no higher. Roxas's blows throw a Days enemy
+  ground: up to the ground under the place given (+ 0x13c below 0: sunk), no higher. Its floor is + 0x13c under the
+  higher of the place given and Days's: a blow's throw comes before Days measures it (Twilight Thorn, thrown by the
+  final blow of its reaction commands: Days's place 1.51 up, its ground 1.66 under that -- the platform), its lowering
+  after. From the place given alone the floor of a thrown stand-in came out that much lower, and Twilight Thorn sank
+  3.4 m into its platform with the player it carried, who fell out of the room when let go. Roxas's blows throw a Days enemy
   up, and a KH2 enemy flying (class 5, 1:58: no fall of its own) stayed where they had thrown it -- Vexen hung 4 m up
   against the coliseum's wall (its ring's edge, 8.8 m out) until his script changed class.
 - **A KH2 room's floors and walls** (its `ID_` COCT, what the studio's KH2 rooms are made from): each face's

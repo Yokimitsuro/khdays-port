@@ -39,7 +39,11 @@ const BattleRow &battle_row(int entry)
                 std::memcpy(&count, file.data() + e.offset + 4, 4);
                 for (std::uint32_t i = 0; i < count && 8 + 92 * std::size_t(i + 1) <= e.size; ++i) {
                     const std::uint8_t *r = file.data() + e.offset + 8 + 92 * std::size_t(i);
-                    rows.emplace(int(r[0] | (r[1] << 8)), BattleRow{int(r[4] | (r[5] << 8)), int(r[2] | (r[3] << 8))});
+                    const auto u16 = [r](int o) { return int(r[o] | (r[o + 1] << 8)); };
+                    BattleRow row{u16(4), u16(2), u16(0x44), u16(0x46), {}};
+                    for (int k = 0; k < 7; ++k)
+                        row.rates[std::size_t(k)] = u16(0x48 + 2 * k);
+                    rows.emplace(u16(0), row);
                 }
             }
         } catch (const std::exception &) {
@@ -132,12 +136,20 @@ int shown_health(const Enemy &e)
 
 void show_health(const Enemy &e)
 {
-    khdays_kh2_shell_set_health(e.days, shown_health(e), e.shown_most);
+    if (allies.count(e.days) == 0) // (no Days enemy stands in for an ally)
+        khdays_kh2_shell_set_health(e.days, shown_health(e), e.shown_most);
 }
 } // namespace khdays::kh2_enemies::shell
 
 using namespace khdays::kh2_enemies;
 using namespace khdays::kh2_enemies::shell;
+
+namespace {
+constexpr int kDaysHitFull = 0x20; // a Days hit packet's flag (HIT_FLAG_FULL): a full hit, the finishers'
+constexpr int kDaysHitKarma = 10;  // a Days hit's karma: KH2's player's small hit's RevengeDamage
+// what the field is told as an enemy dies (its object as a serial) and a boss (its entry's number)
+constexpr int kSignalEnemyDead = 75, kSignalBossDead = 4;
+} // namespace
 
 extern "C" void khdays_kh2_enemies_hit(void *actor, int hp_before)
 {
@@ -157,10 +169,11 @@ extern "C" void khdays_kh2_enemies_hit(void *actor, int hp_before)
     // a party member's blow (Riku's): him the striker, and the patterns that ask for one not the player's on
     Object *party = blow && e->landing_party != 0 ? Object::at(mod().memory, e->landing_party) : nullptr;
     e->landing_party = 0;
-    // its reaction: a Days hit's a small one (REACTION_SMALL, 3: most of KH2's player's attacks' in atkp); a KH2
-    // player's blow's its attacks' (atkp + 10): "The End"'s and Cerberus's finish's none (0) -- the enemy then goes on
-    // as it was (Roxas's rc_duelbaut on to his second phase); then as the enemy's damage patterns on change it
-    const int first_reaction = blow ? e->landing_reaction : 3;
+    // its reaction: a Days hit's a small one, a finishing one for Days's finishers (the Experiment falls apart only to
+    // a finish); a KH2 player's blow's its attack's (none for "The End" and Cerberus's finish: the enemy goes on as it
+    // was); then as the enemy's damage patterns change it
+    const int first_reaction = blow ? e->landing_reaction : e->days_full ? kReactionFinishSmall : kReactionSmall;
+    e->days_full = false;
     const int hit_reaction = hit_pattern_reaction(*e->actor, first_reaction, party != nullptr);
     // a hit its least health kept from taking any (KH2's YS::SHEET MinHp) is a hit all the same: its reaction and its
     // trigger 6 (the Prison Keeper's spits a captive out and lowers its least on it)
@@ -171,16 +184,26 @@ extern "C" void khdays_kh2_enemies_hit(void *actor, int hp_before)
     if (!blow && damage > 0)
         e->days_damage = last_days_damage = int(std::min<std::int64_t>(damage, 0x7fffffff));
     Actor &a = *e->actor;
-    mission_damage(a.address(), damage); // its mission told (its last blow too)
+    // its sheet's health the hit's by now, before its mission and its trigger 6 are told (the Hostile Program changes
+    // at shares of its health)
+    the_field().health(a);
+    // the last to hit it (2:88): the party member whose blow it is, else the nearest player
+    Object *striker = party != nullptr ? party : the_field().player(a);
+    mission_damage(a.address(), damage, striker != nullptr ? striker->address() : 0u); // (its last blow too)
     if (s.hp <= 0) { // its end: the script's "dead" (its effect, its fade); Days's defeat once it is over
         e->dying = true;
         // counted defeated (+ 0x9b8 bit 2, FUN_1403d4a40 as its death tells its group): what 1:272 reads -- Zexion
         // asks it of his books
         a.set_bits(field::kFade, bit::kDeadMark, true);
-        // an enemy's (its entry's kind 4: the PS3 build's YS::ZAKO::_OVR__dead) tells the field: signal 75 with its
-        // serial (the water clones' end counted by Demyx and his mission)
-        if (const std::uint32_t entry = a.u32(field::kEntry); entry != 0 && (mod().memory.u32(entry + 4) & 0xffu) == 4u)
-            the_field().signal(75, int(e->days & 0x7fffffffu));
+        // the field told (YS::ZAKO::_OVR__dead, YS::BOSS::_OVR__dead): Demyx counts his water clones' ends, a boss's
+        // mission completes on it -- but not on one sent away as its battle ends (battle_over)
+        if (const std::uint32_t entry = a.u32(field::kEntry); entry != 0) {
+            const unsigned kind = entry_kind(mod().memory, entry);
+            if (kind == kEntryEnemy)
+                the_field().signal(kSignalEnemyDead, int(e->days & 0x7fffffffu));
+            else if (boss_kind(kind) && !e->dead_marked)
+                the_field().signal(kSignalBossDead, int(mod().memory.u32(entry + object_entry::kNumber) & 0xffffu));
+        }
         e->reacting = false;
         e->paused = false;
         a.damage_motion = false;
@@ -194,8 +217,6 @@ extern "C" void khdays_kh2_enemies_hit(void *actor, int hp_before)
             khdays_log("kh2 enemies: %08x defeated%s", days, e->released ? " (no \"dead\" state)" : "");
         return;
     }
-    // the last to hit it (2:88): the party member whose blow it is, else the nearest player
-    Object *striker = party != nullptr ? party : the_field().player(a);
     if (striker != nullptr)
         a.set_u32(field::kAttacker, striker->address());
     // the reaction: a small one, from the front or the back as the striker stands (KH2's motions 10 and 12,
@@ -215,33 +236,34 @@ extern "C" void khdays_kh2_enemies_hit(void *actor, int hp_before)
     // struck to the enemy along the ground (2:1), its attacker and target (+ 0x10, + 0x14), its Flag (+ 0x18) clear, its
     // reaction (Reaction, + 0x26: 2:7, 2:8) and the one it had before the patterns (OrigReaction, + 0x27), its damage
     // (Damage, + 0x28: 2:46), in its health's measure
-    mod().memory.write(days_hit->address(), way, sizeof way);
-    days_hit->set_u32(0x10, striker != nullptr ? striker->address() : 0u);
-    days_hit->set_u32(0x14, a.address());
-    days_hit->set_u32(0x18, 0);
-    days_hit->set_u32(0x24, std::uint32_t(hit_reaction & 0xff) << 16 | std::uint32_t(first_reaction & 0xff) << 24);
-    days_hit->set_u32(0x28, std::uint32_t(std::min<std::int64_t>(std::max<std::int64_t>(damage, 0), 0x7fffffff)));
+    mod().memory.write(days_hit->address() + hit_record::kWay, way, sizeof way);
+    days_hit->set_u32(hit_record::kAttacker, striker != nullptr ? striker->address() : 0u);
+    days_hit->set_u32(hit_record::kTarget, a.address());
+    days_hit->set_u32(hit_record::kFlag, 0);
+    days_hit->set_u32(hit_record::kKind, hit_record::reactions(hit_reaction, first_reaction));
+    days_hit->set_u32(hit_record::kDamage,
+                      std::uint32_t(std::min<std::int64_t>(std::max<std::int64_t>(damage, 0), 0x7fffffff)));
     // its attack's parameters (+ 0x20, an atkp record of 48 bytes): its element (+ 9, 2:85) the Days hit's
     // and no push back of its own (+ 0xc, 0x7fff: 2:86 gives KH2's battle constants' then)
     static std::uint32_t params = 0;
     if (params == 0) {
-        params = mod().memory.add(48, "a Days hit's attack parameters");
-        const std::uint8_t none[2] = {0xff, 0x7f};
-        mod().memory.write(params + 0xc, none, 2);
+        params = mod().memory.add(attack_record::kSize, "a Days hit's attack parameters");
+        const std::uint8_t none[2] = {attack_record::kBattleHitback & 0xff, attack_record::kBattleHitback >> 8};
+        mod().memory.write(params + attack_record::kHitback, none, 2);
     }
     const std::uint8_t element = std::uint8_t(kh2_element_of(e->hit_kinds));
-    mod().memory.write(params + 9, &element, 1);
-    days_hit->set_u32(0x20, params);
+    mod().memory.write(params + attack_record::kElement, &element, 1);
+    days_hit->set_u32(hit_record::kParams, params);
     // the hit's attack (its + 0xc its owner, 2:24: the player who struck). A hit is KH2's damage (the PS3 build's
     // YS::ENEMY::_OVR_exec_damage, PIERROT::_OVR_exec_damage), not its reflect: the state's + 0x18 routine (event 7)
     // and trigger 19 are a reflected attack's (PIERROT::_OVR_exec_reflect, the PC's FUN_140411060: its ACT::clear and
     // its reflect state, "revenge", are not a hit's)
     if (!days_attack)
         days_attack = std::make_unique<Object>(mod().memory, "a Days hit's attack");
-    days_attack->set_u32(0xc, striker != nullptr ? striker->address() : 0u);
+    days_attack->set_u32(attack_object::kOwner, striker != nullptr ? striker->address() : 0u);
     days_attack_owner = striker != nullptr ? striker->address() : 0u;
     // its karma: the attack's RevengeDamage (a KH2 blow's atkp + 0x2a; a Days hit KH2's player's small hit's, 10)
-    e->karma += float(blow ? e->landing_karma : 10);
+    e->karma += float(blow ? e->landing_karma : kDaysHitKarma);
     e->landing_karma = 0;
     const StateEntry *now = a.states().current();
     if (now != nullptr && (now->flags & 2) != 0) {
@@ -291,11 +313,14 @@ extern "C" void khdays_kh2_enemies_hit(void *actor, int hp_before)
 
 // Ov107_AiState_ApplyHit and Ov107_AiState_HitShapeOverlap (prepare.py's joins): its script's FLAG_NOHIT_ATTACK and
 // FLAG_NOHIT_OBJ (+ 0x120 bits 3 and 1): no hit lands, nothing touches it (the Mole Driller under the ground) -- but
-// the hit that counts it defeated (dead_mark: Zexion's illusion ends with its hits off)
+// the hit that counts it defeated (dead_mark: Zexion's illusion ends with its hits off). Nor does a player's on a KH2
+// enemy his team does not strike (the Experiment's head and arms while its body catches them, 1:38)
 extern "C" int khdays_kh2_enemies_untouched(void *actor)
 {
     const Enemy *e = find(unsigned(KHDAYS_REF(actor)));
-    return e != nullptr && !e->dying && !e->dead_marked && (e->actor->u32(field::kFlags) & bit::kNoHitAttack) != 0;
+    return e != nullptr && !e->dying && !e->dead_marked &&
+           ((e->actor->u32(field::kFlags) & bit::kNoHitAttack) != 0 ||
+            !strikes_team(kTeamPlayer, object_team(*e->actor)));
 }
 
 // Ov107_AiState_ApplyHit (prepare.py's join): no hit on a KH2 enemy from a player KH2 lets make none now -- turned into
@@ -316,6 +341,19 @@ extern "C" int khdays_kh2_enemies_disarmed(void *enemy, void *source)
     return disarmed ? 1 : 0;
 }
 
+// Ov022_ActorSetHp (prepare.py): the HP `actor` (a player's) is about to be given; 1 at least while a KH2 script has
+// him withstand (Xigbar's desperate attack does not defeat him)
+extern "C" int khdays_kh2_enemies_withstand(void *actor, int hp)
+{
+    if (hp > 0 || players.empty())
+        return hp;
+    const unsigned object = khdays_kh2_shell_player_object(unsigned(KHDAYS_REF(actor)), nullptr, nullptr);
+    const auto o = object != 0 ? players.find(object) : players.end();
+    if (o == players.end() || !o->second)
+        return hp;
+    return pattern_on(*o->second, pattern::kWithstand) ? 1 : hp;
+}
+
 // Ov107_AiState_ApplyHit (prepare.py's join): a Days player's hit on a KH2 enemy -- KH2's enemies alone; Days's own
 // go on as they always have -- reflected by an attack of its (clashed): 1, Days's hit answered with no damage (as an
 // enemy's barrier answers it, + 0x1c4's 0x10). His block packet (Ov022_TryBlockHit's, its low flags 0x11) of the
@@ -324,8 +362,10 @@ extern "C" int khdays_kh2_enemies_disarmed(void *enemy, void *source)
 extern "C" int khdays_kh2_enemies_reflected(void *actor, void *source, int flags)
 {
     Enemy *e = find(unsigned(KHDAYS_REF(actor)));
-    if (source == nullptr || e == nullptr || e->dying || e->blow_landing || !e->actor)
-        return 0;
+    if (e != nullptr) // (the hit's kind, for khdays_kh2_enemies_hit)
+        e->days_full = source != nullptr && (flags & kDaysHitFull) != 0;
+    if (source == nullptr || e == nullptr || e->dying || e->dead_marked || e->blow_landing || !e->actor)
+        return 0; // (dead_mark's hit, which counts it defeated, meets no attack of its)
     const unsigned from = unsigned(KHDAYS_REF(source));
     the_field().player(*e->actor); // the players' objects as they stand now
     const auto it = players.find(from);
@@ -374,12 +414,33 @@ namespace khdays::kh2_enemies::shell {
 
 namespace {
 
+// The area's blow its KH2 enemies' health is measured in (reference_blow): the first player's plain blow on the enemy
+// struck, not the hit's own damage (a finisher or a spell does ten, twenty times as much). 0: none
+int plain_blow(const Enemy &e)
+{
+    std::vector<KhdaysKh2Player> list(std::size_t(std::max(0, khdays_kh2_shell_players(shell_of(e), nullptr, 0))));
+    const int n = khdays_kh2_shell_players(shell_of(e), list.data(), int(list.size()));
+    for (int i = 0; i < n && i < int(list.size()); ++i)
+        if (const auto actor = player_actors.find(list[std::size_t(i)].object); actor != player_actors.end())
+            if (const int blow = khdays_kh2_shell_plain_blow(shell_of(e), actor->second); blow > 0)
+                return blow;
+    return 0;
+}
+
 int kept_damage(void *actor, int amount, int kinds)
 {
     Enemy *e = find(unsigned(KHDAYS_REF(actor)));
     if (e == nullptr || e->dying || amount <= 0)
         return amount;
     e->hit_kinds = unsigned(kinds);
+    // the hit that counts it defeated (dead_mark) takes all of it, whatever would keep it (Shan-Yu's falcon)
+    if (KhdaysKh2Shell whole; e->dead_marked && khdays_kh2_shell_read(e->days, &whole)) {
+        e->health_taken = std::max<std::int64_t>(1, e->health);
+        e->health = e->health >= 0 ? 0 : e->health;
+        return std::max(1, whole.hp);
+    }
+    if (reference_blow <= 0)
+        reference_blow = plain_blow(*e);
     // a KH2 player's blow (a reaction command's strike) on one with a health of its own: its power in the area's
     // measured blows -- before any Days hit measured one, kept for its health once it is measured
     if (e->blow_landing && e->health_share > 0.0) {
@@ -390,10 +451,9 @@ int kept_damage(void *actor, int amount, int kinds)
             // its least health (1:231, YS::SHEET's MinHp) or its withstanding (pattern 9) keep it from falling as they
             // keep a measured hit (below): the blows stop where its health would reach its least, one over it while it
             // withstands -- Final Xemnas, kept at 1 for his laser dome, fell to his partner's blows alone otherwise
-            const std::uint32_t sheet = e->actor->u32(0x5c0);
-            const int least = sheet != 0 ? std::int32_t(mod().memory.u32(sheet + 8)) : 0;
-            const Actor &a = *e->actor;
-            const bool withstands = (((a.u32(0xd10) | a.u32(0xd14)) & ~a.u32(0xd18)) & 0x200u) != 0;
+            const std::uint32_t sheet = e->actor->u32(field::kSheet);
+            const int least = sheet != 0 ? std::int32_t(mod().memory.u32(sheet + sheet::kLeast)) : 0;
+            const bool withstands = pattern_on(*e->actor, pattern::kWithstand);
             const double whole = kSoldierBlows * e->health_share * e->start_share;
             if (least > 0 || withstands) {
                 const double share = least > 0 && e->record_most > 0 ? double(least) / double(e->record_most) : 0.0;
@@ -425,9 +485,9 @@ int kept_damage(void *actor, int amount, int kinds)
         }
         amount = int(std::clamp(std::round(blows * double(reference_blow)), 1.0, 2147483647.0));
     }
-    // its health in Days's damage at the first hit on it: kSoldierBlows x its share of KH2's Soldier blows of the area's
-    // first hit's size -- as many of Roxas's blows as Sora's it stands in KH2 (Hades of the cups: 60), whatever Roxas's
-    // level and gear
+    // its health in Days's damage at the first hit on it: kSoldierBlows x its share of KH2's Soldier blows of the
+    // area's blow's size -- as many of Roxas's blows as Sora's it stands in KH2 (Hades of the cups: 60), whatever
+    // Roxas's level and gear, and whatever the first hit is (a plain blow not known: that hit's own)
     if (e->health < 0 && e->health_share > 0.0) {
         if (reference_blow <= 0)
             reference_blow = amount;
@@ -460,18 +520,18 @@ int kept_damage(void *actor, int amount, int kinds)
         if (amount <= 0)
             return 0;
     }
-    const std::uint32_t record = e->actor->u32(0x5c0);
+    const std::uint32_t record = e->actor->u32(field::kSheet);
     KhdaysKh2Shell s;
     if (!khdays_kh2_shell_read(e->days, &s))
         return amount;
-    int least = record != 0 ? std::int32_t(mod().memory.u32(record + 8)) : 0;
+    int least = record != 0 ? std::int32_t(mod().memory.u32(record + sheet::kLeast)) : 0;
     if (least > 0 && e->record_most > 0 && e->health >= 0) // the record's measure to its health's
         least = int(std::min<std::int64_t>(0x7fffffff, (std::int64_t(least) * e->health_most + e->record_most - 1) /
                                                            e->record_most));
     // withstanding (its damage pattern 9 on: YS::BTLOBJ::is_withstand, the PS3 build's): a hit that would take it to
     // its least or below leaves it one over (BTLOBJ::add_damage), so it cannot fall -- Luxord, till his time gauge
     // runs out (his script takes the pattern off then, 1:324, and leaves him 1)
-    if (const Actor &a = *e->actor; (((a.u32(0xd10) | a.u32(0xd14)) & ~a.u32(0xd18)) & 0x200u) != 0)
+    if (pattern_on(*e->actor, pattern::kWithstand))
         least = std::max(least, 0) + 1;
     if (e->health >= 0) {
         // its own health takes the damage (Days's damage is in its stand-in's measure, as its health is); Days's

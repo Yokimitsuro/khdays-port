@@ -832,12 +832,11 @@ void test_batch_two()
 }
 
 // The first boss's calls (Cerberus): its health's record (2:9, read by 1:84, 1:228, 1:229), a record's + 0x18, + 0x2a8,
-// two objects told apart, put at a point, a step ahead
+// two objects told apart, put at a point
 void test_boss_calls()
 {
     Rig rig;
-    kh::read_shapes(rig.calls, "2:9 3 0\n1:84 1 1\n1:228 2 1\n1:229 2 1\n2:25 1 1\n1:107 2 0\n1:130 2 1\n1:148 2 0\n"
-                               "1:220 3 0\n");
+    kh::read_shapes(rig.calls, "2:9 3 0\n1:84 1 1\n1:228 2 1\n1:229 2 1\n2:25 1 1\n1:107 2 0\n1:130 2 1\n1:148 2 0\n");
     MadeUpWorld world;
     world.hp = 750;
     world.hp_max = 1000;
@@ -866,12 +865,9 @@ void test_boss_calls()
     rig.memory.set_u32(one + 4, 0x500);
     rig.memory.set_u32(two + 4, 0x480);
     CHECK(call(rig, actor, 1, 130, {adr(one), adr(two)}).i() == 0x80 && call(rig, actor, 1, 130, {adr(one), adr(0)}).i() == 0);
-    // 1:148: put at a point; 1:220: a step ahead (facing +z)
+    // 1:148: put at a point
     call(rig, actor, 1, 148, {self, adr(vec(rig.memory, 10.0F, -20.0F, 30.0F, 1.0F))});
     CHECK(actor.place()[0] == 10.0F && actor.place()[1] == -20.0F && actor.place()[2] == 30.0F);
-    actor.set_yaw(0.0F);
-    call(rig, actor, 1, 220, {self, f(100.0F), i(0)});
-    CHECK(std::fabs(actor.place()[2] - 130.0F) < 1e-3F && actor.place()[0] == 10.0F);
 }
 
 // What a reaction command's calls do to one of Days's players (Cerberus's on the player): an object stands for the
@@ -1234,6 +1230,11 @@ void test_near_batch()
     // 1:218 then 1:39: a unit argument; 1:180: the landing motion
     call(rig, actor, 1, 218, {self, i(1), i(77)});
     CHECK(call(rig, actor, 1, 39, {self, i(1)}).bits == 77);
+    // 1:38: its team (+ 0x4dc), the Experiment's parts' 1 while its body catches them
+    call(rig, actor, 1, 38, {self, i(1)});
+    CHECK(actor.u32(kh::field::kTeam) == 1);
+    call(rig, actor, 1, 38, {self, i(2)});
+    CHECK(actor.u32(kh::field::kTeam) == 2);
     call(rig, actor, 1, 180, {self, i(9)});
     CHECK(actor.motion.landing == 9);
 }
@@ -2206,6 +2207,19 @@ struct RoxasWorld final : kh::World {
         way = {way[0] * s, 0.0F, way[2] * s};
         return true;
     }
+    // the same wall, its ground at 0
+    bool move_to_space(kh::Actor &, kh::Vec3 &place, float length, bool air) override
+    {
+        if (!air && place[1] < 0.0F)
+            return false;
+        place[2] = std::min(place[2], 100.0F - length);
+        return true;
+    }
+    kh::Vec3 put{};
+    void player_place(kh::Object &, const kh::Vec3 &to) override
+    {
+        put = to;
+    }
     std::vector<kh::Actor *> actors() override
     {
         return all;
@@ -2298,15 +2312,29 @@ void test_data_roxas()
     call(rig, roxas, 0, 51, {adr(0x5c)});
     CHECK(world.loop_ended == std::vector<std::uint32_t>({0x5a, 0x5b}));
     CHECK(world.killed == std::vector<std::uint32_t>({0x5c}));
-    // 1:220: a step ahead stops half a metre short of the wall at z 100 (2.5 m asked: 0.5 m taken); one that meets
-    // none is taken whole
+    // 1:220: moved into space, 250 cm clear of the wall at z 100, whichever way it faces; off the ground (the third
+    // value 0) it stays; the same on the player, whom the world puts there, the boss left where it is
     roxas.set_yaw(0.0F);
     roxas.set_place({0.0F, 0.0F, 0.0F});
     call(rig, roxas, 1, 220, {self, f(250.0F), i(0)});
-    CHECK(std::fabs(roxas.place()[2] - 50.0F) < 1e-3F && std::fabs(roxas.place()[0]) < 1e-3F);
-    roxas.set_place({0.0F, 0.0F, -300.0F});
-    call(rig, roxas, 1, 220, {self, f(100.0F), i(0)});
-    CHECK(std::fabs(roxas.place()[2] + 200.0F) < 1e-3F);
+    CHECK(std::fabs(roxas.place()[2] + 150.0F) < 1e-3F && std::fabs(roxas.place()[0]) < 1e-3F);
+    call(rig, roxas, 1, 220, {self, f(250.0F), i(0)}); // clear of it already
+    CHECK(std::fabs(roxas.place()[2] + 150.0F) < 1e-3F);
+    roxas.set_place({0.0F, -40.0F, 0.0F});
+    call(rig, roxas, 1, 220, {self, f(250.0F), i(0)});
+    CHECK(roxas.place()[2] == 0.0F);
+    call(rig, roxas, 1, 220, {self, f(250.0F), i(1)});
+    CHECK(std::fabs(roxas.place()[2] + 150.0F) < 1e-3F);
+    kh::Object held(rig.memory, "a player");
+    held.set_bits(kh::field::kFlags6c8, kh::bit::kPlayer, true);
+    held.set_place({7.0F, 0.0F, 60.0F});
+    call(rig, roxas, 1, 220, {adr(held.address()), f(250.0F), i(0)});
+    CHECK(std::fabs(held.place()[2] + 150.0F) < 1e-3F && held.place()[0] == 7.0F && world.put == held.place());
+    CHECK(std::fabs(roxas.place()[2] + 150.0F) < 1e-3F && roxas.place()[0] == 0.0F);
+    const std::uint32_t clear = call(rig, roxas, 1, 367, {self, f(400.0F), i(1)}).bits; // 1:367: where that would be
+    float at[4];
+    rig.memory.read(clear, at, sizeof at);
+    CHECK(std::fabs(at[2] + 300.0F) < 1e-3F && std::fabs(roxas.place()[2] + 150.0F) < 1e-3F);
     // 1:237: the player's four top commands, as his duel gives them ("The End" in the third row), each going to the
     // object of the target record given last (its + 4: the record his script builds for himself)
     const std::uint32_t record = rig.memory.add(16, "a test's target record");
@@ -2473,6 +2501,298 @@ struct XigbarWorld final : kh::World {
     }
 };
 
+// The Experiment's reaction command 603 (its trigger 11): a jump given to the player (1:55 on him: the world moves him
+// along class 1's arc), his catch lasting till the motion it plays on him reaches its loop (1:63 on him, the world's)
+struct ExperimentWorld final : kh::World {
+    kh::Object *standing = nullptr;
+    bool jumped = false, in_loop = false;
+    kh::Jump jump{};
+    kh::Object *player(kh::Actor &) override
+    {
+        return standing;
+    }
+    void player_jump(kh::Object &, const kh::Jump &j) override
+    {
+        jumped = true;
+        jump = j;
+    }
+    bool player_in_loop(kh::Object &) override
+    {
+        return in_loop;
+    }
+    float floor_there = 0.0F, motion_time = 0.0F;
+    float ground_at(kh::Actor &, const kh::Vec3 &) override
+    {
+        return floor_there;
+    }
+    float player_motion_time(kh::Object &) override
+    {
+        return motion_time;
+    }
+    float fade_from = -1.0F, fade_to = -1.0F, fade_time = -1.0F;
+    void player_fade(kh::Object &, float from, float to, float time) override
+    {
+        fade_from = from, fade_to = to, fade_time = time;
+    }
+    bool thread_ended = false;
+    void player_thread(kh::Object &, ai::Machine &, std::uint32_t thread) override
+    {
+        thread_ended = thread == 0;
+    }
+    kh::Actor *form = nullptr, *cast_by = nullptr;
+    kh::Actor *player_turned(kh::Object &) override
+    {
+        return form;
+    }
+    std::uint32_t effect(kh::Actor &a, int, int, int) override
+    {
+        cast_by = &a;
+        return 77;
+    }
+};
+
+void test_experiment()
+{
+    Rig rig;
+    kh::read_shapes(rig.calls, "1:55 5 0\n1:63 1 1\n1:98 1 1\n1:99 1 1\n1:69 1 1\n1:97 1 1\n1:19 2 0\n1:20 2 0\n"
+                               "1:211 2 0\n1:212 2 0\n1:214 1 0\n1:87 4 1\n1:109 2 0\n");
+    ExperimentWorld world;
+    kh::Actor body(script({{0, 0}}, misc(1)), rig.memory, rig.calls, "the experiment");
+    body.world = &world;
+    kh::Object player(rig.memory, "a player");
+    player.set_bits(kh::field::kFlags6c8, kh::bit::kPlayer, true);
+    world.standing = &player;
+    const auto i = ai::Value::of_int;
+    const auto f = ai::Value::of_float;
+    const auto adr = ai::Value::of_address;
+    const std::uint32_t vec = rig.memory.add(16, "a vector");
+    const float w[4] = {3.0F, 300.0F, 4.0F, 10.0F}; // 3 by 4 along at 10 a tick, 300 up
+    rig.memory.write(vec, w, sizeof w);
+    // 1:55 on the player: his jump to the world, the enemy's own unmoved
+    call(rig, body, 1, 55, {adr(player.address()), adr(vec), i(3), f(0.0F), i(1)});
+    CHECK(world.jumped && world.jump.on && world.jump.arc && world.jump.rise == -300.0F);
+    CHECK(std::fabs(world.jump.apex - std::sqrt(600.0F / kh::kKh2Pull)) < 1e-3F);
+    CHECK(std::fabs(world.jump.along[0] - 6.0F) < 1e-4F && std::fabs(world.jump.along[2] - 8.0F) < 1e-4F);
+    CHECK(!body.jump.on);
+    // 1:63 on the player: the world's answer, not the running enemy's motion
+    CHECK(call(rig, body, 1, 63, {adr(player.address())}).bits == 0);
+    world.in_loop = true;
+    CHECK(call(rig, body, 1, 63, {adr(player.address())}).bits == 1);
+    // 1:98, 1:99 on the player: the ground under him, where he is (the body's attacks go for it: a vector of its own
+    // place's flew it up for good)
+    body.set_place({1000.0F, -4000.0F, 0.0F});
+    player.set_place({30.0F, -120.0F, 40.0F});
+    world.floor_there = -20.0F;
+    float at[4];
+    rig.memory.read(call(rig, body, 1, 98, {adr(player.address())}).bits, at, sizeof at);
+    CHECK(at[0] == 30.0F && at[1] == -20.0F && at[2] == 40.0F && at[3] == 1.0F);
+    CHECK(call(rig, body, 1, 99, {adr(player.address())}).f() == -100.0F);
+    // 1:69 on the player: the motion played on him; 1:97 his own Spec
+    world.motion_time = 12.5F;
+    CHECK(call(rig, body, 1, 69, {adr(player.address())}).f() == 12.5F);
+    CHECK(call(rig, body, 1, 97, {adr(player.address())}).bits == player.address() + kh::field::kSpec);
+    // 1:19 and 1:20 on the player: his model, the body's fade as it was; 1:211 and 1:212 his pattern
+    call(rig, body, 1, 19, {adr(player.address()), f(10.0F)});
+    CHECK(world.fade_from == 1.0F && world.fade_to == 0.0F && world.fade_time == 10.0F && body.fade == 1.0F &&
+          body.fade_step == 0.0F);
+    call(rig, body, 1, 20, {adr(player.address()), f(2.0F)});
+    CHECK(world.fade_from == 0.0F && world.fade_to == 1.0F && world.fade_time == 1.0F);
+    call(rig, body, 1, 211, {adr(player.address()), i(9)});
+    CHECK(player.u32(0xd10) == 0x200u && body.u32(0xd10) == 0u);
+    call(rig, body, 1, 212, {adr(player.address()), i(9)});
+    CHECK(player.u32(0xd10) == 0u);
+    // 1:214: the player's thread ended, the body's own kept
+    body.side_thread = 5;
+    call(rig, body, 1, 214, {adr(player.address())});
+    CHECK(world.thread_ended && body.side_thread == 5);
+    // 1:87, 1:109: none of KH2's on a player himself; on the form he is turned into, the form's
+    CHECK(call(rig, body, 1, 87, {adr(player.address()), i(1), i(1), i(0)}).bits == 0 && world.cast_by == nullptr);
+    call(rig, body, 1, 109, {adr(player.address()), i(1)});
+    CHECK(body.hidden_parts == 0);
+    kh::Actor form(script({{0, 0}}, misc(1)), rig.memory, rig.calls, "a card");
+    form.world = &world;
+    world.form = &form;
+    CHECK(call(rig, body, 1, 87, {adr(player.address()), i(1), i(1), i(0)}).bits == 77 && world.cast_by == &form);
+    call(rig, body, 1, 109, {adr(player.address()), i(1)});
+    CHECK(form.hidden_parts == 2u && body.hidden_parts == 0);
+    call(rig, body, 1, 20, {adr(player.address()), f(10.0F)});
+    CHECK(form.fade == 0.0F && std::fabs(form.fade_step - 0.1F) < 1e-6F && world.fade_time == 1.0F);
+}
+
+// Twilight Thorn's B_EX200: a set of motions 0 and 7 alone (as B_EX200's holds 208 and 209 of Twilight Thorn's)
+struct FollowerMotions final : kh::Motions {
+    bool has(int id) const override
+    {
+        return id == 0 || id == 7;
+    }
+    float length(int) const override
+    {
+        return 30.0F;
+    }
+    float loop_from(int) const override
+    {
+        return 30.0F;
+    }
+    kh::Vec3 root(int, float) const override
+    {
+        return {};
+    }
+};
+
+// 1:126 / 1:236: the second object's motions follow the first's (its starts, with their blend and frame) till unsynced;
+// one its set lacks leaves the follower's own playing
+void test_twilight_thorn()
+{
+    Rig rig;
+    kh::read_shapes(rig.calls, "1:126 2 0\n1:236 2 0\n");
+    MadeUpMotions own;
+    FollowerMotions its;
+    kh::Actor thorn(script({{0, 0}}, misc(1)), rig.memory, rig.calls, "twilight thorn");
+    kh::Actor darkness(script({{0, 0}}, misc(1)), rig.memory, rig.calls, "its darkness");
+    thorn.motions = &own;
+    darkness.motions = &its;
+    const auto adr = ai::Value::of_address;
+    call(rig, thorn, 1, 126, {adr(thorn.address()), adr(darkness.address())});
+    call(rig, thorn, 1, 126, {adr(thorn.address()), adr(darkness.address())});
+    CHECK(thorn.synced.size() == 1);
+    CHECK(thorn.play(7, 8.0F, 5.0F));
+    CHECK(darkness.motion.id == 7 && darkness.motion.time == 5.0F);
+    CHECK(thorn.play(44, 0.0F, 0.0F) && thorn.motion.id == 44);
+    CHECK(darkness.motion.id == 7); // (its set has no 44)
+    // a start that leaves the motion playing (1:12's) starts none of the follower's
+    darkness.play(0, 0.0F, 0.0F);
+    CHECK(thorn.play(44, 0.0F, 0.0F, false) && darkness.motion.id == 0);
+    call(rig, thorn, 1, 236, {adr(thorn.address()), adr(darkness.address())});
+    CHECK(thorn.synced.empty());
+    CHECK(thorn.play(7, 0.0F, 0.0F) && darkness.motion.id == 0);
+}
+
+// Shan-Yu's reaction command 270 pushes Sora on (1:146 on the player); his blows that catch him stop it (6:66)
+struct ShanYuWorld final : kh::World {
+    kh::Object *standing = nullptr;
+    kh::Vec3 way{};
+    float speed = -1.0F;
+    kh::Object *player(kh::Actor &) override
+    {
+        return standing;
+    }
+    void player_slide(kh::Object &, const kh::Vec3 &w, float s) override
+    {
+        way = w;
+        speed = s;
+    }
+    kh::Vec3 data_at{};
+    int data = 0, stopped = 0, freed = 0;
+    float map = 1.0F;
+    const kh::Object *taker = nullptr;
+    void scatter_data(const kh::Vec3 &at, int n) override
+    {
+        data_at = at;
+        data = n;
+    }
+    void take_data(kh::Object &by) override
+    {
+        taker = &by;
+    }
+    void map_speed(float ratio) override
+    {
+        map = ratio;
+    }
+    void stop_enemies(int stop) override
+    {
+        stopped = stop;
+    }
+    void stop_end_all(int stop) override
+    {
+        freed = stop;
+    }
+    const kh::Object *scattered = nullptr;
+    float orbs = 0.0F;
+    void scatter_orbs(kh::Object &o, float value) override
+    {
+        scattered = &o;
+        orbs = value;
+    }
+    const kh::Actor *struck = nullptr;
+    std::uint32_t hit = 0;
+    void damage_reaction(kh::Actor &a, std::uint32_t h) override
+    {
+        struck = &a;
+        hit = h;
+    }
+};
+
+// 1:146 an object's push back (YS::BTLOBJ::set_hitback): the way made one long, turned back below 0, a tenth of the
+// speed with its sheet's + 0x1c8 added, none while + 0x120 bit 7 holds it; on a player the world's; 6:66 stops it
+void test_shan_yu()
+{
+    Rig rig;
+    kh::read_shapes(rig.calls, "1:146 3 0\n6:66 1 0\n1:197 0 1\n1:202 1 0\n2:0 2 0\n1:226 2 0\n");
+    ShanYuWorld world;
+    kh::Actor shan_yu(script({{0, 0}}, misc(1)), rig.memory, rig.calls, "shan-yu");
+    kh::Actor falcon(script({{0, 0}}, misc(1)), rig.memory, rig.calls, "his falcon");
+    shan_yu.world = &world;
+    kh::Object player(rig.memory, "a player");
+    player.set_bits(kh::field::kFlags6c8, kh::bit::kPlayer, true);
+    world.standing = &player;
+    const auto i = ai::Value::of_int;
+    const auto f = ai::Value::of_float;
+    const auto adr = ai::Value::of_address;
+    const std::uint32_t vec = rig.memory.add(16, "a vector");
+    const float w[4] = {3.0F, 0.0F, 4.0F, 1.0F};
+    rig.memory.write(vec, w, sizeof w);
+    call(rig, shan_yu, 1, 146, {adr(falcon.address()), adr(vec), f(50.0F)});
+    CHECK(std::fabs(falcon.slide[0] - 0.6F) < 1e-5F && std::fabs(falcon.slide[2] - 0.8F) < 1e-5F);
+    CHECK(std::fabs(falcon.slide_speed - 5.0F) < 1e-5F);
+    call(rig, shan_yu, 1, 146, {adr(falcon.address()), adr(vec), f(-50.0F)});
+    CHECK(std::fabs(falcon.slide[0] + 0.6F) < 1e-5F && std::fabs(falcon.slide_speed - 5.0F) < 1e-5F);
+    // its sheet's hitback addition
+    const std::uint32_t sheet = rig.memory.add(0x200, "a sheet");
+    const float more = 30.0F;
+    rig.memory.write(sheet + 0x1c8, &more, 4);
+    falcon.set_u32(0x5c0, sheet);
+    call(rig, shan_yu, 1, 146, {adr(falcon.address()), adr(vec), f(50.0F)});
+    CHECK(std::fabs(falcon.slide_speed - 8.0F) < 1e-5F);
+    call(rig, shan_yu, 6, 66, {adr(falcon.address())});
+    CHECK(falcon.slide_speed == 0.0F);
+    // + 0x120 bit 7: held, not pushed
+    falcon.set_bits(kh::field::kFlags, 1u << 7, true);
+    call(rig, shan_yu, 1, 146, {adr(falcon.address()), adr(vec), f(50.0F)});
+    CHECK(falcon.slide_speed == 0.0F);
+    // the player: the world's, along his facing at 100 (reaction command 270's thread)
+    call(rig, shan_yu, 1, 146, {adr(player.address()), adr(vec), f(100.0F)});
+    CHECK(std::fabs(world.way[0] - 0.6F) < 1e-5F && std::fabs(world.way[2] - 0.8F) < 1e-5F);
+    CHECK(std::fabs(world.speed - 10.0F) < 1e-5F);
+    call(rig, shan_yu, 6, 66, {adr(player.address())});
+    CHECK(world.speed == 0.0F);
+    // KH2's area cost and units: none in Days's field
+    CHECK(call(rig, shan_yu, 1, 197, {}).bits == 0);
+    call(rig, shan_yu, 1, 202, {i(148)});
+    // the gates' trigger 6: a hit's reaction as their class carries it out (2:0); his mission's orbs
+    call(rig, falcon, 2, 0, {adr(falcon.address()), adr(vec)});
+    CHECK(world.struck == nullptr); // (a world of its own: none)
+    falcon.world = &world;
+    call(rig, falcon, 2, 0, {adr(falcon.address()), adr(vec)});
+    CHECK(world.struck == &falcon && world.hit == vec);
+    call(rig, shan_yu, 1, 226, {adr(falcon.address()), f(2.5F)});
+    CHECK(world.scattered == &falcon && world.orbs == 2.5F);
+    // the Hostile Program's data (from a point, from an object: its place without a target point), all taken by one;
+    // the map's scroll, the Freeze
+    kh::read_shapes(rig.calls, "1:278 2 0\n1:279 2 0\n1:327 1 0\n1:326 1 0\n7:0 1 0\n7:1 1 0\n");
+    call(rig, shan_yu, 1, 279, {adr(vec), i(3)});
+    CHECK(world.data == 3 && world.data_at[0] == 3.0F && world.data_at[2] == 4.0F);
+    falcon.set_place({7.0F, 8.0F, 9.0F});
+    call(rig, shan_yu, 1, 278, {adr(falcon.address()), i(2)});
+    CHECK(world.data == 2 && world.data_at[0] == 7.0F && world.data_at[1] == 8.0F);
+    call(rig, shan_yu, 1, 327, {adr(shan_yu.address())});
+    CHECK(world.taker == &shan_yu);
+    call(rig, shan_yu, 1, 326, {f(0.0F)});
+    CHECK(world.map == 0.0F);
+    call(rig, shan_yu, 7, 0, {i(6)});
+    call(rig, shan_yu, 7, 1, {i(6)});
+    CHECK(world.stopped == 6 && world.freed == 6);
+}
+
 void test_xigbar()
 {
     Rig rig;
@@ -2581,6 +2901,9 @@ int main()
     test_data_roxas();
     test_zexion();
     test_xigbar();
+    test_experiment();
+    test_twilight_thorn();
+    test_shan_yu();
     if (failures == 0)
         std::printf("kh2 ai calls: all checks passed\n");
     return failures == 0 ? 0 : 1;

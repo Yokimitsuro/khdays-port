@@ -488,6 +488,26 @@ void trace_slivers(const Enemy &e, const KindFiles &files, const Enemy::Running 
                "%d with corners behind the camera, of %d triangles",
                e.days, number, r.element->effect, double(r.age), slivers, double(longest), behind, all);
 }
+
+// An effect on an object deleted, once (PAX::MANAGER::exec, ElementFlags): one linked to the motion it began in as
+// that motion ends (Shan-Yu's looping shock waves), one that goes with its object as the object goes
+void unlink(const Enemy &e, Enemy::Running &r)
+{
+    if (r.deleted || r.in_world || r.element == nullptr)
+        return;
+    const std::uint32_t flags = r.element->flags;
+    const bool over = (flags & kElementLinked) != 0 && motion_of(e, r.player) != r.motion;
+    if (!over && !(e.released && (flags & (kElementLinked | kElementGoesWithObject)) != 0))
+        return;
+    r.deleted = true;
+    if ((flags & kElementCloses) != 0) {
+        r.fx->stop();
+    } else if ((flags & kElementFades) != 0) {
+        if (r.element->fade <= 0)
+            r.fade = 0.0F; // (fadeout_kill of 0: killed)
+        r.fade_step = r.fade > 0.0F ? -r.fade / float(r.element->fade) : -1.0F;
+    }
+}
 } // namespace
 
 // Its effects moved on by KH2's ticks since its last draw (the game's frames, 60 a second: the corridor's way), each
@@ -506,7 +526,12 @@ void draw_effects(Enemy &e, const float view[16], const float projection[16])
     float units = 1.0F;
     const kh2::EffectCamera cam = effect_camera(view, projection, units);
     kh2::EffectCamera placed = cam;
+    const bool stopped = the_field().is_stopped(*e.actor);
     for (Enemy::Running &r : e.fx) {
+        // one bound to it stands while it does (ryj::PAX::MANAGER::get_obj_data: EFFECT::bind_stop(OBJ::is_stop))
+        const bool bound_stop = stopped && r.player == 0 && !r.in_world;
+        const bool standing = r.paused || bound_stop;
+        unlink(e, r);
         // its two points (a swing trail's base and tip), where its element has them: on its bones now
         std::vector<kh2::EffectPoint> points;
         if (r.player != 0) {
@@ -551,7 +576,9 @@ void draw_effects(Enemy &e, const float view[16], const float projection[16])
         }
         if (r.dome != 0 && ticks > 0)
             give_dome(e, r);
-        for (unsigned t = 0; t < (r.paused ? 0u : ticks); ++t) {
+        if (r.prizes && ticks > 0)
+            give_prizes(e, r);
+        for (unsigned t = 0; t < (standing ? 0u : ticks); ++t) {
             const bool last = t + 1 == ticks;
             if (!points.empty())
                 r.fx->set_points(last ? points : points_between(before, points, float(t + 1) / float(ticks)));
@@ -560,14 +587,21 @@ void draw_effects(Enemy &e, const float view[16], const float projection[16])
             if (!r.sounded && r.age >= r.element->start) {
                 r.sounded = true;
                 if (r.element->sound > 0)
-                    sound(e, r.element->sound);
+                    sound(e, r.element->sound, r.files);
             }
             r.fx->tick(placed, last ? &r.draws : nullptr);
             r.age += 1.0F;
         }
+        if (standing) { // drawn as it is, with the camera now (its draws are on the screen)
+            r.draws.clear();
+            r.fx->hold(placed, &r.draws);
+        }
+        const bool drawn_anew = standing || ticks > 0;
         if (r.dome != 0 && ticks > 0)
             take_dome(r);
-        if (r.coloured && ticks > 0) // its script's colour (0:67): each corner's times it, once a tick's draws
+        if (r.prizes && ticks > 0)
+            take_prizes(r);
+        if (r.coloured && drawn_anew) // its script's colour (0:67): each corner's times it, once a tick's draws
             for (kh2::EffectDraw &d : r.draws)
                 for (kh2::EffectVertex &v : d.triangles) {
                     v.r *= r.colour[0];
@@ -575,14 +609,12 @@ void draw_effects(Enemy &e, const float view[16], const float projection[16])
                     v.b *= r.colour[2];
                     v.a *= r.colour[3];
                 }
-        if (r.fade_step != 0.0F && ticks > 0) { // its fading (EFFECT::fade), held or not: its draws' alpha its share
-            // (a held one's draws are the last tick's, already at the share before: those times the change)
-            const float was = r.fade;
-            r.fade = std::max(0.0F, r.fade + r.fade_step * float(ticks));
-            const float by = !r.paused ? r.fade : was > 0.0F ? r.fade / was : 0.0F;
+        if (r.fade_step != 0.0F && drawn_anew) { // its fading (EFFECT::fade), held or not: its draws' alpha its share
+            if (!bound_stop)
+                r.fade = std::max(0.0F, r.fade + r.fade_step * float(ticks));
             for (kh2::EffectDraw &d : r.draws)
                 for (kh2::EffectVertex &v : d.triangles)
-                    v.a *= by;
+                    v.a *= r.fade;
         }
         const KindFiles &files = r.files != nullptr ? *r.files : *e.kind;
         if (trace_level() >= 2)
@@ -747,8 +779,8 @@ void ghosts_close()
         float view[16];
         row_matrix_mul(mine, camera, view);
         draw_effects(e, view, e.pure);
-        const unsigned alpha = unsigned(std::lround(drawn_fade(e) * 31.0F));
-        if (alpha == 0 || e.pose.empty())
+        const unsigned alpha = unsigned(std::lround(drawn_fade(e) * float(kWholeAlpha)));
+        if (alpha == 0 || e.pose.empty() || e.released) // (its end over: gone, its last effects alone left)
             continue;
         std::vector<float> bones(e.pose.size() * 16);
         for (std::size_t b = 0; b < e.pose.size(); ++b)
@@ -914,7 +946,7 @@ extern "C" int khdays_kh2_enemies_draw_begin(const void *resource, const void *r
         khdays_ui_reaction_mark_draw(spot);
     }
     draw_effects(*e, view, pure);
-    const unsigned alpha = unsigned(std::lround(drawn_fade(*e) * 31.0F));
+    const unsigned alpha = unsigned(std::lround(drawn_fade(*e) * float(kWholeAlpha)));
     if (alpha == 0 || e->pose.empty())
         return 1; // gone: nothing of it, nor of its stand-in
     std::vector<float> bones(e->pose.size() * 16);

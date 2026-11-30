@@ -107,11 +107,16 @@ void khdays_kh2_shell_put_player(unsigned actor, const float place[3], float yaw
 
 /* A player's actor's HP (+0x12, Ov022_ActorUpdate's nHp), -1 when it is not in the game's memory. */
 int khdays_kh2_shell_player_hp(unsigned actor);
+/* The damage a plain blow of the player's actor does to a Days enemy: 0.75 of its strength (Roxas's combo's first hit)
+ * through the enemy's defence (Ov107_CalcDamageScale); 0 when either is not there. */
+int khdays_kh2_shell_plain_blow(unsigned enemy, unsigned player);
 /* Its most HP (+0x16, nHpMax), -1 the same. */
 int khdays_kh2_shell_player_most_hp(unsigned actor);
 /* Its level: its member record's (gPartyMembers + 0x104 x its nId, + 0x9: + 2, the level less 1), 0 when not known (the
  * record not made: its + 6 0) -- what KH2's player's sheet gives a script (1:361, YS::SHEET::get_level). */
 int khdays_kh2_shell_player_level(unsigned actor);
+/* The mission's level (Ov002_GetMissionLevel, the field root's + 0x8bae: what Days's enemies are made at). */
+int khdays_kh2_shell_mission_level(void);
 /* Its HP made `hp` (Ov022_ActorSetHp: kept to its most, its knock-out at 0), on the host alone -- KH2's script adding
  * to its player's health (1:155: Sephiroth's Heartless Angel leaves him 1). */
 void khdays_kh2_shell_player_set_hp(unsigned actor, int hp);
@@ -126,6 +131,9 @@ int khdays_kh2_shell_player_pad(unsigned actor, unsigned *pressed, int *heading)
  * they (+0x694 bit 0, bSuppressDraw, would also have Ov022_TickSubObjectChain draw his sub objects: a copy of his
  * body standing in its rest pose). His weapons are drawn apart (khdays_kh2_enemies_turned). */
 void khdays_kh2_shell_player_hidden(unsigned actor, int hidden);
+/* A player's actor's model's materials' alpha (1 to 31, all of it), as Days's camera fades him when it is near
+ * (Ov002_TickCameraTransition: NNS_G3dMdlSetMdlAlphaAll of his node's + 0x7c). */
+void khdays_kh2_shell_player_alpha(unsigned actor, int alpha);
 
 #ifdef __cplusplus
 }

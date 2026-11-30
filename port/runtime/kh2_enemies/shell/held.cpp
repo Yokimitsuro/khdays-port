@@ -26,7 +26,10 @@ void let_go(unsigned object, const char *why)
                 r.fx->stop();
     }
     drawn_weapons.erase(object);
+    player_jumps.erase(object);
     if (const auto o = players.find(object); o != players.end() && o->second) {
+        o->second->set_bits(field::kFlags, bit::kInAir, false);
+        o->second->set_u32(field::kCarrier, 0u); // (nothing carries him once he is let go: 1:161)
         o->second->set_bits(field::kStatus, bit::kOtherMotion, false);
         o->second->set_bits(field::kStatus, bit::kKeepsCarried, false);
         // his controller's motion his own again (1:238, 1:15): the one asked for, else his idle -- Days plays the rest.
@@ -161,8 +164,11 @@ void Field::player_thread(Object &o, ai::Machine &m, std::uint32_t id)
 {
     const unsigned object = days_object(o);
     const auto h = held.find(object);
-    if (h == held.end()) { // kept until the script takes the player in hand
-        waiting_threads[object] = {&m, id};
+    if (h == held.end()) { // kept until the script takes the player in hand; none (1:214): no longer
+        if (id != 0)
+            waiting_threads[object] = {&m, id};
+        else
+            waiting_threads.erase(object);
         return;
     }
     if (h->second.machine == &m && h->second.thread != 0 && h->second.thread != id)
@@ -353,10 +359,38 @@ void hold_tick(Enemy &e, unsigned object, Held &h)
         for (const auto &r : attr->ranges)
             if ((r.id == 3 || r.id == 24 || r.id == 30) && h.time >= float(r.start) && h.time < float(r.end))
                 air = true;
+    // a script's push of him (1:146), as an actor's slide (Actor::step), with the script's move (1:89)
+    if (h.slide_speed > 0.0F) {
+        if (h.slide_speed < kHitbackLeast) {
+            h.slide_speed = 0.0F;
+        } else {
+            for (int i = 0; i < 3; ++i)
+                h.move[std::size_t(i)] += h.slide[std::size_t(i)] * h.slide_speed;
+            h.slide_speed *= kHitbackKept;
+        }
+    }
     const Vec3 asked = {h.move[0] + h.steer[0], h.move[1] + h.steer[1], h.move[2] + h.steer[2]};
-    for (int i = 0; i < 3; ++i) // a script's move (1:89), this tick's, and its steering (1:111)
-        if (air || i != 1)
-            h.place[std::size_t(i)] += h.move[std::size_t(i)] + h.steer[std::size_t(i)];
+    // a jump a script gave him (1:55: player_jumps) while nothing carries him, as an enemy's (Actor::update): its
+    // height by its time, its way along steered (1:111) or slowed; he lands on the ground past its top
+    const auto jumping = h.carried_by == 0 ? player_jumps.find(object) : player_jumps.end();
+    if (jumping != player_jumps.end()) {
+        Jump &j = jumping->second;
+        air = true;
+        const bool steered = h.steer[0] != 0.0F || h.steer[2] != 0.0F;
+        for (const std::size_t i : {std::size_t(0), std::size_t(2)})
+            j.along[i] = steered ? (1.0F - j.keep) * h.steer[i] + j.keep * j.along[i] : j.slow * j.along[i];
+        j.time += 1.0F;
+        constexpr float kHalfPi = 1.5707963F;
+        const float up = j.time >= j.apex ? j.rise + j.base + kKh2Pull * (j.time - j.apex) * (j.time - j.apex) * 0.5F
+                                          : std::sin(std::sin(j.time / j.apex * kHalfPi) * kHalfPi) * j.rise + j.base;
+        h.place = {h.place[0] + j.along[0] + h.move[0], h.place[1] + (up - j.height) + h.move[1],
+                   h.place[2] + j.along[2] + h.move[2]};
+        j.height = up;
+    } else {
+        for (int i = 0; i < 3; ++i) // a script's move (1:89), this tick's, and its steering (1:111)
+            if (air || i != 1)
+                h.place[std::size_t(i)] += h.move[std::size_t(i)] + h.steer[std::size_t(i)];
+    }
     h.move = {};
     // the room's walls stop him as KH2's collision does: his body's sphere swept along his way from where he was, slid
     // along what it meets (the Soldier's Cyclone steps him 3.6 m aside; Days's collision's ray meets no wall)
@@ -366,6 +400,22 @@ void hold_tick(Enemy &e, unsigned object, Held &h)
             if (trace_level() >= 2)
                 khdays_log("kh2 enemies: held player %08x stopped by a wall: %.1f %.1f made (KH2's cm)", object,
                            double(way[0]), double(way[2]));
+        }
+    }
+    if (jumping != player_jumps.end() && jumping->second.time >= jumping->second.apex) {
+        // falling past its top: the ground under him met (KH2's y down), where he lands
+        float from[3], to[3], hit[3];
+        to_days({h.place[0], h.place[1] - kGroundSearchUp, h.place[2]}, from);
+        to_days({h.place[0], h.place[1] + kGroundSearchDown, h.place[2]}, to);
+        if (khdays_kh2_shell_ray(shell_of(e), from, to, hit) && h.place[1] >= to_kh2(hit)[1]) {
+            h.place[1] = to_kh2(hit)[1];
+            player_jumps.erase(jumping);
+            h.landed = true;
+            if (const auto o = players.find(object); o != players.end() && o->second)
+                o->second->set_bits(field::kFlags, bit::kInAir, false);
+            if (tracing())
+                khdays_log("kh2 enemies: held player %08x lands at %.1f %.1f %.1f (KH2's cm)", object,
+                           double(h.place[0]), double(h.place[1]), double(h.place[2]));
         }
     }
     if (!air) {
@@ -534,10 +584,28 @@ extern "C" int khdays_kh2_enemies_holding(void *actor)
         khdays_kh2_shell_player_recoil(unsigned(KHDAYS_REF(actor)), r->second.data());
         recoils.erase(r);
     }
-    // his model hidden or shown as a script asked (1:133, 1:134)
-    if (const auto hp = hidden_players.find(object); hp != hidden_players.end() && hidden_told[object] != hp->second) {
-        hidden_told[object] = hp->second;
-        khdays_kh2_shell_player_hidden(unsigned(KHDAYS_REF(actor)), hp->second ? 1 : 0);
+    // his model faded as a script asked (1:19, 1:20); whole again once no KH2 enemy is left to fade him back in
+    if (const auto f = player_fades.find(object); f != player_fades.end()) {
+        if (enemies.empty() && allies.empty()) {
+            f->second.now = 1.0F;
+            f->second.step = 0.0F;
+        }
+        if (const int alpha = int(std::lround(f->second.now * float(kWholeAlpha))); alpha != f->second.told) {
+            f->second.told = alpha;
+            khdays_kh2_shell_player_alpha(unsigned(KHDAYS_REF(actor)), std::max(1, alpha)); // (none of it: undrawn)
+        }
+        if (f->second.now >= 1.0F && f->second.step == 0.0F)
+            player_fades.erase(f);
+    }
+    // his model hidden or shown as a script asked (1:133, 1:134), or faded out whole; a turned player's is his form's
+    // (below)
+    if (captures.count(object) == 0) {
+        const auto hp = hidden_players.find(object);
+        const bool hidden = (hp != hidden_players.end() && hp->second) || player_gone(object);
+        if (const auto told = hidden_told.find(object); hidden != (told != hidden_told.end() && told->second)) {
+            hidden_told[object] = hidden;
+            khdays_kh2_shell_player_hidden(unsigned(KHDAYS_REF(actor)), hidden ? 1 : 0);
+        }
     }
     // its HP lost told to the KH2 mission (its damage trigger: KH2's player's damage drains Luxord's player's time
     // gauge), in KH2's measure as the mission's boss's health is measured against what Days shows of it -- Days has
@@ -558,12 +626,8 @@ extern "C" int khdays_kh2_enemies_holding(void *actor)
                     per = double(g->health_most) / double(g->shown_most);
                     break;
                 }
-            auto &o = players[object];
-            if (!o) {
-                o = std::make_unique<Object>(mod().memory, "a player");
-                o->set_bits(field::kFlags6c8, bit::kPlayer, true); // KH2's player (FUN_1403a7a40)
-            }
-            mission_damage(o->address(), std::max<std::int64_t>(1, std::llround(double(was->second - hp) * per)));
+            mission_damage(player_object(object).address(),
+                           std::max<std::int64_t>(1, std::llround(double(was->second - hp) * per)), 0);
         }
         last_hp[object] = hp;
     }
