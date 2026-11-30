@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <initializer_list>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -441,9 +442,9 @@ void test_follow_and_unit()
 void test_pages()
 {
     std::vector<kh2::EffectBlock> blocks(3);
-    for (std::uint16_t tbp : {0x3000, 0x3000, 0x3040})
+    for (std::uint16_t tbp : std::initializer_list<std::uint16_t>{0x3000, 0x3000, 0x3040})
         blocks[0].pictures.push_back({tbp, 0});
-    for (std::uint16_t tbp : {0x3000, 0x3040, 0x3080})
+    for (std::uint16_t tbp : std::initializer_list<std::uint16_t>{0x3000, 0x3040, 0x3080})
         blocks[1].pictures.push_back({tbp, 0});
     expect(pages_before(blocks, 0) == 0, "the first block's pages are -0 on");
     expect(pages_before(blocks, 1) == 2, "a page is a distinct tbp: the first block's two");
