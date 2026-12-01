@@ -153,9 +153,11 @@ MAPS = {
     "tt07": FIRST,  # Twilight Town's largest street map, for wd_tt's room 5
     "tt08": FIRST,  # Twilight Town's Sandlot, for wd_tt's rooms 6, 7, 14 and 15
     "tt13": FIRST,  # Twilight Town's forest, for wd_tt's room 8
+    "tt23": FIRST,  # Twilight Town's (the pod in its centre), for wd_tt's room 12 (cutscenes only)
     "hb32": FIFTH,  # for wd_tt's room 9 (the maintainer's choice; its area file is in kh2_fourth: AREALESS)
     "tt37": FIFTH,  # Twilight Town's (its exits to tt03, tt07, tt08 and tt36), for wd_tt's room 11
     "tt36": FIFTH,  # Twilight Town's (south of tt37), for wd_tt's room 10
+    "tt18": FIFTH,  # Twilight Town's (its reflections copies of the room), for wd_tt's room 13 (cutscenes only)
 }
 # Maps whose area file (ard/us) is not copied: it is in an archive the tool does not read, and their settings name
 # their groups (`groups`; the port reads the area only for `program`)

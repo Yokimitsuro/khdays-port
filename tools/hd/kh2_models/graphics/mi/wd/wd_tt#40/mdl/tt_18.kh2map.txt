@@ -1,0 +1,12 @@
+# Twilight Town's room 13 (mi/wd/wd_tt: its room model #40 tt_18; collision #41, left as the game has it), a room only
+# the cutscenes use, drawn as KINGDOM HEARTS II's tt18 in tt_18's place. Days built tt_18 from tt18's own room at KH2's
+# place and scale: its drawn corners lie on tt18's (a median 0.0005 apart, 91% within 0.05; the furthest, 0.25, are
+# details Days simplified: the chandelier, the fireplace's corner, the pictures' rims), so the frame is the identity.
+# tt18 fakes its floor's and ceiling's reflections with copies of the room under y 0 and over y 6: only the room
+# between them was compared.
+map kh2map/tt18.map
+# tt18.ard's programs set 7d (groups 0 and 2-6) or 7b (group 1 for 2): groups 1 and 2 are the centre table's two chairs
+# in two places. Both left out (the maintainer's choice), the rest as the programs have them.
+groups 79
+room_frame 1 0 0 0 0
+# No glow: tt18's arif record (03system.bin, world 2 area 18) has flags 0x2, not bit 4 (YS::AREAINFO::IsGlow)

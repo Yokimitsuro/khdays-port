@@ -87,6 +87,25 @@ against -17.20, half widths 7.26 and 7.50 against 6.05 and 6.25, back edge -32.1
 0.833333 0 0 0 0` puts tt08's lip on Days's. (Room 6's fit, measured on the ground, would leave it 0.9 units low: Days
 did not build the town and its tower at one scale.) `#43` (the town below, trains, bells, sky) is hidden.
 
+Room 13 (`wd_tt#40` `tt_18`, collision `#41`) is a room only the cutscenes use, drawn the same way as tt18 (`kh2_fifth`,
+with its area file) over Days's collision, which is left whole. Days built `tt_18` from tt18's room at tt18's own place
+and scale: its drawn corners lie on tt18's (a median 0.0005 units apart, 91% within 0.05; the furthest, 0.25, are
+details Days simplified: the chandelier, the fireplace's corner, the pictures' rims), so `room_frame 1 0 0 0 0`. tt18
+fakes its floor's and ceiling's reflections with copies of the room under y 0 and over y 6 (the map runs from -6 to
+12); only the room between them was compared. Its area's programs set BgFlag 0x7d (groups 0 and 2 to 6) or 0x7b
+(group 1 for 2): groups 1 and 2 are the centre table's two chairs in two places, both left out (`groups 79`, the
+maintainer's choice). tt18 does not glow (world 2 area 18, flags 0x2).
+
+Room 12 (`wd_tt#38` `tt_23`, collision `#39`, one flat ground) is another room only the cutscenes use, drawn the same
+way as tt23 (`kh2_first`, with its area file) over Days's collision. Days rebuilt it 1.139 times tt23 and turned it 27
+degrees: `room_frame 0.877948 27.0324 -0.0066 0 -0.0025` puts `tt_23`'s drawn corners on tt23's (groups 0, 3 and 5)
+a median 0.014 units apart, 97% within 0.2. The turn is the room's: the pod alone is near round and matches at many
+turns, but over the whole room every turn outside 27's neighbourhood is at least 0.04; from above, Days's outer wall,
+a coarser polygon than tt23's, has its corners on tt23's. Groups 3 and 5 are the pod's two halves closed, group 4 group
+3's half opened (the same 1,800 triangles spread out), groups 1 and 2 the door at z 17.2 in two states; the area's
+first program, BgFlag 0x2d (groups 0, 2, 3, 5), shows the pod closed and is kept (the maintainer's choice: the closed
+pod alone). tt23 does not glow (world 2 area 23, flags 0x0).
+
 Room 0 (`wd_tt#2` `tt_02`, collision `#3`), the Usual Spot, is drawn as tt02 (`kh2_first`'s `map/tt02.map`, its
 area `ard/us/tt02.ard`) and collides as it, like room 6. Most of the area's map programs set BgFlag 0x1b (groups 0,
 1, 3, 4); group 1 is a piece hanging in the doorway (36 triangles drawn, six collision faces across it at x

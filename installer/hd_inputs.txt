@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools d1f0bdf39c298276d112e57beaefa9cb584ace871b2cc8ac3368d961f5d49d60
+# tools 673bdecf5925455eedad204225b287aae10473e4b819bf361f9e11b8360d4c51
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -203,6 +203,8 @@ kh2_fifth ard/us/tt37.ard
 kh2_fifth map/tt37.map
 kh2_fifth ard/us/tt36.ard
 kh2_fifth map/tt36.map
+kh2_fifth ard/us/tt18.ard
+kh2_fifth map/tt18.map
 kh2_fifth obj/B_EX390.a.us
 kh2_fifth obj/B_EX390.mdlx
 kh2_fifth obj/B_EX390.mset
@@ -247,6 +249,7 @@ kh2_first ard/us/tt06.ard
 kh2_first ard/us/tt07.ard
 kh2_first ard/us/tt08.ard
 kh2_first ard/us/tt13.ard
+kh2_first ard/us/tt23.ard
 kh2_first map/tt02.map
 kh2_first map/tt03.map
 kh2_first map/tt04.map
@@ -254,6 +257,7 @@ kh2_first map/tt06.map
 kh2_first map/tt07.map
 kh2_first map/tt08.map
 kh2_first map/tt13.map
+kh2_first map/tt23.map
 kh2_sixth obj/P_EH000.a.us
 kh2_sixth obj/P_EH000.mdlx
 kh2_sixth obj/P_EH000.mset
