@@ -676,7 +676,12 @@ value aside (DrawParam flag 2), and `ryj::EFFECT` takes the same fog. The port d
 its pieces and its alpha pass with `KHDAYS_G3D_KH2_FOG` (`khdays_g3d_mod_kh2_fog`) and gives the frame the fog
 (`khdays_kh2_map_fog`, the frame package's `kh2_fog`): both 3D shaders fog such a pixel by its own distance (w)
 before it blends, in place of the room's DS fog (the map's polygons drop the room material's fog bit while KH2's is
-on). Days's own characters are not fogged by it yet.
+on). The frame's fog is the whole world's, as KH2 fogs its characters and effects too: every polygon but the HUD's, a
+sky's, a sequence's, a marker's, a screen distortion's and the screen layer's. The screen layer is what the game draws
+through an orthographic projection (`MTX_OrthoW`), flagged `KHDAYS_G3D_ORTHOGRAPHIC` as it is sent: the field's
+panel (`Ov002_SceneStepPanel`'s `Camera_CommitMatricesEx`: the counters, the markers, `ba/ef/mi_&`'s widget) and the
+room change's wipe (`Ov002_ResetViewToDefault`, `Ov002_UpdateSceneFrame`). Fogged, the wipe's quad was grey inside its
+black bands and the panel's 3D took the room's fog colour (fixed 2026-12-01).
 
 What a character standing somewhere is lit with (`dk::Octree::getOnPolygonInfo`, from `YS::OBJ::move_at_bg`, into
 the object's `OnPolygonInfo::OnColor`): the colour collision's face beneath it (`selectDownAllPolygon`,
@@ -689,6 +694,8 @@ projection, so its position matrix alone is no place; read as one, the place mov
 snapped as it crossed a colour face), casts down from half a metre over its
 feet into `COL_` (the faces' first two bytes: `CollisionFace::color`, `level`) and tints the draw by that colour's
 RGB over 0x80 (`khdays_g3d_set_tint`, with a boss's lights): Days's characters, the mods' and the KH2 enemies alike.
+The screen layer (above) takes no tint: its matrices are the panel's, so the place read from them was no place in
+the room, and the colour face found under it could tint a panel's word wholly brown.
 tt08: 46 colour faces near the station (colour 1 a shade, 64 5b 58; 2 and 3 near colour 0), everywhere else colour 0
 (90 7b 6f: the sunset's warmth). Not yet: the point lights, and what the colours' alpha (3f, 28, 3c) does.
 

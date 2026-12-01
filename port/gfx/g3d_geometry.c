@@ -706,7 +706,8 @@ static void finish_polygon(List *out, int32_t ds[2], const Clip *v, int n, const
         return;
     }
     p = &out->polys[out->npolys++];
-    p->flags = in->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_OVER_2D | KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_REPLACED);
+    p->flags = in->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_OVER_2D | KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_REPLACED |
+                            KHDAYS_G3D_ORTHOGRAPHIC);
     p->replacement = in->replacement;
     p->shadow = 0; /* a game's polygon is no shadow's caster or receiver */
     /* the DS keeps a polygon while its RAM has room for it, and drops the rest */
@@ -767,6 +768,13 @@ void khdays_g3d_set_tint(float r, float g_, float b)
     g.tint[2] = b;
 }
 
+/* The projection is orthographic (its w column 0, 0, 0, W: MTX_OrthoW), as the screen's layer is drawn
+ * (KHDAYS_G3D_ORTHOGRAPHIC); a perspective one, with the camera in it or not, has a z to w. */
+static int orthographic(void)
+{
+    return g.proj.m[3] == 0 && g.proj.m[7] == 0 && g.proj.m[11] == 0;
+}
+
 /* A colour of 6 bits times the tint's channel, held to 63 */
 static int tint6(int c, float k)
 {
@@ -803,8 +811,8 @@ static void emit_polygon(const Clip *v, int n)
     }
     what.tex = g.teximage;
     what.pltt = g.pltt;
-    what.flags =
-        (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) | (g.marker ? KHDAYS_G3D_MARKER : 0);
+    what.flags = (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) |
+                 (g.marker ? KHDAYS_G3D_MARKER : 0) | (orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0);
     what.replacement = g.tex_bank != 0 && ((g.teximage >> 26) & 7) != 0 ? KHDAYS_G3D_BANK_REPLACEMENT(g.tex_bank) : -1;
     KhdaysG3dPreInfo spare;
     finish_polygon(building, ds, v, n, &what, record_pre(v, n, &what, &spare), 1);
@@ -841,7 +849,7 @@ static void vertex(int32_t x, int32_t y, int32_t z)
     c.r = expand5(g.color[0]);
     c.g = expand5(g.color[1]);
     c.b = expand5(g.color[2]);
-    if (g.tinted && !g.hud) {
+    if (g.tinted && !g.hud && !orthographic()) {
         c.r = tint6(c.r, g.tint[0]);
         c.g = tint6(c.g, g.tint[1]);
         c.b = tint6(c.b, g.tint[2]);
@@ -1153,7 +1161,8 @@ static void mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint
                  (g.clip_owner ? KHDAYS_G3D_CLIP_OWNER : 0) | (g.mod_kh2_fog ? KHDAYS_G3D_KH2_FOG : 0) |
                  (sky > 0 ? KHDAYS_G3D_SKY | (((sky < 255 ? sky : 255) & 0xff) << 8) : 0) |
                  ((flags & KHDAYS_G3D_EFFECT) ? 0 : g.mod_glow) |
-                 (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0);
+                 (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) |
+                 (sky == 0 && orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0);
     what.replacement = replacement;
     what.translucent = translucent_ || translucent(attr, 0);
     KhdaysG3dPreInfo spare;
@@ -1165,7 +1174,7 @@ void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, 
 {
     /* a mod polygon's pltt is free (its picture a replacement, or none): a flash's there */
     const int flags = g.mod_flash != 0 ? KHDAYS_G3D_MOD_FLASH : 0;
-    if (g.tinted && !g.hud && n >= 3 && n <= 4) {
+    if (g.tinted && !g.hud && !orthographic() && n >= 3 && n <= 4) {
         KhdaysG3dClipVertex t[4];
         for (int i = 0; i < n; ++i) {
             t[i] = v[i];
