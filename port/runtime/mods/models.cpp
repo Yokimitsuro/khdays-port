@@ -1389,7 +1389,7 @@ void read_playing(const void *render_obj)
     materials_frames.clear();
     if (render_obj == nullptr)
         return;
-    u32 mat = 0;  // anmMat (+0x08): the material animations, the eyes' pattern among them (NNSG3dAnmObj, as anmJnt's)
+    u32 mat = 0; // anmMat (+0x08): the material animations, the eyes' pattern among them (NNSG3dAnmObj, as anmJnt's)
     std::memcpy(&mat, static_cast<const unsigned char *>(render_obj) + 0x08, 4);
     each_linked(mat, 0x10U, 0x14U, [&](KhdaysRef at) {
         u32 anm = 0;
