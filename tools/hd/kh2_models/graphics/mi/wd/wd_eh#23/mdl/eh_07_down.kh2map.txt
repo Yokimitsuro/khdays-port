@@ -1,0 +1,31 @@
+# The World That Never Was's room 10 (mi/wd/wd_eh: its room model #23 eh_07_down; collision #21, room 9's too) drawn
+# as KINGDOM HEARTS II's own eh08, the lift at its foot (docs/KH2_MAPS.md, "The lift"), placed by the collision's
+# map_frame.
+map kh2map/eh08.map
+# Days's ride (Ov020_OpenWallView, Ov020_StepWallView) is eh_07_down's one animation, 300 frames (some 10 seconds):
+# paused until the player reaches marker `down`, held at its end after. Its shaft moves from frame 17 to 93, holds,
+# snaps to the other end at 242 to 247 (its walls, platform and entrances turned over at 245) and settles by 287. KH2's
+# ride going up (its lift's scripts: F_EH010, F_EH000, F_EH040, F_EH020) is laid on those phases (the maintainer's
+# choice): its leaving scenery on Days's departure, its arriving scenery on its hold, its switch to the top on Days's
+# (245). Every place below is Days's frame.
+ride_length 299
+# Before it eh08's own groups (its area's map program 0: 0, 3, 5, 9); as it starts F_EH010's spawn shows 11 (the white
+# walls) and 6; as it moves (KH2's tick 10) F_EH010's `up` shows 4 (the shaft's scenery), hides 3 and 9; at the
+# switch F_EH000's `up` ends on 1 and 7, not 4 or 5: eh07's, with 11, as after it.
+ride_groups 229 a69 8c3
+ride_switch 17 871
+ride_switch 245 8c3
+# group 11 shown again as F_EH000's motion 162 reaches its trigger (340 of its 360 ticks: frame 237 here); KH2's show
+# starts a group's effects anew (dk::Map::setVisibleGroup)
+ride_restart 11 237
+# its objects: the scenery below leaving (F_EH010, motion 162) over Days's departure, gone at the switch; above
+# arriving (F_EH000, 162) over its hold to the switch; the shaft round the platform (F_EH020, at eh08's spawn) faded in
+# over 10 frames (KH2's 20 ticks), gone at the switch; the hall's shaft at the top (F_EH040, its part 1 hidden by
+# eh08's spawn) shown 10 KH2 ticks after the switch, faded in over 30 frames (its 60 ticks), to the end, then faded
+# out over 60 KH2 ticks of game time (its dead action's YS::trap_sysobj_fadeout)
+ride_object kh2map/F_EH010.mdlx kh2map/F_EH010.mset 162 from 17 until 245 play 17 93
+ride_object kh2map/F_EH000.mdlx kh2map/F_EH000.mset 162 until 245 play 93 245
+ride_object kh2map/F_EH020.mdlx - -1 until 245 fade 10
+ride_object kh2map/F_EH040.mdlx - -1 from 250 fade 30 hide_part 1 fade_out 60
+# eh08 glows: its area's arif record (03system.bin, world 18 area 8) has flags 0x11, bit 4 (YS::AREAINFO::IsGlow)
+glow

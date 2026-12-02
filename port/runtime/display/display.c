@@ -1213,6 +1213,9 @@ static void begin_package(KhdaysFramePackage *p, u32 frame, int want, int captur
         memset(p->kh2_fog, 0, sizeof(p->kh2_fog));
     }
     p->kh2_glow = (uint32_t)khdays_kh2_map_glow();
+    if (!khdays_kh2_map_spot(p->kh2_spot)) {
+        memset(p->kh2_spot, 0, sizeof(p->kh2_spot));
+    }
     if (want & KHDAYS_WANT_SITUATION) {
         /* the one-screen picture's inputs: a few of the game's bytes */
         khdays_situation_take(&p->situation, frame);

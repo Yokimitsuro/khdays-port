@@ -1235,10 +1235,13 @@ void draw(Model &m)
         clip.resize(mesh.vertices.size());
         clip_past.resize(mesh.vertices.size());
         // no light on (the material's light bits clear: Days' own): every vertex the material's colour, so
-        // its normal is not skinned (khdays_g3d_light reads it only for a light)
-        const bool lit = (material.attr & 0xfu) != 0;
-        float unlit_rgb[3] = {0.0F, 0.0F, 0.0F};
-        if (!lit) {
+        // its normal is not skinned (khdays_g3d_light reads it only for a light). On a KH2 map none either, as KH2
+        // draws its field objects: YS::OBJ gives its draw list no LightParam (dk::OctDrawFile::drawOneObject), so
+        // a model is its vertex colours times the map's colour under it (the tint, YS::OBJ::draw)
+        const bool kh2_field = light_index_now >= 0;
+        const bool lit = !kh2_field && (material.attr & 0xfu) != 0;
+        float unlit_rgb[3] = {63.0F, 63.0F, 63.0F};
+        if (!lit && !kh2_field) {
             const float up[3] = {0.0F, 0.0F, 0.0F};
             khdays_g3d_light(&material, up, unlit_rgb);
         }
@@ -1457,6 +1460,31 @@ void light_tint(const float rgb[3])
 {
     khdays_g3d_set_tint(rgb[0], rgb[1], rgb[2]);
 }
+
+// Each object's KH2 map colour as it moves to the one under it (YS::OBJ::move_at_bg: at most 16 of 0x80 a channel each
+// KH2 tick, 60 a second of the game's time); a new object, or one unseen for half a second, takes it at once
+struct FadedLight {
+    float rgb[3] = {1.0F, 1.0F, 1.0F};
+    unsigned frame = 0;
+};
+std::unordered_map<const void *, FadedLight> faded_lights;
+
+void fade_light(const void *object, float rgb[3])
+{
+    const unsigned now = khdays_link_frame();
+    if (faded_lights.size() > 1024)
+        for (auto it = faded_lights.begin(); it != faded_lights.end();)
+            it = now - it->second.frame > 600U ? faded_lights.erase(it) : std::next(it);
+    const auto [it, fresh] = faded_lights.try_emplace(object);
+    FadedLight &f = it->second;
+    const double ticks = static_cast<double>(now - f.frame) * khdays_link_frame_seconds() * 60.0;
+    const bool snap = fresh || now < f.frame || ticks > 30.0;
+    const float step = static_cast<float>(ticks) * 16.0F / 128.0F;
+    for (int c = 0; c < 3; ++c)
+        f.rgb[c] = snap ? rgb[c] : f.rgb[c] + std::clamp(rgb[c] - f.rgb[c], -step, step);
+    f.frame = now;
+    std::copy(f.rgb, f.rgb + 3, rgb);
+}
 } // namespace
 
 extern "C" void khdays_models_draw_begin(const void *resource, const void *render_obj)
@@ -1475,6 +1503,7 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         float on[3], at[3];
         light_index_now = -1;
         if (khdays::kh2_map::light(on, &light_index_now, at)) {
+            fade_light(render_obj != nullptr ? render_obj : resource, on);
             for (int c = 0; c < 3; ++c) {
                 light_room[c] = lit ? light_room[c] : 1.0F;
                 light_objects[c] = (lit ? light_objects[c] : 1.0F) * on[c];
@@ -1582,7 +1611,12 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         shapes = 0; /* its own: the room's material taken at its first shape, not the last mod model's left over */
         model_start = static_cast<const unsigned char *>(resource); /* (its kept shapes' lists are found by it) */
         kh2_kept = &kept_of_map(file, offset);
-        khdays::kh2_map::begin(file, offset);
+        /* (its joint animation's progress: Days's lift, Ov020_StepWallView, is its room model's one animation, held
+           at its last frame when it has played, length - 1: Ov002_UpdatePeerAnimationsAndExit) */
+        const GameAnimation played = game_animation(drawn_animation);
+        const float last = played.frames - 1.0F;
+        khdays::kh2_map::begin(file, offset,
+                               last > 0.0F ? std::fmin(1.0F, std::fmax(0.0F, played.frame / last)) : -1.0F);
         return; /* a KH2 map drawn in the room model's place, with or without HD graphics */
     }
     // HD off: only a mission world's rooms and the mods' characters (their own folders, ba/ch/c<number>/)

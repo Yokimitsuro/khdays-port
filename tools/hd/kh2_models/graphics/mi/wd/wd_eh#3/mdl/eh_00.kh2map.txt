@@ -1,0 +1,29 @@
+# The World That Never Was's room 0 (mi/wd/wd_eh: its room model #3 eh_00; collision #2, left as the game has it), a
+# room only the cutscenes use, drawn as KINGDOM HEARTS II's eh00 in eh_00's place. Days built eh_00 from eh00 0.84
+# times its size, unturned and in its place: its walls' rings at y -8.4, -19.23 and -25.2 are eh00's at -10, -22.9
+# and -30 (1.1905 each), its dais 3.01 high is eh00's 3.56, and its 13 chair shadows (eh00_007) lie on eh00's at the
+# same angles (to 0.1 degree), radius 6.93 to 8.26 (1.192). From above its walls, dais and shadows lie on eh00's.
+map kh2map/eh00.map
+# The whole map is group 0.
+groups 1
+# The map into the room: 0.84 its size, turned 180 degrees about x (y and z reversed; the maintainer's, seen in game:
+# the fit above compares the room model's own corners, which the game evidently draws so turned).
+map_frame 0.84 0.84 0.84 0 180 0 0 0 0
+# eh00's 13 chairs (its shell's chairs of different heights, 264 triangles each) left out: Days's cutscenes bring their
+# own chairs (event models, placed at the collision's markers chair01 to chair13, which stand inside these boxes). A
+# box a chair (eh00's units, a little round it): together they take out its 3432 triangles and no other. Their
+# shadows on the floor stay (Days's room has them too).
+hide_faces 6.84 -0.01 1.89 8.84 13.93 4.39
+hide_faces 4.49 -0.01 5.20 6.91 18.35 7.57
+hide_faces 0.85 -0.01 7.20 3.40 15.42 9.02
+hide_faces -3.40 -0.01 7.20 -0.85 17.20 9.02
+hide_faces -6.91 -0.01 5.20 -4.49 17.82 7.57
+hide_faces -8.84 -0.01 1.89 -6.84 18.29 4.39
+hide_faces -9.06 -0.01 -2.36 -7.45 15.85 0.22
+hide_faces -8.11 -0.01 -6.15 -5.83 13.29 -3.71
+hide_faces -5.31 -0.01 -8.54 -2.86 19.06 -6.38
+hide_faces -1.29 -0.01 -8.97 1.29 22.57 -7.59
+hide_faces 2.86 -0.01 -8.54 5.31 19.80 -6.38
+hide_faces 5.83 -0.01 -6.15 8.11 14.80 -3.71
+hide_faces 7.45 -0.01 -2.36 9.06 17.45 0.22
+# No glow: eh00's arif record (03system.bin, world 18 area 0) has flags 0x2, not bit 4 (YS::AREAINFO::IsGlow)

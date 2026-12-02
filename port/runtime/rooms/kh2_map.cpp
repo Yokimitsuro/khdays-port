@@ -81,6 +81,7 @@ struct Packet final {
     std::int32_t glow = 0;            // its picture's glare (KHDAYS_G3D_GLOW, _TEXELS; 0 none)
     // the PS2's specular (kh2::Group::specular): its picture placed by the corners' normals seen from the camera
     bool specular = false;
+    int part = -1; // an object model's subpart's part (its attribute's bits 6-10: kn::ModelSKL::hidePart), -1 none
 };
 
 namespace fx = khdays::kh2_fx;
@@ -117,12 +118,59 @@ struct PiecePlace final {
     int group = 0;               // shown while the map's group is (dk::ObjEntry::create)
     double start_ticks = 0.0;    // where its motion starts (dk::Motion::start: twice the row's)
     bool color_lit = false;      // lit by the colour collision under its place (flag 2, "BGOBJ COLOR ON")
+    bool spot = false;           // seen through about the player when nearer the view (flag 1, "BGOBJ SPOT")
+    bool spotted = false;        // so in this draw
     std::array<float, 3> foot{}; // its place, the model's axes (KH2 units)
     std::array<float, 3> light{1.0F, 1.0F, 1.0F}; // that colour (0x80 one)
 };
 
+// A `ride_object` line's KH2 object (an .mdlx's object model, its .mset's motion), drawn while the room model's
+// animation runs (Days's lift, Ov020_StepWallView), posed at that animation's progress times the ride's length
+struct RideObject final {
+    std::string model, motions; // from the mods' root (motions `-`: none, at rest)
+    int motion = -1;            // KH2's motion id: the .mset's row of that number
+    std::array<float, 3> at{};  // its place in KH2's world (a placement row's, the spawn's: y down)
+    float from = 0.0F;          // where in the ride it is shown (the settings' units: `ride_length`'s)
+    float until = -1.0F;        // where it is gone (YS::trap_obj_dead), -1 the ride's end
+    float play_from = -1.0F;    // its motion played from its start here to its end at play_until, held outside them
+    float play_until = -1.0F;   // (-1: from `from` to `until`)
+    float fade = 0.0F;          // how long it fades in over from `from` (YS::trap_sysobj_fadein), 0 none
+    int hide_part = -1;         // a part of its model hidden (YS::trap_obj_hide_part), -1 none
+    // `fade_out <n>`: once gone (its `until`, the ride's end), faded out over n KH2 ticks of game time as its dead
+    // action's YS::trap_sysobj_fadeout (F_EH040's 60), 0 gone at once
+    float fade_out = 0.0F;
+    bool on = false;        // shown in the ride at the last draw
+    double gone_at = -1.0;  // the map's ticks it went at (fading out), -1 not fading
+    float opacity = 0.0F;   // this draw's, 0 not drawn
+    float gone_from = 0.0F; // its opacity when it went
+    Piece piece;
+    std::unique_ptr<kh2::MotionPlayer> player;
+    std::vector<kh2::Mat4> rest;
+    Mat place{};
+    std::vector<Mat> bones;
+};
+
 struct Map final {
     bool hide = false; // `hide`: nothing drawn in this model's place
+    // `ride_groups <before> <riding> <after>` (hexadecimal): Days's lift (Ov020_StepWallView) is its room model's one
+    // joint animation, paused at its start until the player reaches its marker, held at its end after: the groups shown
+    // by where it is, in place of `groups`
+    bool ride = false;
+    std::array<std::uint64_t, 3> ride_groups{};
+    int ride_said = -1;                   // the ride's state last said in the session log
+    float ride_now = -1.0F;               // its progress as last given (begin's `ride`, a draw without one keeping it)
+    bool ride_unknown_said = false;       // a draw without its room model's animation said in the session log
+    float ride_ticks_last = 0.0F;         // the ride's ticks as last drawn (`ride_restart`'s crossing)
+    std::vector<RideObject> ride_objects; // `ride_object` lines
+    // `ride_length <n>`: the ride's length in the units the other `ride_` lines give, its progress times this (the
+    // lift's: Days's ride animation's frames, 299 its last; 0: its longest object motion's KH2 ticks)
+    float ride_length = 0.0F;
+    // `ride_switch <at> <mask>`: the groups from there in the ride on, in place of `ride_groups`' riding ones
+    std::vector<std::pair<float, std::uint64_t>> ride_switches;
+    int ride_switch_said = -2; // the switch last said in the session log (-1 none yet)
+    // `ride_restart <group> <at>`: the group's effects started again there in the ride, as KH2's scripts
+    // show a group shown already (dk::Map::setVisibleGroup: ryj::PAX::start_group each time)
+    std::vector<std::pair<int, float>> ride_restarts;
     // `room_frame <scale> <turn> <x> <y> <z>`: the room left where the game has it (its collision, its places), the map
     // drawn moved into its frame by this fit (the room's frame onto the map's) undone: a room only over the map
     bool room_framed = false;
@@ -164,6 +212,7 @@ struct Map final {
     std::vector<std::vector<Packet>> skies;     // SK0, SK1: drawn around the camera
     std::vector<std::string> sky_names;         // each one's (SK0 never fogged)
     bool fog_said = false;                      // its fog's scale said in the session log
+    bool spot_said = false;                     // a piece of it first seen through, said in the session log
     std::vector<Piece> pieces;                  // BOB, in BAR order
     kh2::MapColor color;                        // its colours and fog (type 0x0e; none: fog off)
     std::unique_ptr<fx::Effects> effects;       // its PAX (type 0x12), its HD pages after the models' pictures
@@ -234,6 +283,9 @@ void bin_faces(const std::vector<kh2::CollisionFace> &faces,
 // the fog of the map drawn last (frame_package.h kh2_fog) and the game frame it was drawn in
 std::array<float, 8> fog{};
 unsigned fog_frame = 0;
+// KH2's spot (frame_package.h kh2_spot) of the map drawn last and the game frame it was drawn in
+std::array<float, 4> spot{};
+unsigned spot_frame = 0;
 
 Mat mul(const Mat &a, const Mat &b) // a * b as column vectors: b first, then a
 {
@@ -354,6 +406,77 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 khdays_log("kh2 map: %s line %d: write `groups <mask>` in hexadecimal (bit n group n); all shown",
                            path.c_str(), number),
                     map->groups = ~0ULL;
+        } else if (word == "ride_groups") {
+            std::array<std::string, 3> masks;
+            bool good = static_cast<bool>(words >> masks[0] >> masks[1] >> masks[2]);
+            for (std::size_t k = 0; good && k < 3; ++k) {
+                char *end = nullptr;
+                map->ride_groups[k] = std::strtoull(masks[k].c_str(), &end, 16);
+                good = end != masks[k].c_str() && *end == '\0';
+            }
+            map->ride = good;
+            if (!good)
+                khdays_log("kh2 map: %s line %d: write `ride_groups <before> <riding> <after>`, three masks in "
+                           "hexadecimal (bit n group n); `groups` shown throughout",
+                           path.c_str(), number);
+        } else if (word == "ride_length") {
+            if (!(words >> map->ride_length) || map->ride_length <= 0.0F) {
+                map->ride_length = 0.0F;
+                khdays_log("kh2 map: %s line %d: write `ride_length <n>`, above 0", path.c_str(), number);
+            }
+        } else if (word == "ride_switch") {
+            float ticks = -1.0F;
+            std::string mask;
+            char *end = nullptr;
+            std::uint64_t groups = 0;
+            const bool good = (words >> ticks >> mask) && ticks >= 0.0F &&
+                              ((groups = std::strtoull(mask.c_str(), &end, 16)), end != mask.c_str() && *end == '\0');
+            if (good) {
+                map->ride_switches.emplace_back(ticks, groups);
+                std::sort(map->ride_switches.begin(), map->ride_switches.end());
+            } else {
+                khdays_log("kh2 map: %s line %d: write `ride_switch <at> <mask>` (the mask in hexadecimal); not "
+                           "switched",
+                           path.c_str(), number);
+            }
+        } else if (word == "ride_restart") {
+            int group = -1;
+            float ticks = -1.0F;
+            if ((words >> group >> ticks) && group >= 0 && group < 64 && ticks >= 0.0F)
+                map->ride_restarts.emplace_back(group, ticks);
+            else
+                khdays_log("kh2 map: %s line %d: write `ride_restart <group 0-63> <at>` (in the ride); not restarted",
+                           path.c_str(), number);
+        } else if (word == "ride_object") {
+            RideObject o;
+            bool good = static_cast<bool>(words >> o.model >> o.motions >> o.motion);
+            std::string option;
+            while (good && words >> option) {
+                if (option == "at")
+                    good = static_cast<bool>(words >> o.at[0] >> o.at[1] >> o.at[2]);
+                else if (option == "fade")
+                    good = (words >> o.fade) && o.fade >= 0.0F;
+                else if (option == "from")
+                    good = (words >> o.from) && o.from >= 0.0F;
+                else if (option == "until")
+                    good = (words >> o.until) && o.until >= 0.0F;
+                else if (option == "play")
+                    good = (words >> o.play_from >> o.play_until) && o.play_from >= 0.0F && o.play_until > o.play_from;
+                else if (option == "hide_part")
+                    good = (words >> o.hide_part) && o.hide_part >= 0 && o.hide_part < 32;
+                else if (option == "fade_out")
+                    good = (words >> o.fade_out) && o.fade_out >= 0.0F;
+                else
+                    good = false;
+            }
+            if (good)
+                map->ride_objects.push_back(std::move(o));
+            else
+                khdays_log(
+                    "kh2 map: %s line %d: write `ride_object <model> <motion set or -> <motion id> [at <x> <y> "
+                    "<z>] [from <at>] [until <at>] [play <at> <at>] [fade <length>] [hide_part <n>] [fade_out <KH2 "
+                    "ticks>]` (its place in KH2's world and units, the rest in the ride's); not drawn",
+                    path.c_str(), number);
         } else if (word == "move_group") {
             std::string rest;
             std::getline(words, rest);
@@ -366,7 +489,8 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                            path.c_str(), number);
         } else {
             khdays_log("kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide`, `group <n>`, "
-                       "`keep <shape>`, `move_group <group> <from x y z> <to x y z> <turn>`, `room_frame <scale> "
+                       "`keep <shape>`, `ride_groups`, `ride_object`, `move_group <group> <from x y z> <to x y z> "
+                       "<turn>`, `room_frame <scale> "
                        "<turn> <x> <y> <z>`, `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> <z>` or "
                        "`hide_faces <x0> <y0> <z0> <x1> <y1> <z1> [<facing x y z>]`",
                        path.c_str(), number, word.c_str());
@@ -453,6 +577,7 @@ std::vector<Packet> make_packets(const std::vector<std::uint8_t> &data, const kh
     for (const kh2::Group &group : model.groups) {
         Packet packet;
         packet.alpha = piece ? (group.attribute & 0x2u) != 0 || (group.attribute & 0x8000000u) != 0 : group.transparent;
+        packet.part = piece ? static_cast<int>((group.attribute >> 6) & 31u) : -1;
         packet.gs_alpha = piece                            ? ((group.attribute & 0x8000000u) != 0 ? 0x48u : 0x44u)
                           : (group.uv_option & 0x40u) != 0 ? 0x48u
                           : (group.uv_option & 0x80u) != 0 ? 0x42u
@@ -503,7 +628,8 @@ std::vector<Packet> make_packets(const std::vector<std::uint8_t> &data, const kh
             packet.specular = group.specular;
             packet.repeat_s = gs->wrap_u == 0 || gs->wrap_u == 3;
             packet.repeat_t = gs->wrap_v == 0 || gs->wrap_v == 3;
-            if (const auto index = group.scroll_index()) {
+            // kn::ModelBG::drawCommon scrolls only a texture whose CLAMP's u mode is repeat or region repeat (0, 3)
+            if (const auto index = group.scroll_index(); index && packet.repeat_s) {
                 for (const kh2::UvScroll &scroll : textures.scrolls) {
                     if (scroll.index != static_cast<std::uint32_t>(*index))
                         continue;
@@ -695,6 +821,7 @@ void load_pieces(Map &map, const std::vector<std::uint8_t> &data, const kh2::Map
         place.group = row.group;
         place.start_ticks = 2.0 * row.motion_offset;
         place.color_lit = (row.flags & 2U) != 0;
+        place.spot = (row.flags & 1U) != 0;
         place.foot = {row.position[0], -row.position[1], -row.position[2]};
         if (row.motion >= 0 && static_cast<std::size_t>(row.motion) < piece.motions.size() &&
             piece.motions[static_cast<std::size_t>(row.motion)] != nullptr) {
@@ -749,6 +876,83 @@ void take_out_hidden(Map &map, std::string &report)
     report += " " + std::to_string(taken) + " triangles hidden;";
 }
 
+// A `ride_object` read: its .mdlx's object model (type 4) and pictures (type 7) a piece's packets (HD pictures in
+// kh2map/<its name up to the first dot>/), its .mset's row `motion` (KH2's motion id, empty rows counted) its motion,
+// its place a placement row's
+void load_ride_object(RideObject &o, std::string &report)
+{
+    std::string path;
+    const auto data = read_mod_file(o.model, path);
+    if (data.empty()) {
+        report += " ride object " + o.model + " not found;";
+        return;
+    }
+    try {
+        kh2::MapFile file;
+        file.entries = kh2::bar_entries(data.data(), data.size(), 0);
+        kh2::MapPart part;
+        part.name = "BOB"; // (an object model, posed as a piece is)
+        bool model = false, pictures = false;
+        for (std::size_t i = 0; i < file.entries.size(); ++i) {
+            const kh2::BarEntry &e = file.entries[i];
+            if (e.type == kh2::kEntryModel && e.size != 0 && !model)
+                part.model_entry = i, model = true;
+            else if (e.type == kh2::kEntryTextures && e.size != 0 && !pictures)
+                part.texture_entry = i, pictures = true;
+        }
+        if (!model || !pictures) {
+            report += " ride object " + o.model + " has no model or no pictures;";
+            return;
+        }
+        const std::string stem = o.model.substr(0, o.model.find('.', o.model.rfind('/') + 1));
+        o.piece.packets = make_packets(data, file, part, stem, report);
+        o.piece.skeleton = kh2::read_model_skeleton(data.data(), data.size(), file.entries[part.model_entry].offset);
+        o.rest = rest_pose(o.piece.skeleton);
+        if (o.motions != "-") {
+            std::string set_path;
+            const auto set = read_mod_file(o.motions, set_path);
+            std::uint32_t rows = 0, at = 0;
+            if (set.size() >= 16)
+                std::memcpy(&rows, set.data() + 4, 4);
+            if (o.motion >= 0 && static_cast<std::uint32_t>(o.motion) < rows)
+                std::memcpy(&at, set.data() + 16 + 16 * static_cast<std::size_t>(o.motion) + 8, 4);
+            if (at != 0 && at < set.size())
+                for (const kh2::BarEntry &e : kh2::bar_entries(set.data(), set.size(), at))
+                    if (e.type == kh2::kEntryMotion && e.size > 0x90) {
+                        o.piece.motions.push_back(
+                            std::make_shared<kh2::Motion>(set.data(), set.size(), e.offset + 0x90));
+                        break;
+                    }
+            if (o.piece.motions.empty())
+                report += " ride object " + o.model + ": no motion " + std::to_string(o.motion) + " in " + o.motions +
+                          " (at rest);";
+        }
+        o.player = std::make_unique<kh2::MotionPlayer>(o.piece.skeleton);
+        const Mat days{kDaysPerKh2, 0, 0, 0, 0, kDaysPerKh2, 0, 0, 0, 0, kDaysPerKh2, 0, 0, 0, 0, 1};
+        o.place = mul(days, place_of({o.at[0], -o.at[1], -o.at[2]}, kIdentity, {1.0F, 1.0F, 1.0F}));
+        report += " ride object " + o.model + ";";
+    } catch (const std::exception &x) {
+        o.piece.packets.clear();
+        report += " ride object " + o.model + " not read (" + x.what() + ");";
+    }
+}
+
+// A ride object's bones at `ticks` of the ride (its motion's time, held at its end; at rest with none)
+void pose_ride_object(RideObject &o, float ticks)
+{
+    const std::vector<kh2::Mat4> *joints = &o.rest;
+    if (!o.piece.motions.empty() && o.piece.motions[0] != nullptr) {
+        const kh2::Motion &m = *o.piece.motions[0];
+        o.player->evaluate(m, std::fmin(ticks, m.length_ticks()), kIdentity, nullptr);
+        joints = &o.player->joints();
+    }
+    o.bones.resize(std::max<std::size_t>(joints->size(), 1));
+    for (std::size_t j = 0; j < joints->size(); ++j)
+        o.bones[j] = mul(o.place, (*joints)[j]);
+    if (joints->empty())
+        o.bones[0] = o.place;
+}
+
 void load(Map &map)
 {
     map.loaded = true;
@@ -789,6 +993,8 @@ void load(Map &map)
             }
         }
         load_pieces(map, data, file, stem, report);
+        for (RideObject &o : map.ride_objects)
+            load_ride_object(o, report);
         if (map.program >= 0 && !map.groups_said)
             area_groups(map, stem + ".ard", report);
         if (file.map_color)
@@ -923,22 +1129,11 @@ unsigned past_sides(float x, float y, float w, float kx, float ky)
     return (x > kx * w ? 1u : 0u) | (x < -kx * w ? 2u : 0u) | (y > ky * w ? 4u : 0u) | (y < -ky * w ? 8u : 0u);
 }
 
-// The game draws with the Z buffer (main.c's SwapBuffers 1 each frame), where a mod's polygons past its far plane
-// all lie at one depth (g3d_geometry.c MOD_FAR) and a KH2 map reaches far past Days's: the depth (z / w) past
-// kFarStart pressed in its order between it and kFarEnd, short of the far plane (and of the skies behind it).
-constexpr float kFarStart = 0.999F, kFarEnd = 0.9998F;
+// A KH2 map reaches far past Days's far plane: the shaders give a pixel past z / w 0.999 its depth by its distance
+// while a map is drawn (shaders/g3d_polygon.hlsli polygon_depth), the skies' too, as KH2's HD build sorts them.
 // The alpha pass's triangles a little nearer than they are (8 of the Z buffer's 2^24): KH2 tests them GEQUAL (TEST
 // 0x5001d), so one on the opaque pass's surface shows; the port's effect triangles are tested less than.
 constexpr float kAlphaNearer = 1.0F / 1048576.0F;
-
-float far_pressed(float z, float w)
-{
-    const float t = w > 0.0F ? z / w - kFarStart : 0.0F;
-    if (t <= 0.0F)
-        return z;
-    constexpr float d = kFarEnd - kFarStart;
-    return (kFarStart + d * t / (t + d)) * w;
-}
 
 // The packets' triangles sent through `m` (the room's units to the clip space): the opaque pass's as the port's
 // polygons, those wholly past a side of the view counted, not made (`cull`), as a left out entry's are; the alpha
@@ -953,6 +1148,7 @@ struct Sender final {
     double ticks = 0.0;        // KH2 ticks of game time: the scrolls'
     int sky = 0;               // a sky's (KHDAYS_G3D_SKY_DISTANCE; 0 not a sky)
     std::uint64_t key = 0;     // the alpha pass's effect key (a model's)
+    float opacity = 1.0F;      // the alpha pass's corners' alpha times this (a `ride_object` fading)
     bool glow = false;         // its packets' glare drawn (the map's `glow`)
     std::uint32_t pending = 0; // left out, not yet counted (khdays_g3d_mod_skip)
 
@@ -966,8 +1162,9 @@ struct Sender final {
             khdays_g3d_mod_skip(attr, pending);
         pending = 0;
     }
-    // A triangle's corners in the clip space (`limit` the colour's most: 63 the port's polygons', 126 an effect's
-    // twice the GS's 0x80); the view's sides they all lie past
+    // A triangle's corners in the clip space (`limit` the colour's most: 126, twice the GS's 0x80, KH2's MODULATE
+    // for both passes: the HD build's TexColorScale.x 255 / 128, RSXDeviceImpl::flushContext); the view's sides
+    // they all lie past
     unsigned place(const Packet &p, const Triangle &t, float limit, KhdaysG3dClipVertex (&v)[3]) const
     {
         const float ds = static_cast<float>(std::fmod(p.scroll_s * ticks, static_cast<double>(kTexels)));
@@ -984,7 +1181,7 @@ struct Sender final {
             o.r = std::min(limit, light[0] * k.r);
             o.g = std::min(limit, light[1] * k.g);
             o.b = std::min(limit, light[2] * k.b);
-            o.a = std::min(1.0F, k.a);
+            o.a = std::min(1.0F, k.a) * opacity;
             o.s = k.s + ds;
             o.t = k.t + dt;
             if (p.specular) {
@@ -1011,15 +1208,12 @@ struct Sender final {
                                                      : 0u;
         for (const Triangle &t : p.triangles) {
             KhdaysG3dClipVertex v[3];
-            if (place(p, t, 63.0F, v) != 0) {
+            if (place(p, t, 126.0F, v) != 0) {
                 ++pending;
                 continue;
             }
-            for (KhdaysG3dClipVertex &o : v) {
+            for (KhdaysG3dClipVertex &o : v)
                 o.a = 1.0F;
-                if (sky == 0)
-                    o.z = far_pressed(o.z, o.w);
-            }
             flush_skips();
             const std::uint32_t a = (attr & ~0xc0u) | (t.two_sided ? 0xc0u : 0x80u);
             khdays_g3d_mod_glow(glow ? (t.bright ? KHDAYS_G3D_GLOW : p.glow) : 0);
@@ -1047,7 +1241,7 @@ struct Sender final {
             if (!t.two_sided && det < 0.0)
                 continue;
             for (KhdaysG3dClipVertex &o : v)
-                o.z = sky != 0 ? o.z : far_pressed(o.z, o.w) - kAlphaNearer * o.w;
+                o.z = sky != 0 ? o.z : o.z - kAlphaNearer * o.w;
             khdays_g3d_set_effect_key(key, p.first + static_cast<std::uint32_t>(i));
             khdays_g3d_effect_polygon(v, 3, p.replacement, p.gs_alpha,
                                       KHDAYS_G3D_EFFECT_WORLD | (sky != 0 ? KHDAYS_G3D_EFFECT_SKY : 0));
@@ -1333,12 +1527,21 @@ bool claims(const char *file, u32 offset)
     return map->hide || !map->failed;
 }
 
-void begin(const char *file, u32 offset)
+void begin(const char *file, u32 offset, float ride)
 {
     const auto it = maps.find(key_of(file, offset));
     drawing = it != maps.end() ? it->second.get() : nullptr;
-    if (drawing != nullptr)
+    if (drawing != nullptr) {
         drawing->closed_now = false;
+        // (a draw without the room model's animation keeps the ride where it was, said once)
+        if (ride >= 0.0F)
+            drawing->ride_now = ride;
+        else if (drawing->ride && !drawing->ride_unknown_said) {
+            drawing->ride_unknown_said = true;
+            khdays_log("kh2 map: %s drawn without its room model's animation: its ride kept as it was",
+                       drawing->file.c_str());
+        }
+    }
     if (drawing != nullptr && drawing->group < 0 && !drawing->hide)
         ++begun_undrawn;
     float vector[16];
@@ -1462,6 +1665,47 @@ void end(const KhdaysG3dMaterial &material)
     // a `group` model's group shown while the game draws that model (its settings read when it first does: a group
     // linked so must be left out of the map's `groups`), each change said in the session log
     std::uint64_t groups = map->groups;
+    // the lift's (`ride_groups`): before its ride (the room model's animation at its start, or not given yet), riding,
+    // after (at its end); its ticks the progress times the longest `ride_object` motion's length (360 with none)
+    const bool riding = map->ride && map->ride_now > 0.0F && map->ride_now < 1.0F;
+    float ride_length = 0.0F;
+    for (const RideObject &o : map->ride_objects)
+        if (!o.piece.motions.empty() && o.piece.motions[0] != nullptr)
+            ride_length = std::fmax(ride_length, o.piece.motions[0]->length_ticks());
+    if (map->ride_length > 0.0F)
+        ride_length = map->ride_length;
+    const float ride_ticks = std::fmax(0.0F, map->ride_now) * (ride_length > 0.0F ? ride_length : 360.0F);
+    std::uint64_t restarted = 0; // `ride_restart`'s groups whose tick the ride passed since the last draw
+    if (map->ride) {
+        const int state = map->ride_now <= 0.0F ? 0 : map->ride_now >= 1.0F ? 2 : 1;
+        for (const auto &[group, at] : map->ride_restarts)
+            if (state != 0 && map->ride_ticks_last < at && ride_ticks >= at)
+                restarted |= 1ULL << group;
+        map->ride_ticks_last = state == 0 ? 0.0F : ride_ticks;
+        groups = map->ride_groups[static_cast<std::size_t>(state)];
+        // riding: the last `ride_switch` the ride's ticks have reached
+        int switched = -1;
+        for (std::size_t k = 0; state == 1 && k < map->ride_switches.size(); ++k)
+            if (ride_ticks >= map->ride_switches[k].first)
+                switched = static_cast<int>(k);
+        if (switched >= 0)
+            groups = map->ride_switches[static_cast<std::size_t>(switched)].second;
+        if (state == 1 && switched != map->ride_switch_said) {
+            map->ride_switch_said = switched;
+            if (switched >= 0)
+                khdays_log("kh2 map: %s riding from %.0f: groups %llx", map->file.c_str(),
+                           static_cast<double>(map->ride_switches[static_cast<std::size_t>(switched)].first),
+                           static_cast<unsigned long long>(groups));
+        } else if (state != 1) {
+            map->ride_switch_said = -2;
+        }
+        if (state != map->ride_said) {
+            map->ride_said = state;
+            static const char *const said[3] = {"before its ride", "riding", "after its ride"};
+            khdays_log("kh2 map: %s %s: groups %llx", map->file.c_str(), said[state],
+                       static_cast<unsigned long long>(groups));
+        }
+    }
     const auto linked = group_linked.find(map->file);
     const std::array<unsigned, 64> &frames = group_frame[map->file];
     for (std::size_t g = 0; linked != group_linked.end() && g < 64; ++g) {
@@ -1481,7 +1725,8 @@ void end(const KhdaysG3dMaterial &material)
     // ryj::PAX::start_group), placed as their records say (KH2's world axes the room's as a piece's, in its
     // centimetres); a group hidden stops its own
     if (map->effects != nullptr) {
-        const std::uint64_t started = groups & ~map->effect_groups, stopped = map->effect_groups & ~groups;
+        const std::uint64_t started = (groups & ~map->effect_groups) | (restarted & groups),
+                            stopped = map->effect_groups & ~groups;
         const auto &elements = map->effects->elements();
         for (MapEffect &e : map->effect_runs)
             if (elements[e.element].group < 64 && ((stopped >> elements[e.element].group) & 1U) != 0)
@@ -1534,6 +1779,7 @@ void end(const KhdaysG3dMaterial &material)
         fog_frame = now;
     }
     khdays_g3d_mod_kh2_fog(fogged ? 1 : 0);
+    khdays_g3d_mod_kh2_map(1);
     Sender sender;
     sender.m = mul(projection, position);
     sender.view = position;
@@ -1563,11 +1809,11 @@ void end(const KhdaysG3dMaterial &material)
 
     // the skies first, placed as the background is: dk::Map::create makes each at the origin, unturned, scale 1, and
     // dk::OctDrawFile::drawSkyObject draws it by that and the scene's camera (tt13's holds ground and cards a few
-    // dozen units past its exits, not only a dome). KH2 draws a sky's opaque pass, then its alpha pass, depth-tested
-    // among themselves, then clears the Z buffer (kn::VU1Draw::flush): here each pixel's depth its distance behind
-    // everything else (KHDAYS_G3D_SKY_DISTANCE). (A second sky is tested against the first, not drawn over it as
-    // KH2's sky 1 is; tt08 has one.) Sky 0 is never fogged: dk::Sky::Sky gives a sky of type 0 DrawParam flag 2, a
-    // fixed fog of 0xff (none, kn::DrawParam::setPacket); sky 1 takes the map's
+    // dozen units past its exits, not only a dome). KH2 draws a sky's opaque pass, then its alpha pass, its depth
+    // written, before the map, which is tested against it (the HD build's Z clear clears nothing:
+    // kn::send_VU1DRAW_CLEARZBUFFER): each pixel's depth its distance (KHDAYS_G3D_SKY_DISTANCE), as the map's far
+    // pixels'. Sky 0 is never fogged: dk::Sky::Sky gives a sky of type 0 DrawParam flag 2, a fixed fog of 0xff
+    // (none, kn::DrawParam::setPacket); sky 1 takes the map's
     Sender skies = sender;
     skies.cull = false;
     skies.sky = KHDAYS_G3D_SKY_DISTANCE;
@@ -1615,6 +1861,39 @@ void end(const KhdaysG3dMaterial &material)
                 sender.send(packet);
     }
 
+    // KH2's spot (dk::Octree::calcSpotSize, dk::OctDrawFile::drawOneObject, dk::SpotBlend): outside an event, a piece
+    // flagged a spot whose origin is nearer the view than the player's feet is drawn translucent about the player, in
+    // a square 1.6 times the player's 2 metres on screen, its top a quarter of it over the head, KH2's mask over it
+    // (shaders/g3d_polygon.hlsli kh2_spot_alpha); the player's place taken into the map's by its draw's world undone
+    float player_w = 0.0F;
+    std::array<float, 4> spot_now{};
+    if (float at[3]; khdays_kh2_cutscene() == 0 && khdays_link_position(at) != 0) {
+        // the feet in the map's space, and 2 metres over them there (KH2's 200 units, calcSpotSize's)
+        const Mat back = affine_inverse(begun_world);
+        std::array<float, 3> feet{};
+        for (std::size_t r = 0; r < 3; ++r)
+            feet[r] = back[r] * at[0] + back[4 + r] * at[1] + back[8 + r] * at[2] + back[12 + r];
+        const auto clip = [&](float x, float y, float z) {
+            std::array<float, 4> c{};
+            for (std::size_t r = 0; r < 4; ++r)
+                c[r] = sender.m[r] * x + sender.m[4 + r] * y + sender.m[8 + r] * z + sender.m[12 + r];
+            return c;
+        };
+        const std::array<float, 4> f = clip(feet[0], feet[1], feet[2]);
+        const std::array<float, 4> h = clip(feet[0], feet[1] + 200.0F * kDaysPerKh2, feet[2]);
+        if (f[3] > 0.0F && h[3] > 0.0F) {
+            // the DS's pixels (the viewport the whole screen, y down)
+            const float fx = (f[0] / f[3] + 1.0F) * 128.0F, fy = (1.0F - f[1] / f[3]) * 96.0F;
+            const float hy = (1.0F - h[1] / h[3]) * 96.0F;
+            const float tall = fy - hy;
+            if (tall > 0.0F) {
+                player_w = f[3];
+                spot_now = {fx, hy + 0.4F * tall, 0.8F * tall, 0.8F * tall};
+            }
+        }
+    }
+    bool any_spotted = false;
+
     // the pieces (BOB) in their places, posed by their motions (kn::ModelObj: dk::ObjEntry), after the background
     std::vector<std::vector<Mat>> &posed_bones = map->posed_bones;
     posed_bones.resize(map->places.size());
@@ -1634,11 +1913,23 @@ void end(const KhdaysG3dMaterial &material)
         if (bones.empty())
             bones.push_back(place.place);
         const Piece &piece = map->pieces[static_cast<std::size_t>(place.piece)];
+        place.spotted = false;
         // its group's hidden: its polygons counted, not made; lit by its place's colour (row flag 2)
         if (place.group < 0 || place.group >= 64 || ((groups >> place.group) & 1U) == 0) {
             sender.skip(piece.opaque_triangles);
             continue;
         }
+        // seen through about the player (row flag 1): its origin's depth, calcObjZ's, nearer than the feet's
+        place.spotted = place.spot && player_w > 0.0F && mul(sender.m, place.place)[15] < player_w;
+        if (place.spotted && !map->spot_said) {
+            map->spot_said = true;
+            khdays_log("kh2 map: %s: placement %zu seen through about the player (KH2's spot), at %.1f %.1f, half "
+                       "%.1f DS pixels",
+                       map->file.c_str(), r, static_cast<double>(spot_now[0]), static_cast<double>(spot_now[1]),
+                       static_cast<double>(spot_now[2]));
+        }
+        any_spotted = any_spotted || place.spotted;
+        khdays_g3d_mod_kh2_spot(place.spotted ? 1 : 0);
         const std::array<float, 3> light = sender.light;
         for (std::size_t k = 0; k < 3; ++k)
             sender.light[k] = light[k] * place.light[k];
@@ -1648,6 +1939,55 @@ void end(const KhdaysG3dMaterial &material)
                 sender.send(map->posed);
             }
         sender.light = light;
+        khdays_g3d_mod_kh2_spot(0);
+    }
+    if (any_spotted) {
+        spot = spot_now;
+        spot_frame = now;
+    }
+
+    // the lift's objects (`ride_object`), while its ride runs between their `from` and `until`: each its motion's
+    // start to end over its `play` span (held before and after), faded in from its `from` and out once gone
+    for (RideObject &o : map->ride_objects) {
+        const bool on =
+            riding && !o.piece.packets.empty() && ride_ticks >= o.from && (o.until < 0.0F || ride_ticks < o.until);
+        if (on)
+            o.gone_at = -1.0;
+        else if (o.on && o.fade_out > 0.0F) {
+            o.gone_at = map->ticks;
+            o.gone_from = o.opacity;
+        }
+        if (map->ride_now <= 0.0F)
+            o.gone_at = -1.0; // (the ride back at its start)
+        o.on = on;
+        const double gone = map->ticks - o.gone_at;
+        o.opacity = on ? (o.fade > 0.0F ? std::fmin(1.0F, (ride_ticks - o.from) / o.fade) : 1.0F)
+                    : o.gone_at >= 0.0 && gone < o.fade_out
+                        ? o.gone_from * static_cast<float>(1.0 - gone / static_cast<double>(o.fade_out))
+                        : 0.0F;
+    }
+    for (RideObject &o : map->ride_objects) {
+        if (o.opacity <= 0.0F)
+            continue;
+        const float p0 = o.play_from >= 0.0F ? o.play_from : o.from;
+        const float p1 = o.play_until >= 0.0F ? o.play_until
+                         : o.until >= 0.0F    ? o.until
+                                              : (map->ride_length > 0.0F ? map->ride_length : ride_length);
+        const float length =
+            !o.piece.motions.empty() && o.piece.motions[0] != nullptr ? o.piece.motions[0]->length_ticks() : 0.0F;
+        pose_ride_object(o,
+                         p1 > p0 ? length * std::fmin(1.0F, std::fmax(0.0F, (ride_ticks - p0) / (p1 - p0))) : length);
+        const std::uint32_t attr = sender.attr;
+        if (o.opacity < 1.0F) {
+            const auto alpha = static_cast<std::uint32_t>(std::fmax(1.0F, std::round(31.0F * o.opacity)));
+            sender.attr = (attr & ~(31u << 16)) | (alpha << 16);
+        }
+        for (const Packet &p : o.piece.packets)
+            if (!p.alpha && (o.hide_part < 0 || p.part != o.hide_part)) {
+                pose_packet(p, o.bones, false, map->posed);
+                sender.send(map->posed);
+            }
+        sender.attr = attr;
     }
     sender.flush_skips();
 
@@ -1663,13 +2003,30 @@ void end(const KhdaysG3dMaterial &material)
         for (std::size_t k = 0; k < 3; ++k)
             sender.light[k] = light[k] * place.light[k];
         sender.key = key + 2 * (map->skies.size() + 1 + r);
+        khdays_g3d_mod_kh2_spot(place.spotted ? 1 : 0);
         for (const Packet &p : map->pieces[static_cast<std::size_t>(place.piece)].packets)
             if (p.alpha) {
                 pose_packet(p, posed_bones[r], place.mirrored, map->posed);
                 sender.send_alpha(map->posed);
             }
+        khdays_g3d_mod_kh2_spot(0);
         sender.light = light;
     }
+    for (std::size_t k = 0; k < map->ride_objects.size(); ++k) {
+        const RideObject &o = map->ride_objects[k];
+        if (o.opacity <= 0.0F)
+            continue;
+        sender.key = key + 2 * (map->skies.size() + 1 + map->places.size() + k);
+        sender.opacity = o.opacity;
+        for (const Packet &p : o.piece.packets)
+            if (p.alpha && (o.hide_part < 0 || p.part != o.hide_part)) {
+                pose_packet(p, o.bones, false, map->posed);
+                sender.send_alpha(map->posed);
+            }
+        sender.opacity = 1.0F;
+    }
+
+    khdays_g3d_mod_kh2_map(0); // (its effects are KH2 effects, tested as theirs)
 
     // the map's effects, run for the game's frames on the room's camera (the KH2 effects' own: kh2_fx_play.h)
     if (map->effects != nullptr && !map->effect_runs.empty()) {
@@ -1689,6 +2046,7 @@ void end(const KhdaysG3dMaterial &material)
                                map->effect_runs.end());
     }
     khdays_g3d_mod_kh2_fog(0);
+    khdays_g3d_mod_kh2_map(0);
 }
 
 std::vector<std::string> kept_shapes(const char *file, u32 offset)
@@ -1731,6 +2089,15 @@ extern "C" int khdays_kh2_map_glow(void)
 {
     using namespace khdays::kh2_map;
     return lit_map != nullptr && lit_map->glow && map_frame != 0 && khdays_link_frame() - map_frame <= 1U ? 1 : 0;
+}
+
+extern "C" int khdays_kh2_map_spot(float out[4])
+{
+    using namespace khdays::kh2_map;
+    if (spot_frame == 0 || khdays_link_frame() - spot_frame > 1U)
+        return 0;
+    std::copy(spot.begin(), spot.end(), out);
+    return 1;
 }
 
 extern "C" int khdays_kh2_map_fog(float out[8])

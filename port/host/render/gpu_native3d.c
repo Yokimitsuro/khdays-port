@@ -27,11 +27,14 @@ typedef struct Params {
     float to_clip[4];
     uint32_t toon[16];
     float kh2_fog[8];
+    uint32_t kh2_far, unused_far[3];
+    float kh2_spot[4];
 } Params;
 
-/* A polygon pipeline's key: its depth test (DEPTH_EQUAL: the DS's "equal", less or equal 0x200 nearer),
- * whether it writes the depth, its stencil rules, whether the DS blends. */
-enum { DEPTH_LESS, DEPTH_EQUAL, DEPTH_ALWAYS };
+/* A polygon pipeline's key: its depth test (DEPTH_EQUAL: the DS's "equal", less or equal 0x200 nearer, its depth the
+ * shader's; DEPTH_LEQUAL: less or equal, a KH2 map's, KHDAYS_G3D_KH2_MAP), whether it writes the depth, its stencil
+ * rules, whether the DS blends. */
+enum { DEPTH_LESS, DEPTH_EQUAL, DEPTH_ALWAYS, DEPTH_LEQUAL };
 enum {
     STENCIL_OPAQUE,     /* the polygon ID, not translucent */
     STENCIL_SAME_ID,    /* translucent: not over a translucent pixel of the same ID, which it becomes */
@@ -342,7 +345,7 @@ static SDL_GPUGraphicsPipeline *polygon_pipeline(int key)
 {
     static const SDL_GPUCompareOp depth_ops[4] = {SDL_GPU_COMPAREOP_LESS, SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
                                                   SDL_GPU_COMPAREOP_ALWAYS,
-                                                  SDL_GPU_COMPAREOP_ALWAYS}; /* the key's 2 bits */
+                                                  SDL_GPU_COMPAREOP_LESS_OR_EQUAL}; /* the key's 2 bits */
     if (pipelines[key] == NULL) {
         const int compare = key & 3, write = (key >> 2) & 1, rules = (key >> 3) & 7, blending = (key >> 6) & 1;
         const int out = (key >> 7) & (OUTPUTS - 1), z = (key >> 11) & 1, effect = key >> 12;
@@ -731,6 +734,27 @@ static int add_to_run(const KhdaysG3dList *list, int index, int opaque_key, uint
     return 1;
 }
 
+/* A KH2 map is drawn (khdays_native3d_prepare's frame): a pixel past z / w 0.999 takes its depth by its distance in
+ * the shader (g3d_polygon.hlsli polygon_depth), so such a polygon's depth is the shader's, not the rasterizer's. */
+static uint32_t far_depth;
+
+/* Polygon `p` may have pixels past z / w 0.999 whose depth the shader gives by their distance (far_depth): not the
+ * screen layer's (the HUD's, a marker's, an orthographic one's), a corner past it. */
+static int far_pixels(const KhdaysG3dList *list, const KhdaysG3dPolygon *p)
+{
+    /* (a mod's sky keeps its layer's depth, behind all: bits 8-15 its layer, not the orthographic bit) */
+    if (!far_depth || (p->flags & KHDAYS_G3D_SKY) ||
+        (p->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_MARKER | KHDAYS_G3D_ORTHOGRAPHIC))) {
+        return 0;
+    }
+    for (int k = 0; k < p->count; ++k) {
+        if (list->verts[p->first + k].z > 0.999f) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The draws of the first `count` polygons, by gpu3d.c plot's rules: which pixels a polygon may make
  * translucent (texture formats with alpha, its own alpha, a mod's vertex alpha, a replacement), its depth
  * test and writes, its stencil rules. */
@@ -755,8 +779,14 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         const int marker = (p->flags & KHDAYS_G3D_MARKER) != 0;
         /* a sky at its distance (KHDAYS_G3D_SKY_DISTANCE): less or equal, its depth the shader's, as "equal" */
         const int far_sky = KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);
-        const int depth_test = marker ? DEPTH_ALWAYS : (attr & 0x4000u) || far_sky ? DEPTH_EQUAL : DEPTH_LESS;
-        const int z = zbuffer && depth_test != DEPTH_EQUAL;
+        const int kh2_map = KHDAYS_G3D_IS_KH2_MAP(p->flags);
+        const int depth_test = marker                        ? DEPTH_ALWAYS
+                               : (attr & 0x4000u) || far_sky ? DEPTH_EQUAL
+                               : kh2_map                     ? DEPTH_LEQUAL
+                                                             : DEPTH_LESS;
+        /* the rasterizer's depth (native3d_z.hlsl) only where it is the shader's: not "equal", not past 0.999 */
+        const int far = p->count >= 3 && p->first >= 0 && p->first <= list->nverts - p->count && far_pixels(list, p);
+        const int z = zbuffer && depth_test != DEPTH_EQUAL && !far;
         /* an opaque pixel writes the depth, a translucent one when the polygon says */
         const int write_opaque = !marker, write_translucent = !marker && (attr & 0x800u) != 0;
         /* the opaque polygon's ID only matters to shadows (not on their own ID): without them all one */
@@ -780,16 +810,17 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         if (p->flags & KHDAYS_G3D_EFFECT) { /* a KH2 effect's: its own blend and depth rules, as sent */
             const int effect_depth = (p->flags & KHDAYS_G3D_EFFECT_NO_DEPTH_TEST) ? DEPTH_ALWAYS
                                      : far_sky                                    ? DEPTH_EQUAL
+                                     : kh2_map                                    ? DEPTH_LEQUAL
                                                                                   : DEPTH_LESS;
             const int effect_write = (p->flags & KHDAYS_G3D_EFFECT_DEPTH_WRITE) != 0;
             if (run_count > 0 && !flush_run(list)) {
                 return 0;
             }
-            if (!add_polygon(
-                    p, i, PIXELS_ALL,
-                    EFFECT_KEY(KEY(effect_depth, effect_write, STENCIL_EFFECT, blending, out, zbuffer && !far_sky),
-                               effect_blend(p)),
-                    0, 0)) {
+            if (!add_polygon(p, i, PIXELS_ALL,
+                             EFFECT_KEY(KEY(effect_depth, effect_write, STENCIL_EFFECT, blending, out,
+                                            zbuffer && !far_sky && !far),
+                                        effect_blend(p)),
+                             0, 0)) {
                 return 0;
             }
             continue;
@@ -858,6 +889,7 @@ int khdays_native3d_prepare(const KhdaysG3dList *list, int count, int32_t hidden
     /* raster3d.hlsl drawing after reads the opaque polygons' IDs too: its shadows fall on their receiver's */
     outputs |= (frame->disp3dcnt & 0x20u) || count < list->npolys ? OUT_IDS : 0;
     outputs |= (outputs & (OUT_FOG | OUT_IDS)) || count < list->npolys ? OUT_DEPTH : 0;
+    far_depth = frame->kh2_far;
     if (!build(list, count, hidden, frame->disp3dcnt, outputs)) {
         return SDL_SetError("out of memory for the native 3D's draws");
     }
@@ -934,6 +966,8 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
     pr.to_clip[3] = 1.0f;
     memcpy(pr.toon, frame->toon, sizeof(pr.toon));
     memcpy(pr.kh2_fog, frame->kh2_fog, sizeof(pr.kh2_fog));
+    pr.kh2_far = frame->kh2_far;
+    memcpy(pr.kh2_spot, frame->kh2_spot, sizeof(pr.kh2_spot));
     {
         /* the rear plane: the clear colour, depth and polygon ID as the targets' clear values (the clear image
          * drawn instead) */

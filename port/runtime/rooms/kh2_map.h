@@ -19,8 +19,9 @@ namespace khdays::kh2_map {
 // map's (or, with `hide`, nothing). A model's settings that cannot be read are said once in the session log.
 bool claims(const char *file, u32 offset);
 
-// The claimed draw begins: its matrices kept (the room's place, the camera, the projection).
-void begin(const char *file, u32 offset);
+// The claimed draw begins: its matrices kept (the room's place, the camera, the projection). `ride`: how far the room
+// model's own joint animation has played (0 to 1; -1 none), the settings' `ride_groups` and `ride_object` lines' clock.
+void begin(const char *file, u32 offset, float ride = -1.0F);
 
 // A shape of the claimed draw, `material` the game's as it set it for that shape (and its texture matrix now): a
 // `group` model's state read (closed or not).

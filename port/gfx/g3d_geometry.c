@@ -135,6 +135,8 @@ static struct {
     uint32_t effect_index;
     uint32_t mod_flash; /* mod polygons sent are in a flash (khdays_g3d_mod_flash), 0 none */
     int mod_kh2_fog;    /* mod polygons sent are fogged as KH2 fogs (khdays_g3d_mod_kh2_fog) */
+    int mod_kh2_map;    /* mod polygons sent are a KH2 map's (khdays_g3d_mod_kh2_map) */
+    int mod_kh2_spot;   /* and a piece of it seen through about the player (khdays_g3d_mod_kh2_spot) */
     int32_t mod_glow;   /* mod polygons sent glow (khdays_g3d_mod_glow) */
     uintptr_t draw;     /* the model draw the polygons come from (khdays_g3d_draw_begin) */
     uint32_t occurrence, draw_ordinal;
@@ -1114,7 +1116,9 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
             o->b = a[i].b;
             o->s = a[i].s;
             o->t = a[i].t;
-            if (in->flags & KHDAYS_G3D_EFFECT_SCREEN) {
+            /* (an effect's alone: a mod's sky has its layer in these bits) */
+            if ((in->flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_SCREEN)) ==
+                (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_SCREEN)) {
                 /* the screen's place it shows, through the viewport as its corners: the DS's pixel, in 16ths */
                 o->s = ((a[i].s / 16384.0f) * vw + x1) * 16.0f;
                 o->t = (192.0f - ((1.0f - a[i].t / 16384.0f) * vh + y1)) * 16.0f;
@@ -1162,9 +1166,15 @@ static void mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint
                  (sky > 0 ? KHDAYS_G3D_SKY | (((sky < 255 ? sky : 255) & 0xff) << 8) : 0) |
                  ((flags & KHDAYS_G3D_EFFECT) ? 0 : g.mod_glow) |
                  (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) |
-                 (sky == 0 && orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0);
+                 (sky == 0 && orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0) |
+                 (sky == 0 && g.mod_kh2_map ? KHDAYS_G3D_KH2_MAP : 0) |
+                 (sky == 0 && g.mod_kh2_spot ? KHDAYS_G3D_KH2_SPOT : 0);
     what.replacement = replacement;
     what.translucent = translucent_ || translucent(attr, 0);
+    if (sky == 0 && g.mod_kh2_spot && !(flags & KHDAYS_G3D_EFFECT)) {
+        what.attr |= 0x800u; /* its translucent pixels write their depth */
+        what.translucent = 1;
+    }
     KhdaysG3dPreInfo spare;
     finish_mod_polygon(building, v, n, &what, record_pre(v, n, &what, &spare), 1);
 }
@@ -1176,11 +1186,13 @@ void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, 
     const int flags = g.mod_flash != 0 ? KHDAYS_G3D_MOD_FLASH : 0;
     if (g.tinted && !g.hud && !orthographic() && n >= 3 && n <= 4) {
         KhdaysG3dClipVertex t[4];
+        /* a KH2 map's vertex colour reaches twice the full one (KHDAYS_G3D_KH2_MAP: KH2's MODULATE) */
+        const float most = g.mod_kh2_map ? 126.0f : 63.0f;
         for (int i = 0; i < n; ++i) {
             t[i] = v[i];
-            t[i].r = t[i].r * g.tint[0] > 63.0f ? 63.0f : t[i].r * g.tint[0];
-            t[i].g = t[i].g * g.tint[1] > 63.0f ? 63.0f : t[i].g * g.tint[1];
-            t[i].b = t[i].b * g.tint[2] > 63.0f ? 63.0f : t[i].b * g.tint[2];
+            t[i].r = t[i].r * g.tint[0] > most ? most : t[i].r * g.tint[0];
+            t[i].g = t[i].g * g.tint[1] > most ? most : t[i].g * g.tint[1];
+            t[i].b = t[i].b * g.tint[2] > most ? most : t[i].b * g.tint[2];
         }
         mod_polygon(t, n, attr, tex, g.mod_flash, replacement, translucent_, sky, flags);
         return;
@@ -1196,6 +1208,16 @@ void khdays_g3d_mod_glow(int32_t flags)
 void khdays_g3d_mod_kh2_fog(int on)
 {
     g.mod_kh2_fog = on != 0;
+}
+
+void khdays_g3d_mod_kh2_map(int on)
+{
+    g.mod_kh2_map = on != 0;
+}
+
+void khdays_g3d_mod_kh2_spot(int on)
+{
+    g.mod_kh2_spot = on != 0;
 }
 
 void khdays_g3d_mod_flash(uint32_t flash)
@@ -1303,6 +1325,12 @@ static int compare_translucent(const void *a, const void *b)
     return pa->first < pb->first ? -1 : pa->first > pb->first; /* as submitted */
 }
 
+/* A KH2 sky's alpha pass triangle (KHDAYS_G3D_EFFECT with KHDAYS_G3D_SKY_DISTANCE: kh2_map.cpp's skies) */
+static int sky_effect(const Polygon *p)
+{
+    return (p->flags & KHDAYS_G3D_EFFECT) && KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);
+}
+
 /* Clip volumes, opaque, then translucent (Y-sorted unless manual), then selection markers in submission order.
  * Markers remain inside BG0's 3D layer. Vertices stay where they are. */
 static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_capacity, int report)
@@ -1328,9 +1356,13 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
         if (l->polys[i].flags & KHDAYS_G3D_CLIP)
             order[n++] = l->polys[i];
     }
+    /* a KH2 sky's alpha pass in its place, after its opaque pass and before the map: KH2 draws a sky's two passes
+     * before the scene, the alpha one writing no depth (kn::VU1Draw::flush, flush_Alpha's ZMSK), so the map and its
+     * pieces cover its clouds wherever they lie before the sky's opaque depth */
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
-        if (!l->polys[i].translucent &&
-            !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_CLIP)))
+        if ((!l->polys[i].translucent &&
+             !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_CLIP))) ||
+            sky_effect(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
@@ -1339,7 +1371,8 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
     }
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* the world's own KH2 effects (a map's alpha pass) */
         if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
-            (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD))
+                (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD) &&
+            !sky_effect(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     first_translucent = n;

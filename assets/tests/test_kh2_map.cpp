@@ -233,8 +233,8 @@ Bytes map_model() {
     w.set_u32(chains + 4, 1);
     w.set_u32(chains + 16, static_cast<std::uint32_t>(second - h));
     w.set_u32(chains + 20, 0);
-    w.b[chains + 16 + 10] = 1;                // transparent
-    w.b[chains + 16 + 12] = 0x02 | (1 << 2);  // scroll, UVSC 1
+    w.b[chains + 16 + 10] = 1;             // transparent
+    w.b[chains + 16 + 12] = (1 + 1) << 1;  // scroll: UVSC 1, its index + 1 in bits 1-5
     return w.b;
 }
 
@@ -684,6 +684,16 @@ void test_map() {
     expect(near(v1[2].uv[0], -0.5F) && near(v1[2].position[1], 50.0F) && v1[2].color[2] == 0x30, "fourth vertex");
     const auto& c1 = background.groups[1];
     expect(c1.texture == 0 && c1.transparent && c1.scroll_index() == 1 && c1.triangles.size() == 1, "chain 1");
+    {
+        // bits 1-5 the UVSC index + 1, whatever bit 1 alone says (eh02's 0x51: 7; its sky's 0x1a: 12; 0x41: none)
+        kh2::Group g;
+        g.uv_option = 0x51;
+        expect(g.scroll_index() == 7, "scroll option 0x51");
+        g.uv_option = 0x1a;
+        expect(g.scroll_index() == 12, "scroll option 0x1a");
+        g.uv_option = 0x41;
+        expect(!g.scroll_index(), "scroll option 0x41: none");
+    }
     expect(near(c1.triangles[0].corners[0].position[0], 4.0F) && near(c1.triangles[0].corners[1].position[0], 1.0F),
            "turned triangle (0x30)");
 

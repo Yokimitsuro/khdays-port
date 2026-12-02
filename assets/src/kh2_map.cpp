@@ -505,11 +505,14 @@ std::array<float, 2> region_uv(const GsTexture& t, float u, float v) {
     return {u, v};
 }
 
+// Bits 1-5 of the row's +0xc: the UVSC index + 1, 0 none (kn::ModelBG::drawCommon, PS3 0x11ef40: `(word >> 1) &
+// 0x1f`, then AnimationWork::find(ANM_UVSCROLL, that - 1)). eh02's sky's 0x1a, 0x1c, 0x5e: 12, 13, 14, its table's.
 std::optional<int> Group::scroll_index() const {
-    if ((uv_option & 2U) == 0) {
+    const int number = (uv_option >> 1U) & 31U;
+    if (number == 0) {
         return std::nullopt;
     }
-    return (uv_option >> 2U) & 15U;
+    return number - 1;
 }
 
 // A texture entry that holds several containers (u32 0xFFFFFFFF, u32 their count, then each one's offset from the

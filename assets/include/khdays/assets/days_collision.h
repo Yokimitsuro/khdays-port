@@ -37,15 +37,17 @@ struct RoomNode {
 };
 
 // A named record: what faces name (surface tags `nohit` ..., gates `gate%02d`,
-// switchable walls `col_wall%02d` ...): its name (8 characters), a word not
-// read, its tags (the game writes them at load for the surface tags' names),
-// a pointer (0 on disk).
+// switchable walls `col_wall%02d` ...): its name, up to 12 characters (the game's
+// FindEntryByExactName compares 12: its first 8 here, its last 4 `kept`'s bytes,
+// low first), its tags (the game writes them at load for the surface tags'
+// names), a pointer (0 on disk).
 struct NamedRecord {
     std::array<char, 8> name{};
     std::uint32_t kept = 0;
     std::array<std::uint8_t, 4> tags{};
     std::uint32_t pointer = 0;
     std::string text() const;
+    void set_text(const std::string& text);  // (its first 12 characters)
 };
 
 // The surface tags' names, in the order of the game's table (`data_ov002_0207e640`: tags 2 to 8).

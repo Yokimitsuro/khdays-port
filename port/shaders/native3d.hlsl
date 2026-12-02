@@ -126,7 +126,7 @@ Targets ps_main(Corner i)
     const Polygon p = polygon_at(i.polygon & 0x3fffffffu);
     const uint pixels = i.polygon >> 30;
     const uint mode = (p.attr >> 4) & 3u, id = (p.attr >> 24) & 63u;
-    const uint depth = sky_at_distance(p) ? sky_depth(i.w) : depth_of(i.z, i.w, (swap_params >> 1) & 1u);
+    const uint depth = polygon_depth(p, i.z, i.w, (swap_params >> 1) & 1u);
     const bool edges = (disp3dcnt & 0x20u) != 0u || ((p.attr >> 16) & 31u) == 0u;
     const uint edge = edges ? edge_at(p, i.position.xy) : 0u;
     Targets o = (Targets)0;
@@ -138,9 +138,10 @@ Targets ps_main(Corner i)
 #endif
         o.depth24 = (float)depth;
         if (((uint)p.flags & G3D_EFFECT_DEPTH_ONLY) == 0u) {
-            const float4 c = ((uint)p.flags & G3D_EFFECT_SCREEN) != 0u
-                                 ? screen_color(i.shade.xyz, i.shade.w, st.x, st.y)
-                                 : effect_color(p, i.shade.xyz, i.shade.w, st.x, st.y, i.texels);
+            float4 c = ((uint)p.flags & G3D_EFFECT_SCREEN) != 0u
+                           ? screen_color(i.shade.xyz, i.shade.w, st.x, st.y)
+                           : effect_color(p, i.shade.xyz, i.shade.w, st.x, st.y, i.texels);
+            c.a *= kh2_spot_alpha(p, i.position.xy);
             if (c.a <= 0.0f) {
                 discard; // ATST GREATER, AREF 0
             }
@@ -161,7 +162,8 @@ Targets ps_main(Corner i)
         return o; // a shadow mask: only its depth test counts (it writes no target)
     }
     {
-        const int4 c = polygon_color(p, alpha, i.shade.xyz, st.x, st.y, footprint, i.art != 0u, i.texels);
+        int4 c = polygon_color(p, alpha, i.shade.xyz, st.x, st.y, footprint, i.art != 0u, i.texels);
+        c.w = (int)round((float)c.w * kh2_spot_alpha(p, i.position.xy)); // (KH2's spot: translucent about the player)
         const bool opaque = c.w == 31 && mode != 3u;
         const float3 rgb = kh2_fogged(p, (float3)c.xyz / (fine != 0u ? 255.0f : 63.0f), i.w);
         // the DS's blend: (colour (a + 1) + what was there (31 - a)) / 32; an opaque pixel replaces

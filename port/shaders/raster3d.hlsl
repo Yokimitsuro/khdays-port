@@ -46,10 +46,12 @@ cbuffer Params : register(b0, space2) {
     uint nverts;
     uint entries;
     uint resume;      // 1: start from what the targets hold (resumed), not the rear plane
-    uint unused0, unused1, unused2;
+    uint kh2_far;     // 1: a KH2 map drawn, its far depth by distance (g3d_polygon.hlsli polygon_depth)
+    uint unused1, unused2;
     uint4 toon[4];    // TOON_TABLE, two entries per uint
     float4 kh2_fog0;  // KH2's fog (frame_package.h kh2_fog): on, near, far, min
     float4 kh2_fog1;  // its max, its colour
+    float4 kh2_spot;  // KH2's spot (frame_package.h kh2_spot): its middle, its half width and height, DS pixels
 };
 
 #include "g3d_vram.hlsli"
@@ -174,22 +176,27 @@ void plot_sequence(Polygon p, inout Pixel px, Attrs at, uint depth) {
     px.over2d=((uint)p.flags>>3)&1u;
 }
 
+// The target pixel plot() draws (its middle), for KH2's spot (g3d_polygon.hlsli kh2_spot_alpha)
+static float2 plot_at;
+
 // One pixel of a KH2 effect's polygon: its depth test and writes, its colour blended as its GS byte says.
 void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
 {
     const uint flags = (uint)p.flags;
-    if ((flags & G3D_EFFECT_NO_DEPTH_TEST) == 0u && (sky_at_distance(p) ? depth > px.depth : depth >= px.depth)) {
-        return; // nearer only (ZTST GREATER); a sky at its distance as near (GEQUAL)
+    if ((flags & G3D_EFFECT_NO_DEPTH_TEST) == 0u &&
+        (kh2_map_polygon(p) ? depth > px.depth : depth >= px.depth)) {
+        return; // nearer only (ZTST GREATER); a sky at its distance or a map's alpha pass as near (GEQUAL)
     }
     if ((flags & G3D_EFFECT_DEPTH_ONLY) == 0u) {
         const float w = 1.0f / at.iw;
         const bool textured = ((p.tex >> 26) & 7u) != 0u && p.replacement >= 0;
         const int4 texels = textured ? polygon_texels(p) : int4(0, 0, 0, 0); // read as the GS does (effect_texel)
-        const float4 c =
+        float4 c =
             (flags & G3D_EFFECT_SCREEN) != 0u
                 ? screen_color(float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f)
                 : effect_color(p, float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f,
                                texels);
+        c.a *= kh2_spot_alpha(p, plot_at);
         if (c.a <= 0.0f) {
             return; // ATST GREATER, AREF 0
         }
@@ -211,7 +218,7 @@ void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
 void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
 {
     precise float w = 1.0f / at.iw;
-    const uint depth = sky_at_distance(p) ? sky_depth(w) : depth_of(at.z, w, wbuffer);
+    const uint depth = polygon_depth(p, at.z, w, wbuffer);
     const bool marker=((uint)p.flags&0x40u)!=0u;
     if (((uint)p.flags & G3D_EFFECT) != 0u) {
         plot_effect(p, px, at, depth);
@@ -278,8 +285,8 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
     } else if ((p.attr & 0x4000u) != 0u) {
         const int diff = (int)depth - (int)px.depth;
         pass = diff >= -0x200 && diff <= 0x200;
-    } else if (sky_at_distance(p)) {
-        pass = depth <= px.depth; // KH2's sky: GEQUAL
+    } else if (kh2_map_polygon(p)) {
+        pass = depth <= px.depth; // KH2's sky and map: GEQUAL
     } else {
         pass = depth < px.depth;
     }
@@ -311,7 +318,7 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         r = c.x;
         gg = c.y;
         b = c.z;
-        a = c.w;
+        a = (int)round((float)c.w * kh2_spot_alpha(p, plot_at)); // (KH2's spot: translucent about the player)
     }
     if (kh2_fog_applies(p)) {
         const float cmax = fine != 0u ? 255.0f : 63.0f;
@@ -553,13 +560,13 @@ void cs_main(uint3 id : SV_DispatchThreadID)
         if (cover(p, x, y, at, edge, ((uint)p.flags & G3D_CLIP) != 0u ? 1.0f : 0.0f)) {
             if (((uint)p.flags & G3D_CLIP) != 0u) {
                 if (((uint)p.flags & 1u) == 0u) {
-                    clip_near = min(clip_near, depth_of(at.z, 1.0f / at.iw, wbuffer));
+                    clip_near = min(clip_near, polygon_depth(p, at.z, 1.0f / at.iw, wbuffer));
                     ++clips;
                 }
                 continue;
             }
             const bool unclipped = ((uint)p.flags & G3D_UNCLIPPED) != 0u;
-            if (clips >= 2u && !unclipped && depth_of(at.z, 1.0f / at.iw, wbuffer) > clip_near) {
+            if (clips >= 2u && !unclipped && polygon_depth(p, at.z, 1.0f / at.iw, wbuffer) > clip_near) {
                 continue; // inside a clip volume or behind it (its far wall, the coat's inside, covers it)
             }
             if (((uint)p.flags&0x40u)!=0u && !marker_started) {
@@ -569,6 +576,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
             {
                 const uint was_depth = px.depth;
                 const int3 was = int3(px.r, px.g, px.b);
+                plot_at = float2((float)x + 0.5f, (float)y + 0.5f);
                 plot(p, px, at, edge, wbuffer);
                 surface = surface || px.depth != was_depth;
                 if (((uint)p.flags & G3D_CLIP_OWNER) != 0u &&

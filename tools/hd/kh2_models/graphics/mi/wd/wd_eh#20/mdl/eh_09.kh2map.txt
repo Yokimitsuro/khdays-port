@@ -1,0 +1,7 @@
+# The World That Never Was's room 8 (mi/wd/wd_eh: its room model #20 eh_09; collision #19) drawn as KINGDOM HEARTS
+# II's own eh09 (docs/KH2_MAPS.md) in eh_09's place, placed by the collision settings' map_frame.
+map kh2map/eh09.map
+# All four of eh09.ard's map programs set 1: the whole map is group 0.
+groups 1
+# eh09 glows: its area's arif record (03system.bin, world 18 area 9) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

@@ -961,8 +961,8 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
             names.insert(byt->second.begin(), byt->second.end());
         tri.names.assign(names.begin(), names.end());
         for (const auto& name : tri.names) {
-            if (name.empty() || name.size() > 8)
-                return fail("the name \"" + name + "\" is not 1-8 characters");
+            if (name.empty() || name.size() > 12)
+                return fail("the name \"" + name + "\" is not 1-12 characters");
         }
         tris.push_back(std::move(tri));
     }
@@ -1031,13 +1031,18 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
     c.header = original.header;
     c.records18 = original.records18;
     c.named = original.named;
+    // its whole name's (up to 12); a name of 8 also the first whose 8 are those, as names were read before the 12
     auto record_of = [&](const std::string& name) -> int {
         for (std::size_t k = 0; k < c.named.size(); ++k) {
             if (c.named[k].text() == name)
                 return static_cast<int>(k);
         }
+        for (std::size_t k = 0; name.size() == 8 && k < c.named.size(); ++k) {
+            if (std::string(c.named[k].name.data(), c.named[k].name.size()) == name)
+                return static_cast<int>(k);
+        }
         NamedRecord n;
-        std::memcpy(n.name.data(), name.data(), std::min<std::size_t>(name.size(), 8));
+        n.set_text(name);
         c.named.push_back(n);
         return static_cast<int>(c.named.size() - 1);
     };

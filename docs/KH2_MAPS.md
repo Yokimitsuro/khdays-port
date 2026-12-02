@@ -106,6 +106,116 @@ a coarser polygon than tt23's, has its corners on tt23's. Groups 3 and 5 are the
 first program, BgFlag 0x2d (groups 0, 2, 3, 5), shows the pod closed and is kept (the maintainer's choice: the closed
 pod alone). tt23 does not glow (world 2 area 23, flags 0x0).
 
+The World That Never Was's room 0 (`wd_eh#3` `eh_00`, collision `#2`), the round room, is used only by cutscenes. It
+is drawn as eh00 (`kh2_fifth`; its area file is not read, so `AREALESS`) over Days's own collision. Days built `eh_00`
+from eh00 at 0.84 times its size, unturned and centred: its wall rings at y -8.4, -19.23 and -25.2 are eh00's at -10,
+-22.9 and -30 (1.1905 each), its dais 3.01 high is eh00's 3.56, and its 13 chair shadows lie on eh00's at the same
+angles, 6.93 from the centre against 8.26. That scale alone did not lay the map on the room in game: it also needs
+turning 180 degrees about x, `map_frame 0.84 0.84 0.84 0 180 0 0 0 0` (the maintainer's, seen in game; the fit
+compared the room model's own corners, which the game evidently draws so turned: not checked in the decomp). eh00's 13 chairs (264 triangles each, all
+in group 0 with the room) are left out by a `hide_faces` box each, which together take out their 3,432 triangles and
+no others: Days's cutscenes bring their own chairs as event models, standing at the collision's markers `chair01` to
+`chair13`, each inside one of those boxes. The chairs' shadows stay, as in Days's room. eh00 does not glow (world 18
+area 0, flags 0x2).
+
+The World That Never Was's room 16 (`wd_eh#36` `eh_18`, collision `#35`) is also used only by cutscenes. It is drawn
+as eh18 (`kh2_fifth`; its area file is not read, so `AREALESS`) over Days's own collision. From above, Days's room is
+eh18's centre platform and stairs, unturned and in place, at 0.95 times its size: at `room_frame 1.05 0 0 0 0` its
+upright faces and collision walls lie on eh18's a median 0.087 units apart, 87% within 0.25. The platform's rim is 7.1
+against eh18's 7.45, and the stairs drop to -3.96 at z 14.84 against eh18's -4.2 at z 15.6. Only group 0 is drawn
+(`groups 1`). Days's room has none of the rest: group 1 is the great door floating at z -33, group 2 the see-through
+way out to it, and groups 10 and 12 are the map's two pieces (BOB 0 and 1), the heart moon's cards far off at -z, each
+with a shell spiralling round the room. eh18 glows (world 18 area 18, flags 0x10).
+
+The World That Never Was's room 17 (`wd_eh#38` `eh_3x`, collision `#37`, one flat ground) is used only by cutscenes.
+It is the top of the spire of eh03's central tower, drawn as eh03 (room 1's map) over Days's own collision. From above
+and from the side, Days's spire, octagonal deck and spikes lie on eh03 group 2's, unturned, at 1.11 times their size:
+the deck's rim 5.75 against 5.16, the spikes 7.39 against 6.68, the spire 9.53 high against 8.56. Days's floor is the
+deck at y 64.15, about the tower's axis (0, -44.72), so `room_frame 0.9 0 0 64.15 -44.72`. Its groups are room 1's
+(the first program, `3fffff00403`), with group 2 in place of group 1 (the maintainer's choice): both are the spire,
+group 2 in detail (2,440 triangles, the one `eh_3x` was built from) and group 1 in 150. Every program of eh03.ard
+shows group 1 and none shows group 2. eh03 glows.
+
+The World That Never Was's room 7 (`wd_eh#18` `eh_02`, collision `#17`) is drawn as eh02 (`kh2_fifth`'s
+`map/eh02.map`; its area file is in `kh2_fourth`, so `AREALESS`) and collides as it. Days built the room from eh02
+itself (its materials `eh_02_*`), at 1.005 times eh02's size and not turned: from above, Days's collision walls lie
+on eh02's upright faces a median 0.050 units apart, 92% within 0.25, by `fit 0.995 0 13.158 0 26.42` (`map_frame` its
+inverse, the map in the room's frame while KH2 scaled maps are off). Both floors are at y 0. The area's map
+programs set BgFlag 0x1ffff00401, 0x1ffff00801 or 0x1ffff01001: group 0 the streets, 20 to 36 the buildings and one
+of 10, 11 or 12, pieces high over the streets (y 120 to 220); the first program's is kept, for drawing and collision
+(eh02's ID_ is all group 0). Days's exits, `gate17` (the west street) and `gate18` (the south stairs), land 2.2 units
+before eh02's own end walls, so they are kept as Days has them. Days's `#46` `eh_02rain` is drawn as the game draws it.
+eh02 glows (world 18 area 2, flags 0x10).
+
+The World That Never Was's room 1 is built from four models: `wd_eh#5` `eh_03a`, `#52` `eh_03b`, `#53` `eh_03c` and
+`#54` `eh_03d`, with collision `#4`. It is drawn as eh03 in `eh_03a`'s place, the other three hidden, and collides
+as eh03. eh03's map is in `kh2_fifth` and its area file in `kh2_fourth`, so it is `AREALESS`. Days built the room
+from eh03 itself (its materials `eh_03*`): its plan is 0.914 times eh03's, not turned, but its heights are eh03's
+own. Its floors at 1.4 to 1.66, 2.71 to 2.81 and 4.1 are eh03's 1.45 to 1.68, 2.7 to 2.8 and 4.1. So `map_frame`
+scales x and z by 0.914244 and y by 1. `fit 1.0938 0 -2.818 0 0.186` is the plan's similarity, so with KH2 scaled maps
+on, the heights come out 1.094 times Days's. From above, Days's collision walls lie on eh03's upright faces a median
+0.063 units apart, 84% within 0.25. The area's map programs set BgFlag 0x3fffff00403, 0x...803 or 0x...1003: groups 0
+and 1 (the streets and the centre's structure; group 2 is its other state), 20 to 41 (the buildings) and one of 10, 11
+or 12 (the heart's stages); the first program's is kept. Group 41 holds the castle's cards, as map geometry in front
+of the heart ("The skies": eh02 holds them in its sky). The room has no gate faces and no markers. Room 22 shares its
+collision and `eh_03a`, so it is drawn as eh03 too, with Days's `#51` `eh_03ev` left as the game draws it. eh03 glows
+(world 18 area 3, flags 0x10).
+
+The World That Never Was's room 6 (`wd_eh#16` `eh_06`, collision `#15`) is drawn as eh06 (`kh2_fifth`; its area file
+is in `kh2_fourth`, so `AREALESS`) and collides as it. Days built the walk from eh06 itself (its material `eh_06`).
+Its plan is 0.980 times eh06's, not turned, and its heights are eh06's own, 0.05 higher: floors at 0.05, 2.05, 3.55,
+4.05 and 6.05 against eh06's 0, 2, 3.5, 4 and 6. So `map_frame` scales x and z by 0.980392, y by 1, and lifts the map
+0.05. `fit 1.02 0 -5.14 -0.051 27.588` is the plan's similarity. From above, Days's collision walls lie on eh06's
+upright faces a median 0.10 units apart, 74% within 0.25 and 94% within 0.5. Days's gates land beyond walls of
+eh06's, so the player would meet the wall first:
+- `gate11` (north, the map's z -39.1) stays Days's: eh06's north doorway is open at its floor (y 6 to 14, x -10.4 to
+  1.5, the floor running on to z -80); its faces at z -36.9 are the lintel and pillars alone. Named on them until
+  2026-12-01, the gate was never reached: the player walked on into the corridor.
+- `gate12` (south, z 42.4) is 1.0 past eh06's wall across the corridor (z 41.0 to 41.4).
+
+Each wall is named its gate (`name`), and Days's gate faces are not kept. The gates' models (their light walls) stay
+at Days's places, behind those walls. The area's map programs set BgFlag 0x401, 0x801 or 0x1001 (group 0 and one of
+the heart's stages, 10 to 12); the first program's is kept. eh06 glows (world 18 area 6, flags 0x10).
+
+The World That Never Was's room 8 (`wd_eh#20` `eh_09`, collision `#19`) is drawn as eh09 (`kh2_fifth`; its area file
+is in `kh2_fourth`, so `AREALESS`) and collides as it. Days's room is eh09's own, in eh09's place. From above, its
+collision walls lie on eh09's a median 0.000 units apart, 98% within 0.25 and all within 0.5, unscaled and unturned.
+Its floors are eh09's, 0.05 higher, so `map_frame` is the identity lifted 0.05. Days's gates stand just past eh09's
+own walls, too close for the player to be sure of reaching them:
+- `gate07` (z 5.6) is 0.19 past the wall shutting eh09's corridor mouth (z 5.41).
+- `gate08` (x -13.78, up the ramp) is 0.21 past eh09's end wall (x -13.99).
+
+Each wall is named its gate (`name`). All four of the area's map programs set group 0 alone. eh09 glows (world 18 area
+9, flags 0x10).
+
+The World That Never Was's room 2 is built from two models, `wd_eh#7` `eh_10_1` and `#8` `eh_10_2`, with collision `#6`.
+It is drawn as eh10 in `eh_10_1`'s place, the other hidden, and collides as eh10 (`kh2_fifth`; area file in
+`kh2_fourth`, so `AREALESS`). Days's room is eh10's own, in eh10's place, both floors included. From above, its
+collision walls lie on eh10's a median 0.022 units apart, 91% within 0.25, and its floors are eh10's 0.05 higher (0.05
+and 11.05). The area's map programs mostly set BgFlag 0x407: group 0, the room on both floors; groups 1 and 2, the
+cross-shaped walkway at the floor that Days's walls lie on; and a stage of the heart. Others set 0x807 or 0x1007, or
+0x4000000000000405 without group 1 (with 62). Groups 3 to 8 are other states of the middle, with collision of their
+own. The exits:
+- `gate00` (south, z 21) lies in eh10's open doorway and is kept as Days's.
+- `gate02` (the north door, z -20.97) is 0.1 past eh10's wall shutting its doorway, and is named on it.
+- `gate03` (the upper floor's east door, x 14.96) is 0.1 past eh10's wall, and is named on it.
+
+eh10 glows (world 18 area 10, flags 0x10) and has no fog.
+
+The World That Never Was's room 3 (`wd_eh#10` `eh_12`, collision `#9`) is drawn as eh12 and collides as it (`kh2_fifth`;
+area file in `kh2_fourth`, so `AREALESS`). Days's room is eh12 unscaled and unturned, moved (15, 0, 17), as the
+maintainer placed it in game. The area's map programs set BgFlag 0x401, 0x801 or 0x1001: group 0, the
+room, and a stage of the heart (all of eh12's collision is group 0). Both exits are eh12's recessed doors, each recess
+named its gate:
+- `gate04` (z 12.53, the map's -4.47) is 0.37 before its recess (z -4.10; the door at its back, z -3.40).
+- `gate05` (upstairs, x 13.39, the map's -1.61) is 0.29 before its recess's mouth (x -1.90; the door at -2.50).
+
+eh12 glows (world 18 area 12, flags 0x10) and has no fog.
+
+The World That Never Was's rooms 9 and 10 are its lift, drawn as eh07 (room 9's model `wd_eh#22` `eh_07_up`, the lift
+at its top) and eh08 (room 10's `#23` `eh_07_down`, at its foot), sharing one collision (`#21`) made from eh07: "The
+lift", below.
+
 Room 0 (`wd_tt#2` `tt_02`, collision `#3`), the Usual Spot, is drawn as tt02 (`kh2_first`'s `map/tt02.map`, its
 area `ard/us/tt02.ard`) and collides as it, like room 6. Most of the area's map programs set BgFlag 0x1b (groups 0,
 1, 3, 4); group 1 is a piece hanging in the doorway (36 triangles drawn, six collision faces across it at x
@@ -256,6 +366,83 @@ Days stands behind it drawn in the opening. Its cutscene frame (scale 0.9934, tu
 leaves no shared wall more than 0.32 inside Days's, and its y (8.65) the floor at every one's feet (a median 0.05
 under Days's floor). tt36 glows (world 2 area 36, flags 0x10).
 
+## The lift
+
+The World That Never Was's lift is one room in Days and one area in KH2 at each end; both ride without leaving it.
+
+**Days** (verified in the decompilation): rooms 9 (record id 7, the top) and 10 (id 70, the foot) share collision `#21`:
+a hall (walls at x +-9.24, floor y 0), a corridor at each end, `gate09` at z -26.55 and `gate10` at z +26.55, and
+`col_wall09` (z -19.66) and `col_wall10` (z +19.66) across the corridors' mouths (x +-2.62). Their names are 12
+characters (`FindEntryByExactName` compares 12: a record's 8, then its next word's 4). `Ov002_SelectLinkCallbacks`
+gives rooms 9 and 10 of world `eh` the hooks `Ov020_OpenWallView` (at the field's start) and `Ov020_StepWallView` (each
+frame). Open: every `col_wall` on, the entry side's off (room 9: `col_wall10`, room 10: `col_wall09`), the room model's
+one animation (`eh_07_up`, `eh_07_down`: joints, texture SRT and visibility, 300 frames) paused at its start, the
+trigger marker read (`up` at (0, 0, 7), `down` at (0, 0, -7); radius 0x4ccd, 4.8). Step: the player within 4.8 of
+it on the floor plan shuts both walls and plays the animation once; when it has ended the far wall opens (room 9:
+`col_wall09`, room 10: `col_wall10`), once a visit. The player is never moved; the rooms' 0x8000 links (keys 99,
+98) are their entrances from rooms 6 and 8.
+
+**KH2** (its scripts read from the PS3 build's `BdExecVM` and `YS::TrapTable`; docs/FORMATS.md, "KH2's objects and
+their AI"): eh07 and eh08 are the same map (geometry, pictures, PAX, pieces) under other area programs. Collision group
+0 is the hall, 1 the +z corridor, 3 the -z corridor, 5 a wall across the +z mouth (z 18.91, x +-2.85), 6 across the -z
+mouth (z -19.73); effect groups 7 and 8 stand at the -z mouth, 9 and 10 at the +z, 11 at the middle (scale 10); pieces
+in groups 2 and 4 are the shaft's distant scenery (4 y-mirrored). eh07's map program 0 sets 0xc3 (0, 1, 6, 7: the +z
+corridor open), eh08's 0x229 (0, 3, 5, 9). Both spawn the lift's objects with their area (spawn lists `m_50` to `m_52`;
+argument 0 in eh07, 10 in eh08): `F_EH000` and `F_EH010` (the scenery above and below: object models of 3 bones, 2,890
+and 6,504 triangles, kilometres tall, each with an .mset), `F_EH020` (the shaft round the platform, 13 km tall, at the
+spawn: eh07 10 m down, eh08 at the floor), `F_EH040` (hidden). Their scripts (each .mdlx's type 3 entry):
+- going down (eh07): `F_EH000` as it spawns hides itself and shows 11 and 5; its `down` (after 10 ticks) shows itself
+  and 2, hides 1 and 7, plays motion 161 (360 ticks: its bones carried up the shaft, faster and faster). `F_EH010`'s
+  `down` starts `F_EH020`'s `fadein` (20 ticks), plays its own motion 161 (the lower scenery rising into place, slowing),
+  shows 11 at its trigger and at its end shows 3 and 9 and hides 2 and 6: eh08's groups, the -z exit open;
+- going up (eh08): the same mirrored, `F_EH010` showing 11 and 6 as it spawns and its `up` 4 (not 3 or 9) with motion
+  162, `F_EH000`'s `up` playing motion 162 and ending on 1 and 7 (not 4 or 5): eh07's.
+
+Then `F_EH000` (going down; `F_EH010` going up) shouts `fadeout` and `show` as its motion ends (tick 370): `F_EH040`
+(the hall's shaft, an object of the hall's size; eh07's spawn hides its part 2, eh08's its part 1:
+`trap_obj_hide_part`, a subpart's attribute bits 6-10) shows itself, fades in over 60 ticks, waits 180
+(`trap_frametime` counted down), enables a unit (173 in eh07, 117 in eh08: the player let go) and is gone. So KH2's
+ride takes some 550 ticks, its switch to the other end's surroundings and the white walls' second flash at 340 to 370,
+about the middle of what the player sees. Motion id n is the .mset's row n (162 the reverse of 161; the arriving
+motion's one trigger, its 0x10 entry, at frame 340); `trap_bg_show`, `trap_bg_hide` (table 4, 95 and 96) set the
+map's groups.
+
+**The port**: Days's lift runs as it does (its walls its own: the collision's `wall 6 col_wall09`, `wall 5 col_wall10`
+name eh07's mouth walls so, Days's own then not kept); the map follows its room model's animation, which the draw passes
+to `kh2_map::begin` (`models.cpp`, the render object's joint animation: 0 until the trigger, 1 once held at its last
+frame, length - 1, as `Ov002_UpdatePeerAnimationsAndExit` holds a one-shot that has played; a draw without it keeps the
+ride where it was, said once in the session log). Three lines of the model's settings:
+
+```
+ride_length 299            # the ride's length in the units the other lines give (here Days's frames: progress x 299)
+ride_groups c3 8e3 a29     # the groups before the ride (its animation at 0), as it starts, after (at 1)
+ride_switch 17 865         # the groups from frame 17 of the ride on (the last reached while riding)
+ride_switch 245 a29
+ride_restart 11 237        # group 11's effects started again at frame 237
+ride_object kh2map/F_EH000.mdlx kh2map/F_EH000.mset 161 from 17 until 245 play 17 93   # shown from 17 to 245, its
+                           # motion from its start at 17 to its end at 93, held outside; `-` and any id: at rest
+ride_object kh2map/F_EH020.mdlx - -1 at 0 1000 0 until 245 fade 10   # placed (KH2's world, y down), faded in over 10
+ride_object kh2map/F_EH040.mdlx - -1 from 250 fade 30 hide_part 2 fade_out 60   # its model's part 2 left out;
+                           # once gone faded out over 60 KH2 ticks of game time
+```
+
+Days's ride is not even (the model's own animation, `khdays-studio --export-model ... animations`): its shaft (node
+`move1`, 1,200 units) moves from frame 17 to 93, holds, snaps back at 242 to 247 as `kabe1`, `dai`, `ent1` and `ent2`
+turn over (245: the other end), and settles by 287 (`move2`). KH2's ride is laid on those phases (the maintainer's
+choice, 2026-12-02): the leaving scenery's motion over Days's departure (17 to 93), the arriving scenery's over its
+hold (93 to 245), the switch to the other end's surroundings at Days's (245), the white walls' second flash where
+KH2's trigger falls in that (340 of 360: 237), `F_EH040` 10 of KH2's ticks after the switch (250) to the end, its fade
+and `F_EH020`'s at KH2's speed in Days's 30 frames a second (30 and 10 frames). At the ride's end `F_EH040` fades out
+over 60 KH2 ticks of game time (`fade_out`), as its dead action (`trap_sysobj_fadeout` 60, then `obj_leave`) does once
+it has enabled the unit; `F_EH000`, `F_EH010` (`fadeout` 0) and `F_EH020` (`obj_leave`) go at once. An object's fades
+scale its opaque packets' polygon alpha and its translucent ones' corner alpha (their GS blend's source alpha). Room 9: as above, `F_EH010` 161 shown
+from 0 to 245 and played 93 to 245; room 10: `ride_groups 229 a69 8c3`, `ride_switch 17 871`, `ride_switch 245 8c3`,
+`F_EH010` 162 over the departure, `F_EH000` 162 over the hold, `F_EH040` with part 1 hidden. An object's model and
+pictures are read as a piece's (`load_ride_object`: its .mdlx's type 4 and 7 entries, HD pages in `kh2map/<name>/`;
+`tools/hd/kh2_models.py` `MAP_OBJECTS`). Until 2026-12-02 KH2's ride was stretched evenly over Days's: first its 360
+motion ticks (the switch at Days's end), then its 550 (the switch at 6.5 seconds, KH2's motions crawling while Days's
+shaft had moved in 3).
+
 ## On and off
 
 The settings' Enhancements > KH2 maps (`[enhancements] kh2_maps`, off by default) turns the maps on or off. They
@@ -345,7 +532,11 @@ opaque pass. The pass's GS state (`kn::VU1Draw::getGsALPHA`, `getGsTEST`):
 | alpha | 0x44: (Cs - Cd) As + Cd; 0x48 added (row +0xc bit 6), 0x42 taken away (bit 7) | 0x5001d: greater than 1 | GEQUAL |
 
 As is the texel's alpha times the vertex's (0x80 one). Row +0xc's bit 0 leaves a packet out of the shadow map's
-draw and its bits 1-5 are its UV scroll (`ANM_UVSCROLL` index + 1); row +6's bit 0 is its specular. tt08: 41 of the
+draw and its bits 1-5 are its UV scroll (`ANM_UVSCROLL` index + 1, 0 none). `kn::ModelBG::drawCommon` (PS3 0x11ef40)
+reads `(word >> 1) & 0x1f` and scrolls by `AnimationWork::find(..., ANM_UVSCROLL, ..., that - 1)`, but only when the
+texture's CLAMP u mode is repeat or region repeat (0 or 3). The port read bit 1 as a flag and bits 2-5 as the index
+until 2026-12-01, which is the same only for index 0 (tt08's). In eh02 and eh03 most scrolling packets stood still or
+took another's speed, eh02's sky clouds (0x1a, 0x1c, 0x5e: 12 to 14) among them. Row +6's bit 0 is its specular. tt08: 41 of the
 background's 1,666 packets are of the alpha pass, mostly opaque pictures faded by their vertices' alpha (0 to
 0x80), two added; three pictures of the opaque pass (2, 45, 56) are three quarters texels of alpha 33 to 127, kept
 whole by the test. The sky SK0's packets 0-3 are of the alpha pass (1 added), 0 lying on 6.
@@ -356,17 +547,30 @@ triangles (`khdays_g3d_effect_polygon`: the GS's blend, in the order sent, keyed
 frames; `KHDAYS_G3D_EFFECT_WORLD`: before Days's translucent polygons, as KH2 draws a map's alpha pass before its
 characters and effects -- drawn after them until 2026-11-27, a map's faded pieces showed over the prizes, effects and
 Possessors in front of them; its depth not written, so one of those behind a faded piece shows over it), a little
-nearer than they are so that one on an opaque surface shows as KH2's GEQUAL shows it. The game
-draws with the Z buffer (`main.c`'s SwapBuffers 1 each frame), where the port lays all of a mod's polygons past its
-far plane at one depth: the map's depth past 0.999 is pressed, in its order, under 0.9998.
+nearer than they are so that one on an opaque surface shows as KH2's GEQUAL shows it.
+
+The game draws with the Z buffer (`main.c`'s SwapBuffers 1 each frame), where the port lays all of a mod's polygons
+past its far plane at one depth. Days's near plane is 0.025 (docs/KH2_CAMERA.md), so z / w passes 0.999 about 44 units
+out. While a KH2 map is drawn (`KHDAYS_G3D_KH2_MAP` or a sky in the list: `kh2_far` in both shaders' constants), a
+pixel past z / w 0.999 takes its depth by its own distance. The depth runs from 0.999 to 0.9998 by the log of w, from
+2^5 to 2^20 units (`shaders/g3d_polygon.hlsli` `polygon_depth`), for every polygon but the screen layer's (the HUD's,
+the markers', orthographic ones'). Days's own far polygons are included, so they sort by distance with the map; the
+map's alpha pass is 8 of 2^24 nearer. That is about 480 steps of depth a doubling of the distance, so two surfaces
+0.7 units apart part at 500 units out, 1.4 at 1,000, 7 at 5,000.
+
+Until 2026-12-01 the map's vertices were pressed on the CPU by z / w, (t / (t + d)) into the same band. That needed
+3.4 units at 500, 14 at 1,000 and about 350 at 5,000. Being per vertex, it also bent a large far triangle's depth as
+it was spread across it, so layers lying close together crossed: the distant Z fighting. The native renderer gives
+such a polygon (a corner past 0.999) its depth from the shader, not the rasterizer (`gpu_native3d.c` `far_pixels`).
+A map's polygons (`KHDAYS_G3D_KH2_MAP`: background, pieces and alpha pass, not its effects) pass at an equal depth,
+as KH2's GEQUAL does (TEST 0x5010d, 0x5001d): of two layers at one depth the later drawn shows, as in KH2.
 
 ### The skies
 
 KH2 draws a sky with its own camera (`dk::OctDrawFile::drawSkyObject`, the camera at +576), its opaque pass and
-then its alpha pass depth-tested as the background's (the same TEST; the depth written, `dk::GS_DEF_ZBUF`'s ZMSK 0
-in `kn::vu1draw_default_env`), and then clears the Z buffer
-(`kn::VU1Draw::flush`: sky 0, clear, sky 1, clear, then the scene), so a sky's packets hide one another by their
-distance and everything else is drawn over them. tt08's SK0 is shells at very different distances: a box about
+then its alpha pass depth-tested as the background's. The sky writes its depth: `dk::GS_DEF_ZBUF`'s ZMSK is 0 in
+`kn::vu1draw_default_env`, and `drawSkyObject` sets its DrawParam `zbuf` to 0x1000070 and `frame` to 0x800D8. Its
+camera is the scene's (`calcViewFrustumMatrix`, PS3 0xb1424: `getProjection(1)` and `getCamera(1)`). tt08's SK0 is shells at very different distances: a box about
 3.4M units out (packets 6, 7 and 9, 0 lying on 6), clouds to 3M (2), a band at 65k (3), a disc beneath (8) and two
 pieces at 40-55k (4, 5); no order of packets draws it right. A sky stays where the map is: `dk::Map::create` makes
 each at the origin, unturned, scale 1 (`dk::Sky::Sky`), and `dk::OctDrawFile::drawSkyObject` draws it by that and the
@@ -374,10 +578,32 @@ scene's camera. Not every sky is only a dome: tt13's SK0 also holds a ground run
 47 to 94 units out, low over its exits, and drawn around the camera (as the port did before 2026-11-27) they moved with
 it, leaving the floor open past the north exit. `kn::g_SkyViewScale` (1, but 0.01 in tt14, set by `dk::Area::start`)
 goes with the sky's draw parameters to the vector unit and is not applied. The port draws the skies placed as the
-background is, as `KHDAYS_G3D_SKY_DISTANCE` polygons and effect triangles (`gfx/g3d.h`): each pixel's depth the
-log of its distance in the depth behind the mod skies' layers, tested less or equal, so the sky hides itself by
-distance and lies behind everything. A second sky is tested against the first rather than drawn over it as KH2's
-sky 1 is (tt08 has one).
+background is, as `KHDAYS_G3D_SKY_DISTANCE` polygons and effect triangles (`gfx/g3d.h`). Each pixel takes its depth
+by its distance, as the map's far pixels do (above), and is tested less or equal. So a sky hides itself by distance,
+a second sky is tested against the first, and the map is tested against them. A sky's alpha pass keeps its place in the list, after its
+opaque pass and before the map (`g3d_geometry.c` `sky_effect`), not after everything opaque as other KH2 effect
+triangles are. KH2 draws a sky's two passes before the scene. Its alpha pass writes no depth: `kn::VU1Draw::flush_Alpha`
+(PS3 0x117a80) sets ZBUF's ZMSK (`zbuf | 0x100000000`) for every alpha queue. So the map and its pieces cover the sky's
+clouds wherever they lie before the sky's opaque depth. Drawn after them, eh09's clouds (SK0 chains 3, 4, 5, 18 and
+19, some within 700 units) laid a haze over its turning pieces that KH2 does not have (2026-12-01).
+
+How KH2 queues them: `kn::VU1Draw::draw` puts a background model of subtype 1 (a sky) in `DRAW_QUEUE_SKY_0` or
+`DRAW_QUEUE_SKY_1`, by `sky_queue_no_`, and the map's own model in `DRAW_QUEUE_BG`. `kn::VU1Draw::flush` draws sky 0,
+queues `kn::clearZBuffer`'s packet, draws sky 1, queues it again, and then draws the BG queue. In the HD build that
+packet clears nothing. `kn::invokeVIF` (PS3 0x115020) hands its label, `VIF1_VU1DRAW_CLEARZBUFFER`, to
+`kn::send_VU1DRAW_CLEARZBUFFER` (0x11c7a4), which only sets ZBUF, FRAME and TEST back to their defaults and skips the
+packet. (`Axa::GX::GXDevice::clearDepth` is called only for an object pass and the frame buffer's clear.) The PS2's
+GS would have run its sprite, which is no wider than X 0 here. So the map is tested against the skies' depth:
+- a sky's card nearer than a map piece covers it: eh02's castle (chain 5, z -175) and spires (chains 2 and 3, z -151)
+  cover its heart (groups 10 to 12, z -202 to -236);
+- the dome hides whatever passes beyond it: eh09's turning pieces, whose arms reach about 9,000 and 9,900 units past
+  a dome that reaches 3,128 on its +z side.
+
+Until 2026-12-01 the port read the clear as done and drew every sky behind everything.
+eh03 is built the other way. Its castle and spires, the same pictures (`-75`, `-125`), are map geometry (group 41,
+z -193 to -156) in front of its heart (groups 10 to 12, z -217 to -172), and its sky holds no castle. So there the
+castle is depth-tested and covers the heart. eh02's SK0 and tt08's and tt13's are skies by their model header (words
+2, 1 at +0x90; the map's is 2, 0), the test `kn::VU1Draw::draw` makes.
 
 ## Alpha, scrolling and glow
 
@@ -388,12 +614,33 @@ That made the half-transparent pictures far thicker: 37% of the clouds' texels (
 added to an accumulator each tick, `getUValueF`: `(acc * cw / tw) >> 16 & 0xfff` over 4096 of the whole texture)
 moves the texture's used region once each 2^28 of it, a KH2 tick (60 a second). KH2 draws its background in its
 vertex colours, the room material's lighting not taken, modulated (the picture times the vertex colour over 0x80): the
-port drops the room material's colour mode (a toon or highlight room's would take Days's toon table). tt08 has no
-vertex colour over 0x80. The map is drawn opaque whatever the room material's alpha: it is the whole room, and the
+port drops the room material's colour mode (a toon or highlight room's would take Days's toon table). The HD build
+does the same: every 3D draw's vertex program scales the vertex colour by `TexColorScale.x`, which
+`RSXDeviceImpl::flushContext` (PS3 0x69f578) makes 1.9921875 (255 / 128) while `m_ColorScale.textureDouble` holds.
+`GXDevice::resetFrame` sets that to -1 (true) each frame, and only 2D sprites turn it off for their own draws
+(`setColorDoubleEnable(0)`, then 1: `drawLetterBox`, `YW::RECT::send`). So a vertex colour over 0x80 brightens the
+picture, to about twice at 0xFF, held to the full colour. The port passes a map's colour to twice the full one, in
+both passes, and modulates with it (`polygon_color`'s `KHDAYS_G3D_KH2_MAP` case); until 2026-12-01 the opaque pass
+held it to the full one. tt08 has no vertex colour over 0x80; eh02's map has 8 corners over it (to 0x85), eh09's 12
+(to 0xff), eh06's 815 in its alpha pass. Pieces are darker than that: eh09's reach 0x34 and 0x76, eh06's 0x2f to
+0x62, and they are drawn so dark in KH2 too. The map is drawn opaque whatever the room material's alpha: it is the whole room, and the
 model it stands in for may fade on its own (tt08's stands in for Days's sky, `tt_08_1`, whose material fades in over
 about 60 game frames as the room is entered). The material is the room model's own, taken at its first shape in that
 draw (`models.cpp`; until 2026-11-29 the shape count was not reset for a map's draw, and the map took the material
 the last mod model drawn before it left, fading with Roxas as the camera neared him).
+The skies take it too (checked in the PS3 build, 2026-12-01): `dk::OctDrawFile::drawSkyObject` draws a sky by
+`kn::ModelObj::draw`, the 3D models' path, and nothing about it turns the doubling off. `setColorDoubleEnable(0)` is
+called only by the letterbox, `YW::RECT`, the depth of field (`dk::AddDeFocusNear*`), the Gummi Ship's pentagon, one
+particle program (`pppKeLnsLpTOtFunc`) and `Axa::GU::GUDevice` status 21, which only the movies set
+(`Axa::CMovieTask::_movie_draw`), each turning it back on after. In the port a sky at its distance
+(`KHDAYS_G3D_SKY_DISTANCE`, 0xfc in bits 8-15) carries bit 11, `KHDAYS_G3D_KH2_MAP`'s, so `polygon_color` doubles its
+range as KH2 does; every KH2 map's sky is sent so (`kh2_map.cpp` `skies.sky`). The flags shared with a sky's layer are read through
+`KHDAYS_G3D_IS_KH2_MAP` (C) and `kh2_map_polygon` (the shaders), which take a sky only at its distance: a mod's sky of
+layer 8 to 15 (bit 11) was taken for a map's polygon before (doubled colours, the map's depth test, and the raster
+renderer's far depth turned on with no map), one of layer 2 or 3 (bit 9) had its texture coordinates read as a screen
+picture's, and one of layer 4 to 7 (bit 10) alone kept its layer's depth under the far depth; a mod's sky now always
+keeps it, and the alpha pass's -8 (bit 23) is an effect's alone, not a shadow sprite's receiver ID's (fixed
+2026-12-01, `mod_polygon_test.c` `sky_layer_bits`).
 
 **Glow.** An area glows when its `arif` record (`03system.bin`) has bit 4 (`YS::AREAINFO::IsGlow`); the map's
 settings say so with `glow` (tt08's record: 0x10). Each HD picture has a glare in its record of the remaster's
@@ -474,8 +721,40 @@ or added (bit 27) as an object's (`kn::ModelSKLRAWAttribute`). Drawn after the b
 the translucent after its alpha pass. A row (0x68 bytes, `dk::ObjEntry::create`, `dk::BgObj::BgObj`): +36 its piece, +40 its group (made while
 shown), +44 its motion, +48 where it starts (`dk::Motion::start` at twice it), +52 its flags (1 a spot, 2 lit by the
 colour collision's colour under its place, taken once as it is made). tt08: piece 0 (626 triangles) in two rows, the train leaving the station
-(13,750 ticks), pieces 1-3 on one 2,968-tick loop below. Not yet: a row's group (`dk::ObjEntry::show`), the
-see-through of a piece between the camera and the player.
+(13,750 ticks), pieces 1-3 on one 2,968-tick loop below. Not yet: a row's group (`dk::ObjEntry::show`).
+
+### Seen through about the player (spot)
+
+A row of flag 1 (a spot) is seen through about the player when it stands nearer the view (checked in the PS3 build,
+2026-12-01). `dk::Area::initMap` makes every field map with SpotBlend on (`dk::Map::create`'s `spotBlend` 1).
+`dk::OctDrawFile::drawOneObject` sends such a piece to `dk::SpotBlend` in place of its draw when no scene event runs
+and its origin's view depth (`calcObjZ`: ObjDrawList +192 by the view matrix, +448) is under the player's
+(`dk::Octree::calcSpotSize`, OctDrawFile +0xa14). `calcSpotSize` also makes the spot's square: the player's feet and
+200 units over them put on screen, its side 1.6 times that height, its middle the feet's x, its top a quarter of the
+side over the head (+0xed4, +0xed8, +0xedc). `dk::SpotBlend::draw` (its constructor's GS registers) draws the queued
+pieces into a buffer of their own cleared black at alpha 0 (FBP 0x140), their depth tested and written in the frame's
+Z; writes into that buffer's alpha alone (FBMSK 0xffffff), only where a piece drew (DATE, DATM), the mask picture
+`dk::mask_tm2` over the square; and lays the buffer over the frame by its alpha (ATST GREATER 1). The mask is 64 x 64,
+alpha 0x80 (whole) at its edge to 0x40 (a half) over its middle: within 3 of 0x40 + 0x40 smoothstep(0.25, 1, r), r the
+distance from the middle over the half side. eh12: all eight rows (its five pillars) spots.
+
+The port (`kh2_map.cpp`, the pieces' loop): outside a cutscene, the player's place (`khdays_link_position`) into the
+map's space by its draw's world undone, its feet and 2 metres over them projected by the map's own matrices; a spot
+row whose origin's clip w is under the feet's is sent with `KHDAYS_G3D_KH2_SPOT` (`khdays_g3d_mod_kh2_spot`), its
+alpha packets too, and the square goes to the frame (`khdays_kh2_map_spot`, the frame package's `kh2_spot`, the DS's
+pixels). Such polygons are drawn with the translucent ones, writing their depth (attr bit 11), so they come after
+the characters and the map's alpha pass and before KH2's effects, as KH2's SpotBlend comes as an effect after the
+objects; both 3D shaders take their alpha (an effect triangle's too) times the mask at the pixel
+(`g3d_polygon.hlsli` `kh2_spot_alpha`), after KH2's fog has coloured it, as KH2 fogs a piece in its own buffer before
+laying it over. Not as KH2: a piece's faces over one another each blend (KH2 lays one picture), and KH2 keeps a piece
+spotted on another camera's list (ObjDrawList +0x10e), which the port does not.
+
+A piece's colour (PS3 build, 2026-12-01): `dk::BgObj::BgObj` starts its colour at 0x80 (neutral), unless its row's
+flag 2 takes the colour collision's colour under it. `dk::OctDrawFile::drawModelBase` makes that colour the draw's
+`DrawParam.rgba`. `kn::ModelSKL::drawNormal` lights the model only when its header's +8 has bit 0 and the draw has a
+`LightParam`; pieces have neither (eh09's and tt08's headers read 3, 1, 0, 0). So a piece is its picture times its
+vertex colour over 0x80, unlit, as the port draws it. eh09's two pieces have vertex colours of 0x01 to 0x76, glare 1
+pictures (no glow) and no fog, so they are as dark in KH2.
 
 ## The collision
 
@@ -500,6 +779,9 @@ fit 0.855548 -0.158 0.3582 -0.0450 0.2865   # the room's frame onto the map's (K
 pin 4.93 -9.00 8.339 4.602         # where the fit misses: a room point and its place on the map (KH2_MAP_ROOMS.md,
                                    # "Pins and heights")
 ```
+
+A name is up to 12 characters, as the game's records hold them (`NamedRecord`: 8, then 4 in its next word); a name of
+8 also takes the first record whose first 8 are those, as it did when names were read to 8 (`wall 3 col_wall`).
 
 The room keeps Days's form, since Days reads its exits, gates, `sea`/`slide` tags, `col_wall` and markers from the
 faces' slots and records; but each face is one of KH2's (`kh2::days_collision_material(f, true)`, `kh2_room.cpp`: left
@@ -676,7 +958,16 @@ value aside (DrawParam flag 2), and `ryj::EFFECT` takes the same fog. The port d
 its pieces and its alpha pass with `KHDAYS_G3D_KH2_FOG` (`khdays_g3d_mod_kh2_fog`) and gives the frame the fog
 (`khdays_kh2_map_fog`, the frame package's `kh2_fog`): both 3D shaders fog such a pixel by its own distance (w)
 before it blends, in place of the room's DS fog (the map's polygons drop the room material's fog bit while KH2's is
-on). The frame's fog is the whole world's, as KH2 fogs its characters and effects too: every polygon but the HUD's, a
+on). Checked in the PS3 build (2026-12-01):
+- `kn::VU1Draw::setFogRange` (0x118230) stores the gradient -255 / (far - near) and the intercept 255 far / (far -
+  near), so F = 255 (far - z) / (far - near) of the view depth z. `setFogLimiter` keeps it between min and max.
+- `dk::MapColor::setup` (0x611f8) and `dk::Fog::checkDisable` (0x60e88) turn fog off exactly when min is 0, max is 255
+  (0 read as 255) and the colour is grey 0x80, as `fog_on` does. eh06 and eh09 have no fog by that rule; eh02 and
+  eh03 do.
+- `kn::DrawParam::setPacket` (0x116770) sets the fog bit on every draw while it is on: the map, the skies and objects
+  (pieces) alike. A draw with DrawParam flag 2 takes its own fixed F, `fog[3]`, which is how sky 0 goes unfogged.
+
+The frame's fog is the whole world's, as KH2 fogs its characters and effects too: every polygon but the HUD's, a
 sky's, a sequence's, a marker's, a screen distortion's and the screen layer's. The screen layer is what the game draws
 through an orthographic projection (`MTX_OrthoW`), flagged `KHDAYS_G3D_ORTHOGRAPHIC` as it is sent: the field's
 panel (`Ov002_SceneStepPanel`'s `Camera_CommitMatricesEx`: the counters, the markers, `ba/ef/mi_&`'s widget) and the
@@ -696,6 +987,15 @@ feet into `COL_` (the faces' first two bytes: `CollisionFace::color`, `level`) a
 RGB over 0x80 (`khdays_g3d_set_tint`, with a boss's lights): Days's characters, the mods' and the KH2 enemies alike.
 The screen layer (above) takes no tint: its matrices are the panel's, so the place read from them was no place in
 the room, and the colour face found under it could tint a panel's word wholly brown.
+KH2 lights no field object otherwise (checked in the PS3 build, 2026-12-01): `YS::OBJ`'s constructor leaves its
+draw list's light position (+0x100) empty and nothing sets its `LightParam`, so `dk::OctDrawFile::drawOneObject` never
+calls `kn::LightParam::calc` for it (only the Gummi Ship's `gm::OBJ3D` lights its models). `YS::OBJ::draw` makes the
+draw colour the object's colour times OnColor over 0x80; `move_at_bg` moves OnColor toward the face's colour at most
+16 a channel each frame, and OnColor's alpha only darkens the ground shadow. `dk::MapColor::setup` alone fills the light
+colours (from the map). So on a KH2 map a mod's model takes no light of Days's (its material's and the room's four
+lights left out, `models.cpp`): its vertex colours (KH2's 0x80 as 255) times the tint. Lit by Days's lights there, the
+mods' Roxas was drawn dark on eh12 wherever he stood. Each object's colour moves to a new one by KH2's steps (16 of
+0x80 a channel each KH2 tick, `models.cpp` `fade_light`), taken at once by a new object or one unseen for half a second.
 tt08: 46 colour faces near the station (colour 1 a shade, 64 5b 58; 2 and 3 near colour 0), everywhere else colour 0
 (90 7b 6f: the sunset's warmth). Not yet: the point lights, and what the colours' alpha (3f, 28, 3c) does.
 
@@ -704,7 +1004,6 @@ tt08: 46 colour faces near the station (colour 1 a shade, 64 5b 58; 2 and 3 near
 The point lights, the texture animations (TEXA: none in tt08), the footprints (tt08's is never reached), and the
 area's script and events turning groups (the groups are the settings' `groups`, `group`).
 
-- **A piece see-through between the camera and the player**: not in KH2's pieces. `dk::BgObj`'s flags are SPOT,
-  COLOR ON, MIRROR, MOTION, MODEL LOD and PARTS LOD (`bgobj.cpp`'s strings); a spot piece sorts at the player's height
-  within its box (`dk::BgObj::draw`), and the map's wall tree (`WA_t`, `selectOcclusionFrustum`) culls effects behind
-  walls. Stealth (`kn::ModelObj::setStealth`) is a script's on an object (`trap_obj_set_stealth`).
+- **Stealth** (`kn::ModelObj::setStealth`) is a script's on an object (`trap_obj_set_stealth`). (A piece seen
+  through about the player is KH2's spot: "Seen through about the player", above; an earlier note here wrongly said
+  KH2's pieces had none.) The map's wall tree (`WA_t`, `selectOcclusionFrustum`) culls effects behind walls.

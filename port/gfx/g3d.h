@@ -57,6 +57,8 @@ typedef struct KhdaysG3dPreInfo {
     int32_t widen;       /* the clip factor, in 1/4096 */
 } KhdaysG3dPreInfo;
 
+/* The flags below share bits (8-15 a sky's layer, 18-23 a shadow's receiver ID): docs/RENDERING.md, "Polygon
+ * flags", has the map and the rules for a new one. */
 #define KHDAYS_G3D_HUD 0x1       /* sent by the HUD's own drawing (khdays_g3d_set_hud) */
 #define KHDAYS_G3D_BEYOND_DS 0x2 /* the DS's polygon or vertex RAM would not have held it */
 #define KHDAYS_G3D_MOD 0x4       /* a mod's model's, drawn instead of the game's (runtime/mods/models.h): no DS's */
@@ -67,6 +69,15 @@ typedef struct KhdaysG3dPreInfo {
  * change's wipe): the screen's layer, not the world's, so KH2's fog and the lights' tint leave it. Bit 10: bits 8-15
  * are a sky's layer only with KHDAYS_G3D_SKY, which is never drawn so. */
 #define KHDAYS_G3D_ORTHOGRAPHIC 0x400
+/* A KH2 map's polygon (its background, pieces and alpha pass: khdays_g3d_mod_kh2_map): passes at an equal depth, as
+ * KH2's GEQUAL (TEST 0x5010d, 0x5001d) does. Bit 11: in a sky's layer too, so read by KHDAYS_G3D_IS_KH2_MAP, which takes
+ * a sky at its distance (KH2's own: the map's doubled vertex colour and less-or-equal test, docs/KH2_MAPS.md). */
+#define KHDAYS_G3D_KH2_MAP 0x800
+/* A KH2 map's piece seen through about the player (khdays_g3d_mod_kh2_spot: dk::SpotBlend): its pixels' alpha times
+ * KH2's mask at the frame's spot (frame_package.h kh2_spot), drawn with the translucent polygons, writing its depth as
+ * KH2 draws it (into its own buffer, its Z written). Bit 12: a sky's layer's too (KHDAYS_G3D_SKY_DISTANCE has it), so
+ * read only without KHDAYS_G3D_SKY. */
+#define KHDAYS_G3D_KH2_SPOT 0x1000
 #define KHDAYS_G3D_CLIP 0x20000000 /* a mod model's clip volume: not drawn; the world inside it left out */
 /* A KINGDOM HEARTS II effect's triangle (assets/kh2_effect.h, runtime/mods/kh2_corridors.h): after the translucent
  * polygons, before the markers, in the order sent, depth-tested; blended as the GS's ALPHA byte in its `pltt` says,
@@ -104,11 +115,15 @@ typedef struct KhdaysG3dPreInfo {
 #define KHDAYS_G3D_GLOW 0x200000
 #define KHDAYS_G3D_GLOW_TEXELS 0x400000
 #define KHDAYS_G3D_SKY_LAYER(flags) (((flags) & KHDAYS_G3D_SKY) ? ((flags) >> 8) & 0xff : 0)
-/* A sky's layer that is none: its pixels depth-tested by their distance among themselves (less or equal) and behind
- * everything else, their depth the log of w in the depth past the layers (KH2 draws a map's sky with its own depth
- * test, then clears the Z buffer: kn::VU1Draw::flush). 0xfc: bits 8 and 9 clear, as an effect's screen bit. */
+/* A sky's layer that is none: its pixels' depth by their distance (shaders/g3d_polygon.hlsli polygon_depth), tested
+ * less or equal, as a KH2 map's far pixels: KH2's HD build tests its map against its skies (the Z clear after a sky,
+ * kn::send_VU1DRAW_CLEARZBUFFER, clears nothing). 0xfc: bits 8 and 9 clear, as an effect's screen bit. */
 #define KHDAYS_G3D_SKY_DISTANCE 0xfc
 #define KHDAYS_G3D_SKY_AT_DISTANCE(flags) (KHDAYS_G3D_SKY_LAYER(flags) == KHDAYS_G3D_SKY_DISTANCE)
+/* Whether a polygon is a KH2 map's (KHDAYS_G3D_KH2_MAP): a sky only at its distance (KH2's own skies, whose layer has
+ * the bit); a mod's sky of another layer has bits 8-15 for its layer, not these flags (nor bits 9, 10 and 12's) */
+#define KHDAYS_G3D_IS_KH2_MAP(flags)                                                                                   \
+    (((flags) & KHDAYS_G3D_SKY) ? KHDAYS_G3D_SKY_AT_DISTANCE(flags) : ((flags) & KHDAYS_G3D_KH2_MAP) != 0)
 #define KHDAYS_G3D_OVER_2D                                                                                             \
     0x8 /* a HUD polygon the DS shows over all its 2D (its BG0 the top layer): the one
                                   * picture puts it in front of its shapes, widescreen leaves it in place (the
@@ -364,6 +379,13 @@ void khdays_g3d_mod_flash(uint32_t flash);
 
 /* The mod polygons and KH2 effect triangles sent from now fogged as KH2 fogs (KHDAYS_G3D_KH2_FOG), or not (0). */
 void khdays_g3d_mod_kh2_fog(int on);
+
+/* The mod polygons and KH2 effect triangles sent from now are a KH2 map's (KHDAYS_G3D_KH2_MAP), or not (0). */
+void khdays_g3d_mod_kh2_map(int on);
+
+/* The mod polygons and KH2 effect triangles sent from now are a KH2 map's piece seen through about the player
+ * (KHDAYS_G3D_KH2_SPOT), or not (0). */
+void khdays_g3d_mod_kh2_spot(int on);
 
 /* The mod polygons sent from now glow (KHDAYS_G3D_GLOW, KHDAYS_G3D_GLOW_TEXELS: `flags` one of them), or not (0). */
 void khdays_g3d_mod_glow(int32_t flags);

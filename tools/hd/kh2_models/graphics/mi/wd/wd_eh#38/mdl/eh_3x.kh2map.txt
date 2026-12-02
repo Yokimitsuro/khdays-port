@@ -1,0 +1,14 @@
+# The World That Never Was's room 17 (mi/wd/wd_eh: its room model #38 eh_3x; collision #37, one flat ground, left as
+# the game has it), a room only the cutscenes use: the top of the spire of eh03's central tower, drawn as KINGDOM
+# HEARTS II's eh03 (room 1's map) moved so. From above and from the side (CLAUDE.md, "Placing a KH2 map in a Days
+# room") eh_3x is eh03 group 2's spire and octagonal deck (its corners at the same angles, unturned) 1.11 times its
+# size: the deck's rim 5.75 against 5.16, its spikes 7.39 against 6.68, its spire 9.53 high against 8.56. Days's
+# floor (y 0) is eh03's deck at y 64.15, about the tower's axis at x 0, z -44.72.
+map kh2map/eh03.map
+# Room 1's groups (eh03.ard's first program, 3fffff00403: the heart's first stage, the castle) with the spire's group
+# 2 in place of group 1 (the maintainer's choice): group 2 is the spire drawn in detail, 2440 triangles, the one
+# eh_3x was built from; group 1 the same spire in 150, which every program of eh03.ard shows (2 none of them).
+groups 3fffff00405
+room_frame 0.9 0 0 64.15 -44.72
+# eh03 glows: its area's arif record (03system.bin, world 18 area 3) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

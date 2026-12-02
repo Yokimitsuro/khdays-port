@@ -1,0 +1,16 @@
+# The World That Never Was's lift (mi/wd/wd_eh rooms 9 and 10, their collision #21) made again from KINGDOM HEARTS
+# II's eh07, its ID_ and CH_ (docs/KH2_MAPS.md, "The lift"): its hall and both corridors, groups 0, 1 and 3 (eh08's
+# collision the same). From above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's walls lie on eh07's unscaled,
+# unturned and in place, a median 0.03 units apart (Days's corridors end sooner, at its gates); both floors at y 0.
+map kh2map/eh07.map
+groups b
+# The lift's walls are eh07's own across its corridors' mouths (x +-2.85), named Days's (12 characters: the game's
+# FindEntryByExactName): group 6's (z -19.73) col_wall09, group 5's (z 18.91) col_wall10. Days's lift
+# (Ov020_OpenWallView, Ov020_StepWallView) shuts and opens them; its own (z +-19.66, x +-2.62) are then not kept.
+# Its gates (z +-26.55) stay Days's: eh07's corridors there are as wide (x +-2.62).
+wall 6 col_wall09
+wall 5 col_wall10
+fit 1 0 0 0 0
+# map_frame: the map's place in the room while the port's KH2 scaled maps are off: its own (its scale on x, y and z,
+# its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000

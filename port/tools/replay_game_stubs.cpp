@@ -165,7 +165,7 @@ bool claims(const char *, unsigned int)
 {
     return false;
 }
-void begin(const char *, unsigned int) {}
+void begin(const char *, unsigned int, float) {}
 void shape(const KhdaysG3dMaterial &) {}
 bool light(float[3], int *, float[3])
 {

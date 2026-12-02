@@ -204,6 +204,17 @@ static int depths(const KhdaysG3dList *l, int n, float *nearest, float *farthest
     return 1;
 }
 
+/* The world's projection, as the game's: its w column not 0 (reset leaves the identity, which reads as the screen
+ * layer's orthographic one, KHDAYS_G3D_ORTHOGRAPHIC, and takes no tint). z / 4096 into w: z 0 vertices keep w 1. */
+static void perspective(void)
+{
+    const uint32_t projection_mode = 0, position_mode = 2;
+    uint32_t m[16] = {0x1000, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0, 0x1000, 1, 0, 0, 0, 0x1000};
+    khdays_g3d_command(0x10, &projection_mode);
+    khdays_g3d_command(0x16, m);
+    khdays_g3d_command(0x10, &position_mode);
+}
+
 /* A tint (khdays_g3d_set_tint: KH2's lights) multiplies the colours of the game's polygons and the mods' drawn while
  * it is on, held to 63, never the HUD's nor KH2's effects'; reset leaves none. */
 static void tinted(void)
@@ -211,6 +222,7 @@ static void tinted(void)
     const KhdaysG3dClipVertex v[3] = {at(-5, -5, 10), at(5, -5, 10), at(0, 5, 10)}; /* 31 each */
     const uint32_t swap = 0, colour = 31u | 31u << 5 | 31u << 10;
     khdays_g3d_reset();
+    perspective();
     khdays_g3d_set_tint(0.5f, 1.0f, 3.0f);
     khdays_g3d_mod_polygon(v, 3, BOTH_SIDES, 0, -1, 0, 0);
     khdays_g3d_command(0x20, &colour); /* a game polygon's colour: 31 (63 in 6 bits) */
@@ -250,9 +262,51 @@ static void tinted(void)
     CHECK(l->npolys == 1 && l->verts[l->polys[0].first].r == 31.0f);
 }
 
+/* A mod's sky's layer is in flags bits 8-15, which other flags share outside skies: layer 2 (bit 9, an effect's screen
+ * picture) keeps its texture coordinates, layer 8 (bit 11) is no KH2 map's polygon; a KH2 sky at its distance is. */
+static void sky_layer_bits(void)
+{
+    khdays_g3d_reset();
+    KhdaysG3dClipVertex tri[3] = {at(-30, 10, 300), at(30, 10, 300), at(0, 60, 300)};
+    tri[1].s = 512;
+    tri[2].t = 256;
+    khdays_g3d_mod_polygon(tri, 3, BOTH_SIDES, 0, -1, 0, 2);
+    khdays_g3d_mod_polygon(tri, 3, BOTH_SIDES, 0, -1, 0, 8);
+    khdays_g3d_effect_polygon(tri, 3, -1, 0x44, KHDAYS_G3D_EFFECT_SKY);
+    const uint32_t swap = 0;
+    khdays_g3d_command(0x50, &swap);
+    khdays_g3d_vblank();
+    const KhdaysG3dList *l = khdays_g3d_shown();
+    CHECK(l != NULL && l->npolys == 3);
+    if (l == NULL || l->npolys != 3)
+        return;
+    int layer2 = 0, layer8 = 0, at_distance = 0;
+    for (int i = 0; i < 3; ++i) {
+        const KhdaysG3dPolygon *p = &l->polys[i];
+        if (KHDAYS_G3D_SKY_LAYER(p->flags) == 2) {
+            ++layer2;
+            float s = 0, t = 0;
+            for (int k = 0; k < p->count; ++k) {
+                s = s > l->verts[p->first + k].s ? s : l->verts[p->first + k].s;
+                t = t > l->verts[p->first + k].t ? t : l->verts[p->first + k].t;
+            }
+            CHECK(s == 512.0f && t == 256.0f);
+            CHECK(!KHDAYS_G3D_IS_KH2_MAP(p->flags));
+        } else if (KHDAYS_G3D_SKY_LAYER(p->flags) == 8) {
+            ++layer8;
+            CHECK((p->flags & KHDAYS_G3D_KH2_MAP) && !KHDAYS_G3D_IS_KH2_MAP(p->flags));
+        } else if (KHDAYS_G3D_SKY_AT_DISTANCE(p->flags)) {
+            ++at_distance;
+            CHECK(KHDAYS_G3D_IS_KH2_MAP(p->flags));
+        }
+    }
+    CHECK(layer2 == 1 && layer8 == 1 && at_distance == 1);
+}
+
 int main(void)
 {
     mod_flash();
+    sky_layer_bits();
     khdays_g3d_reset();
     /* 0: a sky's triangle from in front of the camera to behind it (KH2's dome around the room): set
      * behind before the cut, its cut corner came out at the near plane and hid the room */

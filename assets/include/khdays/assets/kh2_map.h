@@ -173,7 +173,7 @@ struct Group final {
     int texture = 0;  // GS info index in the model's container
     bool transparent = false;
     bool light = false;          // an object's light added over the model (its chain's flag 0x400000)
-    std::uint8_t uv_option = 0;  // as stored: bit 1 scrolls, bits 2-5 the UVSC index
+    std::uint8_t uv_option = 0;  // as stored: bits 1-5 the UVSC index + 1 (0 none), bit 6 added, bit 7 taken away
     // A map model's chain with the specular bit (its row's u16 +6 bit 0; kn::createVBSubSub keys it) whose packets
     // carry their strip vertices' normals (a fifth header row: count, address; V3-32, as kn::mergeVB skips them):
     // the PS2's reflection, its picture placed by the normals seen from the camera (docs/KH2_MAPS.md, "Specular").

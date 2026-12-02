@@ -210,6 +210,46 @@ the same rule, including lists rebuilt for interpolation. This does not set
 `KHDAYS_G3D_OVER_2D` or change HUD placement: the existing BG0 and one-screen UI
 composition still decide which 2D elements cover the reticle.
 
+### Polygon flags
+
+A 3D polygon's `flags` (`KhdaysG3dPolygon`, `port/gfx/g3d.h` `KHDAYS_G3D_*`, `port/gfx/character_shadow.h`'s
+shadow bits) are read by the list builder (`g3d_geometry.c`), both renderers (`gpu_native3d.c`, `gpu_raster3d.c`)
+and the shaders (`g3d_polygon.hlsli`, `native3d.hlsl`, `raster3d.hlsl`). Every bit is taken. Two regions hold a
+number for one kind of polygon and other flags for the rest:
+
+| Bits | Meaning |
+|---|---|
+| 0 `0x1` | HUD |
+| 1 `0x2` | beyond the DS's polygon or vertex RAM |
+| 2 `0x4` | a mod's polygon |
+| 3 `0x8` | over the 2D (HUD polygons only) |
+| 4 `0x10` | a sky: bits 8-15 are its layer (mods' 1, 2, 3 ... per model; KH2's 0xfc, `KHDAYS_G3D_SKY_DISTANCE`) |
+| 5 `0x20` | a sequence's |
+| 6 `0x40` | a marker's |
+| 7 `0x80` | a shadow's source (`character_shadow.h`) |
+| 8 `0x100` | a sprite shadow (with bit 16) -- or a sky's layer |
+| 9 `0x200` | a KH2 effect's screen picture (with bit 24) -- or a sky's layer |
+| 10 `0x400` | orthographic: the screen layer -- or a sky's layer |
+| 11 `0x800` | a KH2 map's -- or a sky's layer (`KHDAYS_G3D_IS_KH2_MAP` takes a sky at its distance alone) |
+| 12 `0x1000` | a KH2 map's piece seen through about the player -- or a sky's layer |
+| 13-15 | a sky's layer only |
+| 16 `0x10000` | a shadow's receiver: bits 18-23 a sprite shadow's receiver ID |
+| 17 `0x20000` | a shadow replaced |
+| 18 `0x40000` | a native shadow's source -- or a receiver ID |
+| 19-20 | a receiver ID only |
+| 21, 22 | glow, glow by texels -- or a receiver ID |
+| 23 `0x800000` | a map's alpha pass (with bit 24) -- or a receiver ID |
+| 24-27 | a KH2 effect's, its depth write, depth only, no depth test |
+| 28 | a mod's model in a colour's flash |
+| 29, 30 | a clip volume's, a polygon of a model with one |
+| 31 | KH2's fog |
+
+A new flag goes where no polygon that can carry it has the bit for its number (bits 13-15 on no sky, 19-20 on no
+shadow receiver), and every reader of a shared bit takes it with its owner's guard: not a sky (`KHDAYS_G3D_SKY`,
+`KHDAYS_G3D_SKY_LAYER`), a KH2 effect's (`KHDAYS_G3D_EFFECT`), not a shadow receiver (bit 16), or
+`KHDAYS_G3D_IS_KH2_MAP` / `kh2_map_polygon` -- in C and in HLSL both. `mod_polygon_test.c` `sky_layer_bits` checks
+the sky's. Readers that took a shared bit bare were found and fixed on 2026-12-01 (docs/KH2_MAPS.md).
+
 ### Shadow volumes
 
 The game draws a shadow in two passes (`ShadowVolume_Draw`): the volume's rear

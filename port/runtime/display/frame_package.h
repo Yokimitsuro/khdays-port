@@ -157,6 +157,10 @@ typedef struct KhdaysFramePackage {
     /* 1: KH2's glow drawn over the 3D (dk::Glow: a KH2 map drawn in an area that glows, runtime/rooms/kh2_map_fog.h).
      * Not recorded. */
     uint32_t kh2_glow;
+    /* KH2's spot (dk::SpotBlend, runtime/rooms/kh2_map_fog.h): a KH2 map's pieces flagged a spot and nearer than the
+     * player (KHDAYS_G3D_KH2_SPOT) seen through about it: [0], [1] its middle and [2], [3] its half width and height,
+     * in the DS's pixels (all 0: none). Not recorded. */
+    float kh2_spot[4];
     /* The bar over the command deck of a reaction command offered (ui/reaction_command.h) */
     KhdaysSequenceImage reaction_command_image;
     /* KH2's command menu in a KH2 enemy's own pictures in the deck's place (ui/reaction_command.h: Zexion's book) */

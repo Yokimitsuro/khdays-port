@@ -41,10 +41,26 @@ constexpr std::size_t kFaceSize[3] = {0x88, 0x84, 0x84};
 }  // namespace
 
 std::string NamedRecord::text() const {
+    // its 8 characters, then (a name of 8 going on: FindEntryByExactName's 12) the next word's printable ones
+    std::array<char, 12> all{};
+    std::memcpy(all.data(), name.data(), name.size());
+    for (std::size_t k = 0; k < 4; ++k)
+        all[8 + k] = static_cast<char>((kept >> (8 * k)) & 0xffu);
     std::size_t n = 0;
-    while (n < name.size() && name[n] != '\0')
+    while (n < all.size() && all[n] != '\0' && (n < 8 || (all[n] >= 0x20 && all[n] < 0x7f)))
         ++n;
-    return std::string(name.data(), n);
+    return std::string(all.data(), n);
+}
+
+void NamedRecord::set_text(const std::string& text) {
+    name.fill('\0');
+    kept = 0;
+    for (std::size_t k = 0; k < text.size() && k < 12; ++k) {
+        if (k < 8)
+            name[k] = text[k];
+        else
+            kept |= static_cast<std::uint32_t>(static_cast<unsigned char>(text[k])) << (8 * (k - 8));
+    }
 }
 
 std::int32_t RoomCollision::root(int word) const {

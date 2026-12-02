@@ -27,4 +27,7 @@ cbuffer Params : PARAMS_REGISTER {
     uint4 toon[4];    // TOON_TABLE, two entries per uint
     float4 kh2_fog0;  // KH2's fog (frame_package.h kh2_fog): on, near, far, min
     float4 kh2_fog1;  // its max, its colour
+    uint kh2_far;     // 1: a KH2 map drawn, its far depth by distance (g3d_polygon.hlsli polygon_depth)
+    uint3 unused_far;
+    float4 kh2_spot;  // KH2's spot (frame_package.h kh2_spot): its middle, its half width and height, DS pixels
 };

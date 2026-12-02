@@ -15,13 +15,32 @@ static const uint G3D_EFFECT_NO_DEPTH_TEST = 0x8000000u;
 static const uint G3D_EFFECT_SCREEN = 0x200u; // its picture the 3D drawn the frame before (screen_color)
 // gfx/g3d.h KHDAYS_G3D_MOD_FLASH: a mod's model in a colour's flash, F and the colour in its pltt
 static const uint G3D_MOD_FLASH = 0x10000000u;
-// gfx/g3d.h KHDAYS_G3D_SKY_DISTANCE: a sky's pixel at its distance, tested less or equal; its depth the log of w (the
-// DS's 0x1000 a unit) from 1 to 2^20 units over the depth past the mod skies' layers (g3d_geometry.c MOD_SKY_END),
-// short of z = 1's
+// gfx/g3d.h KHDAYS_G3D_SKY_DISTANCE: a sky's pixel at its distance (far_depth), tested less or equal
 static const uint G3D_SKY = 0x10u;
+// gfx/g3d.h KHDAYS_G3D_KH2_MAP: a KH2 map's polygon, passing at an equal depth as KH2's GEQUAL does
+static const uint G3D_KH2_MAP = 0x800u;
+static const uint G3D_EFFECT_WORLD = 0x800000u; // gfx/g3d.h KHDAYS_G3D_EFFECT_WORLD: a map's alpha pass
+// gfx/g3d.h KHDAYS_G3D_KH2_SPOT: a KH2 map's piece seen through about the player (dk::SpotBlend). Its alpha's factor
+// at target pixel `at`: KH2's mask (dk::mask_tm2, a disc over the spot's square) a half at its middle, whole at its
+// edge and past it, smoothstep(0.25, 1, r) between, r the distance from the middle over the half side (kh2_spot).
+// Never a sky's: its bit is in a sky's layer (KHDAYS_G3D_SKY_DISTANCE 0xfc has it)
+static const uint G3D_KH2_SPOT = 0x1000u;
+float kh2_spot_alpha(Polygon p, float2 at)
+{
+    if (((uint)p.flags & (G3D_KH2_SPOT | G3D_SKY)) != G3D_KH2_SPOT || kh2_spot.z <= 0.0f || kh2_spot.w <= 0.0f) {
+        return 1.0f;
+    }
+    const float2 ds = float2(at.x / (float)scale + (float)origin_x, at.y / (float)scale);
+    return 0.5f + 0.5f * smoothstep(0.25f, 1.0f, length((ds - kh2_spot.xy) / kh2_spot.zw));
+}
 bool sky_at_distance(Polygon p)
 {
     return ((uint)p.flags & G3D_SKY) != 0u && (((uint)p.flags >> 8) & 0xffu) == 0xfcu;
+}
+// gfx/g3d.h KHDAYS_G3D_IS_KH2_MAP: a KH2 map's polygon, a sky only at its distance (a mod's sky's layer has the bit)
+bool kh2_map_polygon(Polygon p)
+{
+    return ((uint)p.flags & G3D_SKY) != 0u ? sky_at_distance(p) : ((uint)p.flags & G3D_KH2_MAP) != 0u;
 }
 // gfx/g3d.h KHDAYS_G3D_KH2_FOG: polygon `p`'s colour (0..1) at distance `w` (the DS's 0x1000 one) fogged as KH2 fogs
 // with the frame's fog (the includer's kh2_fog0: on, near, far, min; kh2_fog1: max, colour): F = 255 (far - w) /
@@ -52,10 +71,28 @@ float3 kh2_fogged(Polygon p, float3 rgb, float w)
     return lerp(kh2_fog1.yzw, rgb, f / 255.0f);
 }
 
-uint sky_depth(float w)
+// The depth past z / w 0.999 while a KH2 map is drawn (the includer's kh2_far): 0.999 to 0.9998 by the log of the
+// distance w (the DS's 0x1000 a unit) from 2^5 to 2^20 units, a pixel's own, for every polygon but the screen layer's
+// (HUD 0x1, marker 0x40, orthographic 0x400), and always a sky's: KH2's HD build tests its map against its skies'
+// depth (kn::send_VU1DRAW_CLEARZBUFFER clears nothing), so they sort by distance however far
+float far_ratio(float w)
 {
-    const float octaves = clamp(log2(max(w, 4096.0f)) - 12.0f, 0.0f, 20.0f);
-    return 16776286u + (uint)(octaves * (417.0f / 20.0f));
+    return 0.999f + 0.0008f * clamp((log2(max(w, 1.0f)) - 17.0f) / 15.0f, 0.0f, 1.0f);
+}
+uint polygon_depth(Polygon p, float z, float w, uint wbuffer)
+{
+    const uint f = (uint)p.flags;
+    if (sky_at_distance(p)) {
+        return depth_of(far_ratio(w), w, wbuffer);
+    }
+    // (HUD, marker, orthographic; a mod's sky keeps its layer's depth, bits 8-15 its layer)
+    if (kh2_far != 0u && wbuffer == 0u && z > 0.999f && (f & (0x441u | G3D_SKY)) == 0u) {
+        // the map's alpha pass 8 of 2^24 nearer, as kh2_map.cpp puts it nearer than the 0.999 (an effect's bit alone:
+        // a shadow sprite's receiver ID has it)
+        const uint pass = G3D_EFFECT | G3D_EFFECT_WORLD;
+        return depth_of(far_ratio(w), w, 0u) - ((f & pass) == pass ? 8u : 0u);
+    }
+    return depth_of(z, w, wbuffer);
 }
 
 // The texels polygon `p` maps: its vertices' coordinates bound what any of
@@ -241,7 +278,12 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
     precise float rf = shade.x * vscale + 0.5f;
     precise float gf = shade.y * vscale + 0.5f;
     precise float bf = shade.z * vscale + 0.5f;
-    const int rv = clamp((int)rf, 0, cmax), gv = clamp((int)gf, 0, cmax), bv = clamp((int)bf, 0, cmax);
+    // a KH2 map's to twice the full one: KH2's MODULATE, the picture times the colour over 0x80 (the HD build's
+    // TexColorScale.x 255 / 128 for every 3D draw, RSXDeviceImpl::flushContext), the result held to the full one; a
+    // KH2 sky's too, at its distance, as dk::OctDrawFile::drawSkyObject keeps it on
+    const int vmax = kh2_map_polygon(p) ? 2 * cmax : cmax;
+    const int rw = clamp((int)rf, 0, vmax), gw = clamp((int)gf, 0, vmax), bw = clamp((int)bf, 0, vmax);
+    const int rv = min(rw, cmax), gv = min(gw, cmax), bv = min(bw, cmax);
     int r, gg, b, a;
     {
         const uint format = (p.tex >> 26) & 7u;
@@ -293,9 +335,9 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
             }
             a = ((at6 + 1) * (av6 + 1) - 1) / 64;
         } else {  // modulation (and shadow)
-            r = ((rt + 1) * (rv + 1) - 1) / unit;
-            gg = ((gt + 1) * (gv + 1) - 1) / unit;
-            b = ((bt + 1) * (bv + 1) - 1) / unit;
+            r = min(((rt + 1) * (rw + 1) - 1) / unit, cmax);
+            gg = min(((gt + 1) * (gw + 1) - 1) / unit, cmax);
+            b = min(((bt + 1) * (bw + 1) - 1) / unit, cmax);
             a = ((at6 + 1) * (av6 + 1) - 1) / 64;
         }
         a >>= 1;  // back to 5 bits

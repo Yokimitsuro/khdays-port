@@ -42,9 +42,11 @@ typedef struct RasterParams {
     int32_t origin_x;
     uint32_t fine, npolys, nverts, entries; /* how much was uploaded: the shader stays within it */
     uint32_t resume;                        /* start from the targets (the native 3D drew before) */
-    uint32_t unused0, unused1, unused2;
+    uint32_t kh2_far; /* a KH2 map drawn: its far depth by distance (shaders/g3d_polygon.hlsli polygon_depth) */
+    uint32_t unused1, unused2;
     uint32_t toon[16];
     float kh2_fog[8];
+    float kh2_spot[4];
 } RasterParams;
 
 typedef struct FxaaParams {
@@ -238,6 +240,18 @@ static SDL_GPUBuffer *make_written_buffer(Uint32 size)
                  SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
     info.size = size;
     return SDL_CreateGPUBuffer(device, &info);
+}
+
+/* Whether the list has a KH2 map's polygon or sky (KHDAYS_G3D_KH2_MAP, KHDAYS_G3D_SKY_DISTANCE): then a pixel past
+ * z / w 0.999 takes its depth by its distance (shaders/g3d_polygon.hlsli polygon_depth) */
+static int has_kh2_map(const KhdaysG3dList *list)
+{
+    for (int i = 0; i < list->npolys; ++i) {
+        if (KHDAYS_G3D_IS_KH2_MAP(list->polys[i].flags)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* Whether the list has a screen distortion's polygon (KHDAYS_G3D_EFFECT_SCREEN) */
@@ -1565,6 +1579,8 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         frame.toon[i] = io32(io3d, 0x80 + 4u * (unsigned)i);
     }
     memcpy(frame.kh2_fog, p->kh2_fog, sizeof(frame.kh2_fog));
+    frame.kh2_far = (uint32_t)has_kh2_map(list);
+    memcpy(frame.kh2_spot, p->kh2_spot, sizeof(frame.kh2_spot));
     /* KH2's screen distortions: they show the list before's 3D (kept after a list that has them); on a list whose
      * before had none, or another size, they are left out (the shaders' smooth bit 2 clear) */
     const int distorting = !hud_pass && has_screen_effect(list);
@@ -1757,6 +1773,8 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
             rp.toon[i] = io32(io3d, 0x80 + 4u * (unsigned)i);
         }
         memcpy(rp.kh2_fog, p->kh2_fog, sizeof(rp.kh2_fog));
+        rp.kh2_far = frame.kh2_far;
+        memcpy(rp.kh2_spot, p->kh2_spot, sizeof(rp.kh2_spot));
         SDL_zeroa(out);
         out[0].texture = color3d;
         out[0].cycle = !rp.resume; /* resumed: what the native 3D (or the world before the glow) drew stays */

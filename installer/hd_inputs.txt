@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 673bdecf5925455eedad204225b287aae10473e4b819bf361f9e11b8360d4c51
+# tools 0e2527240403c66afbdeadcfc8e590f5446e1c9e6ace9fa282e1d655df04c19d
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -198,6 +198,22 @@ kh2_fifth obj/B_EX170_LAST.mset
 kh2_fifth obj/B_EX170_LAST_LV99.a.us
 kh2_fifth obj/B_EX370.mdlx
 kh2_fifth obj/B_EX370.mset
+kh2_fifth map/eh00.map
+kh2_fifth map/eh02.map
+kh2_fifth map/eh03.map
+kh2_fifth map/eh06.map
+kh2_fifth map/eh07.map
+kh2_fifth map/eh08.map
+kh2_fifth map/eh09.map
+kh2_fifth map/eh10.map
+kh2_fifth map/eh12.map
+kh2_fifth map/eh18.map
+kh2_fifth obj/F_EH000.mdlx
+kh2_fifth obj/F_EH000.mset
+kh2_fifth obj/F_EH010.mdlx
+kh2_fifth obj/F_EH010.mset
+kh2_fifth obj/F_EH020.mdlx
+kh2_fifth obj/F_EH040.mdlx
 kh2_fifth map/hb32.map
 kh2_fifth ard/us/tt37.ard
 kh2_fifth map/tt37.map

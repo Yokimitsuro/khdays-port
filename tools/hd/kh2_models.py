@@ -158,10 +158,30 @@ MAPS = {
     "tt37": FIFTH,  # Twilight Town's (its exits to tt03, tt07, tt08 and tt36), for wd_tt's room 11
     "tt36": FIFTH,  # Twilight Town's (south of tt37), for wd_tt's room 10
     "tt18": FIFTH,  # Twilight Town's (its reflections copies of the room), for wd_tt's room 13 (cutscenes only)
+    "eh00": FIFTH,  # The World That Never Was's round room, for wd_eh's room 0 (cutscenes only; area file not read: AREALESS)
+    "eh18": FIFTH,  # The World That Never Was's, for wd_eh's room 16 (cutscenes only; area file not read: AREALESS)
+    "eh02": FIFTH,  # The World That Never Was's (Days built wd_eh's room 7 from it; its area file in kh2_fourth: AREALESS)
+    "eh03": FIFTH,  # The World That Never Was's (Days built wd_eh's room 1 from it; its area file in kh2_fourth: AREALESS)
+    "eh06": FIFTH,  # The World That Never Was's (Days built wd_eh's room 6 from it; its area file in kh2_fourth: AREALESS)
+    "eh07": FIFTH,  # The World That Never Was's lift at its top (wd_eh's room 9; area file in kh2_fourth: AREALESS)
+    "eh08": FIFTH,  # The World That Never Was's lift at its foot (wd_eh's room 10; area file in kh2_fourth: AREALESS)
+    "eh09": FIFTH,  # The World That Never Was's (wd_eh's room 8 is it, in its place; its area file in kh2_fourth: AREALESS)
+    "eh10": FIFTH,  # The World That Never Was's (wd_eh's room 2 is it, both floors; its area file in kh2_fourth: AREALESS)
+    "eh12": FIFTH,  # The World That Never Was's (wd_eh's room 3 is it; its area file in kh2_fourth: AREALESS)
 }
 # Maps whose area file (ard/us) is not copied: it is in an archive the tool does not read, and their settings name
 # their groups (`groups`; the port reads the area only for `program`)
-AREALESS = {"hb32"}
+AREALESS = {"hb32", "eh00", "eh18", "eh02", "eh03", "eh06", "eh07", "eh08", "eh09", "eh10", "eh12"}
+# The KH2 objects maps' settings draw (`ride_object`, docs/KH2_MAPS.md): obj/<file> into the mod's kh2map/, a model's
+# HD pictures into kh2map/<its name up to the first dot>/. eh07's and eh08's lift's, as its scripts play them:
+MAP_OBJECTS = {
+    "F_EH000.mdlx": FIFTH,  # the shaft's upper scenery: leaving as the lift goes down (motion 161), arriving up (162)
+    "F_EH000.mset": FIFTH,
+    "F_EH010.mdlx": FIFTH,  # its lower scenery: arriving as the lift goes down (161), leaving up (162)
+    "F_EH010.mset": FIFTH,
+    "F_EH020.mdlx": FIFTH,  # the shaft round the platform, faded in as the lift starts
+    "F_EH040.mdlx": FIFTH,  # the hall's shaft at the lift's end, faded in after its scenery (one part hidden)
+}
 THORN_ROOMS = ("al#30", "aw#26", "bb#48", "eh#39", "he#15", "nm#21", "pp#14", "tt#45", "tw#5", "zz#6")
 TEXTURES = (
     (
@@ -528,6 +548,11 @@ def make(
         # each picture's record word (collection_archive.py: its glare, which the pictures themselves leave out)
         if (pages / "assets.txt").is_file():
             put(pages / "assets.txt", mod / "kh2map" / name / "assets.txt")
+    for name, archive in MAP_OBJECTS.items():
+        put(archives[archive] / "original" / "obj" / name, mod / "kh2map" / name)
+        pages = archives[archive] / "remastered" / "obj" / name
+        for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
+            put(page, mod / "kh2map" / name.split(".")[0] / page.name)
     for name, page, archive, turns, textures in TEXTURES:
         source = archives[archive] / "remastered" / "obj" / name / page
         if not source.is_file():
