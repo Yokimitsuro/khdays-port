@@ -37,6 +37,7 @@ void khdays_walk_model_draw_end(void);
 #include "../runtime/characters/characters.h"
 #include "../runtime/kh2_enemies/shell.h"
 #include "../runtime/mods/names.h"
+#include "../runtime/rooms/kh2_map.h"
 
 namespace {
 std::string model_file, model_name;
@@ -171,11 +172,11 @@ bool light(float[3], int *, float[3])
 {
     return false;
 }
-std::vector<std::string> kept_shapes(const char *, unsigned int)
+std::vector<KeptShape> kept_shapes(const char *, unsigned int)
 {
     return {};
 }
-bool kept_shape_move(const std::array<float, 3> &, float[16])
+bool kept_shape_move(const std::array<float, 3> &, const std::array<float, 3> &, float[16])
 {
     return false;
 }
@@ -209,7 +210,10 @@ extern "C" int khdays_kh2_effects_begin(const void *, const void *)
 {
     return 0;
 }
-extern "C" int khdays_kh2_effects_shape(const void *) { return 1; }
+extern "C" int khdays_kh2_effects_shape(const void *)
+{
+    return 1;
+}
 extern "C" void khdays_kh2_effects_model_node(const void *, const void *, unsigned) {}
 extern "C" void khdays_kh2_effects_trace_draw(const void *, int) {}
 
@@ -332,7 +336,10 @@ int khdays_g3d_base(float base[16])
     return 0;
 }
 extern "C" void khdays_g3d_camera_in_projection_set(void) {}
-extern "C" int khdays_g3d_camera_in_projection(void) { return 0; }
+extern "C" int khdays_g3d_camera_in_projection(void)
+{
+    return 0;
+}
 
 void khdays_g3d_matrices(float position[16], float vector[16], float projection[16])
 {

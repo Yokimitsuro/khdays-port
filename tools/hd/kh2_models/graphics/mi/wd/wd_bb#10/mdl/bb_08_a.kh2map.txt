@@ -1,0 +1,29 @@
+# Beast's Castle's rooms 2 and 3 (mi/wd/wd_bb: room models #10 bb_08_a, #11 bb_08_b and #55 bb_08_c, both rooms'; collision
+# #9 room 2's, #15 room 3's, the boss's) drawn as KINGDOM HEARTS II's own bb08, the west hall (docs/KH2_MAPS.md), in
+# bb_08_a's place, placed by the collision settings' map_frame; the other two hidden (#55 keeps its marks).
+map kh2map/bb08.map
+# bb08.ard's map programs set 15054017574b (most: 1, 2, 3, 4, 5f, 1a), 150540175755 (0, 7, 1b), 15054017574d (5) or
+# 15054057574b (6): group 1 a plain wall shutting the landing's south doorway, group 2 the doorway open, groups 3 and
+# 4 the four suits of armour at the top of the stairs (two states, their walls with them). Program 0's, the doorway
+# open (Days's gate there shuts it, its thorns put over it when it is), without the armour, as the maintainer asked.
+# Kept: the eight suits in the lower corridor (6 to 20) and the statues (30 to 44).
+groups 150540175745
+# The west hall drawn out to Days's width (5.39 wider: bb08's west wall from x -23.5 to Days's -28.89): everything
+# west of the hall's line of symmetry (x -16.5: its end walls' and ceiling's corners mirror across it) moved 5.39
+# west, the faces across it drawn out, so the hall stays symmetric about its new middle. A face's picture carried on
+# where its packet tiles it (the end walls' tops), else drawn out (a part of a page of pictures). The collision's the
+# same; the map's effects (candles) move with it.
+stretch -16.5 -5.39
+# Parts moved whole, onto the hall's new middle (each box's middle on the line, so half the stretch), at their own
+# size: the four chandeliers (176 triangles each, about x -16.5, 16.18 to 24 high, at z 1.5, 8.7, 15.9 and 23.1;
+# their collision faces, 12 each, with them) and the north wall's emblem (two triangles, x -17.008 to -16.001, 3.71 to
+# 5.25 high, at z -29.747). Each box holds its part alone.
+stretch_whole -17.75 16.17 0.17 -15.25 24.01 2.83
+stretch_whole -17.75 16.17 7.37 -15.25 24.01 10.03
+stretch_whole -17.75 16.17 14.57 -15.25 24.01 17.23
+stretch_whole -17.75 16.17 21.77 -15.25 24.01 24.43
+stretch_whole -17.01 3.70 -29.76 -15.99 5.26 -29.74
+# The lip over the landing's south door (Days's, its collision kept by the collision settings): bb_08a_4's six
+# triangles in that box (x 13.88 to 22.12, 8.28 to 9.57 high, 0.58 out from the wall); bb08's wall there is flat.
+keep bb_08a_4 box 13.8 8.2 -0.65 22.2 9.6 0.1
+# No glow: bb08's arif record (03system.bin, world 5 area 8) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow)

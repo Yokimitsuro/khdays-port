@@ -56,7 +56,10 @@ port's KH2 scaled maps are off (docs/KH2_MAPS.md, "On and off"; the studio's Map
 undone when not given; `move_group <group> <from x y z> <to x y z> <turn>` moves one of the map's groups, its faces here
 and its drawing in the model's settings (the same line in both: room 10's tt36 shutter, docs/KH2_MAPS.md); `keep
 walls <box>` keeps the game's walls naming nothing (room 11's under Days's shutters, where
-tt37 has openings). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name
+tt37 has openings), `keep grounds` and `keep ceilings` its grounds and ceilings so, and a `keep` line ending `shift <x>
+<y> <z>` shifts its faces on the map after the move (a gate behind the map's wall; that gate's own copy then not kept:
+Beast's Castle's room 2, docs/KH2_MAPS.md); `stretch <at x> <by>`, the same line as the model's settings, stretches
+the map's faces as it draws them (`days::MapStretch`). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name
 <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, named so and stopping
 everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md).
 

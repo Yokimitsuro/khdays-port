@@ -57,8 +57,8 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 // The settings: `map <file>`, `groups <mask>` (hexadecimal: the groups whose faces are kept, all when not said),
 // `wall <group> <name>` (that group's faces kept whatever `groups` says, named so: a Days gate's wall, col_wall<key>,
 // which the game turns on and off with its gate), `keep <name> <x0> <z0> <x1> <z1>` (the game's faces naming it whose
-// corners lie in that box, the room's own units, kept beside the map's: what the map lacks; `keep walls` its walls
-// naming nothing), `pin <x> <z> <map x>
+// corners lie in that box, the room's own units, kept beside the map's: what the map lacks; `keep walls`, `grounds`
+// or `ceilings` those naming nothing; `shift <x> <y> <z>` after it moves them on the map), `pin <x> <z> <map x>
 // <map z>` (a point of the room's floor plan and where it is on the map, both the room's units: what `fit` misses),
 // `place <x> <y> <z> <map x> <map y> <map z>` (a place read exactly at that point of the room put there on the map),
 // `grow <x> <y> <z> <factor>` (a place read exactly there: its lengths times the factor, not the move's own scale),
@@ -71,6 +71,7 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 struct Keep final {
     std::string name;
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+    std::array<double, 3> shift{}; // `shift <x> <y> <z>`: on the map after the move (the room's units)
 };
 struct Box final {
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -110,7 +111,9 @@ struct Settings final {
     // when not given (docs/KH2_MAP_ROOMS.md, "Cutscenes")
     bool cutscene_framed = false;
     days::Similarity cutscene;
-    std::vector<days::GroupMove> moves; // `move_group`: a group's faces moved (as the map's settings draw it)
+    std::vector<days::GroupMove> moves;      // `move_group`: a group's faces moved (as the map's settings draw it)
+    std::vector<days::MapStretch> stretches; // `stretch`: the map drawn out along x (as the map's settings draw it)
+    std::vector<days::StretchWhole> wholes;  // `stretch_whole <box>`: parts of it moved whole
     // `map_frame`: the map's place in the room while the maps are not scaled (else the cutscene frame undone)
     bool map_framed = false;
     days::MapFrame frame;
@@ -125,15 +128,21 @@ days::MapFrame frame_of(const Settings &s)
 }
 
 // The game's faces each `keep` asks for (before the fit moves them: the box is in the room's own units); `keep walls`
-// its walls naming nothing (a wall the map opens: room 11's under Days's shutters)
-std::set<std::pair<int, std::size_t>> kept_faces(const days::RoomCollision &c, const std::vector<Keep> &keeps)
+// its walls naming nothing (a wall the map opens: room 11's under Days's shutters), `keep grounds` and `keep ceilings`
+// its grounds and ceilings so. A shifted line's faces are shifted, and its name's own copy (a gate's) not kept.
+void keep_faces(const days::RoomCollision &c, const std::vector<Keep> &keeps, days::CollisionRules &rules)
 {
-    std::set<std::pair<int, std::size_t>> out;
+    std::set<std::pair<int, std::size_t>> &out = rules.keep_faces;
     for (const Keep &k : keeps) {
+        const bool shifted = k.shift != std::array<double, 3>{};
+        std::array<std::int32_t, 3> shift{};
+        for (std::size_t a = 0; a < 3; ++a)
+            shift[a] = static_cast<std::int32_t>(std::lround(k.shift[a] * 4096.0));
         const double x0 = std::min(k.x0, k.x1) * 4096.0, x1 = std::max(k.x0, k.x1) * 4096.0;
         const double z0 = std::min(k.z0, k.z1) * 4096.0, z1 = std::max(k.z0, k.z1) * 4096.0;
-        const bool plain = k.name == "walls";
-        for (int l = plain ? 1 : 0; l < (plain ? 2 : 3); ++l) {
+        const int list = k.name == "grounds" ? 0 : k.name == "walls" ? 1 : k.name == "ceilings" ? 2 : -1;
+        const bool plain = list >= 0;
+        for (int l = plain ? list : 0; l < (plain ? list + 1 : 3); ++l) {
             const auto &faces = c.faces[static_cast<std::size_t>(l)];
             for (std::size_t i = 0; i < faces.size(); ++i) {
                 const days::RoomFace &f = faces[i];
@@ -146,12 +155,16 @@ std::set<std::pair<int, std::size_t>> kept_faces(const days::RoomCollision &c, c
                 bool inside = names && f.corners > 0;
                 for (std::size_t j = 0; inside && j < f.corners && j < 4; ++j)
                     inside = f.v[j][0] >= x0 && f.v[j][0] <= x1 && f.v[j][2] >= z0 && f.v[j][2] <= z1;
-                if (inside)
-                    out.insert({l, i});
+                if (!inside)
+                    continue;
+                out.insert({l, i});
+                if (shifted)
+                    rules.keep_shifts[{l, static_cast<std::size_t>(i)}] = shift;
             }
         }
+        if (shifted && !plain)
+            rules.drop_original.insert(k.name);
     }
-    return out;
 }
 
 bool read_settings(const std::string &relative, Settings &out, std::string &path)
@@ -251,11 +264,13 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                            path.c_str(), number);
         } else if (word == "keep") {
             Keep k;
-            if (words >> k.name >> k.x0 >> k.z0 >> k.x1 >> k.z1)
+            std::string option;
+            if (words >> k.name >> k.x0 >> k.z0 >> k.x1 >> k.z1 &&
+                (!(words >> option) || (option == "shift" && words >> k.shift[0] >> k.shift[1] >> k.shift[2])))
                 out.keeps.push_back(k);
             else
-                khdays_log("kh2 collision: %s line %d: write `keep <name> <x0> <z0> <x1> <z1>` (the room's units); "
-                           "none kept",
+                khdays_log("kh2 collision: %s line %d: write `keep <name> <x0> <z0> <x1> <z1> [shift <x> <y> <z>]` "
+                           "(the room's units); none kept",
                            path.c_str(), number);
         } else if (word == "map_frame") {
             std::string rest;
@@ -275,6 +290,26 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
             else
                 khdays_log("kh2 collision: %s line %d: write `move_group <group 0-63> <from x y z> <to x y z> <turn "
                            "degrees>` (the room's units, as the map's settings); not moved",
+                           path.c_str(), number);
+        } else if (word == "stretch") {
+            std::string rest;
+            std::getline(words, rest);
+            days::MapStretch m;
+            if (days::parse_map_stretch(rest, &m))
+                out.stretches.push_back(m);
+            else
+                khdays_log("kh2 collision: %s line %d: write `stretch <at x> <by>` (the room's units, as the map's "
+                           "settings; `by` not 0); not stretched",
+                           path.c_str(), number);
+        } else if (word == "stretch_whole") {
+            std::string rest;
+            std::getline(words, rest);
+            days::StretchWhole w;
+            if (days::parse_stretch_whole(rest, &w))
+                out.wholes.push_back(w);
+            else
+                khdays_log("kh2 collision: %s line %d: write `stretch_whole <x0> <y0> <z0> <x1> <y1> <z1>` (the room's "
+                           "units, as the map's settings); stretched as the rest",
                            path.c_str(), number);
         } else {
             khdays_log("kh2 collision: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, "
@@ -368,6 +403,17 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                     }
                     ++moved;
                 }
+            bool whole = false;
+            for (const days::StretchWhole &w : s.wholes)
+                if (!whole && w.holds(t[0][0], t[0][1], t[0][2]) && w.holds(t[1][0], t[1][1], t[1][2]) &&
+                    w.holds(t[2][0], t[2][1], t[2][2])) {
+                    whole = true;
+                    for (auto &c : t)
+                        c[0] += static_cast<float>(w.shift(s.stretches));
+                }
+            for (const days::MapStretch &st : s.stretches)
+                for (auto &c : t)
+                    c[0] = whole ? c[0] : static_cast<float>(st.apply(c[0]));
             const auto add = [&](const std::array<std::array<float, 3>, 3> &tri) {
                 if (!give.empty()) {
                     rules.names_by_triangle[source.triangles.size()].push_back(give);
@@ -730,7 +776,7 @@ replacements(const std::string &code, std::size_t members,
             if (!days::parse_collision(unpacked(m), &original, &why))
                 throw std::runtime_error("the game's collision #" + std::to_string(m) + " cannot be read: " + why);
             days::CollisionRules rules;
-            rules.keep_faces = kept_faces(original, s.keeps);
+            keep_faces(original, s.keeps, rules);
             std::shared_ptr<days::RoomMove> move;
             days::CollisionSource source;
             const days::MapFrame frame = frame_of(s);

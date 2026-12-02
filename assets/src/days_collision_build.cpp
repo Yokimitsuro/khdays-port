@@ -475,6 +475,41 @@ bool parse_group_move(const std::string& words, GroupMove* out) {
     return true;
 }
 
+bool StretchWhole::holds(double x, double y, double z) const {
+    const double p[3] = {x, y, z};
+    for (std::size_t a = 0; a < 3; ++a)
+        if (p[a] < std::min(box[a], box[3 + a]) || p[a] > std::max(box[a], box[3 + a]))
+            return false;
+    return true;
+}
+
+double StretchWhole::shift(const std::vector<MapStretch>& stretches) const {
+    double x = (box[0] + box[3]) / 2.0;
+    const double from = x;
+    for (const MapStretch& s : stretches)
+        x = s.apply(x);
+    return x - from;
+}
+
+bool parse_stretch_whole(const std::string& words, StretchWhole* out) {
+    std::istringstream in(words);
+    StretchWhole w;
+    for (double& v : w.box)
+        if (!(in >> v))
+            return false;
+    *out = w;
+    return true;
+}
+
+bool parse_map_stretch(const std::string& words, MapStretch* out) {
+    std::istringstream in(words);
+    MapStretch s;
+    if (!(in >> s.at >> s.by) || s.by == 0.0)
+        return false;
+    *out = s;
+    return true;
+}
+
 std::array<double, 12> MapFrame::matrix() const {
     constexpr double kDegrees = 3.14159265358979323846 / 180.0;
     const double cy = std::cos(turn[0] * kDegrees), sy = std::sin(turn[0] * kDegrees);
@@ -1134,17 +1169,24 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         if (any)
             r.warnings.push_back({RoomWarning::name_kept, {name}});
     }
-    // the original's faces asked for, kept as the game has them
+    // the original's faces asked for, kept as the game has them (shifted when asked)
     for (const auto& [l, i] : rules.keep_faces) {
         if (l < 0 || l > 2 || i >= original.faces[static_cast<std::size_t>(l)].size())
             return fail("a face kept that the room does not have");
-        const RoomFace& f = original.faces[static_cast<std::size_t>(l)][i];
+        RoomFace g = original.faces[static_cast<std::size_t>(l)][i];
+        const auto shift = rules.keep_shifts.find({l, i});
+        if (shift != rules.keep_shifts.end()) {
+            for (std::size_t k = 0; k < g.corners && k < g.v.size(); ++k)
+                for (std::size_t a = 0; a < 3; ++a)
+                    g.v[k][a] += shift->second[a];
+            g.bounds = bounds_of(g);
+            compute_planes(l, &g);
+        }
         bool copied = false;
-        for (const auto& g : c.faces[static_cast<std::size_t>(l)])
-            copied = copied || (g.v == f.v && g.slots == f.slots);
+        for (const auto& h : c.faces[static_cast<std::size_t>(l)])
+            copied = copied || (h.v == g.v && h.slots == g.slots);
         if (copied)
             continue;
-        RoomFace g = f;
         g.flags = static_cast<std::uint16_t>(g.flags & ~0x8000u);
         c.faces[static_cast<std::size_t>(l)].push_back(g);
         sources[static_cast<std::size_t>(l)].push_back({});

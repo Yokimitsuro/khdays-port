@@ -74,6 +74,8 @@ struct CollisionRules {
     // the original's faces (list 0 grounds, 1 walls, 2 ceilings; index) kept as the game has them beside the new ones:
     // what the new model lacks (an invisible fence of the room's own)
     std::set<std::pair<int, std::size_t>> keep_faces;
+    // a kept face's shift (20.12) after the room's move: onto the new model's surface it would stand behind
+    std::map<std::pair<int, std::size_t>, std::array<std::int32_t, 3>> keep_shifts;
     // placement markers moved: by name, x, y, z (20.12) and the facing word
     std::map<std::string, std::array<std::int32_t, 4>> markers;
 };
@@ -104,6 +106,36 @@ struct GroupMove {
 };
 // The words after `move_group` (group, from, to, turn in degrees); false when one is missing or the group is not 0-63.
 bool parse_group_move(const std::string& words, GroupMove* out);
+
+// A map stretched along x (`stretch <at> <by>` in its settings, the room's units): its corners past x = `at` on
+// `by`'s side (west for a negative `by`) moved `by` along x, the faces across `at` drawn out between. Beast's Castle's
+// rooms 2 and 3: bb08's west hall made as wide as Days's (docs/KH2_MAPS.md).
+struct MapStretch {
+    double at = 0.0, by = 0.0;
+    // A corner on the line (within float's error of it) moves half as far: a map symmetric about the line stays
+    // symmetric about its new middle (a ceiling's ridge or an arch's top there, Beast's Castle's west hall)
+    bool on_line(double x) const {
+        return x >= at - 0.005 && x <= at + 0.005;
+    }
+    bool moves(double x) const {
+        return by < 0.0 ? x < at - 0.005 : x > at + 0.005;
+    }
+    double apply(double x) const {
+        return moves(x) ? x + by : on_line(x) ? x + by / 2.0 : x;
+    }
+};
+// The words after `stretch`; false when one is missing or `by` is 0.
+bool parse_map_stretch(const std::string& words, MapStretch* out);
+// A part kept whole as a map is stretched (`stretch_whole <x0> <y0> <z0> <x1> <y1> <z1>`, the room's units): its
+// triangles (faces) wholly in the box moved as one, as far as the box's middle moves (one centred on a stretch's line:
+// half its way). Beast's Castle's west hall's chandeliers and its north wall's emblem.
+struct StretchWhole {
+    std::array<double, 6> box{};
+    bool holds(double x, double y, double z) const;
+    double shift(const std::vector<MapStretch>& stretches) const;  // how far along x
+};
+// The words after `stretch_whole`; false when one is missing.
+bool parse_stretch_whole(const std::string& words, StretchWhole* out);
 
 // A map's place in a Days room (`map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>`, the room's units and
 // degrees): a point of the map (the room's units, the map at KH2's 0.01) taken into the room as

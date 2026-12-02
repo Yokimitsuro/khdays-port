@@ -35,8 +35,12 @@ float room_scroll = 1.0F;
 // ends with their material.
 bool kh2_map_drawn = false;
 // Its shapes the map's `keep` lines name (kh2_map::kept_shapes), by their lists' places in the model: each's middle
-// (the model's units, at rest), by which it is moved onto the map; read once a model
-using KeptShapes = std::map<std::uint32_t, std::array<float, 3>>;
+// (the model's units, at rest), by which it is moved onto the map, and its line's shift; read once a model
+struct KeptPlace {
+    std::array<float, 3> centre{}, shift{};
+    std::vector<bool> triangles; // a `box`'s: each triangle in the list's order, whether drawn (empty: all)
+};
+using KeptShapes = std::map<std::uint32_t, KeptPlace>;
 std::map<std::string, KeptShapes> kh2_kept_by_model;
 const KeptShapes *kh2_kept = nullptr;
 
@@ -47,7 +51,7 @@ const KeptShapes &kept_of_map(const char *file, u32 offset)
     if (found != kh2_kept_by_model.end())
         return found->second;
     KeptShapes &kept = kh2_kept_by_model[key];
-    const std::vector<std::string> wanted = khdays::kh2_map::kept_shapes(file, offset);
+    const std::vector<khdays::kh2_map::KeptShape> wanted = khdays::kh2_map::kept_shapes(file, offset);
     if (wanted.empty())
         return kept;
     std::vector<unsigned char> bmd0;
@@ -61,28 +65,49 @@ const KeptShapes &kept_of_map(const char *file, u32 offset)
         khdays_log("kh2 map: %s: its kept shapes not read (%s): none drawn", key.c_str(), e.what());
         return kept;
     }
-    for (const auto &want : wanted) {
+    for (const auto &line : wanted) {
+        const std::string &want = line.name;
         const bool prefix = !want.empty() && want.back() == '*';
         std::size_t found_n = 0;
         for (const auto &mesh : game.meshes) {
             if (!(prefix ? mesh.name.compare(0, want.size() - 1, want, 0, want.size() - 1) == 0 : mesh.name == want))
                 continue;
-            std::array<float, 3> low{INFINITY, INFINITY, INFINITY}, high{-INFINITY, -INFINITY, -INFINITY};
-            for (const auto &v : mesh.vertices) {
+            // each vertex at rest (the room model's units), the box's triangles and the kept part's bounds
+            std::vector<std::array<float, 3>> rest(mesh.vertices.size());
+            std::vector<bool> placed(mesh.vertices.size(), false);
+            for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+                const auto &v = mesh.vertices[i];
                 const auto entry = static_cast<std::size_t>(v.joints[0]);
                 if (entry >= game.palette.size())
                     continue;
                 const auto &p = game.palette[entry];
-                for (std::size_t r = 0; r < 3; ++r) {
-                    const float at =
-                        p[r] * v.position[0] + p[4 + r] * v.position[1] + p[8 + r] * v.position[2] + p[12 + r];
-                    low[r] = std::min(low[r], at);
-                    high[r] = std::max(high[r], at);
+                for (std::size_t r = 0; r < 3; ++r)
+                    rest[i][r] = p[r] * v.position[0] + p[4 + r] * v.position[1] + p[8 + r] * v.position[2] + p[12 + r];
+                placed[i] = true;
+            }
+            KeptPlace place{{}, line.shift, {}};
+            std::array<float, 3> low{INFINITY, INFINITY, INFINITY}, high{-INFINITY, -INFINITY, -INFINITY};
+            for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+                bool in = true;
+                for (std::size_t c = 0; c < 3; ++c) {
+                    const std::uint32_t i = mesh.indices[t + c];
+                    in = in && i < rest.size() && placed[i];
+                    for (std::size_t r = 0; in && line.boxed && r < 3; ++r)
+                        in = rest[i][r] >= std::min(line.box[r], line.box[3 + r]) &&
+                             rest[i][r] <= std::max(line.box[r], line.box[3 + r]);
                 }
+                if (line.boxed)
+                    place.triangles.push_back(in);
+                for (std::size_t c = 0; in && c < 3; ++c)
+                    for (std::size_t r = 0; r < 3; ++r) {
+                        low[r] = std::min(low[r], rest[mesh.indices[t + c]][r]);
+                        high[r] = std::max(high[r], rest[mesh.indices[t + c]][r]);
+                    }
             }
             if (low[0] > high[0])
                 continue;
-            kept[mesh.list_offset] = {(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2};
+            place.centre = {(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2};
+            kept[mesh.list_offset] = place;
             ++found_n;
         }
         khdays_log("kh2 map: %s: keep %s: %zu of the game's shapes%s", key.c_str(), want.c_str(), found_n,
@@ -91,20 +116,199 @@ const KeptShapes &kept_of_map(const char *file, u32 offset)
     return kept;
 }
 
-// A kept shape of a KH2 map's room model: drawn as the game's, moved onto the map in gameplay (its matrix pushed,
-// multiplied by the move, popped); 0 when the game sends it where it has it
-int draw_kept(const std::array<float, 3> &centre, const void *list, unsigned int size)
+// A GX command's parameter words (GBATEK; as assets' mesh.cpp reads lists), -1 for one not known
+int gx_parameter_words(unsigned op)
+{
+    switch (op) {
+    case 0x00:
+    case 0x11:
+    case 0x15:
+    case 0x41: return 0;
+    case 0x23:
+    case 0x71: return 2;
+    case 0x1B:
+    case 0x1C:
+    case 0x70: return 3;
+    case 0x1A: return 9;
+    case 0x17:
+    case 0x19: return 12;
+    case 0x16:
+    case 0x18: return 16;
+    case 0x34: return 32;
+    default:
+        return (op >= 0x10 && op <= 0x14) || (op >= 0x20 && op <= 0x2B) || (op >= 0x30 && op <= 0x33) || op == 0x40 ||
+                       op == 0x50 || op == 0x60 || op == 0x72
+                   ? 1
+                   : -1;
+    }
+}
+
+// A `box` shape's list sent with only its kept triangles: its other commands as they come, each primitive assembled as
+// mesh.cpp's decoder does (so its triangles are counted in the same order) and its kept triangles sent as separate
+// triangles, each corner with its texture coordinate, normal and colour as the list last set them. False on a list it
+// cannot read (nothing sent). Assumed: no matrix command within a primitive (a room model's lists have none).
+bool send_kept_triangles(const std::vector<bool> &kept, const std::uint32_t *list, std::size_t words)
+{
+    struct Corner {
+        std::int32_t p[3];
+        std::uint32_t texcoord, normal, colour;
+        bool has_texcoord, has_normal, has_colour, normal_last;
+    };
+    Corner now{{0, 0, 0}, 0, 0, 0, false, false, false, false};
+    std::vector<Corner> corners;
+    std::vector<std::array<std::uint32_t, 3>> out;
+    int mode = -1;
+    std::size_t triangle = 0;
+    const auto take = [&](std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+        if (triangle < kept.size() && kept[triangle])
+            out.push_back({a, b, c});
+        ++triangle;
+    };
+    const auto flush = [&]() {
+        const auto n = static_cast<std::uint32_t>(corners.size());
+        if (mode == 0)
+            for (std::uint32_t i = 0; i + 2 < n; i += 3)
+                take(i, i + 1, i + 2);
+        else if (mode == 1)
+            for (std::uint32_t i = 0; i + 3 < n; i += 4) {
+                take(i, i + 1, i + 2);
+                take(i, i + 2, i + 3);
+            }
+        else if (mode == 2)
+            for (std::uint32_t i = 2; i < n; ++i)
+                (i & 1U) == 0 ? take(i - 2, i - 1, i) : take(i - 1, i - 2, i);
+        else if (mode == 3)
+            for (std::uint32_t i = 0; i + 3 < n; i += 2) {
+                take(i, i + 1, i + 3);
+                take(i, i + 3, i + 2);
+            }
+        if (!out.empty()) {
+            const std::uint32_t triangles = 0;
+            khdays_g3d_command(0x40, &triangles); // BEGIN_VTXS: separate triangles
+            for (const auto &t : out)
+                for (const std::uint32_t i : t) {
+                    const Corner &c = corners[i];
+                    if (c.has_texcoord)
+                        khdays_g3d_command(0x22, &c.texcoord);
+                    if (c.has_normal && !c.normal_last)
+                        khdays_g3d_command(0x21, &c.normal);
+                    if (c.has_colour)
+                        khdays_g3d_command(0x20, &c.colour);
+                    if (c.has_normal && c.normal_last)
+                        khdays_g3d_command(0x21, &c.normal);
+                    const std::uint32_t v[2] = {(static_cast<std::uint32_t>(c.p[0]) & 0xFFFFU) |
+                                                    (static_cast<std::uint32_t>(c.p[1]) << 16),
+                                                static_cast<std::uint32_t>(c.p[2]) & 0xFFFFU};
+                    khdays_g3d_command(0x23, v); // VTX_16
+                }
+            khdays_g3d_command(0x41, nullptr); // END_VTXS
+        }
+        corners.clear();
+        out.clear();
+    };
+    const auto s = [](std::uint32_t v, unsigned bits) {
+        return static_cast<std::int32_t>(v << (32U - bits)) >> (32U - bits);
+    };
+    for (std::size_t at = 0; at < words;) {
+        const std::uint32_t ops = list[at++];
+        for (unsigned k = 0; k < 4; ++k) {
+            const unsigned op = (ops >> (8U * k)) & 0xFFU;
+            const int n = gx_parameter_words(op);
+            if (n < 0 || at + static_cast<std::size_t>(n) > words)
+                return false;
+            const std::uint32_t *p = list + at;
+            at += static_cast<std::size_t>(n);
+            bool vertex = true;
+            switch (op) {
+            case 0x23:
+                now.p[0] = s(p[0], 16);
+                now.p[1] = s(p[0] >> 16, 16);
+                now.p[2] = s(p[1], 16);
+                break;
+            case 0x24:
+                for (unsigned c = 0; c < 3; ++c)
+                    now.p[c] = s(p[0] >> (10U * c), 10) * 64;
+                break;
+            case 0x25:
+                now.p[0] = s(p[0], 16);
+                now.p[1] = s(p[0] >> 16, 16);
+                break;
+            case 0x26:
+                now.p[0] = s(p[0], 16);
+                now.p[2] = s(p[0] >> 16, 16);
+                break;
+            case 0x27:
+                now.p[1] = s(p[0], 16);
+                now.p[2] = s(p[0] >> 16, 16);
+                break;
+            case 0x28:
+                for (unsigned c = 0; c < 3; ++c)
+                    now.p[c] += s(p[0] >> (10U * c), 10);
+                break;
+            default: vertex = false;
+            }
+            if (vertex) {
+                corners.push_back(now);
+                continue;
+            }
+            if (op == 0x20) {
+                now.colour = p[0];
+                now.has_colour = true;
+                now.normal_last = false;
+            } else if (op == 0x21) {
+                now.normal = p[0];
+                now.has_normal = now.normal_last = true;
+            } else if (op == 0x22) {
+                now.texcoord = p[0];
+                now.has_texcoord = true;
+            } else if (op == 0x40) {
+                flush();
+                mode = static_cast<int>(p[0] & 3U);
+            } else if (op == 0x41) {
+                flush();
+                mode = -1;
+            } else if (op != 0x00) {
+                khdays_g3d_command(op, p); // matrices, material: as the game sends them
+            }
+        }
+    }
+    flush();
+    return true;
+}
+
+// A kept shape's list sent: whole, or a `box`'s triangles (none when its list cannot be read, said once)
+void send_list(const KeptPlace &kept, const void *list, unsigned int size)
+{
+    const auto *words = static_cast<const std::uint32_t *>(list);
+    if (kept.triangles.empty()) {
+        khdays_g3d_words(words, size / 4U);
+        return;
+    }
+    static bool said = false;
+    if (!send_kept_triangles(kept.triangles, words, size / 4U) && !said) {
+        said = true;
+        khdays_log("kh2 map: a kept shape's list has a command not known: its `box` part not drawn");
+    }
+}
+
+// A kept shape of a KH2 map's room model: drawn as the game's, moved onto the map in gameplay and by its line's shift
+// (its matrix pushed, multiplied by the move, popped); 0 when the game sends it where it has it (unless boxed)
+int draw_kept(const KeptPlace &kept, const void *list, unsigned int size)
 {
     float move[16];
-    if (!khdays::kh2_map::kept_shape_move(centre, move))
-        return 0;
+    if (!khdays::kh2_map::kept_shape_move(kept.centre, kept.shift, move)) {
+        if (kept.triangles.empty())
+            return 0;
+        send_list(kept, list, size); // drawn where the game has it, its other triangles left out
+        return 1;
+    }
     std::uint32_t words[16];
     for (std::size_t k = 0; k < 16; ++k)
         words[k] = static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lrint(move[k] * 4096.0F)));
     const std::uint32_t one = 1;
     khdays_g3d_command(0x11, nullptr); // MTX_PUSH
     khdays_g3d_command(0x18, words);   // MTX_MULT_4x4
-    khdays_g3d_words(static_cast<const std::uint32_t *>(list), size / 4U);
+    send_list(kept, list, size);
     khdays_g3d_command(0x12, &one); // MTX_POP 1
     return 1;
 }
@@ -113,7 +317,7 @@ int draw_kept(const std::array<float, 3> &centre, const void *list, unsigned int
 // centimetres; null for every other draw.
 const std::vector<khdays::assets::kh2::Mat4> *posed_now = nullptr;
 const float *posed_projection = nullptr; // its projection, when given (else the draw's now)
-std::uint32_t posed_hidden = 0;         // its parts hidden (bit n part n; KH2's hidePart)
+std::uint32_t posed_hidden = 0;          // its parts hidden (bit n part n; KH2's hidePart)
 
 // Each joint of a KH2 model (the importer names them kh2_<bone>) on its bone's matrix in `posed_now`, in metres, on
 // the draw's base

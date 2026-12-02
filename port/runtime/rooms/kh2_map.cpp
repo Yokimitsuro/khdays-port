@@ -183,13 +183,16 @@ struct Map final {
     // (and facing within 60 degrees of the direction, when one is given) taken out as the map is loaded, in this
     // model's place alone (room 14's: the inner side of the black box's south wall); 6-8 the direction, 0 none
     std::vector<std::array<float, 9>> hides;
-    bool cutscene_told = false;    // its cutscene frame said in the session log (once while drawn in one)
-    bool glow = false;             // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
-    std::vector<std::string> keep; // `keep <shape>`: the game's shapes of this model still drawn, moved onto the map
+    bool cutscene_told = false;  // its cutscene frame said in the session log (once while drawn in one)
+    bool glow = false;           // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
+    std::vector<KeptShape> keep; // `keep <shape> [shift x y z]`: the game's shapes of this model still drawn, moved
     // `move_group <group> <from x y z> <to x y z> <turn>`: that group's packets and boxes moved (the collision's
     // settings move its faces the same way)
     std::vector<khdays::assets::days::GroupMove> moves;
-    std::unordered_map<int, int> glare; // each HD picture's glare (kh2map/<name>/assets.txt)
+    // `stretch <at x> <by>`: the map drawn out along x (the collision's settings stretch its faces the same way)
+    std::vector<khdays::assets::days::MapStretch> stretches;
+    std::vector<khdays::assets::days::StretchWhole> wholes; // `stretch_whole <box>`: parts moved whole
+    std::unordered_map<int, int> glare;                     // each HD picture's glare (kh2map/<name>/assets.txt)
     // `group <n>`: while a KH2 map is drawn, this model is not drawn, the map's group n shown while the game draws it
     int group = -1;
     // each `map` line and the `group` after it: the map whose group this model stands for, in every room it is drawn
@@ -340,7 +343,23 @@ std::unique_ptr<Map> read_settings(const std::string &name)
         } else if (word == "hide") {
             map->hide = true;
         } else if (word == "keep" && (words >> value)) {
-            map->keep.push_back(value);
+            KeptShape kept{value, {}};
+            bool read = true;
+            for (std::string option; read && words >> option;) {
+                if (option == "shift")
+                    read = static_cast<bool>(words >> kept.shift[0] >> kept.shift[1] >> kept.shift[2]);
+                else if (option == "box")
+                    read = kept.boxed = static_cast<bool>(words >> kept.box[0] >> kept.box[1] >> kept.box[2] >>
+                                                          kept.box[3] >> kept.box[4] >> kept.box[5]);
+                else
+                    read = false;
+            }
+            if (read)
+                map->keep.push_back(kept);
+            else
+                khdays_log("kh2 map: %s line %d: write `keep <shape> [shift <x> <y> <z>] [box <x0> <y0> <z0> <x1> <y1> "
+                           "<z1>]` (the room's units); %s not kept",
+                           path.c_str(), number, value.c_str());
         } else if (word == "room_frame") {
             std::array<double, 5> f{};
             if (words >> f[0] >> f[1] >> f[2] >> f[3] >> f[4] && f[0] > 0.0) {
@@ -487,10 +506,30 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 khdays_log("kh2 map: %s line %d: write `move_group <group 0-63> <from x y z> <to x y z> <turn "
                            "degrees>` (the room's units); not moved",
                            path.c_str(), number);
+        } else if (word == "stretch") {
+            std::string rest;
+            std::getline(words, rest);
+            khdays::assets::days::MapStretch m;
+            if (khdays::assets::days::parse_map_stretch(rest, &m))
+                map->stretches.push_back(m);
+            else
+                khdays_log("kh2 map: %s line %d: write `stretch <at x> <by>` (the room's units; `by` not 0); not "
+                           "stretched",
+                           path.c_str(), number);
+        } else if (word == "stretch_whole") {
+            std::string rest;
+            std::getline(words, rest);
+            khdays::assets::days::StretchWhole w;
+            if (khdays::assets::days::parse_stretch_whole(rest, &w))
+                map->wholes.push_back(w);
+            else
+                khdays_log("kh2 map: %s line %d: write `stretch_whole <x0> <y0> <z0> <x1> <y1> <z1>` (the room's "
+                           "units); stretched as the rest",
+                           path.c_str(), number);
         } else {
             khdays_log("kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide`, `group <n>`, "
                        "`keep <shape>`, `ride_groups`, `ride_object`, `move_group <group> <from x y z> <to x y z> "
-                       "<turn>`, `room_frame <scale> "
+                       "<turn>`, `stretch <at x> <by>`, `stretch_whole <box>`, `room_frame <scale> "
                        "<turn> <x> <y> <z>`, `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> <z>` or "
                        "`hide_faces <x0> <y0> <z0> <x1> <y1> <z1> [<facing x y z>]`",
                        path.c_str(), number, word.c_str());
@@ -876,6 +915,115 @@ void take_out_hidden(Map &map, std::string &report)
     report += " " + std::to_string(taken) + " triangles hidden;";
 }
 
+// The map drawn out along x (`stretch`): its corners past each line moved. A triangle across a line has its moved
+// corners' picture places carried on along its own picture (its texels kept their size) on each way its packet tiles
+// the picture (repeated, and its places past one picture's), else the picture is drawn out with it: a packet within
+// one picture is a part of a page of several (an atlas), whose neighbours carrying on would show. A triangle wholly in
+// a `stretch_whole` box is moved as one, as far as the box's middle.
+void stretch_background(Map &map, std::string &report)
+{
+    if (map.stretches.empty())
+        return;
+    const auto dot = [](const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    std::size_t moved_n = 0, across = 0, drawn_out = 0, whole_n = 0;
+    // the whole parts' triangles, each with how far it moves (NaN: not one)
+    std::vector<std::vector<float>> whole(map.background.size());
+    for (std::size_t pk = 0; pk < map.background.size(); ++pk) {
+        whole[pk].assign(map.background[pk].triangles.size(), NAN);
+        for (std::size_t i = 0; i < whole[pk].size(); ++i)
+            for (const khdays::assets::days::StretchWhole &w : map.wholes) {
+                const auto &cs = map.background[pk].triangles[i].corners;
+                if (w.holds(cs[0].x, cs[0].y, cs[0].z) && w.holds(cs[1].x, cs[1].y, cs[1].z) &&
+                    w.holds(cs[2].x, cs[2].y, cs[2].z)) {
+                    whole[pk][i] = static_cast<float>(w.shift(map.stretches));
+                    break;
+                }
+            }
+    }
+    for (const khdays::assets::days::MapStretch &st : map.stretches)
+        for (std::size_t pk = 0; pk < map.background.size(); ++pk) {
+            Packet &p = map.background[pk];
+            float lo[2] = {INFINITY, INFINITY}, hi[2] = {-INFINITY, -INFINITY};
+            for (const Triangle &t : p.triangles)
+                for (const Corner &c : t.corners) {
+                    lo[0] = std::fmin(lo[0], c.s), hi[0] = std::fmax(hi[0], c.s);
+                    lo[1] = std::fmin(lo[1], c.t), hi[1] = std::fmax(hi[1], c.t);
+                }
+            constexpr float kSlack = kTexels / 256.0F;
+            const bool tiles_s = p.repeat_s && (lo[0] < -kSlack || hi[0] > kTexels + kSlack);
+            const bool tiles_t = p.repeat_t && (lo[1] < -kSlack || hi[1] > kTexels + kSlack);
+            for (std::size_t i = 0; i < p.triangles.size(); ++i) {
+                Triangle &t = p.triangles[i];
+                if (!std::isnan(whole[pk][i]))
+                    continue;
+                // each corner moved (by `by`, or half on the line); all alike: the triangle moved whole
+                float d[3];
+                bool moved[3];
+                for (int c = 0; c < 3; ++c) {
+                    d[c] = static_cast<float>(st.apply(t.corners[c].x) - t.corners[c].x);
+                    moved[c] = d[c] != 0.0F;
+                }
+                if (!moved[0] && !moved[1] && !moved[2])
+                    continue;
+                const Triangle before = t;
+                for (int c = 0; c < 3; ++c)
+                    t.corners[c].x += d[c];
+                if (d[0] == d[1] && d[1] == d[2]) {
+                    ++moved_n;
+                    continue;
+                }
+                ++across;
+                const Corner &a = before.corners[0], &b = before.corners[1], &c = before.corners[2];
+                const float e1[3] = {b.x - a.x, b.y - a.y, b.z - a.z}, e2[3] = {c.x - a.x, c.y - a.y, c.z - a.z};
+                const float d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), det = d11 * d22 - d12 * d12;
+                if (!(tiles_s || tiles_t) || std::fabs(det) < 1e-12F) {
+                    ++drawn_out;
+                    continue;
+                }
+                for (int k = 0; k < 3; ++k) {
+                    if (!moved[k])
+                        continue;
+                    Corner &o = t.corners[k];
+                    const float q[3] = {o.x - a.x, o.y - a.y, o.z - a.z};
+                    const float q1 = dot(q, e1), q2 = dot(q, e2);
+                    const float u = (d22 * q1 - d12 * q2) / det, v = (d11 * q2 - d12 * q1) / det;
+                    if (tiles_s)
+                        o.s = a.s + u * (b.s - a.s) + v * (c.s - a.s);
+                    if (tiles_t)
+                        o.t = a.t + u * (b.t - a.t) + v * (c.t - a.t);
+                }
+            }
+        }
+    for (std::size_t pk = 0; pk < map.background.size(); ++pk)
+        for (std::size_t i = 0; i < whole[pk].size(); ++i)
+            if (!std::isnan(whole[pk][i])) {
+                for (Corner &c : map.background[pk].triangles[i].corners)
+                    c.x += whole[pk][i];
+                ++whole_n;
+            }
+    report += " stretched: " + std::to_string(moved_n) + " triangles moved, " + std::to_string(across) +
+              " drawn out (" + std::to_string(drawn_out) + " with their picture), " + std::to_string(whole_n) +
+              " moved whole;";
+}
+
+// A collision face of the map's (KH2's units) stretched as its drawing is
+void stretch_face(const Map &map, kh2::CollisionFace &f)
+{
+    for (const khdays::assets::days::StretchWhole &w : map.wholes) {
+        bool in = true;
+        for (const auto &c : f.corners)
+            in = in && w.holds(c[0] * kDaysPerKh2, c[1] * kDaysPerKh2, c[2] * kDaysPerKh2);
+        if (in) {
+            for (auto &c : f.corners)
+                c[0] += static_cast<float>(w.shift(map.stretches) / kDaysPerKh2);
+            return;
+        }
+    }
+    for (const khdays::assets::days::MapStretch &st : map.stretches)
+        for (auto &c : f.corners)
+            c[0] = static_cast<float>(st.apply(c[0] * kDaysPerKh2) / kDaysPerKh2);
+}
+
 // A `ride_object` read: its .mdlx's object model (type 4) and pictures (type 7) a piece's packets (HD pictures in
 // kh2map/<its name up to the first dot>/), its .mset's row `motion` (KH2's motion id, empty rows counted) its motion,
 // its place a placement row's
@@ -987,6 +1135,7 @@ void load(Map &map)
             if (part.name == "MAP") {
                 map.background = make_packets(data, file, part, stem, report, 0, &map.glare);
                 take_out_hidden(map, report);
+                stretch_background(map, report);
             } else if (part.name.rfind("SK", 0) == 0) {
                 map.skies.push_back(make_packets(data, file, part, stem, report, 0, &map.glare));
                 map.sky_names.push_back(part.name);
@@ -1008,13 +1157,17 @@ void load(Map &map)
         if (file.collision) {
             for (const kh2::CollisionFace &f :
                  kh2::read_collision(data.data(), data.size(), file.entries[*file.collision].offset))
-                if ((f.surface & kh2::kSurfaceIk) != 0)
+                if ((f.surface & kh2::kSurfaceIk) != 0) {
                     map.ik_faces.push_back(f);
+                    stretch_face(map, map.ik_faces.back());
+                }
             bin_faces(map.ik_faces, map.ik_cells);
             report += " " + std::to_string(map.ik_faces.size()) + " faces for feet;";
         }
         if (file.color_collision) {
             map.color_faces = kh2::read_collision(data.data(), data.size(), file.entries[*file.color_collision].offset);
+            for (kh2::CollisionFace &f : map.color_faces)
+                stretch_face(map, f);
             bin_faces(map.color_faces, map.color_cells);
             report += " " + std::to_string(map.color_faces.size()) + " colour faces;";
         }
@@ -1050,6 +1203,12 @@ void load(Map &map)
             map.octree.entries.push_back(all);
             report += " no draw octree: drawn whole;";
         }
+        // `stretch`: the entries' boxes (KH2's world axes: x the room's over kDaysPerKh2) as wide as what they hold
+        for (const khdays::assets::days::MapStretch &st : map.stretches)
+            for (kh2::DrawOctreeEntry &e : map.octree.entries)
+                for (int a : {0, 3})
+                    e.box[static_cast<std::size_t>(a)] =
+                        static_cast<float>(st.apply(e.box[static_cast<std::size_t>(a)] * kDaysPerKh2) / kDaysPerKh2);
         // the opaque pass's polygons counted when their entry is left out; the alpha pass's are effect triangles,
         // found again by their own keys (g3d.h khdays_g3d_set_effect_key), none of the room's count
         map.entry_triangles.clear();
@@ -1744,7 +1903,11 @@ void end(const KhdaysG3dMaterial &material)
                     turn[c * 4 + 1] = -turn[c * 4 + 1];
                     turn[c * 4 + 2] = -turn[c * 4 + 2];
                 }
-                e.world = place_of({el.translate[0], -el.translate[1], -el.translate[2]}, turn, el.scale);
+                // (`stretch`: its place moved as the map's corners there are)
+                float x = el.translate[0];
+                for (const khdays::assets::days::MapStretch &st : map->stretches)
+                    x = static_cast<float>(st.apply(x * kDaysPerKh2) / kDaysPerKh2);
+                e.world = place_of({x, -el.translate[1], -el.translate[2]}, turn, el.scale);
                 map->effect_runs.push_back(std::move(e));
             } catch (const std::exception &x) {
                 khdays_log("kh2 map: %s's effect %zu not played (%s)", map->file.c_str(), i, x.what());
@@ -2049,29 +2212,37 @@ void end(const KhdaysG3dMaterial &material)
     khdays_g3d_mod_kh2_map(0);
 }
 
-std::vector<std::string> kept_shapes(const char *file, u32 offset)
+std::vector<KeptShape> kept_shapes(const char *file, u32 offset)
 {
     const auto it = maps.find(key_of(file, offset));
-    if (it == maps.end() || it->second == nullptr || it->second->hide || it->second->group >= 0)
+    if (it == maps.end() || it->second == nullptr || it->second->group >= 0)
         return {};
     return it->second->keep;
 }
 
-bool kept_shape_move(const std::array<float, 3> &centre, float out[16])
+bool kept_shape_move(const std::array<float, 3> &centre, const std::array<float, 3> &shift, float out[16])
 {
-    if (drawing == nullptr || !kept_moved)
+    if (drawing == nullptr)
         return false;
-    const auto move = khdays::kh2_collision::map_move(drawing->file);
-    if (move == nullptr)
+    const bool shifted = shift[0] != 0.0F || shift[1] != 0.0F || shift[2] != 0.0F;
+    const auto move = kept_moved ? khdays::kh2_collision::map_move(drawing->file) : nullptr;
+    if (move == nullptr && !shifted)
         return false;
-    // the room's fit, shifted so the shape's middle lands where the room's move (its pins, its ground) puts it
-    const auto &f = move->fit();
-    const std::array<double, 3> c{centre[0], centre[1], centre[2]};
-    const auto fitted = f.apply(c);
-    const auto moved = move->apply(c);
-    Mat m = fit_matrix({f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0], f.shift[1], f.shift[2]});
+    // its line's shift, then the room's fit, shifted so the shape's (shifted) middle lands where the room's move (its
+    // pins, its ground) puts it
+    Mat m = kIdentity;
     for (std::size_t k = 0; k < 3; ++k)
-        m[12 + k] += static_cast<float>(moved[k] - fitted[k]);
+        m[12 + k] = shift[k];
+    if (move != nullptr) {
+        const auto &f = move->fit();
+        const std::array<double, 3> c{centre[0] + shift[0], centre[1] + shift[1], centre[2] + shift[2]};
+        const auto fitted = f.apply(c);
+        const auto moved = move->apply(c);
+        Mat fit = fit_matrix({f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0], f.shift[1], f.shift[2]});
+        for (std::size_t k = 0; k < 3; ++k)
+            fit[12 + k] += static_cast<float>(moved[k] - fitted[k]);
+        m = mul(fit, m);
+    }
     // the current matrix C (the room model's B times the shape's node) times x is B m B^-1 C: the shape moved in the
     // room's frame, whatever node and scale it is drawn under
     float now[16], vector[16], projected[16];

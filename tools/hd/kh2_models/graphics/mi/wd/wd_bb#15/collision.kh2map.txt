@@ -1,0 +1,23 @@
+# Beast's Castle's room 3 collision (mi/wd/wd_bb #15, the boss's: room 2's models) made again from KINGDOM HEARTS II's
+# bb08, its ID_ and CH_ (docs/KH2_MAPS.md, "The collision"), placed as room 2's (wd_bb#9/collision.kh2map.txt).
+map kh2map/bb08.map
+groups 150540175745
+stretch -16.5 -5.39
+# Parts moved whole, onto the hall's new middle (each box's middle on the line, so half the stretch), at their own
+# size: the four chandeliers (drawn whole by the model's settings; 176 triangles each, about x -16.5, 16.18 to 24 high, at z 1.5, 8.7, 15.9 and 23.1;
+# their collision faces, 12 each, with them) and the north wall's emblem (two triangles, x -17.008 to -16.001, 3.71 to
+# 5.25 high, at z -29.747). Each box holds its part alone.
+stretch_whole -17.75 16.17 0.17 -15.25 24.01 2.83
+stretch_whole -17.75 16.17 7.37 -15.25 24.01 10.03
+stretch_whole -17.75 16.17 14.57 -15.25 24.01 17.23
+stretch_whole -17.75 16.17 21.77 -15.25 24.01 24.43
+stretch_whole -17.01 3.70 -29.76 -15.99 5.26 -29.74
+fit 1 0 -14.9 0 0
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 14.9000 0.0000 0.0000
+# Days's collision here is the west hall alone (no exits), shut off from the stairs and the corridor by one wall along
+# its east side (x 4.93, the map's -9.97); bb08 has none there, so it is kept: else the player walks out of the
+# fight up the stairs or down the corridor. Days's west (on bb08's stretched one), north and south walls stand on bb08's.
+keep walls 4.8 -31.1 5.1 30.8
+# A five-sided column of walls of Days's own in the hall (x -5.76 to -2.79, z -10.21 to -7.38, 22 high), drawn by
+# nothing in the room models: kept as Days has it.
+keep walls -5.9 -10.3 -2.6 -7.3

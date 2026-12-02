@@ -1,0 +1,18 @@
+# Beast's Castle's room 4 collision (mi/wd/wd_bb #16) made again from KINGDOM HEARTS II's bb00, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn. Days's room is bb00's own, in bb00's place: from
+# above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's walls lie on bb00's a median 0.078 units apart, 75% within
+# 0.25, unscaled and unturned (0.98 and 1.02: 0.13 and 0.11). Its floors are bb00's: the hall at 0, the north landing
+# at 3.6, the stairs' landings within 0.25.
+map kh2map/bb00.map
+# The model settings' groups: program 4b's without groups 5 and 62, its walls (surfaces 0x172 and 0x972, drawn by
+# nothing) shutting the player in: across the hall at the stairs' foot (z -7.6, up to y 14.5), at the south door
+# (z 22.7) and across the east doorway. Every other program of bb00.ard leaves them out.
+groups 5014000001d
+# The exits are Days's gates, each before bb00's own wall there, so they are kept (none named): gate03 (z 21.69) 0.31
+# before the south door's recess (z 22.0; its door 22.7 to 22.9), gate04 (z -22.36, the north landing) 0.14 before
+# its doorway (z -22.5, its back -23.0), gate06 and gate08 (z -11.4, the upper landings) 1.1 before bb00's own exit
+# walls (surface 0x172, z -10.3).
+fit 1 0 0 0 0
+# map_frame: the map's place in the room while the port's KH2 scaled maps are off: its own (its scale on x, y and z,
+# its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000

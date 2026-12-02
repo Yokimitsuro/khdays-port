@@ -43,13 +43,22 @@ bool camera_eye(std::array<float, 3> &eye);
 // It ends: the map drawn with the game's `material` (its attributes: alpha, polygon ID, fog), as begin() placed it.
 void end(const KhdaysG3dMaterial &material);
 
-// The game's shapes of the model at `file`@`offset` its map settings' `keep` lines name (shape names; a prefix ending in
-// *): drawn as the game draws them, with the map. Empty when it keeps none or is no map's.
-std::vector<std::string> kept_shapes(const char *file, u32 offset);
-// A kept shape of the map being drawn (begun), `centre` its middle in the room model's units: the matrix (16 floats,
-// as khdays_g3d_matrices') its current one is multiplied by to put it on the map where the room's move puts that
-// middle, the room's fit turning and scaling it. False when it is drawn where the game has it (a cutscene, a map in a
-// room's frame, a room not moved).
-bool kept_shape_move(const std::array<float, 3> &centre, float out[16]);
+// A `keep` line: the game's shapes it names (a shape's name; a prefix ending in *), how far each is shifted in the
+// room (`shift <x> <y> <z>`, the room model's units: onto the map's surface it would be inside of) and, `box <x0> <y0>
+// <z0> <x1> <y1> <z1>`, only its triangles wholly in that box of the room model (a part of a larger shape)
+struct KeptShape {
+    std::string name;
+    std::array<float, 3> shift{};
+    bool boxed = false;
+    std::array<float, 6> box{};
+};
+// The model at `file`@`offset`'s map settings' `keep` lines (a hidden model's too): its shapes drawn as the game draws
+// them, with the map. Empty when it keeps none or is no map's.
+std::vector<KeptShape> kept_shapes(const char *file, u32 offset);
+// A kept shape of the map being drawn (begun), `centre` its middle in the room model's units, `shift` its line's: the
+// matrix (16 floats, as khdays_g3d_matrices') its current one is multiplied by to put it on the map where the room's
+// move puts that middle, the room's fit turning and scaling it, shifted first. False when it is drawn where the game
+// has it (a cutscene, a map in a room's frame, a room not moved) and not shifted.
+bool kept_shape_move(const std::array<float, 3> &centre, const std::array<float, 3> &shift, float out[16]);
 
 } // namespace khdays::kh2_map

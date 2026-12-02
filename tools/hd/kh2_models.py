@@ -158,6 +158,9 @@ MAPS = {
     "tt37": FIFTH,  # Twilight Town's (its exits to tt03, tt07, tt08 and tt36), for wd_tt's room 11
     "tt36": FIFTH,  # Twilight Town's (south of tt37), for wd_tt's room 10
     "tt18": FIFTH,  # Twilight Town's (its reflections copies of the room), for wd_tt's room 13 (cutscenes only)
+    "bb00": FIFTH,  # Beast's Castle's entrance hall, for wd_bb's room 4 (its area file in kh2_fourth: AREALESS)
+    "bb08": FIFTH,  # Beast's Castle's west hall, for wd_bb's rooms 2 and 3 (its area file in kh2_fourth: AREALESS)
+    "bb13": FIFTH,  # Beast's Castle's bridge, for wd_bb's room 1 (all group 0, no area file read: AREALESS)
     "eh00": FIFTH,  # The World That Never Was's round room, for wd_eh's room 0 (cutscenes only; area file not read: AREALESS)
     "eh18": FIFTH,  # The World That Never Was's, for wd_eh's room 16 (cutscenes only; area file not read: AREALESS)
     "eh02": FIFTH,  # The World That Never Was's (Days built wd_eh's room 7 from it; its area file in kh2_fourth: AREALESS)
@@ -171,7 +174,22 @@ MAPS = {
 }
 # Maps whose area file (ard/us) is not copied: it is in an archive the tool does not read, and their settings name
 # their groups (`groups`; the port reads the area only for `program`)
-AREALESS = {"hb32", "eh00", "eh18", "eh02", "eh03", "eh06", "eh07", "eh08", "eh09", "eh10", "eh12"}
+AREALESS = {
+    "hb32",
+    "bb00",
+    "bb08",
+    "bb13",
+    "eh00",
+    "eh18",
+    "eh02",
+    "eh03",
+    "eh06",
+    "eh07",
+    "eh08",
+    "eh09",
+    "eh10",
+    "eh12",
+}
 # The KH2 objects maps' settings draw (`ride_object`, docs/KH2_MAPS.md): obj/<file> into the mod's kh2map/, a model's
 # HD pictures into kh2map/<its name up to the first dot>/. eh07's and eh08's lift's, as its scripts play them:
 MAP_OBJECTS = {

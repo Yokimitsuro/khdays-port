@@ -1,0 +1,7 @@
+# Beast's Castle's room 1 (mi/wd/wd_bb: its room models #8 bb_13a, #52 bb_13b, #53 bb_13c, #54 bb_13d, #56 bb_13e,
+# #57 bb_13f, #58 bb_13g and #59 bb_13h; collision #7) drawn as KINGDOM HEARTS II's own bb13, the bridge
+# (docs/KH2_MAPS.md), in bb_13a's place, placed by the collision settings' map_frame; the other seven hidden.
+map kh2map/bb13.map
+# bb13's MAP is all group 0 (no BOB pieces).
+groups 1
+# No glow: bb13's arif record (03system.bin, world 5 area 13) has flags 0x1, not bit 4 (YS::AREAINFO::IsGlow)
