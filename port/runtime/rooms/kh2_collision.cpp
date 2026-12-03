@@ -1,6 +1,7 @@
 // A room's collision made from a KINGDOM HEARTS II map's own (kh2_collision.h, docs/KH2_MAPS.md "The collision").
 #include "kh2_collision.h"
 #include "kh2_collision_cast.h"
+#include "kh2_map_parts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -62,10 +63,15 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 // <map z>` (a point of the room's floor plan and where it is on the map, both the room's units: what `fit` misses),
 // `place <x> <y> <z> <map x> <map y> <map z>` (a place read exactly at that point of the room put there on the map),
 // `grow <x> <y> <z> <factor>` (a place read exactly there: its lengths times the factor, not the move's own scale),
-// `drop <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, left out: a wall the map
-// puts across a way the room keeps open), `name <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box named
-// so and stopping everyone, as a `wall` group's: the map's own wall at its exit made the room's gate), `move_group
-// <group> <from x y z> <to x y z> <turn>` (that group's faces moved: days::GroupMove, as the map's settings draw it),
+// `drop <x0> <z0> <x1> <z1> [<y0> <y1>]` (the map's faces wholly in that box of the map, the room's units, between
+// the heights when said, left out, the camera's too: a wall the map puts across a way the room keeps open), `name
+// <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box named so and stopping everyone, as a `wall`
+// group's: the map's own wall at its exit made the room's gate), `solid <x0> <y0> <z0> <x1> <y1> <z1>` (the map's
+// faces wholly in that box stopping everyone, those facing up of kind FLOOR: a floor KH2's player never stands on,
+// of kind WALL there; the camera's too), `move_group <group> <from x y z> <to x y z> <turn>` (that group's faces
+// moved: days::GroupMove, as the map's settings draw it),
+// `hole <x|z> <x0> <y0> <z0> <x1> <y1> <z1> [<name>]` (an opening through the map's walls, as the map's settings cut
+// it, its sides walls; named, what was in it kept as that gate's wall, as `name` keeps one),
 // `map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>` (the map's place in the room while the maps are not
 // scaled: days::MapFrame; else the cutscene frame undone)
 struct Keep final {
@@ -91,11 +97,41 @@ struct NamedBox final {
     std::string name;
     Box box;
 };
+// A box with heights: `solid`'s (faces made to stop everyone, those facing up, `rests`, landed on), `drop`'s (every
+// height when it says none)
+struct TallBox final {
+    Box plan;
+    double y0 = -1e9, y1 = 1e9;
+    bool holds(const kh2::CollisionFace &f) const
+    {
+        return plan.holds(f) && std::all_of(f.corners.begin(), f.corners.end(), [this](const auto &c) {
+                   const double y = c[1] * kDaysPerKh2;
+                   return y >= std::min(y0, y1) && y <= std::max(y0, y1);
+               });
+    }
+};
 
-bool dropped(const std::vector<Box> &drops, const kh2::CollisionFace &f)
+// Whether a face looks up enough to rest on (kh2_body.cpp's own floors: their normal's y over 0.5)
+bool rests(const kh2::CollisionFace &f)
 {
-    return std::any_of(drops.begin(), drops.end(), [&](const Box &d) { return d.holds(f); });
+    const auto &c = f.corners;
+    std::array<float, 3> u{}, v{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        u[k] = c[1][k] - c[0][k];
+        v[k] = c[2][k] - c[0][k];
+    }
+    const float x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0];
+    return y > 0.5F * std::sqrt(x * x + y * y + z * z);
 }
+
+bool dropped(const std::vector<TallBox> &drops, const kh2::CollisionFace &f)
+{
+    return std::any_of(drops.begin(), drops.end(), [&](const TallBox &d) { return d.holds(f); });
+}
+struct Opening final {
+    khdays::kh2_map::MapHole hole;
+    std::string name; // the gate's whose wall what was in it is; empty: gone
+};
 struct Settings final {
     std::string map;
     std::uint64_t groups = ~0ULL;
@@ -105,8 +141,10 @@ struct Settings final {
     std::vector<days::Pin> pins;
     std::vector<days::Placed> places;
     std::vector<days::Grown> growths;
-    std::vector<Box> drops;
+    std::vector<TallBox> drops;
     std::vector<NamedBox> named;
+    std::vector<TallBox> solids;
+    std::vector<Opening> holes;
     // `cutscene_frame`: the frame the map is drawn by (undone) while a cutscene keeps the room's own places; the fit's
     // when not given (docs/KH2_MAP_ROOMS.md, "Cutscenes")
     bool cutscene_framed = false;
@@ -114,6 +152,7 @@ struct Settings final {
     std::vector<days::GroupMove> moves;      // `move_group`: a group's faces moved (as the map's settings draw it)
     std::vector<days::MapStretch> stretches; // `stretch`: the map drawn out along x (as the map's settings draw it)
     std::vector<days::StretchWhole> wholes;  // `stretch_whole <box>`: parts of it moved whole
+    std::vector<days::MapWarp> warps;        // `stretch_warp`: places remapped after the stretches
     // `map_frame`: the map's place in the room while the maps are not scaled (else the cutscene frame undone)
     bool map_framed = false;
     days::MapFrame frame;
@@ -247,13 +286,21 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                            "lengths left to the move's scale",
                            path.c_str(), number);
         } else if (word == "drop") {
-            Box d;
-            if (words >> d.x0 >> d.z0 >> d.x1 >> d.z1)
+            TallBox d;
+            double y0 = 0, y1 = 0;
+            bool good = static_cast<bool>(words >> d.plan.x0 >> d.plan.z0 >> d.plan.x1 >> d.plan.z1);
+            if (good && words >> y0) {
+                good = static_cast<bool>(words >> y1);
+                d.y0 = y0;
+                d.y1 = y1;
+            }
+            if (good)
                 out.drops.push_back(d);
             else
-                khdays_log("kh2 collision: %s line %d: write `drop <x0> <z0> <x1> <z1>` (the map's, the room's "
-                           "units); nothing left out",
-                           path.c_str(), number);
+                khdays_log(
+                    "kh2 collision: %s line %d: write `drop <x0> <z0> <x1> <z1> [<y0> <y1>]` (the map's, the room's "
+                    "units); nothing left out",
+                    path.c_str(), number);
         } else if (word == "name") {
             NamedBox n;
             if (words >> n.name >> n.box.x0 >> n.box.z0 >> n.box.x1 >> n.box.z1)
@@ -262,6 +309,24 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                 khdays_log("kh2 collision: %s line %d: write `name <name> <x0> <z0> <x1> <z1>` (the map's, the room's "
                            "units); nothing named",
                            path.c_str(), number);
+        } else if (word == "solid") {
+            TallBox b;
+            if (words >> b.plan.x0 >> b.y0 >> b.plan.z0 >> b.plan.x1 >> b.y1 >> b.plan.z1)
+                out.solids.push_back(b);
+            else
+                khdays_log("kh2 collision: %s line %d: write `solid <x0> <y0> <z0> <x1> <y1> <z1>` (the map's, the "
+                           "room's units); its faces stop who KH2's do",
+                           path.c_str(), number);
+        } else if (word == "hole") {
+            Opening h;
+            if (khdays::kh2_map::read_hole(words, h.hole)) {
+                words >> h.name;
+                out.holes.push_back(h);
+            } else {
+                khdays_log("kh2 collision: %s line %d: write `hole <x|z> <x0> <y0> <z0> <x1> <y1> <z1> [<name>]` (the "
+                           "way through, the map's units); no opening made",
+                           path.c_str(), number);
+            }
         } else if (word == "keep") {
             Keep k;
             std::string option;
@@ -298,8 +363,21 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
             if (days::parse_map_stretch(rest, &m))
                 out.stretches.push_back(m);
             else
-                khdays_log("kh2 collision: %s line %d: write `stretch <at x> <by>` (the room's units, as the map's "
+                khdays_log("kh2 collision: %s line %d: write `stretch [x|z] <at> <by>` (the room's units, as the map's "
                            "settings; `by` not 0); not stretched",
+                           path.c_str(), number);
+        } else if (word == "stretch_scale" || word == "stretch_warp") {
+            std::string rest;
+            std::getline(words, rest);
+            days::MapStretch m;
+            days::MapWarp w;
+            if (word == "stretch_scale" && days::parse_map_scale(rest, &m))
+                out.stretches.push_back(m);
+            else if (word == "stretch_warp" && days::parse_map_warp(rest, &w))
+                out.warps.push_back(w);
+            else
+                khdays_log("kh2 collision: %s line %d: write `stretch_scale <x|z> <factor> <about>` or `stretch_warp "
+                           "<axis> <across> <lo> <hi> <falloff> <from> <to> ...` (as the map's settings); left out",
                            path.c_str(), number);
         } else if (word == "stretch_whole") {
             std::string rest;
@@ -312,13 +390,15 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                            "units, as the map's settings); stretched as the rest",
                            path.c_str(), number);
         } else {
-            khdays_log("kh2 collision: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, "
-                       "`wall <group> <name>`, `keep <name> <x0> <z0> <x1> <z1>`, `fit <scale> <turn> <x> <y> <z>`, "
-                       "`pin <x> <z> <map x> <map z>`, `place <x> <y> <z> <map x> <map y> <map z>`, "
-                       "`grow <x> <y> <z> <factor>`, `drop <x0> <z0> <x1> <z1>`, `name <name> <x0> <z0> <x1> <z1>`, "
-                       "`move_group <group> <from x y z> <to x y z> <turn>`, `map_frame <scale x y z> <yaw> <pitch> "
-                       "<roll> <x> <y> <z>` or `cutscene_frame <scale> <turn> <x> <y> <z>`",
-                       path.c_str(), number, word.c_str());
+            khdays_log(
+                "kh2 collision: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, "
+                "`wall <group> <name>`, `keep <name> <x0> <z0> <x1> <z1>`, `fit <scale> <turn> <x> <y> <z>`, "
+                "`pin <x> <z> <map x> <map z>`, `place <x> <y> <z> <map x> <map y> <map z>`, "
+                "`grow <x> <y> <z> <factor>`, `drop <x0> <z0> <x1> <z1> [<y0> <y1>]`, `name <name> <x0> <z0> <x1> <z1>`, "
+                "`solid <x0> <y0> <z0> <x1> <y1> <z1>`, `hole <x|z> <x0> <y0> <z0> <x1> <y1> <z1> [<name>]`, "
+                "`move_group <group> <from x y z> <to x y z> <turn>`, `map_frame <scale x y z> <yaw> <pitch> "
+                "<roll> <x> <y> <z>` or `cutscene_frame <scale> <turn> <x> <y> <z>`",
+                path.c_str(), number, word.c_str());
         }
     }
     return true;
@@ -335,7 +415,7 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
     if (!file.collision)
         throw std::runtime_error("the map has no collision (entry 0x06, ID_)");
     days::CollisionSource source;
-    std::size_t left_out = 0, hidden = 0, cut = 0, named = 0, camera = 0, read = 0, moved = 0;
+    std::size_t left_out = 0, hidden = 0, cut = 0, named = 0, camera = 0, read = 0, moved = 0, solid = 0, opened = 0;
     // the places a ledge may be caught: the corners of KH2's dangle faces (dk::OctCollFile::getDanglePoint: mask
     // 0x400, any kind, their nearest edge); every other ground is `nocatch` for Days's climb (Ov022_FindClimbTarget)
     const auto id_faces = kh2::read_collision(data.data(), data.size(), file.entries[*file.collision].offset);
@@ -349,6 +429,22 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                 dangle_corners.insert(corner_key(c));
     }
     std::size_t caught = 0, uncaught = 0;
+    // `stretch_whole group`: the group's faces' bounds its box (its middle what it follows), the room's units
+    std::vector<days::StretchWhole> wholes = s.wholes;
+    for (days::StretchWhole &w : wholes) {
+        if (w.group < 0)
+            continue;
+        std::array<double, 6> b{INFINITY, INFINITY, INFINITY, -INFINITY, -INFINITY, -INFINITY};
+        for (const kh2::CollisionFace &f : id_faces)
+            if (static_cast<int>(f.group) == w.group)
+                for (const auto &c : f.corners)
+                    for (std::size_t a = 0; a < 3; ++a) {
+                        b[a] = std::fmin(b[a], c[a] * kDaysPerKh2);
+                        b[a + 3] = std::fmax(b[a + 3], c[a] * kDaysPerKh2);
+                    }
+        if (b[0] <= b[3])
+            w.box = b;
+    }
     const auto take = [&](const std::vector<kh2::CollisionFace> &faces, bool for_camera) {
         read += faces.size();
         for (const kh2::CollisionFace &f : faces) {
@@ -361,23 +457,32 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                 ++hidden;
                 continue;
             }
-            if (!for_camera && dropped(s.drops, f)) {
+            if (dropped(s.drops, f)) {
                 ++cut;
                 continue;
             }
             // (CH_'s faces stop the camera alone: dk::Octree's camera tree, taken whatever their bits)
             kh2::CollisionFace as = f;
+            bool rested = false; // a `solid` floor: the camera's too
             if (for_camera)
                 as.surface = kh2::kStopsPlayer | kh2::kStopsAttack | 1U; // a floor's kind: none a slide
+            else if (std::any_of(s.solids.begin(), s.solids.end(), [&](const TallBox &b) { return b.holds(f); })) {
+                // (such a floor is of kind WALL, 0x82, as the walls about it: a body falling on one never lands)
+                as.surface |= kStops;
+                rested = rests(f);
+                if (rested)
+                    as.surface = (as.surface & ~kh2::kSurfaceKind) | 1U;
+                ++solid;
+            }
             std::string material = kh2::days_collision_material(as, true);
             if (material.empty()) {
                 ++left_out;
                 continue;
             }
-            std::uint32_t key = for_camera ? kCamera : (f.surface & kStops);
-            if (!for_camera && (f.surface & kh2::kSurfaceKind) == kh2::kSurfaceWall)
+            std::uint32_t key = for_camera ? kCamera : (as.surface & kStops);
+            if (!for_camera && (as.surface & kh2::kSurfaceKind) == kh2::kSurfaceWall)
                 key |= kWallKind;
-            if (!for_camera && (f.surface & kh2::kSurfaceKind) == 1U)
+            if (!for_camera && (as.surface & kh2::kSurfaceKind) == 1U)
                 key |= kFloorKind;
             if (!for_camera && (f.surface & 0x100000U) != 0)
                 key |= kNoBody;
@@ -404,36 +509,88 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                     ++moved;
                 }
             bool whole = false;
-            for (const days::StretchWhole &w : s.wholes)
-                if (!whole && w.holds(t[0][0], t[0][1], t[0][2]) && w.holds(t[1][0], t[1][1], t[1][2]) &&
-                    w.holds(t[2][0], t[2][1], t[2][2])) {
+            for (const days::StretchWhole &w : wholes)
+                if (!whole &&
+                    (w.group >= 0 ? static_cast<int>(f.group) == w.group
+                                  : w.holds(t[0][0], t[0][1], t[0][2]) && w.holds(t[1][0], t[1][1], t[1][2]) &&
+                                        w.holds(t[2][0], t[2][1], t[2][2]))) {
                     whole = true;
-                    for (auto &c : t)
-                        c[0] += static_cast<float>(w.shift(s.stretches));
+                    const auto shift = w.shift(s.stretches);
+                    for (auto &c : t) {
+                        c[0] += static_cast<float>(shift[0]);
+                        c[2] += static_cast<float>(shift[2]);
+                    }
                 }
             for (const days::MapStretch &st : s.stretches)
                 for (auto &c : t)
-                    c[0] = whole ? c[0] : static_cast<float>(st.apply(c[0]));
-            const auto add = [&](const std::array<std::array<float, 3>, 3> &tri) {
-                if (!give.empty()) {
-                    rules.names_by_triangle[source.triangles.size()].push_back(give);
+                    if (!whole)
+                        c[static_cast<std::size_t>(st.axis)] =
+                            static_cast<float>(st.apply(c[static_cast<std::size_t>(st.axis)]));
+            for (const days::MapWarp &wp : s.warps)
+                for (auto &c : t) {
+                    const auto q = wp.apply({c[0], c[1], c[2]});
+                    c = {static_cast<float>(q[0]), static_cast<float>(q[1]), static_cast<float>(q[2])};
+                }
+            using Point = std::array<float, 3>;
+            const auto add = [&](const std::array<Point, 3> &tri, std::uint32_t who, const std::string &name) {
+                if (!name.empty()) {
+                    rules.names_by_triangle[source.triangles.size()].push_back(name);
                     ++named;
                 }
                 source.triangles.push_back(tri);
                 source.materials.push_back(material);
                 source.passable.push_back(0);
-                source.keys.push_back(key);
-                source.ground_kinds.push_back(for_camera ? -1 : f.color);
-                camera += for_camera ? 1U : 0U;
+                source.keys.push_back(who);
+                source.ground_kinds.push_back(who == kCamera ? -1 : f.color);
+                camera += who == kCamera ? 1U : 0U;
             };
-            add(t);
-            const float e0[3] = {t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]};
-            const float e1[3] = {t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]};
-            const float n[3] = {e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2],
-                                e0[0] * e1[1] - e0[1] * e1[0]};
-            const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-            if (material.rfind("wall", 0) == 0 && length > 0.0F && std::fabs(n[1] / length) < 0.5F)
-                add({t[0], t[2], t[1]});
+            // a wall also from its back
+            const auto add_sides = [&](const std::array<Point, 3> &tri, std::uint32_t who, const std::string &name) {
+                add(tri, who, name);
+                const Point &a = tri[0], &b = tri[1], &c = tri[2];
+                const float e0[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+                const float e1[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+                const float n[3] = {e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2],
+                                    e0[0] * e1[1] - e0[1] * e1[0]};
+                const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                if (material.rfind("wall", 0) == 0 && length > 0.0F && std::fabs(n[1] / length) < 0.5F)
+                    add({a, c, b}, who, name);
+            };
+            // `hole`: the face cut about the first opening across it, what was in that its gate's wall, its sides
+            bool holed = false;
+            for (const Opening &o : s.holes) {
+                khdays::kh2_map::HoleCut<Point> made;
+                const auto at = [](Point &p, int axis) -> float & { return p[static_cast<std::size_t>(axis)]; };
+                const auto mix = [](const Point &a, const Point &b, float share) {
+                    return Point{a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share,
+                                 a[2] + (b[2] - a[2]) * share};
+                };
+                if (holed || !khdays::kh2_map::cut_hole(o.hole, t, at, mix, made))
+                    continue;
+                holed = true;
+                ++opened;
+                const auto fan = [&](const std::vector<Point> &poly, std::uint32_t who, const std::string &name) {
+                    for (std::size_t k = 1; k + 1 < poly.size(); ++k)
+                        add_sides({poly[0], poly[k], poly[k + 1]}, who, name);
+                };
+                for (const auto &poly : made.left)
+                    fan(poly, key, give);
+                if (!o.name.empty() && !for_camera)
+                    fan(made.taken, kAlways, o.name);
+                for (const auto &side : made.sides) {
+                    if (side.axis == 1 && side.low)
+                        continue; // (the floor's own)
+                    Point a = side.a, b = side.b;
+                    at(a, o.hole.axis) = at(b, o.hole.axis) = made.behind;
+                    fan({side.a, side.b, b, a}, key, give);
+                }
+            }
+            if (holed)
+                continue;
+            add_sides(t, key, give);
+            // (CH_ has no floor where KH2's player never stands: the camera would sink through this one)
+            if (rested && give.empty())
+                add(t, kCamera, give);
         }
     };
     take(id_faces, false);
@@ -442,8 +599,9 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
     report = std::to_string(read) + " faces: " + std::to_string(source.triangles.size()) + " triangles taken (" +
              std::to_string(camera) + " the camera's), " + std::to_string(left_out) + " left out by their flags, " +
              std::to_string(hidden) + " of groups not shown, " + std::to_string(cut) + " in `drop` boxes, " +
-             std::to_string(named) + " named as walls that open, " + std::to_string(moved) +
-             " moved with their group (`move_group`), " + std::to_string(caught) +
+             std::to_string(named) + " named as walls that open, " + std::to_string(solid) +
+             " made to stop everyone (`solid`), " + std::to_string(opened) + " cut open (`hole`), " +
+             std::to_string(moved) + " moved with their group (`move_group`), " + std::to_string(caught) +
              " grounds a ledge may be caught on, " + std::to_string(uncaught) + " nocatch";
     return source;
 }
@@ -792,6 +950,11 @@ replacements(const std::string &code, std::size_t members,
                     }
                 move = std::make_shared<days::RoomMove>(days::Similarity{}, std::vector<days::Pin>{});
                 move->set_grounds(room_grounds(original), map_grounds(source));
+                // (a `place` is about the map -- a gate's thorns with its wall there -- so framed as the map is)
+                std::vector<days::Placed> placed = s.places;
+                for (days::Placed &p : placed)
+                    p.map = frame.apply(p.map);
+                move->set_places(placed);
                 days::transform_collision(&original, *move);
             } else {
                 // the game's exits, walls that open and markers where they stand on the map

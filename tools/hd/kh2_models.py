@@ -159,7 +159,13 @@ MAPS = {
     "tt36": FIFTH,  # Twilight Town's (south of tt37), for wd_tt's room 10
     "tt18": FIFTH,  # Twilight Town's (its reflections copies of the room), for wd_tt's room 13 (cutscenes only)
     "bb00": FIFTH,  # Beast's Castle's entrance hall, for wd_bb's room 4 (its area file in kh2_fourth: AREALESS)
+    "bb04": FIFTH,  # Beast's Castle's ballroom, for wd_bb's room 5 (its area file in kh2_fourth: AREALESS)
+    "bb06": FIFTH,  # Beast's Castle's courtyard, for wd_bb's room 0 (its area file in kh2_fourth: AREALESS)
+    "bb07": FIFTH,  # Beast's Castle's, for wd_bb's room 7 (its area file in kh2_fourth: AREALESS)
     "bb08": FIFTH,  # Beast's Castle's west hall, for wd_bb's rooms 2 and 3 (its area file in kh2_fourth: AREALESS)
+    "bb09": FIFTH,  # Beast's Castle's, for wd_bb's room 6 (its area file in kh2_fourth: AREALESS)
+    "bb11": FIFTH,  # Beast's Castle's, for wd_bb's room 9 (its area file in kh2_fourth: AREALESS); rooms 2 and 3 copy its mop
+    "bb12": FIFTH,  # Beast's Castle's, for wd_bb's room 8 (its area file in kh2_fourth: AREALESS)
     "bb13": FIFTH,  # Beast's Castle's bridge, for wd_bb's room 1 (all group 0, no area file read: AREALESS)
     "eh00": FIFTH,  # The World That Never Was's round room, for wd_eh's room 0 (cutscenes only; area file not read: AREALESS)
     "eh18": FIFTH,  # The World That Never Was's, for wd_eh's room 16 (cutscenes only; area file not read: AREALESS)
@@ -177,7 +183,13 @@ MAPS = {
 AREALESS = {
     "hb32",
     "bb00",
+    "bb04",
+    "bb06",
+    "bb07",
     "bb08",
+    "bb09",
+    "bb11",
+    "bb12",
     "bb13",
     "eh00",
     "eh18",
@@ -201,13 +213,36 @@ MAP_OBJECTS = {
     "F_EH040.mdlx": FIFTH,  # the hall's shaft at the lift's end, faded in after its scenery (one part hidden)
 }
 THORN_ROOMS = ("al#30", "aw#26", "bb#48", "eh#39", "he#15", "nm#21", "pp#14", "tt#45", "tw#5", "zz#6")
+# KH2's HD pictures as Days's textures: the file whose picture it is (under remastered/), the picture, its archive, the
+# part of it taken (shares of its width and height; None: all), its quarter turns clockwise, and the textures
 TEXTURES = (
     (
-        "B_EX170_LAST_LV99.a.us",
+        "obj/B_EX170_LAST_LV99.a.us",
         "-10.dds",
         FIFTH,
+        None,
         1,
         tuple(f"graphics/mi/wd/wd_{room}/tex/thorn@thorn_pl.png" for room in THORN_ROOMS),
+    ),
+    # Beast's Castle's outer wall south of the ballroom (wd_bb's room 5 keeps Days's, bb_04.kh2map.txt): bb04's own
+    # picture of it, which holds the pattern twice, one over the other
+    (
+        "map/bb04.map",
+        "-24.dds",
+        FIFTH,
+        (0.0, 0.0, 1.0, 0.5),
+        0,
+        ("graphics/mi/wd/wd_bb#22/tex/bb04_025@bb04_025_pl.png",),
+    ),
+    # Beast's Castle's courtyard's secret passage (wd_bb's room 0 keeps Days's, bb_06.kh2map.txt): bb06's own picture of
+    # its walls, and a step (its light top over its dark front) of the one its steps are drawn with for Days's stairs'
+    (
+        "map/bb06.map",
+        "-58.dds",
+        FIFTH,
+        None,
+        0,
+        ("graphics/mi/wd/wd_bb#3/tex/bb_06_00g@bb_06_00g_pl.png",),
     ),
 )
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
@@ -571,14 +606,18 @@ def make(
         pages = archives[archive] / "remastered" / "obj" / name
         for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
             put(page, mod / "kh2map" / name.split(".")[0] / page.name)
-    for name, page, archive, turns, textures in TEXTURES:
-        source = archives[archive] / "remastered" / "obj" / name / page
+    for name, page, archive, part, turns, textures in TEXTURES:
+        source = archives[archive] / "remastered" / name / page
         if not source.is_file():
-            sys.exit(f"kh2_models: {source} is missing: extract obj/{name} from your 1.5+2.5 ReMIX")
+            sys.exit(f"kh2_models: {source} is missing: extract {name} from your 1.5+2.5 ReMIX")
         from PIL import Image  # (here: the rest of the tool copies files alone)
 
         with Image.open(source) as picture:
-            turned = picture.convert("RGBA").rotate(-90 * turns, expand=True)
+            taken = picture.convert("RGBA")
+            if part is not None:
+                w, h = taken.size
+                taken = taken.crop((round(part[0] * w), round(part[1] * h), round(part[2] * w), round(part[3] * h)))
+            turned = taken.rotate(-90 * turns, expand=True)
         for texture in textures:
             target = mod / texture
             target.parent.mkdir(parents=True, exist_ok=True)

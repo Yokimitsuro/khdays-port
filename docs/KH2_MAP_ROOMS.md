@@ -62,6 +62,8 @@ Beast's Castle's room 2, docs/KH2_MAPS.md); `stretch <at x> <by>`, the same line
 the map's faces as it draws them (`days::MapStretch`). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name
 <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, named so and stopping
 everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md).
+`hole <x|z> <box> [<name>]` cuts an opening in the map's walls, the piece cut out that gate's wall when named
+(Beast's Castle's room 0's secret passage).
 
 A room played over a map rather than on it (Twilight Town's room 15, a boss's floor in the air) is not fitted at all:
 its collision settings are left out and the map is drawn into the room's frame (`room_frame` in the map's model
@@ -116,10 +118,12 @@ that point its own factor (`RoomMove::length_scale`; the port's `kh2_placements.
 lays a spawner's enemies about its moved point by those lengths as the game does). Room 9's Dire Plants' circle takes
 0.55, its three inner plants `place`d at Days's offsets from its middle times the same.
 
-A wall of the map across a way the room keeps open is left out of the room's collision by `drop <x0> <z0> <x1> <z1>`:
-the map's faces whose corners all lie in that box of the map (the room's units) are not taken (the port's
-`kh2_collision.cpp`; the studio leaves them out of its map too, `drop_kh2_faces`). No room uses it now: room 8 dropped
-tt13's invisible wall at its north exit and walked past where KH2 ends; that wall is its exit 18 now (`name`).
+A wall of the map across a way the room keeps open is left out of the room's collision by `drop <x0> <z0> <x1> <z1>
+[<y0> <y1>]`: the map's faces whose corners all lie in that box of the map (the room's units), between the heights when
+they are said, are not taken, neither ID_'s nor the camera's CH_'s (the port's `kh2_collision.cpp`; the studio leaves them out of its map too,
+`drop_kh2_faces`). Beast's Castle's ballroom leaves bb04's invisible ceiling out with it (docs/KH2_MAPS.md); Twilight
+Town's room 8 dropped tt13's invisible wall at its north exit and walked past where KH2 ends; that wall is its exit 18
+now (`name`).
 
 How the pins are found (the studio's Room places, "Find pins", or `khdays-studio --room-pins <world> <room> find`; studio/core/rooms/kh2_room_move.h): over a 2-unit grid
 of the room's floor, the room's walls within 4 units (after the fit and the pins so far) aligned to the map's by

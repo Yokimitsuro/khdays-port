@@ -32,7 +32,7 @@ struct Kh2RoomSettings {
     std::vector<Pin> pins;
     std::vector<khdays::assets::days::Placed> places;  // `place <x> <y> <z> <map x> <map y> <map z>`: put by hand
     std::vector<khdays::assets::days::Grown> growths;  // `grow <x> <y> <z> <factor>`: lengths grown by hand
-    std::vector<std::array<double, 4>> drops;          // `drop <x0> <z0> <x1> <z1>`: the map's faces left out
+    std::vector<std::array<double, 6>> drops;          // `drop <x0> <z0> <x1> <z1> [<y0> <y1>]`: the faces left out
     bool has_cutscene = false;                         // `cutscene_frame`: the map's frame in cutscenes (turn radians)
     Similarity cutscene;
     bool has_frame = false;  // `map_frame`: the map's place in the room while the port's maps are not scaled
@@ -87,9 +87,9 @@ bool load_kh2_map_geometry(const std::vector<Mod>& mods, const std::string& map,
                            Kh2MapGeometry* out, std::string* why);
 bool kh2_map_geometry(const std::vector<std::uint8_t>& map_file, std::uint64_t groups, Kh2MapGeometry* out,
                       std::string* why);
-// The map's faces wholly in one of `drops` (x0 z0 x1 z1 on the map, the room's units) left out, as the port leaves them
+// The map's faces wholly in one of `drops` (x0 z0 x1 z1 y0 y1 on the map, the room's units) left out, as the port leaves them
 // out of the collision it makes (`drop` in the settings).
-void drop_kh2_faces(Kh2MapGeometry* map, const std::vector<std::array<double, 4>>& drops);
+void drop_kh2_faces(Kh2MapGeometry* map, const std::vector<std::array<double, 6>>& drops);
 
 // A room's grounds (its own frame) as RoomMove takes them.
 GroundTriangles room_ground_triangles(const RoomCollision& c);

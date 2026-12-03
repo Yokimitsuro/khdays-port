@@ -792,6 +792,33 @@ bool khdays_names_model_bmd0(const char *file, u32 offset, std::vector<unsigned 
     return false;
 }
 
+bool khdays_names_model_texture(const char *file, const std::string &name, khdays::assets::DecodedTexture &out)
+{
+    const FileNames &names = names_of(file);
+    std::string label;
+    const std::vector<u8> d = file_data(file, label);
+    for (const Named &t : names.textures) {
+        const std::size_t bytes = texel_bytes(t.param);
+        if (t.name != name || bytes == 0 || t.offset + bytes > d.size())
+            continue;
+        bool known = true;
+        const Named *p = t.format == 7 ? nullptr : palette_for(names, t.name, known);
+        if (t.format != 7 && (p == nullptr || p->offset + p->extra > d.size()))
+            return false;
+        out.name = name;
+        out.width = 8 << ((t.param >> 20) & 7);
+        out.height = 8 << ((t.param >> 23) & 7);
+        const std::size_t texels = static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height);
+        out.rgba.assign(texels * 4, 0);
+        khdays_textures_decode(t.param, &d[t.offset], static_cast<u32>(bytes),
+                               t.format == 5 && t.extra + texels / 8 <= d.size() ? &d[t.extra] : nullptr,
+                               static_cast<u32>(texels / 8), p != nullptr ? &d[p->offset] : nullptr,
+                               p != nullptr ? p->extra : 0, out.rgba.data());
+        return true;
+    }
+    return false;
+}
+
 extern "C" int khdays_names_tiles(const char *file, u32 offset, char *out, int size, KhdaysTileSheet *sheet)
 {
     const FileNames &names = names_of(file);

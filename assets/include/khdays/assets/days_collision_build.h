@@ -107,11 +107,16 @@ struct GroupMove {
 // The words after `move_group` (group, from, to, turn in degrees); false when one is missing or the group is not 0-63.
 bool parse_group_move(const std::string& words, GroupMove* out);
 
-// A map stretched along x (`stretch <at> <by>` in its settings, the room's units): its corners past x = `at` on
-// `by`'s side (west for a negative `by`) moved `by` along x, the faces across `at` drawn out between. Beast's Castle's
+// A map stretched along x or z (`stretch [x|z] <at> <by>` in its settings, the room's units, x when not said): its
+// corners past `at` on `by`'s side (west or north for a negative `by`) moved `by` along that axis, the faces across
+// `at` drawn out between; several apply in order, each on the map as the ones before it left it. Beast's Castle's
 // rooms 2 and 3: bb08's west hall made as wide as Days's (docs/KH2_MAPS.md).
 struct MapStretch {
+    int axis = 0;  // 0 x, 2 z
     double at = 0.0, by = 0.0;
+    // `stretch_scale <x|z> <factor> <about>`: the map scaled along the axis about `at` in place of a line (a room built
+    // deeper than the map as a whole: Beast's Castle's room 7's corridor); 0 a line
+    double factor = 0.0;
     // A corner on the line (within float's error of it) moves half as far: a map symmetric about the line stays
     // symmetric about its new middle (a ceiling's ridge or an arch's top there, Beast's Castle's west hall)
     bool on_line(double x) const {
@@ -121,20 +126,56 @@ struct MapStretch {
         return by < 0.0 ? x < at - 0.005 : x > at + 0.005;
     }
     double apply(double x) const {
+        if (factor > 0.0)
+            return at + (x - at) * factor;
         return moves(x) ? x + by : on_line(x) ? x + by / 2.0 : x;
     }
 };
 // The words after `stretch`; false when one is missing or `by` is 0.
 bool parse_map_stretch(const std::string& words, MapStretch* out);
+// The words after `stretch_scale` (axis, factor, about); false when one is missing or the factor is not over 0.
+bool parse_map_scale(const std::string& words, MapStretch* out);
+
+// A map warped along one axis near a place on another (`stretch_warp <axis> <across> <lo> <hi> <falloff> <from> <to>
+// ...`, the room's units, after its stretches): each corner's coordinate on `axis` remapped piecewise linearly through
+// the knots (from -> to; the ends' shifts held past them), wholly where its `across` coordinate is within lo..hi and
+// fading to none `falloff` beyond. A function of place, so corners shared by faces move alike and nothing cracks: a
+// doorway widened in its wall, the wall beside it pressed, what meets it bent a little (Beast's Castle's room 7).
+struct MapWarp {
+    int axis = 2, across = 0;
+    double lo = 0.0, hi = 0.0, falloff = 0.0;
+    std::vector<std::array<double, 2>> knots;  // sorted by `from`
+    // `y <lo> <hi>` after the knots: only corners this high (an end wall's window, not its vault: Beast's Castle's room 7)
+    double y_lo = -1e30, y_hi = 1e30;
+    double weight(double a) const;
+    double remap(double v) const;
+    std::array<double, 3> apply(const std::array<double, 3>& p) const;
+};
+// The words after `stretch_warp` (then optionally `y <lo> <hi>`); false when one is missing or fewer than two knots are
+// given.
+bool parse_map_warp(const std::string& words, MapWarp* out);
 // A part kept whole as a map is stretched (`stretch_whole <x0> <y0> <z0> <x1> <y1> <z1>`, the room's units): its
 // triangles (faces) wholly in the box moved as one, as far as the box's middle moves (one centred on a stretch's line:
 // half its way). Beast's Castle's west hall's chandeliers and its north wall's emblem.
 struct StretchWhole {
     std::array<double, 6> box{};
+    // `stretch_whole group <n> [at <x> <z>]`: the map's group n moved whole in place of a box's triangles (its bounds
+    // set in `box` as it is read, for its middle); -1 a box's
+    int group = -1;
+    // `at <x> <z>`: the point it follows in place of the box's middle (a part not centred in the box it needs)
+    bool follows = false;
+    std::array<double, 2> at{};
+    // `tex <n> ...` (drawing only): the box's triangles of these pictures alone (furniture against a wall, not the wall)
+    std::vector<int> textures;
+    // `each` (drawing only): each piece of joined triangles in the box by its own middle (a forest's trees, cards of
+    // two triangles)
+    bool each = false;
     bool holds(double x, double y, double z) const;
-    double shift(const std::vector<MapStretch>& stretches) const;  // how far along x
+    bool takes(int texture) const;
+    std::array<double, 3> shift(const std::vector<MapStretch>& stretches) const;  // how far (x, 0, z)
 };
-// The words after `stretch_whole`; false when one is missing.
+// The words after `stretch_whole` (the box or `group <n>`, then optionally `tex <n> ...` and `at <x> <z>` or
+// `each`); false when one is missing.
 bool parse_stretch_whole(const std::string& words, StretchWhole* out);
 
 // A map's place in a Days room (`map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>`, the room's units and

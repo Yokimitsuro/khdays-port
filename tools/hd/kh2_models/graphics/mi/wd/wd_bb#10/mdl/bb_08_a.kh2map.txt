@@ -27,3 +27,8 @@ stretch_whole -17.01 3.70 -29.76 -15.99 5.26 -29.74
 # triangles in that box (x 13.88 to 22.12, 8.28 to 9.57 high, 0.58 out from the wall); bb08's wall there is flat.
 keep bb_08a_4 box 13.8 8.2 -0.65 22.2 9.6 0.1
 # No glow: bb08's arif record (03system.bin, world 5 area 8) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow)
+# KH2's own mop and bucket, copied from bb11 (Beast's Castle's room 9's map, kh2map/bb11.map as installed for that
+# room: by its south door, the mop leaning on the wall at z 11.0) in place of Days's (#55's houki and baketuw): turned
+# so the side that leaned on the wall leans on the pedestal, the handle 0.03 off its west edge just under its top
+# (1.315 high; the mop 1.37), the bucket beside it as in bb11.
+copy kh2map/bb11.map 6.6 -0.05 10.49 7.45 1.4 11.01 7.255 0 11.0 -5.03 0 3.2 90

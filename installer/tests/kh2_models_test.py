@@ -53,13 +53,17 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
         pages.mkdir(parents=True)
         for n in range(2):
             (pages / f"-{n}.dds").write_bytes(f"{name} {n}".encode())
-    for name, page, archive, _, _ in models.TEXTURES:  # a picture 4 x 2, its top-left corner red, else blue
+    for name, archive in models.MAP_OBJECTS.items():  # a map's lift's
+        target = places[archive] / "original" / "obj" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(name.encode())
+    for name, page, archive, *_ in models.TEXTURES:  # a picture 4 x 2, its top-left corner red, else blue
         from PIL import Image
 
         picture = Image.new("RGBA", (4, 2), (0, 0, 255, 255))
         picture.putpixel((0, 0), (255, 0, 0, 255))
-        (places[archive] / "remastered" / "obj" / name).mkdir(parents=True, exist_ok=True)
-        picture.save(places[archive] / "remastered" / "obj" / name / page, format="PNG")
+        (places[archive] / "remastered" / name).mkdir(parents=True, exist_ok=True)
+        picture.save(places[archive] / "remastered" / name / page, format="PNG")
     return first, fifth, sixth
 
 
@@ -99,12 +103,15 @@ class Models(unittest.TestCase):
             # KH2's pictures as Days's textures, turned: a quarter clockwise puts the top-left corner top-right
             from PIL import Image
 
-            for *_, textures in models.TEXTURES:
+            for *_, part, turns, textures in models.TEXTURES:
                 for texture in textures:
                     with Image.open(mod / texture) as turned:
-                        self.assertEqual(turned.size, (2, 4))
-                        self.assertEqual(turned.getpixel((1, 0)), (255, 0, 0, 255))
-                        self.assertEqual(turned.getpixel((0, 0)), (0, 0, 255, 255))
+                        wide, high = (4, 2) if part is None else (4, 1)  # half the picture: bb04's wall
+                        self.assertEqual(turned.size, (high, wide) if turns == 1 else (wide, high))
+                        red = (turned.width - 1, 0) if turns == 1 else (0, 0)
+                        corner = (255, 0, 0, 255) if part is None or part[1] < 0.5 else (0, 0, 255, 255)
+                        self.assertEqual(turned.getpixel(red), corner)
+                        self.assertEqual(turned.getpixel((turned.width - 1 - red[0], 0)), (0, 0, 255, 255))
             self.assertTrue((mod / "graphics/mi/wd/wd_al#30/tex/thorn@thorn_pl.png").is_file())
             # KH2's maps into kh2map/: the map, its area, its HD pictures under its name
             self.assertEqual((mod / "kh2map/tt08.map").read_bytes(), b"tt08.map")

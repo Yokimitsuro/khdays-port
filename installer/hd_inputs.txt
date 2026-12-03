@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 81e4eafc640e85f06f711af8934c8ddbe8e77d6b1f7ccec6e73864fd507696f3
+# tools f83ae8e4cf8b41f60a33b2699fd003757de82c269c4eecd18964a24caceacfc3
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -199,7 +199,13 @@ kh2_fifth obj/B_EX170_LAST_LV99.a.us
 kh2_fifth obj/B_EX370.mdlx
 kh2_fifth obj/B_EX370.mset
 kh2_fifth map/bb00.map
+kh2_fifth map/bb04.map
+kh2_fifth map/bb06.map
+kh2_fifth map/bb07.map
 kh2_fifth map/bb08.map
+kh2_fifth map/bb09.map
+kh2_fifth map/bb11.map
+kh2_fifth map/bb12.map
 kh2_fifth map/bb13.map
 kh2_fifth map/eh00.map
 kh2_fifth map/eh02.map

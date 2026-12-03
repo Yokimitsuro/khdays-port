@@ -21,7 +21,7 @@ fit 1 0 -14.9 0 0
 # y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 14.9000 0.0000 0.0000
 # Exit 10, the landing's north door (gate10, z -26.15), stood 0.05 behind bb08's wall there (z -26.1): 0.15 north,
-# 0.1 before it. Its door and lock (z -25.76) stand before bb08's wall already. Exit 14 (z -0.16) shuts bb08's open
+# 0.1 before it. Its thorns (z -25.76) stand before bb08's wall already. Exit 14 (z -0.16) shuts bb08's open
 # south doorway (z 0.1) and exit 9 (the corridor's east end) stands in bb08's open corridor; exit 12, on the west
 # hall's wall, on bb08's stretched one.
 keep gate10 16.2 -26.2 19.6 -26.1 shift 0 0 0.15
@@ -30,3 +30,6 @@ keep gate10 16.2 -26.2 19.6 -26.1 shift 0 0 0.15
 keep slide 13.8 -0.7 22.2 0.05
 keep walls 13.8 -0.7 22.2 -0.6
 keep ceilings 13.8 -0.7 22.2 0.05
+# Exit 12's thorns (the world's entry 1, key 12) stood 0.04 to 0.14 behind bb08's closed door there, hidden: 0.11
+# before it.
+place -13.899902 0 -20 -28.55 0 -20

@@ -51,6 +51,9 @@ struct KeptShape {
     std::array<float, 3> shift{};
     bool boxed = false;
     std::array<float, 6> box{};
+    // `dark <full> <none>`: only the dark of its picture, solid at the first brightness (0..1), gone at the
+    // second (a mark whose picture has the game's own floor about it)
+    std::array<float, 2> dark{};
 };
 // The model at `file`@`offset`'s map settings' `keep` lines (a hidden model's too): its shapes drawn as the game draws
 // them, with the map. Empty when it keeps none or is no map's.

@@ -62,11 +62,16 @@ int khdays_graphics_dump(const char *directory);
 }
 
 #include <cstddef>
+#include <string>
 #include <vector>
+
+#include "khdays/assets/texture.h"
 
 /* For the models (models.cpp): the BMD0 that holds the model at `offset`
  * into `file`'s data, read from the ROM, and the model's index in it. */
 bool khdays_names_model_bmd0(const char *file, u32 offset, std::vector<unsigned char> &bmd0, std::size_t &index);
+/* The texture `name` of `file`'s data as the game has it (with the palette the dump takes), from the ROM. */
+bool khdays_names_model_texture(const char *file, const std::string &name, khdays::assets::DecodedTexture &out);
 #endif
 
 #endif

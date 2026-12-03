@@ -1808,9 +1808,11 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         room_hidden = true;
         return; /* the map hidden by a KH2 enemy's script: its matrices sent, nothing drawn */
     }
-    if (lit && std::strstr(file, "mi/wd/wd_") != nullptr)
-        light_tint(light_room); /* (before a KH2 map takes the room's draw: the room's colour, not an object's) */
-    if (khdays::kh2_map::claims(file, offset)) {
+    const bool of_map = khdays::kh2_map::claims(file, offset);
+    if (lit && (of_map || std::strstr(file, "mi/wd/wd_") != nullptr))
+        light_tint(light_room); /* (the room's colour, not an object's: a part of the map drawn in an object's place
+                                   too, its own vertex colours KH2's light on it already) */
+    if (of_map) {
         kh2_map_drawn = true;
         shapes = 0; /* its own: the room's material taken at its first shape, not the last mod model's left over */
         model_start = static_cast<const unsigned char *>(resource); /* (its kept shapes' lists are found by it) */

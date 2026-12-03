@@ -380,11 +380,17 @@ bool parse_kh2_room_settings(const std::string& text, Kh2RoomSettings* out, std:
                 return false;
             }
         } else if (word == "drop") {
-            std::array<double, 4> d{};
-            if (words >> d[0] >> d[1] >> d[2] >> d[3]) {
+            std::array<double, 6> d{0, 0, 0, 0, -1e9, 1e9};
+            double low = 0;
+            bool good = static_cast<bool>(words >> d[0] >> d[1] >> d[2] >> d[3]);
+            if (good && words >> low) {
+                d[4] = low;
+                good = static_cast<bool>(words >> d[5]);
+            }
+            if (good) {
                 out->drops.push_back(d);
             } else if (why != nullptr) {
-                *why = "line " + std::to_string(number) + ": write `drop <x0> <z0> <x1> <z1>`";
+                *why = "line " + std::to_string(number) + ": write `drop <x0> <z0> <x1> <z1> [<y0> <y1>]`";
                 return false;
             }
         } else if (word == "place") {
@@ -632,7 +638,7 @@ bool kh2_map_geometry(const std::vector<std::uint8_t>& data, std::uint64_t group
     return true;
 }
 
-void drop_kh2_faces(Kh2MapGeometry* map, const std::vector<std::array<double, 4>>& drops) {
+void drop_kh2_faces(Kh2MapGeometry* map, const std::vector<std::array<double, 6>>& drops) {
     if (map == nullptr || drops.empty())
         return;
     const auto inside = [&](const std::array<std::array<float, 3>, 3>& t) {
@@ -640,7 +646,8 @@ void drop_kh2_faces(Kh2MapGeometry* map, const std::vector<std::array<double, 4>
             bool all = true;
             for (const auto& c : t)
                 all = all && c[0] >= std::min(d[0], d[2]) && c[0] <= std::max(d[0], d[2]) &&
-                      c[2] >= std::min(d[1], d[3]) && c[2] <= std::max(d[1], d[3]);
+                      c[2] >= std::min(d[1], d[3]) && c[2] <= std::max(d[1], d[3]) && c[1] >= std::min(d[4], d[5]) &&
+                      c[1] <= std::max(d[4], d[5]);
             if (all)
                 return true;
         }

@@ -81,3 +81,6 @@ pin -12.31 -14.00 -11.323 -12.682
 pin -6.31 -14.00 -5.458 -12.363
 pin 19.69 -6.00 16.642 -5.006
 pin 17.69 -28.00 15.033 -23.825
+# Exit 17's thorns and light wall (the world's entry 1, key 17) with the wall named its gate, 0.25 before it and in the
+# middle of tt13's path: Days's place is 1.3 before it, its north end behind tt13's bank.
+place -33.019287 0 15.621338 -28.25 -0.017 13

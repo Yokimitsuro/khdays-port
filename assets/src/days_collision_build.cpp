@@ -476,6 +476,8 @@ bool parse_group_move(const std::string& words, GroupMove* out) {
 }
 
 bool StretchWhole::holds(double x, double y, double z) const {
+    if (group >= 0)
+        return false;  // (a group's part: its faces by their group)
     const double p[3] = {x, y, z};
     for (std::size_t a = 0; a < 3; ++a)
         if (p[a] < std::min(box[a], box[3 + a]) || p[a] > std::max(box[a], box[3 + a]))
@@ -483,20 +485,140 @@ bool StretchWhole::holds(double x, double y, double z) const {
     return true;
 }
 
-double StretchWhole::shift(const std::vector<MapStretch>& stretches) const {
-    double x = (box[0] + box[3]) / 2.0;
-    const double from = x;
+bool StretchWhole::takes(int texture) const {
+    return textures.empty() || std::find(textures.begin(), textures.end(), texture) != textures.end();
+}
+
+std::array<double, 3> StretchWhole::shift(const std::vector<MapStretch>& stretches) const {
+    const std::array<double, 3> from{follows ? at[0] : (box[0] + box[3]) / 2.0, (box[1] + box[4]) / 2.0,
+                                     follows ? at[1] : (box[2] + box[5]) / 2.0};
+    std::array<double, 3> to = from;
     for (const MapStretch& s : stretches)
-        x = s.apply(x);
-    return x - from;
+        to[static_cast<std::size_t>(s.axis)] = s.apply(to[static_cast<std::size_t>(s.axis)]);
+    return {to[0] - from[0], 0.0, to[2] - from[2]};
 }
 
 bool parse_stretch_whole(const std::string& words, StretchWhole* out) {
     std::istringstream in(words);
     StretchWhole w;
-    for (double& v : w.box)
-        if (!(in >> v))
+    std::string first;
+    if (!(in >> first))
+        return false;
+    if (first == "group") {
+        if (!(in >> w.group) || w.group < 0 || w.group > 63)
             return false;
+    } else {
+        std::istringstream number(first);
+        if (!(number >> w.box[0]))
+            return false;
+        for (std::size_t i = 1; i < w.box.size(); ++i)
+            if (!(in >> w.box[i]))
+                return false;
+    }
+    std::string word;
+    if (in >> word && word == "tex") {
+        for (std::string item; in >> item;) {
+            if (item == "at" || item == "each") {
+                word = item;
+                break;
+            }
+            std::istringstream number(item);
+            int texture = 0;
+            if (!(number >> texture))
+                return false;
+            w.textures.push_back(texture);
+        }
+        if (w.textures.empty())
+            return false;
+    }
+    if (word == "at") {
+        if (!(in >> w.at[0] >> w.at[1]))
+            return false;
+        w.follows = true;
+    } else if (word == "each") {
+        w.each = true;
+    } else if (!word.empty() && word != "tex") {
+        return false;
+    }
+    *out = w;
+    return true;
+}
+
+bool parse_map_scale(const std::string& words, MapStretch* out) {
+    std::istringstream in(words);
+    MapStretch s;
+    std::string axis;
+    if (!(in >> axis >> s.factor >> s.at) || (axis != "x" && axis != "z") || !(s.factor > 0.0))
+        return false;
+    s.axis = axis == "x" ? 0 : 2;
+    *out = s;
+    return true;
+}
+
+double MapWarp::weight(double a) const {
+    if (a >= lo && a <= hi)
+        return 1.0;
+    const double off = a < lo ? lo - a : a - hi;
+    return falloff > 0.0 && off < falloff ? 1.0 - off / falloff : 0.0;
+}
+
+double MapWarp::remap(double v) const {
+    if (knots.empty())
+        return v;
+    if (v <= knots.front()[0])
+        return v + (knots.front()[1] - knots.front()[0]);
+    for (std::size_t i = 1; i < knots.size(); ++i)
+        if (v <= knots[i][0]) {
+            const auto &a = knots[i - 1], &b = knots[i];
+            const double f = (v - a[0]) / (b[0] - a[0]);
+            return a[1] + (b[1] - a[1]) * f;
+        }
+    return v + (knots.back()[1] - knots.back()[0]);
+}
+
+std::array<double, 3> MapWarp::apply(const std::array<double, 3>& p) const {
+    const double w = p[1] >= y_lo && p[1] <= y_hi ? weight(p[static_cast<std::size_t>(across)]) : 0.0;
+    if (w <= 0.0)
+        return p;
+    std::array<double, 3> out = p;
+    const double v = p[static_cast<std::size_t>(axis)];
+    out[static_cast<std::size_t>(axis)] = v + w * (remap(v) - v);
+    return out;
+}
+
+bool parse_map_warp(const std::string& words, MapWarp* out) {
+    std::istringstream in(words);
+    MapWarp w;
+    std::string axis, across;
+    if (!(in >> axis >> across >> w.lo >> w.hi >> w.falloff) || (axis != "x" && axis != "z") ||
+        (across != "x" && across != "z") || axis == across)
+        return false;
+    w.axis = axis == "x" ? 0 : 2;
+    w.across = across == "x" ? 0 : 2;
+    if (w.lo > w.hi)
+        std::swap(w.lo, w.hi);
+    std::vector<std::string> items;
+    for (std::string item; in >> item;)
+        items.push_back(item);
+    std::size_t i = 0;
+    const auto number = [&items](std::size_t at, double* v) {
+        std::istringstream n(items[at]);
+        return static_cast<bool>(n >> *v);
+    };
+    for (std::array<double, 2> k{}; i + 1 < items.size() && items[i] != "y"; i += 2) {
+        if (!number(i, &k[0]) || !number(i + 1, &k[1]))
+            return false;
+        w.knots.push_back(k);
+    }
+    if (i < items.size()) {
+        if (items[i] != "y" || i + 3 != items.size() || !number(i + 1, &w.y_lo) || !number(i + 2, &w.y_hi))
+            return false;
+        if (w.y_lo > w.y_hi)
+            std::swap(w.y_lo, w.y_hi);
+    }
+    if (w.knots.size() < 2)
+        return false;
+    std::sort(w.knots.begin(), w.knots.end(), [](const auto& a, const auto& b) { return a[0] < b[0]; });
     *out = w;
     return true;
 }
@@ -504,7 +626,19 @@ bool parse_stretch_whole(const std::string& words, StretchWhole* out) {
 bool parse_map_stretch(const std::string& words, MapStretch* out) {
     std::istringstream in(words);
     MapStretch s;
-    if (!(in >> s.at >> s.by) || s.by == 0.0)
+    std::string first;
+    if (!(in >> first))
+        return false;
+    if (first == "x" || first == "z") {
+        s.axis = first == "x" ? 0 : 2;
+        if (!(in >> s.at))
+            return false;
+    } else {
+        std::istringstream number(first);
+        if (!(number >> s.at))
+            return false;
+    }
+    if (!(in >> s.by) || s.by == 0.0)
         return false;
     *out = s;
     return true;

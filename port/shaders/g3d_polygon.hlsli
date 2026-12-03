@@ -71,13 +71,15 @@ float3 kh2_fogged(Polygon p, float3 rgb, float w)
     return lerp(kh2_fog1.yzw, rgb, f / 255.0f);
 }
 
-// The depth past z / w 0.999 while a KH2 map is drawn (the includer's kh2_far): 0.999 to 0.9998 by the log of the
-// distance w (the DS's 0x1000 a unit) from 2^5 to 2^20 units, a pixel's own, for every polygon but the screen layer's
-// (HUD 0x1, marker 0x40, orthographic 0x400), and always a sky's: KH2's HD build tests its map against its skies'
-// depth (kn::send_VU1DRAW_CLEARZBUFFER clears nothing), so they sort by distance however far
+// The depth past z / w 0.999 while a KH2 map is drawn (the includer's kh2_far): 0.999 to 0.9998 by the distance w (the
+// DS's 0x1000 a unit) from 2^5 to 2^20 units, a pixel's own, for every polygon but the screen layer's (HUD 0x1, marker
+// 0x40, orthographic 0x400), and always a sky's: KH2's HD build tests its map against its skies' depth
+// (kn::send_VU1DRAW_CLEARZBUFFER clears nothing), so they sort by distance however far. By the distance's fourth root
+// undone (2^-1.25 at 2^5 units, 2^-5 at 2^20): finer near than a log (docs/KH2_MAPS.md)
 float far_ratio(float w)
 {
-    return 0.999f + 0.0008f * clamp((log2(max(w, 1.0f)) - 17.0f) / 15.0f, 0.0f, 1.0f);
+    const float from = 0.42044821f, to = 0.03125f, at = sqrt(sqrt(4096.0f / max(w, 1.0f)));
+    return 0.999f + 0.0008f * saturate((from - at) / (from - to));
 }
 uint polygon_depth(Polygon p, float z, float w, uint wbuffer)
 {
@@ -87,10 +89,10 @@ uint polygon_depth(Polygon p, float z, float w, uint wbuffer)
     }
     // (HUD, marker, orthographic; a mod's sky keeps its layer's depth, bits 8-15 its layer)
     if (kh2_far != 0u && wbuffer == 0u && z > 0.999f && (f & (0x441u | G3D_SKY)) == 0u) {
-        // the map's alpha pass 8 of 2^24 nearer, as kh2_map.cpp puts it nearer than the 0.999 (an effect's bit alone:
-        // a shadow sprite's receiver ID has it)
+        // the map's alpha pass a step nearer (an effect's bit alone: a shadow sprite's receiver ID has it): a step is
+        // 0.03 units here, the 8 kh2_map.cpp puts it nearer under 0.999 put a window half a unit before its curtains
         const uint pass = G3D_EFFECT | G3D_EFFECT_WORLD;
-        return depth_of(far_ratio(w), w, 0u) - ((f & pass) == pass ? 8u : 0u);
+        return depth_of(far_ratio(w), w, 0u) - ((f & pass) == pass ? 1u : 0u);
     }
     return depth_of(z, w, wbuffer);
 }
@@ -188,6 +190,8 @@ int hd_levels(uint4 e)
 // its own texels: the four around it, alpha-weighted (as smoothed_texel), only
 // the polygon's own texels (`b`: polygon_texels) when they lie within one period of
 // the texture. Colour 0-255 or 0-63 (fine) in xyz, alpha 0-31 in w.
+// A KH2 map's takes only the level's texels wholly within its own when there are any: its pages hold many
+// pictures side by side, and a smaller copy's texel across two showed the neighbour's colour far away.
 float4 hd_blend(Polygon p, uint4 l, float u, float v, float ss, float ts, int4 b)
 {
     const uint rs = (p.tex >> 16) & 1u, rt = (p.tex >> 17) & 1u, fs = (p.tex >> 18) & 1u, ft = (p.tex >> 19) & 1u;
@@ -195,10 +199,22 @@ float4 hd_blend(Polygon p, uint4 l, float u, float v, float ss, float ts, int4 b
     const int x0 = (int)floor(fu), y0 = (int)floor(fv);
     const float du = fu - (float)x0, dv = fv - (float)y0;
     const bool inside = b.x >= 0 && b.y >= 0 && b.z < (int)ss && b.w < (int)ts;
-    const int ulo = inside ? (int)floor((float)b.x * (float)l.y / ss) : -100000;
-    const int uhi = inside ? (int)ceil((float)(b.z + 1) * (float)l.y / ss) - 1 : 100000;
-    const int vlo = inside ? (int)floor((float)b.y * (float)l.z / ts) : -100000;
-    const int vhi = inside ? (int)ceil((float)(b.w + 1) * (float)l.z / ts) - 1 : 100000;
+    int ulo = inside ? (int)floor((float)b.x * (float)l.y / ss) : -100000;
+    int uhi = inside ? (int)ceil((float)(b.z + 1) * (float)l.y / ss) - 1 : 100000;
+    int vlo = inside ? (int)floor((float)b.y * (float)l.z / ts) : -100000;
+    int vhi = inside ? (int)ceil((float)(b.w + 1) * (float)l.z / ts) - 1 : 100000;
+    if (inside && kh2_map_polygon(p)) {
+        const int u0 = (int)ceil((float)b.x * (float)l.y / ss), u1 = (int)floor((float)(b.z + 1) * (float)l.y / ss) - 1;
+        const int v0 = (int)ceil((float)b.y * (float)l.z / ts), v1 = (int)floor((float)(b.w + 1) * (float)l.z / ts) - 1;
+        if (u0 <= u1) {
+            ulo = u0;
+            uhi = u1;
+        }
+        if (v0 <= v1) {
+            vlo = v0;
+            vhi = v1;
+        }
+    }
     float3 color = float3(0.0f, 0.0f, 0.0f);
     float alpha = 0.0f;
     for (int k = 0; k < 4; ++k) {

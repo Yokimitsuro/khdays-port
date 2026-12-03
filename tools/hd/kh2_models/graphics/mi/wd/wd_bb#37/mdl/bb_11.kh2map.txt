@@ -1,0 +1,20 @@
+# Beast's Castle's room 9 (mi/wd/wd_bb: its room model #37 bb_11; collision #36) drawn as KINGDOM HEARTS II's own
+# bb11 (docs/KH2_MAPS.md) in bb_11's place, placed by the collision settings' map_frame.
+map kh2map/bb11.map
+# bb11.ard's map programs set 1004000000b, 1004000002b, 10040000035 or 400001004000000b: group 0 the room, 1 and 2 the
+# four suits of armour on the upper floor (two states, left out as the maintainer asked), 3 and 4 the upper floor's
+# door to the corridor shut and open (both left out: Days draws its own door there, gate 16's), 5 the lower room's
+# south door (kept: Days has no exit there), 30 and 40 the statues by it, 62 a wall shutting the step's doorway
+# (only the lock-in program's).
+groups 10040000021
+# Days built the room from bb11 at its own size and heights (both upper floors at 5.5, the south door 3.4 wide in
+# both) but larger: 2.34 wider on each side (its walls at x +-11.34, bb11's +-9.0), its lower room 2.556 deeper to
+# the south (13.556 on the map, bb11's 11.0) and its upper floor 5.114 deeper to the north (-16.114, bb11's -11.0).
+# Drawn out along lines only the floor, the ceiling, faces along the line and the edges of a few floor pieces cross:
+# x -3.0 and 3.0 (outside the corridor and the doors between, which keep their size), z -10.4 on the upper floor
+# behind the armour's place and z 2.0 in the lower room. The corridor and stairs beyond move whole, onto Days's.
+stretch x -3.0 -2.34
+stretch x 3.0 2.34
+stretch z -10.4 -5.114
+stretch z 2.0 2.556
+# No glow: bb11's arif record (03system.bin, world 5 area 11) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow)

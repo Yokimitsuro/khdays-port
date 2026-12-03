@@ -1280,9 +1280,9 @@ copied beside each model: **change them there**, as a rebuild overwrites the mod
 change, edit the mod's copy in game, then bring it back).
 
 `TEXTURES` puts some of KH2's HD pictures in place of Days's textures, as the mods'
-`graphics/<file>/tex/<texture>@<palette>.png` (docs/RUNTIME_MAP.md, the replaced textures): each the picture of a
-file under `obj/` (its remastered `-<n>.dds`), turned by quarter turns clockwise, written as a PNG to every texture
-its line names.
+`graphics/<file>/tex/<texture>@<palette>.png` (docs/RUNTIME_MAP.md, the replaced textures): each a picture of an
+object or a map (its remastered `-<n>.dds`), a part of it or all, turned by quarter turns clockwise, written as a PNG to
+every texture its line names.
 
 Each model's `bones.txt` says `switch kh2_models`: the player turns them all off and on in Settings,
 Enhancements, **KH2 models** (`kh2_models` in the settings file, on by default), at once, the game's own
