@@ -377,7 +377,7 @@ int khdays_g3d_mod_cull_sides(float *kx, float *ky);
  * `pltt` (bits 0-7 how much of the pixel shows, 255 all; the colour above); 0: none. */
 void khdays_g3d_mod_flash(uint32_t flash);
 
-/* The mod polygons and KH2 effect triangles sent from now fogged as KH2 fogs (KHDAYS_G3D_KH2_FOG), or not (0). */
+/* The mod polygons and the map's alpha pass sent from now fogged as KH2 fogs (KHDAYS_G3D_KH2_FOG), or not (0). */
 void khdays_g3d_mod_kh2_fog(int on);
 
 /* The mod polygons and KH2 effect triangles sent from now are a KH2 map's (KHDAYS_G3D_KH2_MAP), or not (0). */

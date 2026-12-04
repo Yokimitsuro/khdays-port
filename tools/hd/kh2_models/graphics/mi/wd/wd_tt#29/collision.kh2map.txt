@@ -1,86 +1,36 @@
 # Twilight Town's room 8 collision (mi/wd/wd_tt #29) made again from KINGDOM HEARTS II's tt13, its ID_ and CH_
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0xfe1; all its faces are group 0's). Days's own
-# gates (17, 18) and walls that open (col_wall at both exits: the barricade's at 18) are kept where the game has them.
-# The room's markers and exits moved onto the map by `fit` (kh2_room_fit: Days built the forest 1.21 times tt13, turned
-# 0.43 degrees; median 0.52 off, its ragged edge drawn simpler than KH2's; the trunks on tt13's).
+# walls that open (col_wall at both exits: the barricade's at 18) are kept where the game has them.
+# Days built the forest tt13 times 1.2, unturned and unmoved: the corners of its trunks vote for that and nothing near
+# it, so its markers stand among tt13's trees as among its own.
 map kh2map/tt13.map
 groups fe1
-fit 0.826384 -0.429 0.0671 0.2681 0.0200
-# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
-# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
-# enlargement; the worst left 1.13 inside (exit 17's jamb and the forest's south edge, on opposite sides: no one frame
-# takes both out), most walls 0.36 outside.
-# Its y puts tt13's floor at the feet of the characters standing in the game's cutscenes here (two, by exit 17); the
-# forest's ground rises and falls otherwise than Days's (over the walkable ground the drawn floor a median 0.15 under
-# Days's, on 55% at or under it).
-cutscene_frame 0.833192 1.2654 0.0038 0.4334 0.6819
-# The exits are tt13's own: its invisible walls (surface 0x172) where its exit triggers lie (tt13.ard m_10, m_11: boxes
-# at x -28.5, z 13, and x 12.5, z -22, across each way) are named Days's gates (`name`, docs/KH2_MAP_ROOMS.md); Days's
-# own gate faces, further out on the map (its north path 7 units longer than tt13's), are then not kept. Pressed, a gate
-# takes the exit (Ov022_TrackWallPress, a record of tag 1); a gate turned off blocks (Ov002_ConfigureGateFromPeerRow).
-name gate17 -28.55 9.95 -28.45 15.05
-name gate18 7.4 -22.05 18.6 -21.95
-# Put by hand (`place <x> <y> <z> <map x> <map y> <map z>`, docs/KH2_MAP_ROOMS.md): mission 113's box (mo/mo#44) at
-# Days 10.465 -0.817 19.607 stood in the open, but tt13 has a tree there (on the map at 8.325 -0.001 16.648, in its
-# roots): put where the maintainer chose.
-place 10.465 -0.817 19.607 8.903 0.007 15.144
-# Exit 18's arrival points in Days's formation (scaled) about tt13's own (m_00: x 11.5..13.5, z -18.5..-19.5), each
-# 0.05 over the ground; mission 151's box (mo/mo#44 too) as far behind them as in Days (it stood where they now are);
-# the barricade (gate 18's part, #30) as far from the gate's middle as in Days, beside its right post.
+fit 0.833333333 0 0 0 0
+map_frame 1.2 1.2 1.2 0 0 0 0 0 0
+# The exits are tt13's own (the maintainer's choice): its invisible walls (surface 0x172) where its exit triggers lie
+# (tt13.ard m_10, m_11: boxes at x -28.5, z 13, and x 12.5, z -22, across each way) are named Days's gates (`name`,
+# docs/KH2_MAP_ROOMS.md); Days's own gate faces are then not kept: its north path runs 7 further, between trunks tt13
+# draws no back of. They let the camera through (`camera_passes`) to tt13's own walls for it, 3 behind (x -32, z -25).
+name gate17 -28.55 9.95 -28.45 15.05 camera_passes
+name gate18 7.4 -22.05 18.6 -21.95 camera_passes
+# Put by hand (`place <x> <y> <z> <map x> <map y> <map z>`, docs/KH2_MAP_ROOMS.md): exit 18's arrival points in Days's
+# formation (scaled) about tt13's own (m_00: x 11.5..13.5, z -18.5..-19.5), each 0.05 over the ground; mission 151's box
+# (mo/mo#44) as far behind them as in Days; the barricade (gate 18's part, #30) as far from the gate's middle as in
+# Days, beside its right post.
 place 15.058 0.64 -26.389 12.32 -0.189 -17.62
 place 17.166 0.64 -28.098 14.06 0.082 -19.03
 place 13.528 0.64 -28.487 11.05 0.2 -19.35
 place 15.375 0.64 -30.087 12.58 0.455 -20.67
 place 15.247 0.127 -22.454 12.47 -0.731 -14.37
 place 17.975 0.48 -35.085 14.24 0.277 -21.6
-# Pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"), found by the studio's search over the walls at every level (its
-# default band): four anchors at the floor's corners, then where Days built the trunks and the forest's edge a little
-# apart from tt13's.
-pin -50.31 -102.00 -40.878 -84.580
-pin -50.31 40.80 -41.762 33.425
-pin 60.48 -102.00 50.677 -83.895
-pin 60.48 40.80 49.793 34.110
-pin -6.31 -4.00 -5.359 -3.159
-pin 23.69 0.00 19.720 0.447
-pin 31.69 14.00 26.294 12.337
-pin -10.31 0.00 -8.732 -0.025
-pin -22.31 2.00 -19.250 1.987
-pin -4.31 -18.00 -3.553 -15.542
-pin -14.31 10.00 -12.011 8.423
-pin 5.69 16.00 4.276 13.235
-pin 15.69 -14.00 13.329 -11.016
-pin -10.31 -10.00 -9.696 -9.096
-pin 17.69 18.00 14.130 15.393
-pin 3.69 -8.00 3.116 -6.980
-pin -16.31 -10.00 -14.495 -9.315
-pin 21.69 18.00 17.508 14.965
-pin 25.69 -6.00 20.888 -4.976
-pin -30.31 18.00 -25.230 17.019
-pin 13.69 28.00 11.791 24.237
-pin -14.31 18.00 -11.960 14.386
-pin 31.69 -4.00 27.196 -3.784
-pin -10.31 10.00 -9.022 8.670
-pin 19.69 -24.00 17.205 -20.687
-pin -8.31 -18.00 -6.928 -15.771
-pin -32.31 22.00 -26.993 20.367
-pin 21.69 -32.00 18.467 -26.677
-pin 9.69 -14.00 8.299 -11.435
-pin -6.31 12.00 -5.344 10.491
-pin -8.31 28.00 -7.147 24.055
-pin -10.31 -4.00 -9.127 -3.418
-pin -16.31 14.00 -13.524 11.174
-pin 7.69 -8.00 6.857 -6.759
-pin -34.31 18.00 -28.662 17.432
-pin 9.69 -2.00 8.710 -1.439
-pin -0.31 -12.00 0.311 -10.045
-pin 21.69 -10.00 17.919 -7.805
-pin -4.31 -22.00 -3.740 -18.647
-pin -18.31 6.00 -15.771 4.887
-pin 5.69 -28.00 5.515 -22.752
-pin -12.31 -14.00 -11.323 -12.682
-pin -6.31 -14.00 -5.458 -12.363
-pin 19.69 -6.00 16.642 -5.006
-pin 17.69 -28.00 15.033 -23.825
 # Exit 17's thorns and light wall (the world's entry 1, key 17) with the wall named its gate, 0.25 before it and in the
-# middle of tt13's path: Days's place is 1.3 before it, its north end behind tt13's bank.
+# middle of tt13's path.
 place -33.019287 0 15.621338 -28.25 -0.017 13
+# The trees moved out of mission 113's box (mo/mo#44, Days 10.465 -0.817 19.607), as the map's settings move their
+# drawing (wd_tt#28 tt_13): what stops attacks is each tree's own and goes with it; what stops bodies and the camera is
+# one wall along them and the tree west of them, which stays, so a new one follows the trunks and the bush as drawn.
+move_part 5.35 -2 16.45 9.15 33 18.85 0.833 0 1.5
+move_part 9.3 -2 16.6 12.45 33 19.6 0.5 0 0.333
+move_part 6.7 -2 20.3 9.3 33 23 0 0 1.167
+drop 2.1 16.2 12.35 21.85 -1 11 bodies
+fence -0.5 10 3 21 3.45 20.3 4.15 19.2 5.05 18.25 5.6 18.15 6.25 17.95 8.1 17.95 9.4 18.2 9.65 18.5 10 18.2 10.45 17.5 10.95 17.45 11.85 18.2 12.4 19.2 12.3 19.75 11.8 21.1

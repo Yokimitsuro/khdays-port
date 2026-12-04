@@ -7,6 +7,14 @@ groups 3
 glow
 # tt36's one shutter (group 1) closes its north arch, the way Days's room 10 leaves to room 11. Days's own shutter
 # (tt_36's shape 04_22) shuts the south-east arch instead, the way to tt10 that Days never opens: tt36's shutter is
-# moved there (the maintainer's choice), turned half round to face the passage, set in that arch's middle (x 18.0;
-# Days's 17.86 by the fit), on its floor (4.0) and at Days's z (21.77). The collision's settings move its faces alike.
-move_group 1 -0.15 9.0 -15.9 18.0 4.0 21.77 180
+# moved there (the maintainer's choice), turned half round to face the passage, its front where Days's stands (x 27.6 to
+# 33.7, z 29.1 in the room), on the floor (-4.6). The collision's settings move its faces alike.
+move_group 1 -0.15 9.0 -15.9 18.0 4.0 20.34 180
+# tt36's walls stand out 0.06 to 0.25 in panels and a skirting where Days's are flat. At the winding passage's two inner
+# corners that hid a character of EV_S 132 whom Days shows: the relief of the four walls meeting there is made a third.
+stretch_warp x z -6.3 6.26 0 8 8 8.753 8.9 8.883 8.965 9.003 9.003 10 10
+stretch_warp z x 8.7 21.1 0 5 5 5.995 5.995 6.125 6.035 6.245 6.1 7 7
+stretch_warp z x 2.9 15.3 0 11 11 11.765 11.91 11.875 11.97 12.005 12.005 13 13
+stretch_warp x z 11.6 20.2 0 14 14 15.003 14.96 15.123 15 15.25 15.08 16 16
+# EV_S 132: the camera starts behind the passage's north wall (z 15.1 in the room): its ribs and skirting, two-sided.
+hide_shot 9.05 5 2.5 21.2 12 6.3 8.7 5 5.9 21.2 17 6.6

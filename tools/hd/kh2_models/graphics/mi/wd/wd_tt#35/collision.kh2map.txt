@@ -2,60 +2,12 @@
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (3: the map and its shutter; 20 left out).
 map kh2map/tt36.map
 groups 3
-# Days built room 10 from tt36 at its own size, 12.6 further east and 8.8 lower (kh2_room_fit's trimmed ICP started
-# from the main room's corners: median 0.44 off after it, the walls on tt36's).
-fit 1.004537 -0.747 -12.5541 8.7683 -7.8601
-# cutscene_frame (docs/KH2_MAP_ROOMS.md, "Cutscenes"): no wall both rooms have drawn more than 0.32 inside Days's
-# (the fit alone 1.65, at the passage's corner); its y puts tt36's floor at the feet of the characters standing
-# in the game's cutscenes here.
-cutscene_frame 0.993361 -0.0942 -12.4276 8.6500 -8.7683
+# fit: Days's drawn room is tt36 at its own size, unturned, 12.657 further east, 8.6 lower and 9.105 further south: 108 of
+# its 117 upright corners stand on tt36's, a median 0.011 apart, its floors within 0.02 (docs/KH2_MAPS.md, room 10).
+fit 1 0 -12.657 8.6 -9.105
+# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
+# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 12.6570 -8.6000 9.1050
 # tt36's shutter moved from its north arch to the south-east one, its faces as the map's settings draw it
 # (graphics/mi/wd/wd_tt#34/mdl/tt_36.kh2map.txt): the way to tt10, which Days never opens, shut.
-move_group 1 -0.15 9.0 -15.9 18.0 4.0 21.77 180
-# Pins (the studio's pin finder after the fit, docs/KH2_MAP_ROOMS.md): 29, Days's walls a median 0.055 off tt36's
-# after them (the fit alone 0.44), 83% within 0.25, the room stretched at most 1.30 times.
-pin -9.36 -9.38 -21.832 -17.409
-pin -9.36 36.35 -22.431 28.527
-pin 33.66 -9.38 21.375 -16.846
-pin 33.66 36.35 20.776 29.090
-pin 14.64 6.62 1.967 -2.456
-pin 6.64 14.62 -5.611 5.564
-pin 18.64 0.62 6.197 -8.521
-pin -3.36 -7.38 -16.025 -16.658
-pin -5.36 -1.38 -18.128 -10.652
-pin 12.64 20.62 -0.064 11.480
-pin 24.64 12.62 12.066 3.404
-pin -5.36 14.62 -17.979 5.592
-pin 8.64 -7.38 -4.226 -16.730
-pin -1.36 10.62 -14.037 1.561
-pin 8.64 -3.38 -4.065 -12.614
-pin -7.36 10.62 -20.038 1.504
-pin -5.36 6.62 -17.978 -2.493
-pin -1.36 -3.38 -13.970 -12.627
-pin -1.36 6.62 -14.117 -2.360
-pin 4.64 8.62 -7.775 -0.231
-pin 18.64 -9.38 6.420 -18.000
-pin 12.64 -1.38 0.093 -10.706
-pin 22.64 0.62 10.056 -8.379
-pin 18.64 4.62 6.054 -4.504
-pin 14.64 -5.38 2.168 -14.637
-pin 14.64 24.62 2.018 15.471
-pin 14.64 2.62 2.126 -6.510
-pin 14.64 -9.38 2.106 -19.055
-pin 10.64 6.62 -2.033 -2.439
-# The exit is tt36's own: its invisible wall (surface 0x172) across the north passage where its exit trigger to tt37
-# lies (tt36.ard m_11, z -19.2) is named Days's gate (`name`, docs/KH2_MAP_ROOMS.md); Days's own gate face, 6.06 short
-# of it on the map (at the passage's mouth), is then not kept.
-name gate20 -3.2 -19.25 2.9 -19.15
-# The arrival points (pent20_0..3, pentry20) moved with their gate: by the fit, then 6.06 on to tt36's exit wall,
-# each 0.05 over tt36's floor beneath (the passage's, 9.0).
-place 12.479 0.400 -0.042 -0.019 9.050 -13.803
-place 14.042 0.400 -0.823 1.561 9.050 -14.567
-place 10.916 0.400 -0.823 -1.579 9.050 -14.608
-place 12.479 0.400 -1.605 0.001 9.050 -15.373
-place 12.476 0.400 -2.645 0.012 9.050 -16.418
-# Gate 20's parts (wd_tt entry 1, key 20: parts 0 and 1, exact values) moved as the arrival points, their height over
-# Days's floor (0.4) kept over tt36's rising passage: the thorns (part 1) 0.23 past the exit wall, as Days has them
-# 0.39 past its gate face.
-place 12.532959 0.408691 -6.645752 0.122 9.596 -20.436
-place 12.532959 0.408691 -5.645752 0.109 9.395 -19.431
+move_group 1 -0.15 9.0 -15.9 18.0 4.0 20.34 180

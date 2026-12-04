@@ -5,3 +5,44 @@ map kh2map/hb32.map
 groups 600000000ffffc03
 # hb32 glows: its area's arif record (03system.bin, world 4 area 32) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
 glow
+# At 0.9009 (the collision's map_frame) the mansion, its statues and the fence stand on Days's; the forecourt past the
+# fence is 14.4 of the map's units (Days's 13) short. Drawn out there alone: its straight sides by 6.66, its funnel by
+# 7.77, so that both kerbs follow Days's and the narrows, the path and the forest move whole (the collision's lines).
+stretch z 17 6.66 over 7.94
+stretch z 31.6 7.77 over 5
+# The grass, its bare patches, the soil and the kerb's edge keep their size (the flat ones their place too)
+stretch_tile 1 3 13 14 31 12:s
+stretch_still -60 -3 16 60 3 60 tex 1 3 13 14
+# Each tree (trunk 28, its loose cards 30, each with the trunk it slopes away from) and each hedge bush (33) whole, the
+# tufts (17) and the far trees' cards (27) each by itself: none drawn out
+stretch_whole -30 -4 14 24 25 58 tex 28 30 each about -23.04 9.98 21.66 11.58 -20.49 18.93 18.4 19.93 -19.69 23.49 17.76 24.94 -22.75 26.97 -16.15 29.28 16.28 30.34 9.32 31.96 -11.9 32.01 4.33 36.69 -15.42 37.92 0.33 40.79 -19.68 45.76 -1.96 51.03
+stretch_whole -18 0 16 16 5 37 tex 33 each about -16.25 17.63 -16 19.82 -15.35 21.64 -14.72 23.68 -13.61 25.38 -12.5 27.35 -0.27 33.52 -1.79 34.85 13.65 16.94 13.75 18.52 13.77 20.48 13.92 22.97 13.59 25.29 11.81 27.27 9.56 28.42 4.35 30.44 2.58 31.05 1.07 31.99
+stretch_whole -12 -0.1 16 13 1 30 tex 17 each
+stretch_whole -33 -1 -26 41 30 61 tex 27 each
+# One big tree (its trunk at -22.75 26.97) has no leaves on the side the trees before it hid, the room's: turned about
+# and put behind them
+move_part -31 -4 18 -14 26 36 -22.75 0 26.97 -25.5 0 37 65 joined apart -20.49 18.93 -19.69 23.49 -16.15 29.28 -11.9 32.01 -15.42 37.92 tex 28 30
+# One bush set 0.35 back from the kerb, which the grass at its foot hung over (in hb32 too)
+move_part 11.9 -1 20.9 15.9 4 25 13.91 0 22.98 14.26 0 27.98 0 joined apart 13.77 20.48 13.59 25.3 tex 33
+# hb32's own trees and bushes again in the gaps that opened: whole trees first (each the one at 17.76 24.94 or 16.28
+# 30.34 alone), then a bush or two between each two of both hedges, on the ground there; none where hb32 has none
+copy kh2map/hb32.map 12.16 -4 19.34 23.36 26 30.54 17.76 0 24.94 -22.40 0 24.80 0 scale 1.2 1.2 1.2 apart 18.4 19.93 16.28 30.34 tex 28 30
+copy kh2map/hb32.map 10.68 -4 24.74 21.88 26 35.94 16.28 0 30.34 -21.30 0 32.40 0 scale 1 1 1 apart 17.76 24.94 9.32 31.96 tex 28 30
+copy kh2map/hb32.map 12.16 -4 19.34 23.36 26 30.54 17.76 0 24.94 -18.00 0 42.40 90 scale 1.15 1.15 1.15 apart 18.4 19.93 16.28 30.34 tex 28 30
+copy kh2map/hb32.map 10.68 -4 24.74 21.88 26 35.94 16.28 0 30.34 -21.60 0 44.80 0 scale 1.05 1.05 1.05 apart 17.76 24.94 9.32 31.96 tex 28 30
+copy kh2map/hb32.map 10.68 -4 24.74 21.88 26 35.94 16.28 0 30.34 17.60 0 38.00 0 scale 0.95 0.95 0.95 apart 17.76 24.94 9.32 31.96 tex 28 30
+copy kh2map/hb32.map 12.16 -4 19.34 23.36 26 30.54 17.76 0 24.94 13.20 0 42.60 120 scale 1.1 1.1 1.1 apart 18.4 19.93 16.28 30.34 tex 28 30
+copy kh2map/hb32.map 12.16 -4 19.34 23.36 26 30.54 17.76 0 24.94 20.00 0 27.20 60 scale 1.15 1.15 1.15 apart 18.4 19.93 16.28 30.34 tex 28 30
+copy kh2map/hb32.map -15.62 -1 23.38 -11.62 4 27.38 -13.62 0.64 25.38 -16.13 0.50 20.17 14 scale 1.1 1.1 1.1 apart -14.73 23.68 -12.50 27.35 tex 33
+copy kh2map/hb32.map -15.62 -1 23.38 -11.62 4 27.38 -13.62 0.64 25.38 -15.68 0.53 23.86 -10 scale 1.05 1.05 1.05 apart -14.73 23.68 -12.50 27.35 tex 33
+copy kh2map/hb32.map -15.62 -1 23.38 -11.62 4 27.38 -13.62 0.64 25.38 -15.04 0.57 27.41 7 scale 1 1 1 apart -14.73 23.68 -12.50 27.35 tex 33
+copy kh2map/hb32.map -15.62 -1 23.38 -11.62 4 27.38 -13.62 0.64 25.38 -14.17 0.59 31.01 -14 scale 1.1 1.1 1.1 apart -14.73 23.68 -12.50 27.35 tex 33
+copy kh2map/hb32.map -15.62 -1 23.38 -11.62 4 27.38 -13.62 0.64 25.38 -13.25 0.68 34.40 0 scale 1.05 1.05 1.05 apart -14.73 23.68 -12.50 27.35 tex 33
+copy kh2map/hb32.map -15.62 -1 23.38 -11.62 4 27.38 -13.62 0.64 25.38 -12.87 0.70 36.08 14 scale 1 1 1 apart -14.73 23.68 -12.50 27.35 tex 33
+copy kh2map/hb32.map 11.77 -1 18.48 15.77 4 22.48 13.77 1.22 20.48 13.71 1.06 18.53 -10 scale 1.1 1.1 1.1 apart 13.65 17.08 13.77 18.71 13.91 22.98 tex 33
+copy kh2map/hb32.map 11.77 -1 18.48 15.77 4 22.48 13.77 1.22 20.48 13.77 1.23 21.69 7 scale 1.05 1.05 1.05 apart 13.65 17.08 13.77 18.71 13.91 22.98 tex 33
+copy kh2map/hb32.map 11.77 -1 18.48 15.77 4 22.48 13.77 1.22 20.48 13.84 1.09 25.69 -14 scale 1 1 1 apart 13.65 17.08 13.77 18.71 13.91 22.98 tex 33
+copy kh2map/hb32.map 11.77 -1 18.48 15.77 4 22.48 13.77 1.22 20.48 14.00 0.85 30.24 0 scale 1.1 1.1 1.1 apart 13.65 17.08 13.77 18.71 13.91 22.98 tex 33
+copy kh2map/hb32.map 11.77 -1 18.48 15.77 4 22.48 13.77 1.22 20.48 13.00 0.93 34.18 14 scale 1.05 1.05 1.05 apart 13.65 17.08 13.77 18.71 13.91 22.98 tex 33
+copy kh2map/hb32.map 11.77 -1 18.48 15.77 4 22.48 13.77 1.22 20.48 12.40 1.02 35.87 -10 scale 1 1 1 apart 13.65 17.08 13.77 18.71 13.91 22.98 tex 33
+copy kh2map/hb32.map 11.77 -1 18.48 15.77 4 22.48 13.77 1.22 20.48 10.68 1.31 39.02 7 scale 1.1 1.1 1.1 apart 13.65 17.08 13.77 18.71 13.91 22.98 tex 33

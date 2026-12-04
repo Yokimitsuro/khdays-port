@@ -38,6 +38,7 @@ bool kh2_map_drawn = false;
 // (the model's units, at rest), by which it is moved onto the map, and its line's shift; read once a model
 struct KeptPlace {
     std::array<float, 3> centre{}, shift{};
+    bool fitted = false;         // by the room's fit alone (`fitted`)
     std::vector<bool> triangles; // a `box`'s: each triangle in the list's order, whether drawn (empty: all)
 };
 using KeptShapes = std::map<std::uint32_t, KeptPlace>;
@@ -85,7 +86,7 @@ const KeptShapes &kept_of_map(const char *file, u32 offset)
                     rest[i][r] = p[r] * v.position[0] + p[4 + r] * v.position[1] + p[8 + r] * v.position[2] + p[12 + r];
                 placed[i] = true;
             }
-            KeptPlace place{{}, line.shift, {}};
+            KeptPlace place{{}, line.shift, line.fitted, {}};
             std::array<float, 3> low{INFINITY, INFINITY, INFINITY}, high{-INFINITY, -INFINITY, -INFINITY};
             for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
                 bool in = true;
@@ -296,7 +297,7 @@ void send_list(const KeptPlace &kept, const void *list, unsigned int size)
 int draw_kept(const KeptPlace &kept, const void *list, unsigned int size)
 {
     float move[16];
-    if (!khdays::kh2_map::kept_shape_move(kept.centre, kept.shift, move)) {
+    if (!khdays::kh2_map::kept_shape_move(kept.centre, kept.shift, kept.fitted, move)) {
         if (kept.triangles.empty())
             return 0;
         send_list(kept, list, size); // drawn where the game has it, its other triangles left out

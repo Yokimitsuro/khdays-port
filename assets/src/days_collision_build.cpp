@@ -537,6 +537,16 @@ bool parse_stretch_whole(const std::string& words, StretchWhole* out) {
         w.follows = true;
     } else if (word == "each") {
         w.each = true;
+        if (in >> word) {
+            std::array<double, 2> p{};
+            while (word == "about" && in >> p[0]) {
+                if (!(in >> p[1]))
+                    return false;
+                w.about.push_back(p);
+            }
+            if (w.about.empty() || !in.eof())
+                return false;
+        }
     } else if (word == "faces") {
         w.faces = true;
     } else if (!word.empty() && word != "tex") {
@@ -578,13 +588,69 @@ double MapWarp::remap(double v) const {
     return v + (knots.back()[1] - knots.back()[0]);
 }
 
+namespace {
+// How far up a rise's knots (sorted by place) move what is at `v`; the ends' held past them
+double risen(const std::vector<std::array<double, 2>>& knots, double v) {
+    if (knots.empty())
+        return 0.0;
+    for (std::size_t i = 0; i < knots.size(); ++i)
+        if (v <= knots[i][0]) {
+            if (i == 0 || knots[i][0] <= knots[i - 1][0])
+                return knots[i][1];
+            const double f = (v - knots[i - 1][0]) / (knots[i][0] - knots[i - 1][0]);
+            return knots[i - 1][1] + (knots[i][1] - knots[i - 1][1]) * f;
+        }
+    return knots.back()[1];
+}
+}  // namespace
+
 std::array<double, 3> MapWarp::apply(const std::array<double, 3>& p) const {
     const double w = p[1] >= y_lo && p[1] <= y_hi ? weight(p[static_cast<std::size_t>(across)]) : 0.0;
     if (w <= 0.0)
         return p;
     std::array<double, 3> out = p;
     const double v = p[static_cast<std::size_t>(axis)];
-    out[static_cast<std::size_t>(axis)] = v + w * (remap(v) - v);
+    if (rise)
+        out[1] += w * risen(knots, v);
+    else
+        out[static_cast<std::size_t>(axis)] = v + w * (remap(v) - v);
+    return out;
+}
+
+std::vector<MapWarp::Face> MapWarp::pieces(const Face& face) const {
+    const auto along = static_cast<std::size_t>(axis);
+    bool reached = false, within = rise;
+    for (const auto& c : face) {
+        reached = reached || weight(c[static_cast<std::size_t>(across)]) > 0.0;
+        within = within && c[1] >= y_lo && c[1] <= y_hi;
+    }
+    if (!reached || !within)
+        return {face};
+    constexpr float kOn = 1e-3F;  // a corner this near a knot is on it
+    std::vector<Face> out{face};
+    for (const auto& knot : knots) {
+        const auto at = static_cast<float>(knot[0]);
+        std::vector<Face> next;
+        for (const Face& f : out)
+            for (const float side : {1.0F, -1.0F}) {
+                std::vector<std::array<float, 3>> poly;
+                bool any = false;
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto &a = f[i], &b = f[(i + 1) % 3];
+                    const float da = side * (a[along] - at), db = side * (b[along] - at);
+                    if (da >= -kOn)
+                        poly.push_back(a);
+                    any = any || da > kOn;
+                    if ((da > kOn && db < -kOn) || (da < -kOn && db > kOn)) {
+                        const float t = da / (da - db);
+                        poly.push_back({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t});
+                    }
+                }
+                for (std::size_t i = 1; any && i + 1 < poly.size(); ++i)
+                    next.push_back({poly[0], poly[i], poly[i + 1]});
+            }
+        out = std::move(next);
+    }
     return out;
 }
 
@@ -629,6 +695,15 @@ bool parse_map_warp(const std::string& words, MapWarp* out) {
     return true;
 }
 
+bool parse_map_rise(const std::string& words, MapWarp* out) {
+    MapWarp w;
+    if (!parse_map_warp(words, &w))
+        return false;
+    w.rise = w.cut = true;
+    *out = w;
+    return true;
+}
+
 bool parse_map_stretch(const std::string& words, MapStretch* out) {
     std::istringstream in(words);
     MapStretch s;
@@ -645,6 +720,8 @@ bool parse_map_stretch(const std::string& words, MapStretch* out) {
             return false;
     }
     if (!(in >> s.by) || s.by == 0.0)
+        return false;
+    if (std::string word; in >> word && (word != "over" || !(in >> s.over) || !(s.over > 0.0)))
         return false;
     *out = s;
     return true;
@@ -919,6 +996,12 @@ std::array<double, 3> RoomMove::apply(const std::array<double, 3>& p) const {
     return apply_standing(p, std::numeric_limits<double>::infinity());
 }
 
+namespace {
+// How far over the room's ground a place hangs rather than stands (a choice: over every mission's places in the rooms made
+// from KH2's maps, those whose floor the map has more than 0.35 higher or lower are all under 1.5 up)
+constexpr double kHangs = 2.0;
+}  // namespace
+
 std::array<double, 3> RoomMove::apply_standing(const std::array<double, 3>& p, double most) const {
     for (const Placed& h : places_)
         if (same_point(p, h.at))
@@ -937,7 +1020,10 @@ std::array<double, 3> RoomMove::apply_standing(const std::array<double, 3>& p, d
     if (std::fabs(map_ground - expected) > kReach)
         return out;
     ground_below(map_grounds_, out[0], out[2], map_ground, &map_ground);  // (on top of a plate lying on it)
-    out[1] = map_ground + fit_.scale * std::min(p[1] - room_ground, most);
+    const double over = std::min(p[1] - room_ground, most);
+    // what hangs over the ground (a glob on a wall, a flier) keeps the room's height, as the walls about it do, the
+    // floor under it being no measure of it; but no nearer the map's floor than what still stands on one
+    out[1] = over > kHangs ? std::max(out[1], map_ground + fit_.scale * kHangs) : map_ground + fit_.scale * over;
     return out;
 }
 
@@ -1006,6 +1092,7 @@ std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p)
         if (same_point(p, h.map))
             return h.at;
     auto out = unapply(p);
+    const auto hung = out;  // (at the room's height by the fit)
     // apply()'s rule the other way: its height over the map's ground, over the room's ground at the room's place
     double map_ground = 0, room_ground = 0;
     if (!ground_below(map_grounds_, p[0], p[2], p[1], &map_ground))
@@ -1021,7 +1108,9 @@ std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p)
     // (apply() may pick another of the map's grounds where two lie near: one step towards what it gives)
     const auto back = apply(out);
     out[1] += p[1] - back[1];
-    return out;
+    // standing first: a roof the map has lower is under the room's, where the same point would hang over the street
+    const auto misses = [&](const std::array<double, 3>& q) { return std::fabs(apply(q)[1] - p[1]) > 1e-6; };
+    return misses(out) && !misses(hung) ? hung : out;
 }
 
 void transform_collision(RoomCollision* c, const RoomMove& m) {

@@ -176,7 +176,7 @@ std::vector<KeptShape> kept_shapes(const char *, unsigned int)
 {
     return {};
 }
-bool kept_shape_move(const std::array<float, 3> &, const std::array<float, 3> &, float[16])
+bool kept_shape_move(const std::array<float, 3> &, const std::array<float, 3> &, bool, float[16])
 {
     return false;
 }

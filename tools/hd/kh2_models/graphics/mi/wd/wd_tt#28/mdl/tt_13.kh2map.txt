@@ -1,8 +1,36 @@
 # Twilight Town's room 8 (mi/wd/wd_tt: its room model #28 tt_13, the forest and its sky in one; collision #29) drawn as
 # KINGDOM HEARTS II's own map, tt13 (docs/KH2_MAPS.md): drawn in tt_13's place. Its groups the area's one BgFlag (all
 # six of tt13.ard's map programs set 0xfe1: 0 the forest, 5 to 11 its plants, trunks and canopy). Days's barricade at
-# exit 18 (#30 tt_13_barricade, a gate part) is the game's own, drawn where the room's fit moves it.
+# exit 18 (#30 tt_13_barricade, a gate part) is the game's own, drawn where the room's collision puts it.
 map kh2map/tt13.map
 groups fe1
 # tt13 glows: its area's arif record (03system.bin, world 2 area 13) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
 glow
+# Mission 113's box (mo/mo#44, Days 10.465 -0.817 19.607: here 8.72, 16.34) stands in the open in Days, where tt13 has a
+# tree of its own more: it and the one beside it moved back toward the forest's edge, the tree behind them and the bush
+# at its foot out of their way, none crossing another (wd_tt#29 moves the first two's walls). `joined`: whole pieces of
+# joined triangles only, so no neighbour's are taken.
+move_part 5.2 -1 16.0 8.9 23 19.6 0 0 0 0.833 0 1.5 0 joined tex 3 5
+move_part 9.2 -1 16.7 12.4 23 20.0 0 0 0 0.5 0 0.333 0 joined tex 5
+move_part 6.6 -1 20.3 9.4 23 22.7 0 0 0 0 0 1.167 0 joined tex 5
+move_part 7.3 -1 18.1 9.9 3 20.75 0 0 0 0.9 0 1.6 0 joined tex 4
+# The ground before the mansion is as wide as the path's end (x -2 to 30), the trees' cards over it wider (the sky's, to
+# x 50): the sky showed under them from EV_TT 27's flight up the path. Carried on to both sides, 7 of its picture's
+# repeats on, so they meet.
+copy kh2map/tt13.map -2.1 6.5 -85.1 30.1 11.1 -54.9 0 0 0 28.57 0 0 0 tex 2
+copy kh2map/tt13.map -2.1 6.5 -85.1 30.1 11.1 -54.9 0 0 0 -28.57 0 0 0 tex 2
+# EV_S 168 raises the room model 1.081 under its characters, for Days's ground; tt13's is another shape, and lies at
+# their feet 0.55 under the room's own height.
+scene_rise 1.081 -1.631
+# EV_TT 27 flies up Days's north path toward the mansion (Days z -18 to -38), which climbs 1 where tt13's climbs 4: the
+# camera went into tt13's ground. The map sinks under it as far as its ground is over Days's.
+shot_rise z 10 -5 -39 21 8 -20.5 -2.5 0
+# Before that it swings up among the trees' tops, through tt13's leaves, which hang lower than Days's: the map rises
+# with it (5 of the 7.8 it climbs), so it stays among the trunks under them.
+shot_rise y 1 4.2 -20.5 20 12 3 0 5
+# Its first shot lies a twentieth over tt13's ground, a hump of it across the corner (no feet are in the picture).
+shot_rise y -1.64 -0.17 3.3 -1.44 0.03 3.5 -0.35 -0.35
+# EV_TT 82's camera starts behind the forest's south edge, among trees Days lacks: not drawn while it is there.
+hide_shot -12.08 0.58 15.33 2.17 3.75 24.83 -1.21 -0.1 20.25 2.98 21.38 23.07 tex 5
+hide_shot -12.08 0.58 15.33 2.17 3.75 24.83 -3.48 -0.07 23.29 -0.92 22.09 25.57 tex 5
+hide_shot -12.08 0.58 15.33 2.17 3.75 24.83 0.4 -0.1 24.3 3.05 21.6 26.79 tex 5

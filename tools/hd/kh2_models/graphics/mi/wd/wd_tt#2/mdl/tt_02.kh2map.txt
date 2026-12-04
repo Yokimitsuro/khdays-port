@@ -6,3 +6,6 @@ map kh2map/tt02.map
 groups 1b
 # tt02 glows: its area's arif record (03system.bin, world 2 area 2) has flags 0x13, bit 4 (YS::AREAINFO::IsGlow)
 glow
+# The two boxes on the oil drum by the doorway (and their shadows, the alpha pass's texture 0), left out: Days has none, and
+# Roxas and Axel's scene sets its own object on the drum (`ev/EV_TT.p2`'s 21: `mi/ob/B4` at 4.708, 1.376, -3.695).
+hide_faces 4.4 1.372 -4.5 5.5 1.75 -3.4 tex 0 4

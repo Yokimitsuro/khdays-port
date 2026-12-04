@@ -440,14 +440,20 @@ TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) 
     move.set_grounds(room, map);
     const auto stands = move.apply({2, 0, 3});  // on the ground: on the map's slope where it lands
     CHECK(std::fabs(stands[1] - 0.5 * stands[0]) < 1e-6);
-    const auto flies = move.apply({2, 2.5, 3});  // 2.5 over it: 2.5 by the fit's scale over the slope, not snapped
-    CHECK(std::fabs(flies[1] - (0.5 * flies[0] + 0.8 * 2.5)) < 1e-6);
+    const auto floats = move.apply({2, 1.5, 3});  // 1.5 over it: 1.5 by the fit's scale over the slope, not snapped
+    CHECK(std::fabs(floats[1] - (0.5 * floats[0] + 0.8 * 1.5)) < 1e-6);
+    // hanging (over 2 up): the fit's height whatever the slope under it, but 2 by its scale over the slope at least
+    const auto hangs = move.apply({2, 5, 3});
+    CHECK(std::fabs(hangs[1] - (0.8 * 5 + 0.5)) < 1e-6);
+    const auto low = move.apply({8, 2.5, 3});
+    CHECK(0.5 * low[0] + 0.8 * 2.0 > 0.8 * 2.5 + 0.5 && std::fabs(low[1] - (0.5 * low[0] + 0.8 * 2.0)) < 1e-6);
     // standing: no higher over it than asked, a point lower kept as it is
     const auto arrives = move.apply_standing({2, 0.3, 3}, 0.06);
     CHECK(std::fabs(arrives[1] - (0.5 * arrives[0] + 0.8 * 0.06)) < 1e-6);
     CHECK(move.apply_standing({2, 0.02, 3}, 0.06) == move.apply({2, 0.02, 3}));
     // a place put on the map by hand comes back to it from the room's point the editor stores
-    for (const std::array<double, 3> on_map : {std::array<double, 3>{1.0, 0.5 * 1.0, 2.0}, {-4.0, -2.0 + 3.0, 6.0}}) {
+    for (const std::array<double, 3> on_map :
+         {std::array<double, 3>{1.0, 0.5 * 1.0, 2.0}, {-4.0, -2.0 + 1.2, 6.0}, {-4.0, 3.9, 6.0}}) {
         const auto there = move.apply(move.unapply_grounded(on_map));
         CHECK(std::fabs(there[0] - on_map[0]) < 1e-4 && std::fabs(there[1] - on_map[1]) < 1e-4 &&
               std::fabs(there[2] - on_map[2]) < 1e-4);
@@ -500,15 +506,50 @@ TEST(a_warp_keeps_to_its_heights_and_a_whole_part_to_its_pictures) {
     CHECK(!w.cut && khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 4 4 y -1 13 cut", &w) && w.cut);
     CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 0 3 4 y -1 13", &w));  // a knot's half
     CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 0 3 y -1", &w));       // a height missing
+    // a rise: the heights moved, none at its ends, fading past its slab; a floor across a knot cut there
+    MapWarp r;
+    CHECK(khdays::assets::days::parse_map_rise("z x 0 10 4 2 0 6 -1 10 0 y -5 -3", &r) && r.rise && r.cut);
+    CHECK(std::fabs(r.apply({5.0, -4.0, 4.0})[1] + 4.5) < 1e-9 && r.apply({5.0, -4.0, 4.0})[2] == 4.0);
+    CHECK(std::fabs(r.apply({12.0, -4.0, 6.0})[1] + 4.5) < 1e-9 && r.apply({5.0, -4.0, 11.0})[1] == -4.0);
+    CHECK(r.apply({5.0, 0.0, 6.0})[1] == 0.0);
+    const auto parts = r.pieces({{{0.0F, -4.0F, 0.0F}, {10.0F, -4.0F, 0.0F}, {0.0F, -4.0F, 8.0F}}});
+    double area = 0.0;
+    for (const auto& p : parts) {
+        area += 0.5 * std::fabs((p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (p[1][2] - p[0][2]));
+        for (const double knot : {2.0, 6.0}) {
+            const auto [lo, hi] = std::minmax({p[0][2], p[1][2], p[2][2]});
+            CHECK(hi <= knot + 1e-3 || lo >= knot - 1e-3);
+        }
+    }
+    CHECK(parts.size() > 1 && std::fabs(area - 40.0) < 1e-3);
+    CHECK(r.pieces({{{0.0F, -4.0F, 0.0F}, {10.0F, 0.0F, 0.0F}, {0.0F, -4.0F, 8.0F}}}).size() == 1);  // a wall
     khdays::assets::days::MapStretch line;
     CHECK(khdays::assets::days::parse_map_stretch("-16.5 -5.39", &line));
     for (const double x : {-20.0, -16.5, -10.0})
         CHECK(std::fabs(line.undo(line.apply(x)) - x) < 1e-9);
+    // `over`: evenly over that much past the line, all of it beyond
+    for (const char* words : {"z 17 6.5 over 8", "z 17 -6.5 over 8"}) {
+        CHECK(khdays::assets::days::parse_map_stretch(words, &line) && line.axis == 2 && line.over == 8.0);
+        const double side = line.by < 0.0 ? -1.0 : 1.0;
+        CHECK(line.apply(17.0 - side) == 17.0 - side);
+        CHECK(std::fabs(line.apply(17.0 + side * 4.0) - 17.0 - side * 7.25) < 1e-9);
+        CHECK(std::fabs(line.apply(17.0 + side * 9.0) - 17.0 - side * 15.5) < 1e-9);
+        for (const double z : {10.0, 14.0, 17.0, 20.0, 26.0})
+            CHECK(std::fabs(line.undo(line.apply(z)) - z) < 1e-9);
+    }
+    CHECK(!khdays::assets::days::parse_map_stretch("z 17 6.5 over", &line));
+    CHECK(!khdays::assets::days::parse_map_stretch("z 17 6.5 for 8", &line));
     StretchWhole s;
     CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 16 20 at 0.5 2", &s));
     CHECK(s.textures.size() == 2 && s.takes(20) && !s.takes(1) && s.follows && s.at[1] == 2.0);
     CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1", &s) && s.takes(1));
     CHECK(!s.faces && khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 faces", &s) && s.faces);
+    CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 9 9 9 tex 28 30 each about 2 18 5 24", &s) && s.each);
+    CHECK(s.about.size() == 2 && s.textures.size() == 2);
+    CHECK(s.about[1][1] == 24.0);
+    CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 28 each about 2", &s));
+    CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 28 each near 2 3", &s));
+    CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 28 each", &s) && s.about.empty());
     CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex", &s));
     CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 near 1 2", &s));
 }

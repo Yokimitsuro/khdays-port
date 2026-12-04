@@ -27,17 +27,55 @@ inline bool read_box(std::istream &words, std::array<float, 6> &box)
     return true;
 }
 
+// A piece of joined triangles, as told from its neighbours' by the stem (a trunk's or a bush's middle, x and z) it is of.
+// Trees that stand close reach into each other, so the nearest stem is not always a card's own: a card slopes away from
+// its own. Of hb32's eleven like trees' 1132 cards, the nearest trunk is another tree's for 26, this rule's for none
+// (found by laying one tree's cards on the others': docs/KH2_MAPS.md, Twilight Town's room 9).
+struct PieceShape final {
+    std::array<double, 2> low{INFINITY, INFINITY}, high{-INFINITY, -INFINITY}; // x and z
+    std::array<double, 2> face{}; // x and z of the triangles' normals (by area), each turned up
+    double area = 0.0;
+
+    void add(const std::array<std::array<double, 3>, 3> &t)
+    {
+        for (const auto &c : t)
+            for (std::size_t a = 0; a < 2; ++a)
+                low[a] = std::fmin(low[a], c[2 * a]), high[a] = std::fmax(high[a], c[2 * a]);
+        std::array<double, 3> u{}, v{};
+        for (std::size_t a = 0; a < 3; ++a)
+            u[a] = t[1][a] - t[0][a], v[a] = t[2][a] - t[0][a];
+        const double x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0];
+        face[0] += y < 0.0 ? -x : x, face[1] += y < 0.0 ? -z : z;
+        area += std::sqrt(x * x + y * y + z * z);
+    }
+    // How far it is from being a stem's: its distance, and three times how far its slope's line passes by (a choice: 2 to
+    // 6 tell hb32's apart alike); one that faces nowhere (a trunk all round) by its distance
+    double off(const std::array<double, 2> &stem) const
+    {
+        const double x = (low[0] + high[0]) / 2.0 - stem[0], z = (low[1] + high[1]) / 2.0 - stem[1];
+        const double d = std::hypot(x, z), slope = std::hypot(face[0], face[1]);
+        if (slope < 0.1 * area || slope <= 0.0)
+            return d;
+        const bool away = x * face[0] + z * face[1] > 0.0;
+        return d + 3.0 * (away ? std::fabs(x * face[1] - z * face[0]) / slope : d);
+    }
+};
+
 // A part's line: `<x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y z> <turn degrees> [scale <x> <y> <z>] [cut]
-// [cutscene] [fade <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box (`cut`: those across its sides too, cut to it; of
-// those pictures alone when named) sized about `from`, turned about y around it, put with it at `to`; `fade`: there,
-// in their own colours at the first point and before, black at the second and past it; `cutscene`: a copy drawn in
-// cutscenes alone
+// [cutscene] [joined] [apart <x> <z> ...] [fade <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box
+// (`cut`: those across its sides too, cut to it; of those pictures alone when named) sized about `from`, turned about y
+// around it, put with it at `to`; `fade`: there, in their own colours at the first point and before, black at the second
+// and past it; `cutscene`: a copy drawn in cutscenes alone; `joined`: a `move_part`'s pieces of joined triangles wholly
+// in the box, one reaching out left whole; `apart`: a copy's pieces of joined triangles (a `move_part`'s: with `joined`)
+// that are `from`'s, not of any of those points (one tree of several: PieceShape)
 struct MapPiece final {
     std::array<float, 6> box{};
     khdays::assets::days::GroupMove move;
     std::array<double, 3> scale{1.0, 1.0, 1.0}; // none 0; below 0, mirrored
     bool cut = false;
     bool cutscene = false;
+    bool joined = false;                      // `move_part`: pieces of joined triangles wholly in the box alone
+    std::vector<std::array<double, 2>> apart; // the others' stems
     bool fades = false;
     std::array<float, 3> fade_from{}, fade_to{};
     std::vector<int> textures;
@@ -55,6 +93,12 @@ struct MapPiece final {
             whole += d * d;
         }
         return 1.0F - std::clamp(along / whole, 0.0F, 1.0F);
+    }
+    // Whether a piece is `from`'s, not another's of `apart`
+    bool own(const PieceShape &piece) const
+    {
+        const double d = piece.off({move.from[0], move.from[2]});
+        return std::all_of(apart.begin(), apart.end(), [&](const auto &o) { return d < piece.off(o); });
     }
     bool takes(int texture) const
     {
@@ -111,6 +155,19 @@ inline bool read_piece(std::istream &words, MapPiece &piece)
             piece.cut = true;
         } else if (word == "cutscene") {
             piece.cutscene = true;
+        } else if (word == "joined") {
+            piece.joined = true;
+        } else if (word == "apart") {
+            const auto more = [&words] {
+                const int c = (words >> std::ws).peek();
+                return c == '-' || c == '.' || (c >= '0' && c <= '9');
+            };
+            for (std::array<double, 2> at{}; more(); piece.apart.push_back(at))
+                if (!(words >> at[0] >> at[1]))
+                    return false;
+            if (piece.apart.empty())
+                return false;
+            words.clear();
         } else if (word == "fade") {
             for (float &v : piece.fade_from)
                 words >> v;

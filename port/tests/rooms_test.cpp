@@ -413,9 +413,32 @@ static void a_part_mirrored(void)
     CHECK(!piece.cutscene && read("0 0 0 4 1 4 0 0 0 0 0.1 0 0 cutscene tex 2", piece) && piece.cutscene);
 }
 
+// One tree of several (`apart`): the pieces nearer its own place than the others'
+static void a_tree_of_several(void)
+{
+    khdays::kh2_map::MapPiece piece;
+    std::istringstream line("0 0 0 9 9 9 2 0 2 20 0 2 0 scale 1 1 1 apart 6 2 -2 2.5 tex 28 30");
+    CHECK(khdays::kh2_map::read_piece(line, piece) && piece.apart.size() == 2 && piece.takes(30) && !piece.takes(33));
+    // A card 2 high leaning on the stem to its west or east (`way`), its middle at x
+    const auto card = [](double x, double way) {
+        khdays::kh2_map::PieceShape shape;
+        shape.add({{{x - way, 2, 1}, {x - way, 2, 3}, {x + way, 0, 2}}});
+        return shape;
+    };
+    CHECK(piece.own(card(3.5, 1)) && !piece.own(card(4.5, -1)));
+    CHECK(piece.own(card(4.5, 1)) && !piece.own(card(3.5, -1))); // past the other's, or short of it: by its slope
+    khdays::kh2_map::PieceShape flat;                            // faces nowhere: the nearest
+    flat.add({{{3, 1, 1}, {4, 1, 1}, {3.5, 1, 3}}});
+    CHECK(piece.own(flat));
+    std::istringstream none("0 0 0 9 9 9 2 0 2 20 0 2 0 apart tex 28");
+    khdays::kh2_map::MapPiece nobody;
+    CHECK(!khdays::kh2_map::read_piece(none, nobody));
+}
+
 int main(void)
 {
     a_part_mirrored();
+    a_tree_of_several();
     a_part_laid_anew();
     a_picture_kept_in_its_place();
     a_mods_room_added_to_a_world();

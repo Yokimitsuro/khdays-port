@@ -49,6 +49,7 @@ void end(const KhdaysG3dMaterial &material);
 struct KeptShape {
     std::string name;
     std::array<float, 3> shift{};
+    bool fitted = false; // `fitted`: by the room's fit alone, not off the map's floor (a panel in a wall)
     bool boxed = false;
     std::array<float, 6> box{};
     // `dark <full> <none>`: only the dark of its picture, solid at the first brightness (0..1), gone at the
@@ -67,8 +68,8 @@ struct KeptShape {
 std::vector<KeptShape> kept_shapes(const char *file, u32 offset);
 // A kept shape of the map being drawn (begun), `centre` its middle in the room model's units, `shift` its line's: the
 // matrix (16 floats, as khdays_g3d_matrices') its current one is multiplied by to put it on the map where the room's
-// move puts that middle, the room's fit turning and scaling it, shifted first. False when it is drawn where the game
-// has it (a cutscene, a map in a room's frame, a room not moved) and not shifted.
-bool kept_shape_move(const std::array<float, 3> &centre, const std::array<float, 3> &shift, float out[16]);
+// move (`fitted`: its fit alone) puts that middle, the room's fit turning and scaling it, shifted first. False when it
+// is drawn where the game has it (a cutscene, a map in a room's frame, a room not moved) and not shifted.
+bool kept_shape_move(const std::array<float, 3> &centre, const std::array<float, 3> &shift, bool fitted, float out[16]);
 
 } // namespace khdays::kh2_map

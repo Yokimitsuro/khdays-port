@@ -45,17 +45,18 @@ bool kh2_map_polygon(Polygon p)
 // gfx/g3d.h KHDAYS_G3D_KH2_FOG: polygon `p`'s colour (0..1) at distance `w` (the DS's 0x1000 one) fogged as KH2 fogs
 // with the frame's fog (the includer's kh2_fog0: on, near, far, min; kh2_fog1: max, colour): F = 255 (far - w) /
 // (far - near) between min and max, the colour F / 255 its own and the rest the fog's (kn::VU1Draw, the GS's FOG)
-// (kh2_fog0.x 2: the whole world's, as KH2 fogs all it draws: every polygon but the HUD's, a sky's, a sequence's, a
-// marker's, a screen distortion's and the screen layer's, drawn orthographically)
+// (kh2_fog0.x 2: the whole world's: every polygon but the HUD's, a sky's, a sequence's, a marker's and the screen
+// layer's, drawn orthographically). Never a KH2 effect's, a map's alpha pass aside: KH2 draws its sprites with PRIM 0x54
+// and its effect models with 0x4b, 0x4c, 0x5b and 0x5c, no FGE in them (PS3 SHAPE_HEADER::send, op_md_all)
 static const uint G3D_KH2_FOG = 0x80000000u;
 bool kh2_fog_applies(Polygon p)
 {
     const uint f = (uint)p.flags;
-    const bool screen = (f & G3D_EFFECT) != 0u && (f & G3D_EFFECT_SCREEN) != 0u;
+    const bool effect = (f & (G3D_EFFECT | G3D_EFFECT_WORLD)) == G3D_EFFECT;
     // HUD 0x1, sky 0x10 (fogged only when marked: dk::Sky's sky 0 has none), sequence 0x20, marker 0x40,
     // orthographic 0x400 (gfx/g3d.h KHDAYS_G3D_ORTHOGRAPHIC: the field's panel, the room change's wipe)
-    const bool world = kh2_fog0.x >= 2.0f && (f & 0x471u) == 0u && !screen;
-    return kh2_fog0.x != 0.0f && ((f & G3D_KH2_FOG) != 0u || world);
+    const bool world = kh2_fog0.x >= 2.0f && (f & 0x471u) == 0u;
+    return kh2_fog0.x != 0.0f && !effect && ((f & G3D_KH2_FOG) != 0u || world);
 }
 // The polygon's DS fog bit (POLYGON_ATTR bit 15), none where KH2's fog takes its place
 uint ds_fog_bit(Polygon p)

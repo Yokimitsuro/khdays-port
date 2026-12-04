@@ -1,8 +1,8 @@
 # A Days room drawn as a KH2 map: fitting the room's own places
 
 Days built many of its rooms from KINGDOM HEARTS II's maps (`studio/data/kh2_rooms.txt`), but larger or a little
-moved: Twilight Town's room 6 (the Sandlot, `wd_tt` #21 `tt_08_1`, collision #24) is tt08 1.169 times larger, shifted
-by about a third of a unit. When the port draws the KH2 map in the room's place at its own size
+moved: Twilight Town's room 6 (the Sandlot, `wd_tt` #21 `tt_08_1`, collision #24) is tt08 1.2 times larger.
+When the port draws the KH2 map in the room's place at its own size
 ([KH2_MAPS.md](KH2_MAPS.md)), and the room's collision is made from the map's, everything the game puts in the room
 must move onto the map: its exits and arrival points, the players' starts, enemy spawners, chests, emblems, field
 pieces, examine points, mission places. This page is how to do that for any room; the map itself is never moved or
@@ -65,7 +65,12 @@ tt37 has openings), `keep grounds` and `keep ceilings` its grounds and ceilings 
 Beast's Castle's room 2, docs/KH2_MAPS.md); `stretch <at x> <by>`, the same line as the model's settings, stretches
 the map's faces as it draws them (`days::MapStretch`). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map whose own exit is a wall where Days's gate is not names that wall the gate with `name
 <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, named so and stopping
-everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md).
+everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md). With `camera_passes` after the box the camera
+goes through it, as in KH2, to the map's own wall for it behind (CH_'s): such a face is off in the camera's scope alone.
+`move_part <box> <by x y z>` moves the map's walls wholly in that box (the map's, the room's units): a tree's, where the
+model's settings move its drawing (room 8). KH2's walls for bodies and for the camera run on from one thing to the next,
+so a part's cannot always go with it: `drop ... bodies` (after the heights) leaves out what stops those in a box, not
+what stops attacks alone, and `fence <y0> <y1> <x> <z> <x> <z> ...` puts invisible walls of KH2's kind along a line.
 `hole <x|z> <box> [<name>]` cuts an opening in the map's walls, the piece cut out that gate's wall when named
 (Beast's Castle's room 0's secret passage).
 
@@ -95,11 +100,15 @@ own turn and scale at the point (its Jacobian); the minimap takes a point back b
 A point's height is kept over the ground: its height above the room's own ground under it (the highest no higher than
 it + 0.25, else the nearest above), scaled by the fit's scale, added to the map's ground under its new place (of the
 map's grounds the one nearest where the fit puts the room's, then the top of any lying on it within 0.25: the same
-floor of several). So a thing standing on a slope steeper in one game than the other stands on the map's slope, and a
-flier keeps its height above the ground rather than being snapped to it, at the same place up the map's walls as up
-the room's: a shadow glob set on a wall sticks to the face nearest it within 1.125 (a face 1.125 straight up first)
-and faces away from it (`Ov294_TickEnemyAi`), so unscaled (before 2026-11-27) room 5's glob 10 over the low passage
-stood 1.65 too high, on a roof's edge, turned up and out. With no room ground under the point, or no map ground within 4
+floor of several). So a thing standing on a slope steeper in one game than the other stands on the map's slope. A point
+more than 2 over the room's ground (`kHangs`) hangs rather than stands: a shadow glob on a wall, a flier, an emblem in
+the air. It keeps the fit's height (Days's own in a room with `map_frame`), as the walls about it do, whatever the floor
+under it, unless that is under 2 by the fit's scale over the map's ground, which it is then raised to. The 2 is a
+choice: of every mission's places in the rooms made from KH2's maps (1,665, 2026-12-04), those whose floor the map has
+more than 0.35 higher or lower are all under 1.5 up (room `bb` 21's gate parts, 0.6 to 0.9 up, would be under the map's
+floor at Days's height). The rule moved 54, at most 0.34. A shadow glob sticks to the face nearest it within 1.125 (a
+face 1.125 straight up first) and faces away from it (`Ov294_TickEnemyAi`), so its height must be the wall's. With no
+room ground under the point, or no map ground within 4
 units of the expected one (a pit, a roof), the fit's height is kept. Every moved room gets this, pinned or not. A
 height given alone (a lift's top and bottom, 8.3) rises with its step's point. An arrival point (`pentKK_i`) stands no
 higher than 0.06 over the floor (`kArrivalHeight`, `transform_collision`): Days sets each exit's level at 0.05 or 0.06,
@@ -109,18 +118,16 @@ room 5's exit 15 0.18, room 0's 0.10, room 4's 0.09), where the player appeared 
 
 A place no rule puts right is put by hand: the collision settings' `place <x> <y> <z> <map x> <map y> <map z>` takes a
 place read exactly at that point of the room (within 0.002: a step's 20.12 point) exactly to that point of the map,
-in every mission, and the studio's editor back (`RoomMove::set_places`). Room 5 has two, mission 106's shadow globs:
-spawner group 4's hangs 2.1 under a block's top in Days; tt07's block is lower against its ground, and the glob keeps
-its size, so by its height over the ground its edge stood over the roof. It is put 2.1 under tt07's top. Group 6's lies
-on a tall wall's face; tt07 stands a low block a unit in front of that wall, and the glob sank into it: it is put on
-the low block's face, 2.1 under its top.
+in every mission, and the studio's editor back (`RoomMove::set_places`). Room 5 has one, mission 160's chest 3, put on
+its roof's clear part where the maintainer chose: tt07 has pipes where it stood. Mission 106's two shadow globs had one each
+until 2026-12-04, when tt07's own walls and floor there were put on Days's instead (docs/KH2_MAPS.md, room 5).
 
 A place's lengths (radii, spreads, a spawner's layout) grow by the floor plan's own scale at its point
 (`RoomMove::scale_at`, the root of its Jacobian's determinant), which a room squeezed one way and widened the other
-(room 9: 0.6 and 1.3) leaves too large for the room's depth. `grow <x> <y> <z> <factor>` gives a step read exactly at
+by its pins leaves too large for the room's depth. `grow <x> <y> <z> <factor>` gives a step read exactly at
 that point its own factor (`RoomMove::length_scale`; the port's `kh2_placements.cpp`, the studio's Room places, which
-lays a spawner's enemies about its moved point by those lengths as the game does). Room 9's Dire Plants' circle takes
-0.55, its three inner plants `place`d at Days's offsets from its middle times the same.
+lays a spawner's enemies about its moved point by those lengths as the game does). No room needs it now: room 9, whose
+Dire Plants' circle took 0.55, is as deep as Days's since 2026-12-04.
 
 A wall of the map across a way the room keeps open is left out of the room's collision by `drop <x0> <z0> <x1> <z1>
 [<y0> <y1>]`: the map's faces whose corners all lie in that box of the map (the room's units), between the heights when
@@ -267,12 +274,10 @@ places, so the fit alone draws a map's walls inside Days's room where the pins c
 0.97): the camera, placed in Days's room, goes behind them. Each moved room's `cutscene_frame` was chosen (2026-11-27, a
 scratch tool) so that no wall both rooms have is drawn inside Days's -- a Days wall point's match on the map by the
 room's pinned move, its inside the side Days's floor is on (a wall's winding front, the same in every room where the
-floor tells: 161 to 0) -- at the least enlargement: the worst left 0.16 (tt02), 0.18 (tt03: drawn by its exact `map_frame` since 2026-12-04), 0.25 (tt04, rooms 2 and 3
-together: by their exact `map_frame` too), 0.59 (tt06: the same), 0.55 (tt07), 0.30 (tt08, rooms 6 and 7), 1.13 (tt13, room 8: its worst walls on opposite
-sides), 0.30 (tt37, room 11) and 0.32 (tt36, room 10) units inside, where the two rooms' shapes differ more than one scale, turn and place can take; most walls stand
+floor tells: 161 to 0) -- at the least enlargement: the worst left 0.16 (tt02: drawn by its exact `map_frame` since 2026-12-04), 0.18 (tt03: the same), 0.25 (tt04, rooms 2 and 3
+together: by their exact `map_frame` too), 0.59 (tt06: the same), 0.55 (tt07: the same), 0.30 (tt08, rooms 6 and 7: the same), 1.13 (tt13, room 8: by its exact `map_frame` too), 0.30 (tt37, room 11) and 0.32 (tt36, room 10: both by their exact `map_frame` now) units inside, where the two rooms' shapes differ more than one scale, turn and place can take; most walls stand
 0.07 to 0.47 outside. Its y puts the map's floor at or just under Days's, where the cutscene's characters stand (the
-fit's drew tt03's 0.02, tt08's 0.04 above: the feet sank); tt07's levels stand at other heights than Days's, so its y is
-the street's (the feet on it), and on a step, a roof, the low passage and the east roof the feet sink 0.05 to 0.34. The
+fit's drew tt03's 0.02, tt08's 0.04 above: the feet sank). The
 feet are those of Twilight Town's own events (`ev/EV_TT.p2`): another world's events name their own world's members. A
 cutscene's stage is the world archive's member its 1.0 names (`2:<member>`, the step's text read from the running
 script's data: the machine's +0x124 depth, its entries from +4, 0x48 bytes each, +0xc the script's start), served the
