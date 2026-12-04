@@ -35,8 +35,12 @@ ones; such a room would need its own pieces fitted, which the settings do not ho
 
 The tool starts each try from the room's own place and only varies the scale, so it finds a fit only near there: right
 for a room Days built in the map's place (corners of the two lying on each other), not for one Days rebuilt elsewhere
-or larger (Twilight Town's room 1: 1.2 times tt03, no corner on the map's). Such a room is fitted by hand from
-landmarks both have (a shutter, the exits, the arrival points' floors: docs/KH2_MAPS.md), then checked the same way.
+or larger (Twilight Town's room 1: 1.2 times tt03, no corner on the map's). Such a room is fitted from its drawn model.
+
+Measure the drawn room before the collision. Days's collision walls stand inside its drawn ones by differing amounts
+(0.2 to 0.65 in Twilight Town's room 1 and Beast's Castle's room 7), so a fit on them comes out bent where the rooms are
+not. Pair the upright edges of the two drawn models from above: room 1's corners then gave one scale (1.2) and a shift in
+round numbers (-5, 0, -15), which is how Days's makers placed it, where the collision had asked for 18 pins.
 
 ## 2. The settings
 
@@ -74,8 +78,8 @@ moved, so there is only the one frame.
 
 ### Pins and heights
 
-One similarity is exact only where Days kept the map's proportions. Days rebuilt rooms by hand (room 1's west plaza a
-unit off tt03's by the best fit, its middle 0.6), so things land inside the room but off their places. Pins bend the
+One similarity is exact only where Days kept the map's proportions. Where a room was rebuilt by hand, things land inside
+it but off their places (check the drawn room first, step 1: room 1's pins were only its collision's). Pins bend the
 floor plan where the fit misses:
 
 ```
@@ -139,7 +143,7 @@ several levels has its walls compared on each; a tall one is slow (room 4, -7 to
 the fit alone.
 
 Checked per room for every point the missions put there (steps, chests, emblems): on the map's ground, its height
-over the ground as the room's, and its distance to the nearest wall against the room's own (room 1's chests 1.44 to
+over the ground as the room's, and its distance to the nearest wall against the room's own (room 1's chests, pinned, 1.44 to
 2.13 from their walls where Days has 1.54 to 2.20; the fit alone gave 0.72 to 2.95).
 
 ## 3. What moves, and where (the port)
@@ -263,8 +267,8 @@ places, so the fit alone draws a map's walls inside Days's room where the pins c
 0.97): the camera, placed in Days's room, goes behind them. Each moved room's `cutscene_frame` was chosen (2026-11-27, a
 scratch tool) so that no wall both rooms have is drawn inside Days's -- a Days wall point's match on the map by the
 room's pinned move, its inside the side Days's floor is on (a wall's winding front, the same in every room where the
-floor tells: 161 to 0) -- at the least enlargement: the worst left 0.16 (tt02), 0.18 (tt03), 0.25 (tt04, rooms 2 and 3
-together), 0.59 (tt06), 0.55 (tt07), 0.30 (tt08, rooms 6 and 7), 1.13 (tt13, room 8: its worst walls on opposite
+floor tells: 161 to 0) -- at the least enlargement: the worst left 0.16 (tt02), 0.18 (tt03: drawn by its exact `map_frame` since 2026-12-04), 0.25 (tt04, rooms 2 and 3
+together: by their exact `map_frame` too), 0.59 (tt06: the same), 0.55 (tt07), 0.30 (tt08, rooms 6 and 7), 1.13 (tt13, room 8: its worst walls on opposite
 sides), 0.30 (tt37, room 11) and 0.32 (tt36, room 10) units inside, where the two rooms' shapes differ more than one scale, turn and place can take; most walls stand
 0.07 to 0.47 outside. Its y puts the map's floor at or just under Days's, where the cutscene's characters stand (the
 fit's drew tt03's 0.02, tt08's 0.04 above: the feet sank); tt07's levels stand at other heights than Days's, so its y is

@@ -9,6 +9,9 @@ stretch x -3.0 -2.34
 stretch x 3.0 2.34
 stretch z -10.4 -5.114
 stretch z 2.0 2.556
+# Whole, as they are drawn: the low ramp over the door lying on the floor (0.068 high), the cabinet against the step.
+stretch_whole -5.35 -0.01 -4.95 -2.3 0.1 -0.85
+stretch_whole -5.85 -0.01 -6.01 -2.7 3.95 -5.55
 fit 1 0 0 0 -0.092
 # map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit's inverse: its scale on x,
 # y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)

@@ -130,6 +130,12 @@ struct MapStretch {
             return at + (x - at) * factor;
         return moves(x) ? x + by : on_line(x) ? x + by / 2.0 : x;
     }
+    // The place apply() puts at `x` (the line itself for one in the gap it opens)
+    double undo(double x) const {
+        if (factor > 0.0)
+            return at + (x - at) / factor;
+        return moves(x - by) ? x - by : moves(x) ? at : x;
+    }
 };
 // The words after `stretch`; false when one is missing or `by` is 0.
 bool parse_map_stretch(const std::string& words, MapStretch* out);
@@ -147,12 +153,15 @@ struct MapWarp {
     std::vector<std::array<double, 2>> knots;  // sorted by `from`
     // `y <lo> <hi>` after the knots: only corners this high (an end wall's window, not its vault: Beast's Castle's room 7)
     double y_lo = -1e30, y_hi = 1e30;
+    // `cut` at the end (drawing only): the triangles cut at the knots first, so that each follows the remap exactly (a
+    // wall behind a vault's arch, its corners beside the arch's: Beast's Castle's west hall)
+    bool cut = false;
     double weight(double a) const;
     double remap(double v) const;
     std::array<double, 3> apply(const std::array<double, 3>& p) const;
 };
-// The words after `stretch_warp` (then optionally `y <lo> <hi>`); false when one is missing or fewer than two knots are
-// given.
+// The words after `stretch_warp` (then optionally `y <lo> <hi>`, then `cut`); false when one is missing or fewer than
+// two knots are given.
 bool parse_map_warp(const std::string& words, MapWarp* out);
 // A part kept whole as a map is stretched (`stretch_whole <x0> <y0> <z0> <x1> <y1> <z1>`, the room's units): its
 // triangles (faces) wholly in the box moved as one, as far as the box's middle moves (one centred on a stretch's line:
@@ -170,12 +179,14 @@ struct StretchWhole {
     // `each` (drawing only): each piece of joined triangles in the box by its own middle (a forest's trees, cards of
     // two triangles)
     bool each = false;
+    // `faces`: collision faces alone, nothing drawn (a box that holds some of the floor's drawn triangles too)
+    bool faces = false;
     bool holds(double x, double y, double z) const;
     bool takes(int texture) const;
     std::array<double, 3> shift(const std::vector<MapStretch>& stretches) const;  // how far (x, 0, z)
 };
 // The words after `stretch_whole` (the box or `group <n>`, then optionally `tex <n> ...` and `at <x> <z>` or
-// `each`); false when one is missing.
+// `each`, or `faces`); false when one is missing.
 bool parse_stretch_whole(const std::string& words, StretchWhole* out);
 
 // A map's place in a Days room (`map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>`, the room's units and

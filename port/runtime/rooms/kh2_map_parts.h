@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <istream>
 #include <string>
 #include <utility>
@@ -26,15 +27,17 @@ inline bool read_box(std::istream &words, std::array<float, 6> &box)
     return true;
 }
 
-// A part's line: `<x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y z> <turn degrees> [scale <x> <y> <z>] [cut] [fade
-// <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box (`cut`: those across its sides too, cut to it; of
+// A part's line: `<x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y z> <turn degrees> [scale <x> <y> <z>] [cut]
+// [cutscene] [fade <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box (`cut`: those across its sides too, cut to it; of
 // those pictures alone when named) sized about `from`, turned about y around it, put with it at `to`; `fade`: there,
-// in their own colours at the first point and before, black at the second and past it
+// in their own colours at the first point and before, black at the second and past it; `cutscene`: a copy drawn in
+// cutscenes alone
 struct MapPiece final {
     std::array<float, 6> box{};
     khdays::assets::days::GroupMove move;
-    std::array<double, 3> scale{1.0, 1.0, 1.0}; // each above 0
+    std::array<double, 3> scale{1.0, 1.0, 1.0}; // none 0; below 0, mirrored
     bool cut = false;
+    bool cutscene = false;
     bool fades = false;
     std::array<float, 3> fade_from{}, fade_to{};
     std::vector<int> textures;
@@ -67,6 +70,11 @@ struct MapPiece final {
             p[a] = move.from[a] + (p[a] - move.from[a]) * scale[a];
         return move.apply(p);
     }
+    // Its sizes turn it inside out: its triangles' corners the other way round, to keep their fronts
+    bool mirrored() const
+    {
+        return scale[0] * scale[1] * scale[2] < 0.0;
+    }
     std::array<double, 3> normal(std::array<double, 3> n) const
     {
         for (std::size_t a = 0; a < 3; ++a)
@@ -78,7 +86,7 @@ struct MapPiece final {
     }
 };
 
-// The rest of a part's line (from its box on); false when a number is missing, a size not above 0, a word not known
+// The rest of a part's line (from its box on); false when a number is missing, a size is 0, a word not known
 inline bool read_piece(std::istream &words, MapPiece &piece)
 {
     double turn = 0.0;
@@ -97,10 +105,12 @@ inline bool read_piece(std::istream &words, MapPiece &piece)
     for (std::string word; words >> word;) {
         if (word == "scale") {
             if (!(words >> piece.scale[0] >> piece.scale[1] >> piece.scale[2]) ||
-                std::min({piece.scale[0], piece.scale[1], piece.scale[2]}) <= 0.0)
+                piece.scale[0] * piece.scale[1] * piece.scale[2] == 0.0)
                 return false;
         } else if (word == "cut") {
             piece.cut = true;
+        } else if (word == "cutscene") {
+            piece.cutscene = true;
         } else if (word == "fade") {
             for (float &v : piece.fade_from)
                 words >> v;
@@ -217,6 +227,223 @@ bool cut_hole(const MapHole &hole, const std::array<P, 3> &face, At at, Mix mix,
                     out.sides.push_back({p, q, axis, low});
             }
     }
+    return true;
+}
+
+// `stretch_lay <x|z> <x0> <y0> <z0> <x1> <y1> <z1> <from> <to> [<from> <to> ...] [arch <at> <y> ...] [tex <n> ...]`:
+// what the map has in the box along the axis (its triangles cut to the box, of those pictures alone when named) laid
+// anew between where the stretches take the first range's start and the last one's end: the ranges of its own places
+// end to end, each as often as named and turned over when it runs back, all at one size. `arch`: the line its surface
+// takes across (a vault's springing, knees and ridge): laid along that line, as the stretches take it.
+struct MapLay final {
+    int axis = 0;
+    std::array<float, 6> box{};
+    std::vector<std::array<double, 2>> ranges;
+    std::vector<std::array<double, 2>> arch; // (place on the axis, height), rising along the axis
+    std::vector<int> textures;
+
+    // A piece of what is laid: from the map's places `from` to the room's `to`, raised by `up` at either end
+    struct Slab final {
+        std::array<double, 2> from{}, to{}, up{};
+    };
+
+    bool takes(int texture) const
+    {
+        return textures.empty() || std::find(textures.begin(), textures.end(), texture) != textures.end();
+    }
+    // The pieces; `stretched(at, y)` is where the stretches take a place of the axis at that height
+    template <class Stretched> std::vector<Slab> slabs(Stretched stretched) const;
+};
+
+// A line of (place, height) points by its length along it
+class ArchLine final {
+public:
+    explicit ArchLine(std::vector<std::array<double, 2>> points) : points_(std::move(points)), along_(points_.size())
+    {
+        for (std::size_t i = 1; i < points_.size(); ++i)
+            along_[i] =
+                along_[i - 1] + std::hypot(points_[i][0] - points_[i - 1][0], points_[i][1] - points_[i - 1][1]);
+    }
+    double along(double at) const // (past its ends: its end pieces carried on)
+    {
+        const std::size_t i = piece([&](std::size_t k) { return at > points_[k][0]; });
+        return along_[i] + (at - points_[i][0]) / (points_[i + 1][0] - points_[i][0]) * (along_[i + 1] - along_[i]);
+    }
+    std::array<double, 2> point(double length) const
+    {
+        const std::size_t i = piece([&](std::size_t k) { return length > along_[k]; });
+        const double f = (length - along_[i]) / (along_[i + 1] - along_[i]);
+        return {points_[i][0] + (points_[i + 1][0] - points_[i][0]) * f,
+                points_[i][1] + (points_[i + 1][1] - points_[i][1]) * f};
+    }
+    const std::vector<double> &lengths() const
+    {
+        return along_;
+    }
+
+private:
+    template <class Past> std::size_t piece(Past past) const
+    {
+        std::size_t i = 0;
+        while (i + 2 < points_.size() && past(i + 1))
+            ++i;
+        return i;
+    }
+    std::vector<std::array<double, 2>> points_;
+    std::vector<double> along_;
+};
+
+template <class Stretched> std::vector<MapLay::Slab> MapLay::slabs(Stretched stretched) const
+{
+    std::vector<std::array<double, 2>> own = arch;
+    if (own.empty())
+        own = {{ranges.front()[0], 0.0}, {ranges.back()[1], 0.0}};
+    std::vector<std::array<double, 2>> put = own;
+    for (auto &p : put)
+        p[0] = stretched(p[0], arch.empty() ? (box[1] + box[4]) / 2.0 : p[1]);
+    const ArchLine from(own), to(put);
+    double whole = 0.0;
+    for (const auto &r : ranges)
+        whole += std::fabs(from.along(r[1]) - from.along(r[0]));
+    const double start = to.along(stretched(ranges.front()[0], from.point(from.along(ranges.front()[0]))[1]));
+    const double end = to.along(stretched(ranges.back()[1], from.point(from.along(ranges.back()[1]))[1]));
+    const double size = (end - start) / whole;
+    std::vector<Slab> out;
+    double laid = start;
+    for (const auto &r : ranges) {
+        const double a = from.along(r[0]), b = from.along(r[1]), length = std::fabs(b - a) * size;
+        // cut where either line bends
+        std::vector<double> cuts{0.0, 1.0};
+        for (const double knot : from.lengths())
+            cuts.push_back((knot - a) / (b - a));
+        for (const double knot : to.lengths())
+            cuts.push_back((knot - laid) / length);
+        std::sort(cuts.begin(), cuts.end());
+        double last = 0.0;
+        for (const double f : cuts) {
+            if (f <= last + 1e-6 || f > 1.0)
+                continue;
+            Slab s;
+            for (std::size_t k = 0; k < 2; ++k) {
+                const double at = k == 0 ? last : f;
+                const auto p = from.point(a + (b - a) * at), q = to.point(laid + length * at);
+                s.from[k] = p[0], s.to[k] = q[0], s.up[k] = q[1] - p[1];
+            }
+            out.push_back(s);
+            last = f;
+        }
+        laid += length;
+    }
+    return out;
+}
+
+inline bool read_lay(std::istream &words, MapLay &lay)
+{
+    std::string axis;
+    if (!(words >> axis) || (axis != "x" && axis != "z") || !read_box(words, lay.box))
+        return false;
+    lay.axis = axis == "x" ? 0 : 2;
+    std::vector<double> numbers;
+    std::string word;
+    const auto pairs = [&](std::vector<std::array<double, 2>> &out) {
+        numbers.clear();
+        for (word.clear(); words >> word;) {
+            char *end = nullptr;
+            const double v = std::strtod(word.c_str(), &end);
+            if (end == word.c_str() || *end != '\0')
+                break;
+            numbers.push_back(v);
+            word.clear();
+        }
+        for (std::size_t i = 0; i + 1 < numbers.size(); i += 2)
+            out.push_back({numbers[i], numbers[i + 1]});
+        return !numbers.empty() && numbers.size() % 2 == 0;
+    };
+    if (!pairs(lay.ranges))
+        return false;
+    for (const auto &r : lay.ranges)
+        if (r[0] == r[1])
+            return false;
+    if (word == "arch") {
+        if (!pairs(lay.arch) || lay.arch.size() < 2)
+            return false;
+        for (std::size_t i = 1; i < lay.arch.size(); ++i)
+            if (lay.arch[i][0] <= lay.arch[i - 1][0])
+                return false;
+    }
+    if (word == "tex") {
+        for (int n = 0; words >> n;)
+            lay.textures.push_back(n);
+        return !lay.textures.empty() && words.eof() && lay.ranges.back()[1] > lay.ranges.front()[0];
+    }
+    return word.empty() && lay.ranges.back()[1] > lay.ranges.front()[0];
+}
+
+// A picture named with the ways it goes, `<texture>[:s|:t]` (both) or, where `none` may be, `<texture>:none`: 1 along s,
+// 2 along t, 3 both, 0 none; false when it is not one
+inline bool read_ways(const std::string &item, bool none, std::pair<int, int> &out)
+{
+    char *end = nullptr;
+    out.first = static_cast<int>(std::strtol(item.c_str(), &end, 10));
+    const std::string way(end);
+    out.second = way == ":s" ? 1 : way == ":t" ? 2 : way.empty() ? 3 : 0;
+    return end != item.c_str() && (out.second != 0 || (none && way == ":none"));
+}
+
+// `stretch_still <x0> <y0> <z0> <x1> <y1> <z1> tex <n>[:s|:t] ...`: the triangles wholly in the box of those pictures,
+// which tile: drawn out or moved with the rest, their pictures left where they were in the room at their own size
+struct MapStill final {
+    std::array<float, 6> box{};
+    std::vector<std::pair<int, int>> textures; // (texture, its ways: 1 s, 2 t)
+};
+
+inline bool read_still(std::istream &words, MapStill &still)
+{
+    std::string word;
+    if (!read_box(words, still.box) || !(words >> word) || word != "tex")
+        return false;
+    for (std::pair<int, int> item; words >> word;) {
+        if (!read_ways(word, false, item))
+            return false;
+        still.textures.push_back(item);
+    }
+    return !still.textures.empty();
+}
+
+// Where a triangle has its picture in the room: at any place of its plane, its s and t there
+struct PicturePlace final {
+    std::array<float, 3> at{};
+    std::array<float, 2> st{};
+    std::array<std::array<float, 3>, 2> grow{}; // each one's change over a unit along x, y and z
+    int ways = 0;
+
+    float value(std::size_t k, const std::array<float, 3> &p) const
+    {
+        float v = st[k];
+        for (std::size_t a = 0; a < 3; ++a)
+            v += grow[k][a] * (p[a] - at[a]);
+        return v;
+    }
+};
+
+// From its corners (place, then s and t); false when it has no area
+inline bool picture_place(const std::array<std::array<float, 5>, 3> &c, int ways, PicturePlace &out)
+{
+    std::array<float, 3> e1{}, e2{};
+    for (std::size_t a = 0; a < 3; ++a)
+        e1[a] = c[1][a] - c[0][a], e2[a] = c[2][a] - c[0][a], out.at[a] = c[0][a];
+    const auto dot = [](const auto &a, const auto &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    const float d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), det = d11 * d22 - d12 * d12;
+    if (std::fabs(det) < 1e-12F)
+        return false;
+    for (std::size_t k = 0; k < 2; ++k) {
+        const float v1 = c[1][3 + k] - c[0][3 + k], v2 = c[2][3 + k] - c[0][3 + k];
+        const float u = (d22 * v1 - d12 * v2) / det, v = (d11 * v2 - d12 * v1) / det;
+        out.st[k] = c[0][3 + k];
+        for (std::size_t a = 0; a < 3; ++a)
+            out.grow[k][a] = u * e1[a] + v * e2[a];
+    }
+    out.ways = ways;
     return true;
 }
 

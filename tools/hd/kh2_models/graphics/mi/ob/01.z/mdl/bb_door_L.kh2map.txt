@@ -1,0 +1,8 @@
+# One leaf of the door to Belle's room (bb_door_L, an actor of ev/EV_BB.p2's 41 alone, half its size), which room 11's
+# cutscene looks through, drawn as the west half of bb02's own door (its group 1) while the room is drawn as bb02.
+# Days's picture on it is a close-up of that door's handle. The door has the size it has in the room (3: the room's 1.5 at
+# the actor's 0.5), its handle at the height of the picture's. The scene places and turns it.
+map kh2map/bb02.map
+# The leaf with its handle, and its edge (Days's is 0.091 thick, bb02's door has none) of the wood at the seam.
+prop -1.27 -0.01 -7.005 0 4.72 -6.9 0 1.479 -7 0 2.6 -1.572 -90 scale 3 3 3 cut tex 10
+prop -0.02 -0.01 -7.005 0 4.72 -6.995 -0.02 1.479 -7 0 2.6 -1.572 0 scale 4.55 3 1 cut tex 10

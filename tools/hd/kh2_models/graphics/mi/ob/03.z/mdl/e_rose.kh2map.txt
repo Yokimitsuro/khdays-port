@@ -1,0 +1,5 @@
+# Room 12's table with the rose in its glass (e_rose, an actor of ev/EV_BB.p2's 10, 46 and 66 alone, 0.7 its size), left
+# out while the room is drawn as bb03: the map has its own table, and its own effect of the rose and the glass on it, which
+# the room's settings move to this one's place.
+hide
+room kh2map/bb03.map

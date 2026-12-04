@@ -7,3 +7,14 @@ map kh2map/tt03.map
 groups 7
 # tt03 glows: its area's arif record (03system.bin, world 2 area 3) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
 glow
+# EV_TT 12's first shot stands inside the shutter's west pillar, looking out over the alley (Days's room has nothing
+# there): tt03's display stand before the pillar filled the view, and is left out for that shot.
+hide_shot 7.8 2.45 -20.8 8.2 2.75 -20.45 6.65 1.49 -20.6 8.3 2.8 -19.1 tex 21
+# EV_S 7 looks in from outside the room twice, through walls that are not drawn from behind. At the north-west block, the
+# drainpipe on its far corner stood alone in the picture.
+hide_shot -5.75 0.7 -4.6 -5.2 0.95 -4.2 -5.6 0 -2.2 -5.0 9.6 -1.5 tex 10
+# At the west block, its wall's moulding ran across the characters, and the paving stopped at the wall with the town
+# below showing under it: Days's ground runs on under the block. tt03's is carried on there, mirrored at the wall
+# (inside the block, seen from nowhere else).
+hide_shot -2.5 0.25 10.2 -2.25 0.5 10.5 -0.05 0.8 8.9 0.15 1.35 16.05 tex 8
+copy kh2map/tt03.map -0.001 -0.01 9 3 0.01 15 0 0 0 0 0 0 0 scale -1 1 1 cut tex 4 16

@@ -54,6 +54,13 @@ struct KeptShape {
     // `dark <full> <none>`: only the dark of its picture, solid at the first brightness (0..1), gone at the
     // second (a mark whose picture has the game's own floor about it)
     std::array<float, 2> dark{};
+    // `tex <n>`: the map's own picture in place of its own; `tint <r> <g> <b>`: its vertex colours times these
+    int texture = -1;
+    std::array<float, 3> tint{1.0F, 1.0F, 1.0F};
+    bool by_map() const // drawn by the map, as the map's own triangles are, not as the game draws it
+    {
+        return dark[1] > 0.0F || texture >= 0 || tint != std::array<float, 3>{1.0F, 1.0F, 1.0F};
+    }
 };
 // The model at `file`@`offset`'s map settings' `keep` lines (a hidden model's too): its shapes drawn as the game draws
 // them, with the map. Empty when it keeps none or is no map's.

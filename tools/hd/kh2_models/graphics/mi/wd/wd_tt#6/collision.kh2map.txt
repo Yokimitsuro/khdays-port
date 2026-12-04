@@ -1,40 +1,13 @@
 # Twilight Town's Back Alley collision (mi/wd/wd_tt #6, room 1's) made again from KINGDOM HEARTS II's tt03, its ID_
 # and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0x7), the shutter's (group 3) named the
-# room's col_wall, the wall Days turns on and off with gate 25 (Ov002_ConfigureGateFromPeerRow). The room's markers and
-# exits (gate07, gate08, gate09, gate25) moved onto the map by `fit`, set by hand (docs/KH2_MAP_ROOMS.md): Days rebuilt
-# the alley 1.2 times tt03, unturned, so no fit of the whole collision holds (kh2_room_fit's best is 0.8 units off).
-# From the shutter: Days's doorway (6.38, -35.02)-(4.77, -38.09) onto tt03's group 3 (0.03 and 0.09 off its line,
-# 1 degree turned); checked: the alley's walls on tt03's, gate09 at its passage east, gate08 at its alley north-west,
-# the arrival points on its floors (Days's 0.05 on 0.0, the top's 1.85 on 1.5: y -0.04).
+# room's col_wall, the wall Days turns on and off with gate 25 (Ov002_ConfigureGateFromPeerRow).
 map kh2map/tt03.map
 groups 7
 wall 3 col_wall
-fit 0.833333 0 4.85 -0.04 11.85
-# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
-# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
-# enlargement; the worst left 0.18 inside (2026-11-27). Edit by hand if a cutscene shows otherwise.
-# Its y puts the map's floor at or under the feet of every character standing in the game's cutscenes here.
-cutscene_frame 0.832156 -0.4687 4.0914 0.0207 12.4763
-# Where the fit alone misses (Days rebuilt the alley out of proportion: its west plaza about a unit off, its middle
-# 0.6), pins bend the floor plan onto tt03's (docs/KH2_MAP_ROOMS.md, "Pins and heights"): each a spot of the room where
-# its walls within 4 units were aligned to tt03's (2D, point to line), kept only where they hold in both directions, agree
-# with their neighbours, bend the floor no more than 1.3 and match the walls better overall. Days's walls after them: a
-# median 0.05 from tt03's (0.56 by the fit alone), 91% within 0.25. The upper alley's west wall is Days's own, narrower.
-pin 4.93 -9.00 8.339 4.602
-pin 0.93 -3.00 5.030 9.930
-pin -13.07 -21.00 -7.004 -5.216
-pin 6.93 -5.00 9.994 7.739
-pin 6.93 -13.00 10.163 1.379
-pin 2.93 -33.00 6.750 -15.036
-pin -1.07 -41.00 3.717 -21.933
-pin 2.93 -13.00 6.762 1.138
-pin -15.07 -15.00 -8.819 -0.019
-pin -3.07 -37.00 1.540 -18.441
-pin -19.07 -13.00 -11.952 2.021
-pin 4.93 -27.00 8.733 -10.253
-pin -5.07 -15.00 0.681 -0.500
-pin -17.07 -19.00 -10.194 -3.304
-pin -9.07 -19.00 -3.628 -3.459
-pin -11.07 -15.00 -5.230 -0.145
-pin -1.07 -15.00 4.119 -0.537
-pin -15.07 -11.00 -8.860 3.402
+# Days's drawn room is tt03 at 1.2 times its size in every direction, unturned, 5 west and 15 north: its wall corners,
+# roofs, floors (0 and 1.80) and stairs stand on it within about 0.05. Days's own collision walls stand 0.2 to 0.5
+# inside them and are no measure of the room.
+fit 0.833333 0 4.166667 0 12.5
+# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
+# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 -5.0000 0.0000 -15.0000

@@ -497,12 +497,18 @@ TEST(a_warp_keeps_to_its_heights_and_a_whole_part_to_its_pictures) {
     // within the slab and under 13 remapped; over it (a vault) or outside the slab left
     CHECK(std::fabs(w.apply({26.0, 5.0, -1.0})[2] - 0.5) < 1e-9);
     CHECK(w.apply({26.0, 14.0, -1.0})[2] == -1.0 && w.apply({20.0, 5.0, -1.0})[2] == -1.0);
+    CHECK(!w.cut && khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 4 4 y -1 13 cut", &w) && w.cut);
     CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 0 3 4 y -1 13", &w));  // a knot's half
     CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 0 3 y -1", &w));       // a height missing
+    khdays::assets::days::MapStretch line;
+    CHECK(khdays::assets::days::parse_map_stretch("-16.5 -5.39", &line));
+    for (const double x : {-20.0, -16.5, -10.0})
+        CHECK(std::fabs(line.undo(line.apply(x)) - x) < 1e-9);
     StretchWhole s;
     CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 16 20 at 0.5 2", &s));
     CHECK(s.textures.size() == 2 && s.takes(20) && !s.takes(1) && s.follows && s.at[1] == 2.0);
     CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1", &s) && s.takes(1));
+    CHECK(!s.faces && khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 faces", &s) && s.faces);
     CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex", &s));
     CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 near 1 2", &s));
 }

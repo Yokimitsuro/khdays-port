@@ -50,8 +50,22 @@ move_group 42 -14.275 0 7.295 -21.6 0.006 14.43 0
 move_group 46 14.275 0 7.295 21.6 0.006 14.43 0
 # The castle and its towers stand where they are (Days's does too); the north-west tower 0.1 back, its corner otherwise
 # through the wall drawn out in front of it.
-stretch_whole -62 -1 -80 62 150 -11.4 tex 8 15 23 24 26 28 34 35 36 37 42 43 48 49 50 52 53 at 0 0
+stretch_whole -62 -12 -90 62 220 -11.4 tex 8 15 23 24 26 28 34 35 36 37 42 43 48 49 50 52 53 at 0 0
 move_part -51.1 -0.1 -38.7 -25 60 -13.5 -38 0 -26 -38 0 -26.1 0 tex 8 15 23 24 26 28 34 35 36 37 42 43 48 49 50 52 53
+# The castle behind is a front: from the courtyard's far sides, drawn out, one sees past it. Its east block (x 22.6 to 35.6)
+# has no east side: its west one mirrored, carried down as the front is by the bricks' two repeats (9.09976) at a time; the
+# central block behind the entrance ends at y 36.94: carried down by one repeat (5.82423) at a time.
+copy kh2map/bb06.map 22.5 21.9 -71.4 22.7 75.6 -29.3 29.101 0 0 29.101 0 0 0 scale -1 1 1 tex 34 53
+copy kh2map/bb06.map 22.5 22 -67.5 22.7 31.09976 -31.4 29.101 0 0 29.101 -9.09976 0 0 scale -1 1 1 cut tex 34
+copy kh2map/bb06.map 22.5 22 -67.5 22.7 31.09976 -31.4 29.101 0 0 29.101 -18.19952 0 0 scale -1 1 1 cut tex 34
+copy kh2map/bb06.map 22.5 22 -67.5 22.7 31.09976 -31.4 29.101 0 0 29.101 -27.29928 0 0 scale -1 1 1 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -5.82423 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -11.64846 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -17.47269 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -23.29692 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -29.12115 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -34.94538 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -40.76961 0 0 cut tex 34
 # The forest round it: each card moved with its own middle, none drawn out; the four trees in the corners with their shadows
 # and the wall's stains, whole.
 stretch_whole -200 -80 -100 200 80 170 tex 10 each

@@ -25,6 +25,10 @@ hide_faces -4.1 31.45 -19.35 4.1 35.1 -18.85 0 0 -1  # the background's triangle
                       # units), facing within 60 degrees of the direction when one is given, not drawn in this
                       # model's place: taken out as the map loads (room 14's black box's south wall, inside);
                       # `... tex <n> ...`: those textures' alone
+hide_shot -3.9 0 26.2 -2.9 0.8 26.9 -4.25 -0.05 24.9 -2.6 7.8 26.6 tex 7 8   # while a cutscene's camera is in the first
+                      # box, the background's triangles wholly in the second (of those textures, when named) not drawn:
+                      # a wall a scene's camera stands behind, Days having none there (Beast's Castle's room 1);
+                      # the second box in the map's units before any stretch, 31 lines at most
 keep tumeato2 shift -0.03 0 0.3   # (with map or hide) the game's shape of that name (a prefix ending in *) still
                       # drawn with the map, moved onto it with the room; `shift` (the room's units) first moves it out
                       # of the map's surface it would be inside of (Beast's Castle's room 4: its column's claw marks)
@@ -32,6 +36,9 @@ keep bb_08a_4 box 13.8 8.2 -0.65 22.2 9.6 0.1   # only that shape's triangles wh
                       # the room model's units at rest): a part of a larger shape (rooms 2 and 3's door lip)
 keep bb_06_43 shift 0 0.03 0 dark 0.18 0.265   # only the dark of that shape's picture, solid at the first
                       # brightness (0 to 1) and gone at the second: a mark painted with the game's floor about it
+keep bb_08a_4 box 13.8 8.2 -0.65 22.2 9.6 0.1 tex 19 tint 0.9 0.875 0.86   # drawn by the map, as its own triangles
+                      # are: the map's texture 19 (GS info) in place of the shape's own picture, by the shape's own places
+                      # on it, and (`tint`) the shape's vertex colours times these (rooms 2 and 3's door lip)
 stretch -16.5 -5.39   # (`stretch [x|z] <at> <by>`, x when not said; several apply in order, each on the map as the
                       # lines before it left it) the map's corners past x -16.5 on the shift's side
                       # (west here) moved 5.39 along x, the faces
@@ -40,7 +47,12 @@ stretch -16.5 -5.39   # (`stretch [x|z] <at> <by>`, x when not said; several app
 stretch_tile 2 6 0:s  # the map's textures (GS infos) whose pictures tile (`:s` or `:t`: along that way alone, a page
                       # of strips): carried on across a stretch's line and
                       # repeated, not drawn out (else a packet's picture is carried on only where its places already
-                      # run past one picture: a part of a page of several stays itself, drawn out)
+                      # run past one picture: a part of a page of several stays itself, drawn out; `24:none`: drawn
+                      # out though it tiles, a dark whose pieces each have it at a size of their own)
+stretch_still -9.1 -0.1 -13 9.1 12.1 11.6 tex 4 5 9 12 14:t   # the triangles wholly in the box of those pictures,
+                      # which tile (`:s` or `:t`: along that way alone, a strip of a page): moved and drawn out with the
+                      # rest, their picture left at its own size and place in the room, so that it meets the next one's
+                      # everywhere (a carried-on one does not where the neighbour moved whole); drawing only (room 9)
 stretch_repeat 4.35 2.5 13.0 5.05 3.7 17.0 0.4   # a part (triangles wholly in the box) cut at a line it crosses, its
                       # far side moved and the gap filled with copies of the slice before the line, each about the
                       # period wide (a railing's balusters); `... <period> x` (or z): at that axis's lines alone, drawn
@@ -54,7 +66,10 @@ stretch_whole -17.75 16.17 0.17 -15.25 24.01 2.83   # a part wholly in the box (
                       # (`... at <x> <z>`: following that point, not the box's middle)
                       # (`... tex <n> ...`, drawing only: the box's triangles of those textures alone, furniture against
                       # a wall without the wall or floor behind it)
+                      # (drawing only: the faces for feet and for light colours, which have no texture, do not follow it)
                       # (`stretch_whole group <n>`: the map's group n, its collision faces too, by its own middle)
+                      # (`... faces`: those faces alone, nothing drawn: a door's on the floor, whose box holds the floor's
+                      # own triangles too)
                       # (`... tex <n> ... each`, drawing only: each piece of joined triangles by its own middle: a
                       # forest's cards)
 stretch_scale z 1.2774 -0.05   # the map scaled along an axis about a place, in order among the stretches
@@ -62,11 +77,20 @@ stretch_warp z x 25.97 27 0 -2.6 -2.6 -2.07 0.77 8.28 8.28 y -1 13.01   # after 
                       # remapped through the knots (from to ...) where its x is 25.97..27, fading to none `falloff`
                       # beyond (0 here), and (`y <lo> <hi>`) its height within that: a window kept its size in a wall
                       # drawn out, not the vault over it
+                      # (`... cut` at the end, drawing only: the triangles it moves cut at its heights and knots first, so
+                      # that each follows it exactly: a wall whose corners stand beside the arch's before it)
+stretch_lay x -23.5 0 30.19 -9.5 17.1 30.66 -23.5 -16.5 -16.5 -13.1 -13.1 -16.5 -16.5 -9.5 tex 1 3 4 12 14 17   # what
+                      # is in the box along x (cut to it) laid anew, not drawn out, between where the stretches take the
+                      # first range's start and the last one's end: ranges of the map's own places (from to ...) end to
+                      # end, each as often as named, turned over when it runs back, all at one size; the stretches then
+                      # leave it, drawing only (rooms 2 and 3's end walls, three bays for two)
+                      # (`... arch <at> <y> <at> <y> ...` before `tex`: along that line, the surface's own across: a
+                      # vault's springing, knees and ridge to the map's thousandth, its coffers kept their size)
 copy kh2map/bb11.map 6.6 -0.05 10.49 7.45 1.4 11.01 7.255 0 11.0 -5.03 0 3.2 90   # another map's triangles wholly in
                       # the box (its units) drawn with this one, after its stretch, turned about y around `from` and
                       # put there at `to` (as move_group); read from the mods as that map's own room installs it
-                      # (`... scale <x> <y> <z>`: first sized about `from`; the map may be the room's own; then `cut`:
-                      # triangles across the box's sides too, cut to it; `fade <x y z> <x y z>`: where it is put, its own
+                      # (`... scale <x> <y> <z>`: first sized about `from`, below 0 mirrored; the map may be the room's own; then `cut`:
+                      # triangles across the box's sides too, cut to it; `cutscene`: drawn while a cutscene plays alone; `fade <x y z> <x y z>`: where it is put, its own
                       # colours up to the first point, black from the second; then `tex <n> ...`: those textures' alone)
 move_part -14.5 -0.005 -8.6 14.5 0.013 17.0 0 0 4 0 0.006 9.43 0 scale 1.54 1 1.54 tex 26 37   # this map's own
                       # triangles wholly in the box, turned, sized and put as a copy's (no `cut`), before the
@@ -77,7 +101,9 @@ hole z -18.5818 0.002 -14.85 -17.0455 1.7099 -13.2   # the walls across that axi
 prop -11.2 -0.01 10.6 -9.7 3.8 12.3 -10.4875 0 11.5395 0 0 0 -126.22 scale 1.1 1.1346 1.1 tex 41   # (with `map`,
                       # in an object model's settings) that part of the map (as a copy's) drawn in the model's place,
                       # `to` in the model's units, while the room is drawn as that map: it follows the model's first
-                      # shape's animation and alpha (room 0's statues and hidden door)
+                      # shape's animation and alpha (room 0's statues and hidden door); several lines: several parts
+room kh2map/bb03.map  # (an object's `hide` or `prop`) only while the room is drawn as that map; a `prop`'s own map when
+                      # not given (room 12's door is bb09's, its table hidden)
 group 3 unscrolled    # (with `map`, the map whose group it is) while that map is drawn, this model is left out and
                       # the map's group 3 shown
                       # while the game draws a shape of it not wholly see-through (`unscrolled`: and its texture
@@ -205,6 +231,8 @@ column (`tumeato2`). bb00's skirting stands 0.05 before the wall's marks and its
 0.28 before the column's, so both are shifted out onto bb00's faces (`keep <shape> shift <x> <y> <z>`, the room's
 units, applied before the room's move; `kh2_map::kept_shape_move`). A fourth, `ti` (on the west stair wall, -11, 2.4,
 -13.1), stood 0.43 to 0.79 before bb00's wall (turned from Days's) and is shifted 0.4 back along its facing. bb00 does not glow (world 5 area 0, flags 0x1).
+The world's first shot (`EV_BB` 0, `ecam.p2`'s line 99) flies in through the south wall (z 30.8 to -18), open in Days
+but for its columns: bb00's door, its frame and the wall about them are left out until the camera is past (`hide_shot`).
 
 Beast's Castle's room 1 (`wd_bb#8` `bb_13a`; `#52` to `#54` and `#56` to `#59`, `bb_13b` to `bb_13h`, hidden; collision
 `#7`), the bridge, is drawn and collides as bb13 (`kh2_fifth`; all group 0, no BOB, `AREALESS`). Days's room is
@@ -212,7 +240,12 @@ bb13's own, 0.985 times its plan, not turned, its floor bb13's (y 0): from above
 0.023 units apart, 95% within 0.25 (`fit 1.015 0 0 0 0`; unscaled a median 0.050, 88%). Its one exit, `gate00`
 (the map's z -24.70), stands in bb13's north doorway 1.2 before the door at its back, so it is kept. bb13's floor
 ends at z 25.7 with nothing across the bridge's south end at the floor (two posts, an invisible wall only from y 7.3),
-so Days's own wall there (the map's z 25.29) is kept (`keep walls`). bb13 does not glow (world 5 area 13, flags 0x1).
+so Days's own wall there (the map's z 25.29) is kept (`keep walls`). The world's first scene there (`ev/EV_BB.p2`'s 1,
+Roxas's arrival) is seen from past that end, behind bb13's west gate post: while a cutscene's camera stands there, the
+post, the gate and their shadows are left out (`hide_shot`; scene 4 has the same shot, the room's others stand on the
+bridge). Scene 61's last shots begin inside bb13's statue on the east side (the map's x 7.2 to 9.9, z -0.6 to 1.7), where
+Days's parapet is empty: it is left out until the camera has risen past it. bb13 does not glow (world 5 area 13, flags
+0x1).
 
 Beast's Castle's rooms 2 and 3 (`wd_bb#10` `bb_08_a`; `#11` `bb_08_b` and `#55` `bb_08_c` hidden; collision `#9`, room 3's,
 the boss's, `#15`), the west hall, are drawn and collide as bb08 (`kh2_fifth`; its area file in `kh2_fourth`, so
@@ -225,9 +258,16 @@ faces across it are drawn out, so the hall stays symmetric about its new middle 
 past one picture's: the end walls' tops); a packet within one picture is part of a page of several, whose neighbours
 would show (a door's green half did), so its picture is drawn out (`stretch_background`). The feet's and colour faces,
 the octree's boxes and the map's effects (the candles) move with them. bb08's four chandeliers down the hall's middle
-(176 triangles each, about the line) and the north wall's emblem (a picture of two triangles on the line) are kept at
-their own size, moved whole onto the new middle (`stretch_whole <box>`: a part wholly in the box moves as far as the
-box's middle, here half the stretch; the chandeliers' collision faces with them). Days's west wall and exit 12 then stand on bb08's.
+(176 triangles each, about the line) are kept at their own size, moved whole onto the new middle (`stretch_whole <box>`: a part wholly in the box moves as far as the
+box's middle, here half the stretch; the chandeliers' collision faces with them). What the stretch drew out in
+sight is put otherwise (the maintainer's, 2026-12-03). The two vaults (the hall's, springing at x -20.44 and -12.58, and
+the north archway's, at -22.24 and -10.74) are widened evenly between their springings (`stretch_warp`, the walls under
+them with them), the archway's knees put alike on either side (bb08's are 0.17 apart), and their pictures laid anew along
+the arch at about their own size (`stretch_lay ... arch`): four coffers in a half for the hall's two and for the
+archway's three, a beam on the archway's ridge. The south and north walls have three of bb08's panelled bays for its two
+(`stretch_lay`: 6.34 wide for 6.8), with the arches, the dado's shields and the emblem, now one on each of the two
+pilasters; the candles' light stays at its size with its candelabrum (`stretch_whole ... tex 5`). The middle bay has no
+candelabrum. Days's west wall and exit 12 then stand on bb08's.
 Exit 12's thorns stood 0.04 to 0.14 behind bb08's closed door, hidden, and are 0.11 before it (`place`). Groups: bb08.ard's program 0
 (`150540175755`, the landing's south doorway open, group 2; group 1 is a plain wall shutting it, which Days's gate
 there does when it is shut) without groups 3 and 4, the four suits of armour at the top of the stairs (two states,
@@ -235,12 +275,15 @@ their walls with them), as the maintainer asked (`150540175745`); the lower corr
 mop and bucket are #55's shapes, kept with that model hidden (`keep` on a `hide` model draws its kept shapes alone,
 moved with the room). The marks stand 0.04 to 0.18 before bb08's surfaces. Days's mop and bucket are not kept: KH2's
 own, from bb11 (room 9's map, as installed for it), are drawn in their place (`copy`), leaning on bb08's pedestal. The lip over the landing's south door is six triangles of
-`bb_08a_4` (`keep <shape> box`: `models.cpp` sends the shape's list with only those triangles); its collision (a
+`bb_08a_4` (`keep <shape> box ... tex 19 tint 0.9 0.875 0.86`: drawn by the map with the marble of bb08's wall over it,
+Days's vertex colours brought from 0.36 0.45 0.58 to that wall's 0.34 0.41 0.52); its collision (a
 `slide` ground, a wall and a ceiling) is kept (`keep slide`, `keep walls`, `keep ceilings`). Exit 10's gate stood
 0.05 behind bb08's wall and is shifted 0.15 before it (`keep gate10 ... shift`). Room 3's collision is the west hall
 alone, shut from the stairs and corridor by one wall of Days's along its east side (the map's x -9.97), which bb08
 lacks: it is kept, with a five-sided column of Days's own walls in the hall. bb08 does not glow (world 5 area 8,
 flags 0x0).
+`EV_BB` 18's two shots from the landing look past the stair's rail at the Beast in the hall; bb08's post there (0.7 wide,
+Days's 0.2) hid him: it and its span of the rail are left out of those two shots (`hide_shot`).
 
 Beast's Castle's room 9 (`wd_bb#37` `bb_11`, collision `#36`) is drawn and collides as bb11 (`kh2_fifth`; its area
 file in `kh2_fourth`, so `AREALESS`). Days built it from bb11 at its own size and heights (both upper floors at 5.5,
@@ -255,6 +298,11 @@ as the maintainer asked), the upper door to the corridor (3 shut, 4 open: Days's
 and the step's lock-in wall (62). Days's gate16 stands in that open doorway, its nohit gate13 in the step's doorway,
 before the passage under the upper floor (drawn out by the z stretch, behind it). bb11 does not glow (world 5 area
 11, flags 0x0). Its mop and bucket (by the south door, x 6.6 to 7.45, z 10.49 to 11.0) are what rooms 2 and 3 copy.
+Nothing in it is drawn out that shows: the stone of the floors, walls and ceilings, the kerb, the beams and the step's
+edge tile every 3.4 to 4.5 units and keep their size and place (`stretch_still`); the railing has three of its panels for two, 4.49
+from post to post for bb11's 4.4, the cross beams six bays for four and the panelling more of its own panels
+(`stretch_lay`); the door lying on the floor, with its collision, and the rolls move whole (`stretch_whole`); and the ceiling's dark
+along the back wall keeps its depth (a `stretch_warp` of its edge alone). Only the dark on the walls is drawn out.
 
 Beast's Castle's room 8 (`wd_bb#34` `bb_12`, collision `#33`) is drawn and collides as bb12 (`kh2_fifth`; its area
 file in `kh2_fourth`, so `AREALESS`). Days's room is bb12 at its own size, unturned, 8.6 further east and 12.8 further
@@ -345,6 +393,48 @@ its thorns and light wall (the world's entry 1: archive entries 48 and 49) moved
 unit of bbNN's own (its trigger's front and the wall or door behind it, 1 apart). bb07 does not glow (world 5 area 7,
 flags 0x0).
 
+Beast's Castle's room 11 (`wd_bb#44` `bb_02`, collision `#43`, Days's kept), Belle's room, is used only by one cutscene
+(`ev/EV_BB.p2`'s 41). It is drawn as bb02 (`kh2_fifth`; `AREALESS`) with groups `b`, which Days built 1.5 times as large in
+every direction (16.51 by 21.0 and 9.0 high, bb02's 11.01 by 14.01 and 6.0), unturned: `room_frame 0.666667 0 0.0533 0
+1.0573`, nothing stretched or taken out (the camera stands inside, before the shut north door). The scene looks between two
+leaves, actors of its own (`mi/ob/01.z` `bb_door_L`, `mi/ob/00.z` `bb_door_R`, at half size), whose picture is a close-up of
+the handle of bb02's own door: each is drawn as half of that door, at its size in the room, with an edge (two `prop`
+lines). bb02 has no effects and does not glow (world 5 area 2, flags 0x2).
+
+Beast's Castle's room 12 (`wd_bb#46` `bb_03_1`; `#47` `bb_03_2`, its clutter, hidden; collision `#45`, Days's kept), the
+Beast's room, is used only by cutscenes (`ev/EV_BB.p2`'s 10, 46 and 66). It is drawn as bb03 (`kh2_fifth`; `AREALESS`), which
+Days built 1.2 times as large in every direction (19.2 by 26.76 and 13.22 high, bb03's 16.0 by 22.3 and 11.01), unturned:
+`room_frame 0.833333 0 0.1417 0 -2.1917`, nothing stretched.
+
+- The south wall. Days's room has none: the cutscenes' camera stands just south of it. bb03's is taken out with its door,
+  niches, pictures and everything before it, and their shadows on the floor (`hide_faces`).
+- The door. The scenes look through a gap between two leaves, actors of their own (`mi/ob/48.z` `bb_doorBL`, `mi/ob/47.z`
+  `bb_doorBR`, at half size). Each is drawn as half of bb09's door (its corridor's north end, the one that leads here): the
+  flat leaf, its knocker's shadow, the knocker (0.05 as deep, so that it does not stand into the gap) and the leaf's
+  edge, four `prop` lines. The gap is then Days's own to the leaves' edges.
+- The table. Days's is an actor too (`mi/ob/03.z` `e_rose`: table, glass, rose, sparkle), hidden (`hide`, `room`). bb03 has
+  its own table, and the rose and its glass on it are an effect of the map's (PAX record 2, in group 1; HD pages 49 and
+  50), which the map effects play: `groups 3`. They stood 0.22 east and 0.54 north of Days's, behind the door's leaf in the
+  scenes' shots, and are moved to its place (`move_part` the table, `move_group 1` the effect: a group's effects move with
+  it), 0.11 short of it to the north, so that the table's foot, larger than Days's, stands on the dais.
+
+No other cutscene uses the three objects (every `ev/*.p2` read). bb03 does not glow (world 5 area 3, flags 0x2).
+
+Where the cutscenes' cameras stand (checked 2026-12-03 for every shot of `EV_BB.p2` and `EV_S.p2` staged in a replaced
+Beast's Castle or World That Never Was room, from the scripts, offline: both rooms drawn from the same eye, the maps'
+BOB pieces included, their skies and effects not). A scene's camera is set in two ways:
+
+- Command 1.19 (`Ov023_CmdMoveCamera`, `Obj_StepMotionTransform`): actor (64 none), frames (0 a cut), distance, the point
+  it looks at (its y raised 0.8), yaw and pitch in degrees (positive down), roll, half the vertical field of view.
+- Command 1.41 (`Ov023_CmdPlayCameraScript`): a line of `ev/ecam.p2`, a joint animation of two nodes
+  (`RigWork_Update`): the first's translation is the eye and its scale the point looked at (`CamAnim_ApplyPosition`),
+  the second's x translation times 0.375 half the field of view in radians (`CamAnim_ApplyFovy`). Its second operand
+  set, only what it moves by is added to the camera as it stands (a shake).
+
+A scene may also place the room itself elsewhere, turned (1.2 for its actor 13: `EV_BB` 69 and 70, `EV_S` 172 to 174,
+176, 202 to 204): the map follows it. Five scenes needed a `hide_shot`: `EV_BB` 0 (room 4), 1 and 4 (room 1), 18 (rooms
+2 and 3) and 61 (room 1), each told in its room's paragraph. No BOB piece stood in a shot's way.
+
 Beast's Castle's room 0 (`wd_bb#3` `bb_06`, collision `#2`), the courtyard, is drawn and collides as bb06 (`kh2_fifth`;
 `AREALESS`) with groups `4411000000b3` (bb06.ard's program 0 without its four corner statues, 30, 34, 40 and 44): the gate's
 doors shut, their bars broken (group 1; 3 has them barred, program 2 neither: no doors; the maintainer's choice). The
@@ -375,6 +465,11 @@ piece, BOB) move with it.
   cracked tiles' (`bb_06_43`) picture is a solid square of Days's own paving, so only its dark is drawn (`keep ... dark`).
 - Exits 1 and 2 stood 0.1 behind bb06's doors: their walls, thorns and light walls are brought before them, and the
   east and west walls' chests to 0.9 before bb06's walls, as they stand before Days's.
+- The castle behind is a front, made to be seen from bb06's own narrower courtyard. From the far east side, drawn out,
+  one saw past it: its east block (x 22.6 to 35.6) has no east side, and the central block behind the entrance ends at
+  y 36.94. The east side is the block's west one mirrored (`copy ... scale -1 1 1`) and carried down; the central
+  block's walls are carried down too, both by whole repeats of their bricks. Drawing only. The `stretch_whole` box that
+  holds the castle goes to z -90 and y 220: at -80 and 150 it tore the far north-west turret.
 
 bb06's courtyard wall is lower than Days's (about 7.5 against 11 high) and left so. bb06 does not glow (world 5 area 6,
 flags 0x0).
@@ -472,40 +567,62 @@ Room 1 (`wd_tt#4` `tt_03`, `#5` `tt_03_gateopen` hidden, collision `#6`), the Ba
 (`kh2_first`), groups 0x7 (the area's most common BgFlag; 0x1f in four programs) with group 3, tt03's shutter (76
 triangles), linked to Days's shutter: here gate 25's kind-4 part (`shutter1` at 6.33, 1.80, -37.26), its `col_wall`
 tt03's group 3 wall. One Days shutter model stands for tt08's group 3 in rooms 6 and 7, tt03's in room 1 and tt07's in
-room 5: a `group` model may name several maps, each `map` line followed by its `group` line. Days rebuilt this alley 1.2
-times tt03, unturned, so not one corner lies on tt03's and no fit of the whole collision holds (`kh2_room_fit.py`'s best
-0.8 units off, its search starting from the room's own place). The fit is set by hand (`fit 0.833333 0 4.85 -0.04
-11.85`) from the shutter: Days's doorway lies on tt03's group 3 (0.03 and 0.09 units off its line, 1 degree turned), and
-checked: the alley's walls on tt03's, gate09 at its passage east, gate08 at its alley north-west, the arrival points on
-its floors (0.05 on 0.0, the top's 1.85 on 1.5), nothing of tt03's between each arrival point and its exit. tt03 glows
-(area 3, flags 0x10).
+room 5: a `group` model may name several maps, each `map` line followed by its `group` line. tt03 glows (area 3, flags
+0x10).
+
+- Its place. Days's drawn room (`tt_03`) is tt03 at 1.2 times its size in every direction, unturned, moved 5 west and 15
+  north: `map_frame 1.2 1.2 1.2 0 0 0 -5 0 -15`, `fit` its inverse. Its wall corners, roofs, floors (0 and 1.80 to 1.81),
+  stairs, windows and lamp stand on tt03's, the corners within about 0.05 (the room's units times 1/1.2). Nothing is
+  stretched. Days's collision walls stand 0.2 to 0.5 inside its drawn ones, unevenly: measured on those (until
+  2026-12-04) the room seemed bent, and had a fit by hand, 18 pins and a `cutscene_frame` of its own, all gone now.
+- The exits are Days's own, each before tt03's own (`tt03.ard` m_10 to m_13) by less than 0.9, and reached. Days's
+  places are not moved.
+- The cutscenes (76 shots of `EV_TT` and `EV_S`, compared offline) look the same way past the same walls and windows. In
+  three the camera stands outside the room, where Days's one-sided walls are not drawn: `EV_TT` 12's first, inside the
+  shutter's pillar, behind tt03's display stand; and two of `EV_S` 7, with a drainpipe and a wall's moulding in the way.
+  Those are left out for those shots (`hide_shot`). For `EV_S` 7's other want, ground under the west block, where Days's
+  runs on and tt03's stops, tt03's paving is carried on there, mirrored at the wall (`copy ... scale -1 1 1`).
 
 Room 2 (`wd_tt#8` `tt_04_1`, `#9` `tt_04_2` -- its sky and far backdrop -- hidden, collision `#10`), Station Heights,
 is drawn and collides as tt04 (`kh2_first`), groups 0xfffc0000407: the area's most common BgFlag (13 of `tt04.ard`'s
 31 map programs; a program is a u16 id and a u16 size counting its own header, its commands a u16 code, a u16 count of
 32-bit words and the words). tt04's group 0 is the room with all its floors and walls; 30-43 its buildings, drawn alone
 (no collision); 1, 2, 3 a triangle each; 20, 21 and 62 invisible walls some programs raise for a fight (16 faces about
-the middle, 6 longer), left out. Days built the room 1.182 times tt04, in its place (fit 0.846228, -0.107 degrees, the
-shift under 0.1: `kh2_room_fit.py`, median 0.247), and bent it with 35 pins where its walls stand a little apart
-(docs/KH2_MAP_ROOMS.md). tt04 glows (area 4, flags 0x10). Its exits (10, 11, 12) have thorns and no shutter.
+the middle, 6 longer), left out. tt04 glows (area 4, flags 0x10). Its exits (10, 11, 12) have thorns and no shutter.
+
+- Its place. Days's drawn room (`tt_04_1`) is tt04 at 1.2 times its size in every direction, in its place and unturned:
+  `map_frame 1.2 1.2 1.2 0 0 0 0 0 0`, `fit` its inverse. 148 of its 171 upright corners pair with tt04's, a median 0.006
+  apart. The fit of 2026-11-26 (1.182 times, 35 pins, a `cutscene_frame`) was measured on Days's collision; it is gone.
+- The exits and places are Days's own. By exit 12 Days's collision closes the corner south of the gate, tt04's leaves a
+  pocket one could step round the gate into: those faces of Days's are kept (`keep walls`), nothing drawn for them.
+- The cutscenes (147 shots of `EV_TT` and `EV_S`, compared offline) look the same way past the same buildings. `EV_TT` 6's
+  shot across the plaza starts inside a bush of tt04's, left out for that shot (`hide_shot`).
+- tt04's street (picture 2, the round of the plaza) lies 0.1 under its pavement, 0.12 in the room; Days's floor is level,
+  and its cutscenes' characters stood that much over the street. While a cutscene plays the street is drawn again at the
+  pavement's height (`copy ... cutscene`); in play the collision is tt04's, the street where tt04 has it.
 
 Room 3 (`wd_tt#11` `tt_04_boss_1`, `#12` `tt_04_boss_2` hidden, collision `#13`) is Station Heights for mission 102's
 Guardian: its models are room 2's (the same extents, 30 triangles fewer), so it is drawn as tt04 the same way and its
-collision made from tt04 with room 2's fit and pins (its walls through them on tt04's: median 0.094, 71% within
-0.25). What differs is the fight: three `nohit` walls of Days's own close the plaza (across the north-west passage,
-the north-east pocket and the south-west exit's way), kept beside tt04's (`keep nohit`); tt04's own fight walls (groups
-20, 21, 62) stand elsewhere and stay out. Days's floor at -12.4 under all of it is left out.
+collision made from tt04 with room 2's frame (1.2 times, in its place). What differs is the fight: three `nohit` walls
+of Days's own close the plaza (across the north-west passage, the north-east pocket and the south-west exit's way), kept
+beside tt04's (`keep nohit`); tt04's own fight walls (groups 20, 21, 62) stand elsewhere and stay out. Days's floor at
+-12.4 under all of it is left out.
 
 Room 4 (`wd_tt#14` `tt_06_1` -- its sky and backdrop -- hidden, `#15` `tt_06_2`, collision `#16`), Tram Common, is
 drawn and collides as tt06 (`kh2_first`), groups 0x557 (the area's most common BgFlag, five programs: 0 the room, 4 the
 panel closing the raised north way at z -37, 8 its pieces about the room). Group 5, what stands behind that panel, is
-shown only by the one program that leaves group 4 out (closed or open, not both). `kh2_room_fit.py` finds no fit from
-the room's own place (0.85 units off): Days built it 1.2 times tt06, unturned, elsewhere. The fit is set by hand from the
-lower plaza's divider (Days's x 13.9..27.0 at z 14.75 on tt06's 4.0..15.0 at 12.25) and the floors (-6.5 on -5.5):
-`fit 0.833333 0 -7.58 -0.08 -0.04`; the east exit and the raised north exit land on tt06's, every wall of the street,
-the plazas and the south bay on tt06's. 39 pins over the walls between -6.5 and 3 (the search's band: room 4's floors
-run from -7 to 8.6) bring the median to 0.049. tt06 glows (area 6, flags 0x10). Its exits (2, 3, 4, 5) have thorns, no
-shutter.
+shown only by the one program that leaves group 4 out (closed or open, not both).
+tt06 glows (area 6, flags 0x10). Its exits (2, 3, 4, 5) have thorns, no shutter.
+
+- Its place. Days's drawn room (`tt_06_2`) is tt06 at 1.2 times its size in every direction, unturned, moved 9 east:
+  `map_frame 1.2 1.2 1.2 0 0 0 9 0 0`, `fit` its inverse. Its streets and plazas are as wide as tt06's; what stands apart
+  is tt06's own relief on walls Days drew flat (0.64 at most: the south bay's west wall, 0.3 to 0.6 on the west terrace).
+  Nothing is stretched. The fit by hand and 39 pins of 2026-11-26, measured on Days's collision, are gone.
+- Its floors are Days's at the same scale, on the slopes within 0.2; but for the corner before exit 2 (x 14 to 18, z -48
+  to -36), where tt06's ramp starts later and lies up to 0.65 lower.
+- Walked offline, the ground a player reaches ends at Days's own walls all round, its exits are reached and the barriers
+  across the north street (`col_wall99`) hold with tt06's walls.
+- Its three cutscene shots (`EV_TT` 50, in the south plaza) show the same walls, the characters on the floor.
 
 Room 5 (`wd_tt#17` `tt_07_1` -- its sky and backdrop -- and `#19` `tt_07_gateopen` hidden, `#18` `tt_07_2`, collision
 `#20`), the town's largest street, is drawn and collides as tt07 (`kh2_first`), groups 0x3f17: one of `tt07.ard`'s

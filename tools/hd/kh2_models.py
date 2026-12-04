@@ -159,6 +159,8 @@ MAPS = {
     "tt36": FIFTH,  # Twilight Town's (south of tt37), for wd_tt's room 10
     "tt18": FIFTH,  # Twilight Town's (its reflections copies of the room), for wd_tt's room 13 (cutscenes only)
     "bb00": FIFTH,  # Beast's Castle's entrance hall, for wd_bb's room 4 (its area file in kh2_fourth: AREALESS)
+    "bb02": FIFTH,  # Belle's room, for wd_bb's room 11 (cutscenes only; its area file in kh2_fourth: AREALESS)
+    "bb03": FIFTH,  # Beast's room, for wd_bb's room 12 (cutscenes only; its area file in kh2_fourth: AREALESS)
     "bb04": FIFTH,  # Beast's Castle's ballroom, for wd_bb's room 5 (its area file in kh2_fourth: AREALESS)
     "bb06": FIFTH,  # Beast's Castle's courtyard, for wd_bb's room 0 (its area file in kh2_fourth: AREALESS)
     "bb07": FIFTH,  # Beast's Castle's, for wd_bb's room 7 (its area file in kh2_fourth: AREALESS)
@@ -183,6 +185,8 @@ MAPS = {
 AREALESS = {
     "hb32",
     "bb00",
+    "bb02",
+    "bb03",
     "bb04",
     "bb06",
     "bb07",

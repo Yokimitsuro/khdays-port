@@ -1,54 +1,17 @@
 # Station Heights' fight room collision (mi/wd/wd_tt #13, room 3's: mission 102's Guardian) made again from KINGDOM
 # HEARTS II's tt04 as room 2's is (wd_tt#10/collision.kh2map.txt): its groups as the map's drawn (0xfffc0000407: group
-# 0 its floors and walls), room 2's fit and pins (room 3's models are room 2's, in its frame: its walls through them
-# lie on tt04's, a median 0.11 off, 64% within 0.25, the rest the fight's own walls). tt04's own fight walls (groups
-# 20, 21, 62) are not these and stay out.
+# 0 its floors and walls). tt04's own fight walls (groups 20, 21, 62) are not these and stay out.
 map kh2map/tt04.map
 groups fffc0000407
-fit 0.846228 -0.107 0.0509 -0.0585 0.0945
-# cutscene_frame: the map's frame while a cutscene keeps the room's own places (docs/KH2_MAP_ROOMS.md, "Cutscenes"):
-# chosen so no wall both rooms have is drawn inside Days's (its match on the map by the pins), at the least
-# enlargement; the worst left 0.25 inside (2026-11-27). Edit by hand if a cutscene shows otherwise.
-# Its y puts the map's floor at or under the feet of every character standing in the game's cutscenes here.
-cutscene_frame 0.838632 -0.9263 -0.0334 -0.0296 -0.0020
+# fit: Days's drawn room is tt04 at 1.2 times its size in every direction, in its place and unturned: 148 of its 171
+# upright corners stand on tt04's, a median 0.006 units apart, and its floors and roofs at 1.2 times tt04's heights.
+# (Days's own collision walls stand inside the drawn ones, unevenly, and are no measure of the room.)
+fit 0.833333 0 0 0 0
+# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
+# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # The fight's walls, kept: its three `nohit` (invisible) walls closing the plaza -- across the north-west passage
 # (x -13.8..-11.4, z -20.3..-17.5), the north-east pocket (x 15.4..17.2, z -15..-9) and the south-west exit's way
-# (x -19.1, z 11.1..15.1) --, moved with the rest. Days's floor at -12.4 under all of it, which nothing reaches under
+# (x -19.1, z 11.1..15.1) --, where Days has them. Days's floor at -12.4 under all of it, which nothing reaches under
 # tt04's, is left out.
 keep nohit -30 -30 30 30
-# room 2's pins (wd_tt#10/collision.kh2map.txt)
-pin -45.00 -45.00 -37.958 -38.057
-pin -45.00 27.20 -38.072 23.040
-pin 45.00 -45.00 38.202 -37.915
-pin 45.00 27.20 38.088 23.182
-pin 11.00 -9.00 9.219 -7.664
-pin -17.00 -25.00 -14.767 -21.899
-pin 27.00 -15.00 23.650 -13.187
-pin 17.00 13.00 14.369 10.946
-pin -23.00 15.00 -20.370 12.819
-pin 13.00 -19.00 10.955 -16.482
-pin -13.00 -1.00 -10.817 -0.858
-pin -13.00 3.00 -10.757 2.753
-pin -13.00 -13.00 -11.375 -10.679
-pin -13.00 -7.00 -10.813 -5.835
-pin 9.00 -23.00 7.755 -19.924
-pin -9.00 -23.00 -7.017 -19.781
-pin -9.00 -19.00 -7.347 -16.386
-pin 31.00 -13.00 26.947 -11.722
-pin 17.00 -19.00 14.172 -16.625
-pin -19.00 9.00 -16.259 6.700
-pin -17.00 -17.00 -15.152 -14.413
-pin 21.00 -21.00 17.986 -18.812
-pin -3.00 15.00 -2.740 13.007
-pin 9.00 19.00 6.913 16.779
-pin 5.00 -17.00 4.396 -14.656
-pin -13.00 -25.00 -11.338 -21.785
-pin -13.00 -21.00 -11.123 -17.901
-pin -25.00 9.00 -21.902 6.889
-pin 25.00 -7.00 21.025 -5.372
-pin 17.00 -1.00 14.182 -0.323
-pin -19.00 13.00 -16.965 10.610
-pin 9.00 -19.00 7.653 -16.522
-pin 31.00 -17.00 27.262 -15.100
-pin -17.00 -21.00 -14.905 -18.141
-pin -13.00 -17.00 -11.462 -14.276

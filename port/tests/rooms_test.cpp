@@ -9,6 +9,7 @@ extern "C" {
 }
 #include "../runtime/rooms/added.h"
 #include "../runtime/rooms/kh2_collision.h"
+#include "../runtime/rooms/kh2_map_parts.h"
 #include "../runtime/rooms/slots.h"
 
 extern "C" {
@@ -17,11 +18,13 @@ extern "C" {
 
 #include "khdays/assets/message.h"
 
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -332,8 +335,89 @@ static void slots_past_24_rooms(void)
     CHECK(khdays_room_slot(3) == -1 && khdays_room_slot(-1) == -1);
 }
 
+// `stretch_lay`: ranges of a map laid end to end, flat and along an arch
+static void a_part_laid_anew(void)
+{
+    using khdays::kh2_map::MapLay;
+    const auto read = [](const char *line, MapLay &lay) {
+        std::istringstream words(line);
+        lay = {};
+        return khdays::kh2_map::read_lay(words, lay);
+    };
+    const auto near = [](double a, double b) { return std::fabs(a - b) < 1e-6; };
+    MapLay lay;
+    // a wall of two bays (0 to 4) drawn out to 6: three, the middle one half the second and that turned over
+    CHECK(read("x 0 0 0 4 9 1 0 2 2 3 3 2 2 4 tex 1 3", lay) && lay.takes(3) && !lay.takes(2));
+    const auto drawn_out = [](double at, double) { return at > 2.0 ? at + 2.0 : at; };
+    auto slabs = lay.slabs(drawn_out);
+    CHECK(slabs.size() == 4 && near(slabs[0].to[0], 0.0) && near(slabs[3].to[1], 6.0));
+    CHECK(near(slabs[2].from[0], 3.0) && near(slabs[2].from[1], 2.0) && near(slabs[2].to[0], 3.0) &&
+          near(slabs[2].to[1], 4.0) && near(slabs[2].up[0], 0.0));
+    // a gable (springing 0 and 6, its ridge 4 high) put twice as wide: cut at either ridge, each end on the new line
+    CHECK(read("x 0 0 0 6 4 1 0 3 1 3 3 5 3 6 arch 0 0 3 4 6 0", lay));
+    slabs = lay.slabs([](double at, double) { return 2.0 * at; });
+    for (std::size_t i = 0; i < slabs.size(); ++i) {
+        CHECK(i == 0 || near(slabs[i].to[0], slabs[i - 1].to[1]));
+        for (std::size_t k = 0; k < 2; ++k) {
+            const double own = 4.0 - std::fabs(slabs[i].from[k] - 3.0) * 4.0 / 3.0;
+            const double put = 4.0 - std::fabs(slabs[i].to[k] - 6.0) * 4.0 / 6.0;
+            CHECK(near(slabs[i].up[k], put - own));
+        }
+    }
+    CHECK(near(slabs.front().to[0], 0.0) && near(slabs.back().to[1], 12.0));
+    CHECK(!read("x 0 0 0 4 9 1 0 2 2", lay));                // a range's half
+    CHECK(!read("x 0 0 0 4 9 1 0 2 arch 0 0", lay));         // an arch of one point
+    CHECK(!read("x 0 0 0 4 9 1 2 0", lay));                  // ends before it starts
+    CHECK(!read("y 0 0 0 4 9 1 0 2", lay));                  // not along x or z
+    CHECK(!read("x 0 0 0 4 9 1 0 2 arch 0 0 2 1 tex", lay)); // no texture after `tex`
+}
+
+// A picture that tiles kept in its place (`stretch_still`) on a part drawn out
+static void a_picture_kept_in_its_place(void)
+{
+    using namespace khdays::kh2_map;
+    const auto read = [](const char *line, MapStill &still) {
+        std::istringstream words(line);
+        still = {};
+        return read_still(words, still);
+    };
+    MapStill still;
+    CHECK(read("0 0 0 4 1 4 tex 5 14:t 23:s", still) && still.textures.size() == 3);
+    CHECK(still.textures[0] == std::make_pair(5, 3) && still.textures[1] == std::make_pair(14, 2) &&
+          still.textures[2] == std::make_pair(23, 1));
+    CHECK(!read("0 0 0 4 1 4", still));            // no texture
+    CHECK(!read("0 0 0 4 1 4 tex 5:none", still)); // `none` is `stretch_tile`'s
+    std::pair<int, int> item;
+    CHECK(read_ways("24:none", true, item) && item == std::make_pair(24, 0));
+    CHECK(!read_ways("24:u", true, item) && !read_ways("t", true, item));
+    // a floor's picture 4 units wide: a corner moved from x 4 to 6 takes the picture's place there, height aside
+    PicturePlace place;
+    CHECK(picture_place({{{0, 0, 0, 0, 0}, {4, 0, 0, 1, 0}, {0, 0, 4, 0, 1}}}, 3, place));
+    CHECK(std::fabs(place.value(0, {6, 2, 1}) - 1.5F) < 1e-6F && std::fabs(place.value(1, {6, 2, 1}) - 0.25F) < 1e-6F);
+    CHECK(!picture_place({{{0, 0, 0, 0, 0}, {1, 0, 0, 1, 0}, {2, 0, 0, 2, 0}}}, 3, place)); // no area
+}
+
+// A part sized below 0 on one axis is inside out, on two not; 0 is refused
+static void a_part_mirrored(void)
+{
+    using khdays::kh2_map::MapPiece;
+    const auto read = [](const char *line, MapPiece &piece) {
+        std::istringstream words(line);
+        piece = {};
+        return khdays::kh2_map::read_piece(words, piece);
+    };
+    MapPiece piece;
+    CHECK(read("0 0 0 4 1 4 10 0 0 10 -5 0 0 scale -1 1 1 cut tex 34", piece) && piece.mirrored());
+    CHECK(read("0 0 0 4 1 4 0 0 0 0 0 0 0 scale -1 1 -1", piece) && !piece.mirrored());
+    CHECK(!read("0 0 0 4 1 4 0 0 0 0 0 0 0 scale 0 1 1", piece));
+    CHECK(!piece.cutscene && read("0 0 0 4 1 4 0 0 0 0 0.1 0 0 cutscene tex 2", piece) && piece.cutscene);
+}
+
 int main(void)
 {
+    a_part_mirrored();
+    a_part_laid_anew();
+    a_picture_kept_in_its_place();
     a_mods_room_added_to_a_world();
     slots_past_24_rooms();
     if (failures != 0) {

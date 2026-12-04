@@ -16,3 +16,7 @@ keep tumeato2 shift -0.03 0 0.3
 # ti stands 0.43 to 0.79 before bb00's stair wall (turned from Days's): 0.4 back along its facing, onto the wall.
 keep ti shift -0.37 0 -0.16
 # No glow: bb00's arif record (03system.bin, world 5 area 0) has flags 0x1, not bit 4 (YS::AREAINFO::IsGlow)
+# The world's first shot (ev/EV_BB.p2's 0, camera animation 99 of ev/ecam.p2) comes in through the south wall, from z 30.8
+# to -18, where Days's room has nothing but its columns: bb00's door, its frame and the wall about them, seen from behind,
+# are not drawn until the camera is past them. The columns on either side stay: Days's shot has its own there.
+hide_shot -0.5 2 22.49 0.5 4.4 31 -6.8 -0.01 22.49 6.8 13.6 23.1 tex 4 13 17 19 35 36 44 48

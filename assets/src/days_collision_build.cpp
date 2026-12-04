@@ -537,6 +537,8 @@ bool parse_stretch_whole(const std::string& words, StretchWhole* out) {
         w.follows = true;
     } else if (word == "each") {
         w.each = true;
+    } else if (word == "faces") {
+        w.faces = true;
     } else if (!word.empty() && word != "tex") {
         return false;
     }
@@ -600,6 +602,10 @@ bool parse_map_warp(const std::string& words, MapWarp* out) {
     std::vector<std::string> items;
     for (std::string item; in >> item;)
         items.push_back(item);
+    if (!items.empty() && items.back() == "cut") {
+        w.cut = true;
+        items.pop_back();
+    }
     std::size_t i = 0;
     const auto number = [&items](std::size_t at, double* v) {
         std::istringstream n(items[at]);
