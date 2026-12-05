@@ -7,7 +7,7 @@ map kh2map/eh00.map
 # The whole map is group 0.
 groups 1
 # The map into the room: 0.84 its size, turned 180 degrees about x (y and z reversed; the maintainer's, seen in game:
-# the fit above compares the room model's own corners, which the game evidently draws so turned).
+# the comparison above is of the room model's own corners, which the game evidently draws so turned).
 map_frame 0.84 0.84 0.84 0 180 0 0 0 0
 # eh00's 13 chairs (its shell's chairs of different heights, 264 triangles each) left out: Days's cutscenes bring their
 # own chairs (event models, placed at the collision's markers chair01 to chair13, which stand inside these boxes). A

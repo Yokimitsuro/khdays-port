@@ -3,12 +3,11 @@
 # 0 its floors and walls). tt04's own fight walls (groups 20, 21, 62) are not these and stay out.
 map kh2map/tt04.map
 groups fffc0000407
-# fit: Days's drawn room is tt04 at 1.2 times its size in every direction, in its place and unturned: 148 of its 171
-# upright corners stand on tt04's, a median 0.006 units apart, and its floors and roofs at 1.2 times tt04's heights.
-# (Days's own collision walls stand inside the drawn ones, unevenly, and are no measure of the room.)
-fit 0.833333 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
-# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# Days's drawn room is tt04 at 1.2 times its size in every direction, in its place and unturned: 148 of its 171 upright
+# corners stand on tt04's, a median 0.006 units apart, and its floors and roofs at 1.2 times tt04's heights. (Days's own
+# collision walls stand inside the drawn ones, unevenly, and are no measure of the room.)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # The fight's walls, kept: its three `nohit` (invisible) walls closing the plaza -- across the north-west passage
 # (x -13.8..-11.4, z -20.3..-17.5), the north-east pocket (x 15.4..17.2, z -15..-9) and the south-west exit's way

@@ -7,6 +7,6 @@ groups 1
 glow
 # Days's shutters, three closed panels across passages that tt37 leaves open (z -4.2, 17.9 and 24.1 in Days's room;
 # drawn only: no collision, no animation): its shapes tt_37_39 (material 3702d, a bar) and tt_37_43 (3702h, the
-# panels) drawn as the game's, in tt37's openings by the room's fit alone (`keep ... fitted`, docs/KH2_MAPS.md).
-keep tt_37_39 fitted
-keep tt_37_43 fitted
+# panels) drawn as the game's, in tt37's openings where Days has them (`keep`, docs/KH2_MAPS.md).
+keep tt_37_39
+keep tt_37_43

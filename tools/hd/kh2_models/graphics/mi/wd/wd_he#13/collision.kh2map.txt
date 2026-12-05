@@ -22,5 +22,4 @@ stretch_whole -11.05 -0.1 8.95 -8.95 20.1 11.05
 stretch_whole 8.95 -0.1 -11.05 11.05 20.1 -8.95
 stretch_whole -11.05 -0.1 -11.05 -8.95 20.1 -8.95
 # Days's ground here is at 0 throughout: he00's ring top (0.2) put on it.
-fit 1 -90 0.15 0.2 -1.8
 map_frame 1 1 1 90 0 0 1.8 -0.2 0.15

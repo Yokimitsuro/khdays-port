@@ -6,10 +6,6 @@
 # no exits of its own (no gate faces, no markers).
 map kh2map/eh03.map
 groups 3fffff00403
-# fit: the plan's similarity (its heights then 1.094 times Days's while KH2 scaled maps are on: a similarity cannot
-# keep them)
-fit 1.0938 0 -2.818 0 0.186
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit undone on x and z, the
-# heights kept), its scale on x, y and z, its turn about y, x and z (degrees), and where it stands
-# (docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its heights Days's), its scale on x, y and z, its turn about y, x and z
+# (degrees), and where it stands (docs/KH2_MAP_ROOMS.md)
 map_frame 0.914244 1.000000 0.914244 0.0000 0.0000 0.0000 2.5763 0.0000 -0.1700

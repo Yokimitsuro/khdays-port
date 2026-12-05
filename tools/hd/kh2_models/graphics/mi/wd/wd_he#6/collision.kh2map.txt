@@ -8,5 +8,4 @@ stretch z 3.5 5.36
 stretch x -3.5 -4.84
 stretch x 3.5 4.93
 stretch y 3.74 1.5
-fit 1 0 0 0 -0.19
 map_frame 1 1 1 0 0 0 0 0 0.19

@@ -10,7 +10,6 @@ stretch_whole -17.75 16.17 0.17 -15.25 24.01 2.83
 stretch_whole -17.75 16.17 7.37 -15.25 24.01 10.03
 stretch_whole -17.75 16.17 14.57 -15.25 24.01 17.23
 stretch_whole -17.75 16.17 21.77 -15.25 24.01 24.43
-fit 1 0 -14.9 0 0
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 14.9000 0.0000 0.0000
 # Days's collision here is the west hall alone (no exits), shut off from the stairs and the corridor by one wall along
 # its east side (x 4.93, the map's -9.97); bb08 has none there, so it is kept: else the player walks out of the

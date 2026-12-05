@@ -5,7 +5,6 @@
 # it, so its markers stand among tt13's trees as among its own.
 map kh2map/tt13.map
 groups fe1
-fit 0.833333333 0 0 0 0
 map_frame 1.2 1.2 1.2 0 0 0 0 0 0
 # The exits are tt13's own (the maintainer's choice): its invisible walls (surface 0x172) where its exit triggers lie
 # (tt13.ard m_10, m_11: boxes at x -28.5, z 13, and x 12.5, z -22, across each way) are named Days's gates (`name`,

@@ -3,7 +3,7 @@
 map kh2map/bb09.map
 # bb09.ard's map program 0 (1a shows the room alone): the room and its four statues (30, 32, 40, 42).
 groups 50140000001
-# Days built the room from bb09 1.0917 times its plan (the collision's fit: its corridor as long as Days's) and larger
+# Days built the room from bb09 1.0917 times its plan (the collision's map_frame: its corridor as long as Days's) and larger
 # still in parts: its lower room's south part 5.674 longer, the lower room 0.3156 and the corridor 3.7187 wider (bb09's
 # units). Drawn out along lines only the floor, the ceiling and faces along them cross, but for the parts below.
 # The stretches apply in order, each on the map as the lines before it left it: the lower room's first (x -1.6,

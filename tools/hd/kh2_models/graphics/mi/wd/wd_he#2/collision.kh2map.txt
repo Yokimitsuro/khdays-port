@@ -22,5 +22,4 @@ stretch_whole -11.05 -0.1 8.95 -8.95 20.1 11.05
 stretch_whole 8.95 -0.1 -11.05 11.05 20.1 -8.95
 stretch_whole -11.05 -0.1 -11.05 -8.95 20.1 -8.95
 # Days's sand at -0.44 under its ring at 0, he00's 0.2: the sand put on Days's (Days's ring 0.24 higher).
-fit 1 -90 0.15 0.44 -1.8
 map_frame 1 1 1 90 0 0 1.8 -0.44 0.15

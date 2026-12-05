@@ -105,8 +105,7 @@ namespace fx = khdays::kh2_fx;
 // units, see-through by how light its picture is, drawn as the map's alpha pass where the game has it
 struct MapMark final {
     Packet packet;
-    std::array<float, 3> centre{}, shift{};
-    bool fitted = false;
+    std::array<float, 3> shift{};
 };
 
 // A `stretch_repeat <x0> <y0> <z0> <x1> <y1> <z1> <period> [x|z] [tex <n> ...]` part: repeated across the lines it
@@ -310,7 +309,7 @@ struct Map final {
     std::vector<MapShot> shots;   // `hide_shot`
     std::vector<SceneRise> rises; // `scene_rise`
     std::vector<ShotRise> climbs; // `shot_rise`
-    bool cutscene_told = false;   // its cutscene frame said in the session log (once while drawn in one)
+    bool frame_told = false;      // its room's frame said in the session log (once)
     bool glow = false;            // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
     std::vector<KeptShape> keep;  // `keep <shape> [shift x y z]`: the game's shapes of this model still drawn, moved
     // `move_group <group> <from x y z> <to x y z> <turn>`: that group's packets and boxes moved (the collision's
@@ -399,9 +398,8 @@ unsigned map_frame = 0;
 // game's draws no map), and how many gaps were said
 unsigned begun_undrawn = 0;
 unsigned gaps_said = 0;
-// the room model's matrix as the game gave it when the draw began, and whether its kept shapes are moved onto the map
+// the room model's matrix as the game gave it when the draw began
 Mat begun_game{};
-bool kept_moved = false;
 std::unordered_map<std::string, std::array<unsigned, 64>> group_frame;
 std::unordered_map<std::string, std::array<bool, 64>> group_linked;
 Mat position{}, projection{};
@@ -531,8 +529,6 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             for (std::string option; read && words >> option;) {
                 if (option == "shift")
                     read = static_cast<bool>(words >> kept.shift[0] >> kept.shift[1] >> kept.shift[2]);
-                else if (option == "fitted")
-                    kept.fitted = true;
                 else if (option == "dark")
                     read = static_cast<bool>(words >> kept.dark[0] >> kept.dark[1]) && kept.dark[1] > kept.dark[0];
                 else if (option == "tex")
@@ -555,7 +551,7 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 map->keep.push_back(kept);
             else
                 khdays_log(
-                    "kh2 map: %s line %d: write `keep <shape> [shift <x> <y> <z>] [fitted] [box <x0> <y0> <z0> <x1> <y1> "
+                    "kh2 map: %s line %d: write `keep <shape> [shift <x> <y> <z>] [box <x0> <y0> <z0> <x1> <y1> "
                     "<z1>] [dark <full> <none>] [tex <n>] [tint <r> <g> <b>] [snap <0 to 0.5>] [picture <file>] "
                     "[lay <along> <up> [<from> <to>]]` (the room's units; a lay's lengths over 0, from under to, both "
                     "0 to 1); %s not kept",
@@ -2907,7 +2903,6 @@ void load_marks(Map &map, const char *game_file, u32 offset)
                 }
                 MapMark mark;
                 mark.shift = kept.shift;
-                mark.fitted = kept.fitted;
                 mark.packet.alpha = dark_alone;
                 mark.packet.repeat_s = mark.packet.repeat_t = true;
                 mark.packet.replacement = own >= 0            ? own
@@ -2950,13 +2945,6 @@ void load_marks(Map &map, const char *game_file, u32 offset)
                 }
                 if (mark.packet.triangles.empty())
                     continue;
-                for (const Triangle &t : mark.packet.triangles)
-                    for (const Corner &c : t.corners) {
-                        const float share = 1.0F / (3.0F * static_cast<float>(mark.packet.triangles.size()));
-                        mark.centre[0] += c.x * share;
-                        mark.centre[1] += c.y * share;
-                        mark.centre[2] += c.z * share;
-                    }
                 map.marks.push_back(std::move(mark));
                 ++found;
             }
@@ -3493,7 +3481,7 @@ bool light(float rgb[3], int *index_out, float at_out[3])
     return true;
 }
 
-// A fit's matrix (column vectors): p' = s Ry(turn) p + t, x' = cos x + sin z, z' = -sin x + cos z (days::Similarity)
+// A `room_frame`'s matrix (column vectors): p' = s Ry(turn) p + t, x' = cos x + sin z, z' = -sin x + cos z
 Mat fit_matrix(const std::array<double, 5> &f)
 {
     const double a = f[1] * 3.14159265358979323846 / 180.0;
@@ -3658,10 +3646,9 @@ void begin(const char *file, u32 offset, float ride)
     khdays_g3d_matrices(position.data(), vector, projection.data());
     if (drawing != nullptr && drawing->prop) {
         drawing->prop_placed = false; // (where the game has the object: its first shape's matrix, shape())
-        kept_moved = false;           // (its own `keep` shapes: where the game has them)
         return;
     }
-    // (its kept shapes: moved onto the map from the room model's place as the game gave it, in gameplay alone)
+    // (its kept shapes: shifted from the room model's place as the game gave it)
     begun_game = position;
     // a cutscene's room (its stage) drawn where the scene puts it, its scale taken out: the room's turn and shift. The
     // room stands with no turn at the world's origin (assumed: the cutscene renders' stage places, op 1.2 on actor 13)
@@ -3676,27 +3663,21 @@ void begin(const char *file, u32 offset, float ride)
         cutscene_room = placed;
         cutscene_room_frame = khdays_link_frame();
     }
-    const bool scaled = khdays_kh2_maps_scaled() != 0;
-    kept_moved = drawing != nullptr && !drawing->room_framed && khdays_kh2_cutscene() == 0 && scaled;
     // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone (or by its `map_frame`)
     if (drawing != nullptr && drawing->room_framed) {
         position = mul(position, drawing->map_framed ? frame_matrix(drawing->frame)
                                                      : affine_inverse(fit_matrix(drawing->room_frame)));
-    } else if (drawing != nullptr && khdays_kh2_cutscene() == 0 && scaled && drawing->cutscene_told) {
-        drawing->cutscene_told = false;
-        khdays_log("kh2 map: %s drawn in the gameplay frame again", drawing->file.c_str());
-    } else if (drawing != nullptr && (khdays_kh2_cutscene() != 0 || !scaled)) {
-        // a cutscene, or the maps not scaled: the places are the room's own (not moved), so the map is drawn in the
-        // room's frame, put there by its frame (`map_frame`, else the room's cutscene frame undone: a map is not bent
-        // as the pins bend the room's places)
+    } else if (drawing != nullptr) {
+        // the places are the room's own, so the map is drawn in the room's frame, put there by its room's collision
+        // settings' `map_frame`
         if (const auto frame = khdays::kh2_collision::map_frame(drawing->file)) {
             const auto &f = *frame;
-            if (!drawing->cutscene_told) {
-                drawing->cutscene_told = true;
-                khdays_log("kh2 map: %s drawn in its room's frame (%s): scale %.6f %.6f %.6f, turned %.4f %.4f %.4f "
+            if (!drawing->frame_told) {
+                drawing->frame_told = true;
+                khdays_log("kh2 map: %s drawn in its room's frame: scale %.6f %.6f %.6f, turned %.4f %.4f %.4f "
                            "degrees, at %.4f %.4f %.4f",
-                           drawing->file.c_str(), scaled ? "a cutscene" : "the maps framed", f.scale[0], f.scale[1],
-                           f.scale[2], f.turn[0], f.turn[1], f.turn[2], f.shift[0], f.shift[1], f.shift[2]);
+                           drawing->file.c_str(), f.scale[0], f.scale[1], f.scale[2], f.turn[0], f.turn[1], f.turn[2],
+                           f.shift[0], f.shift[1], f.shift[2]);
             }
             position = mul(position, frame_matrix(f));
         }
@@ -3785,29 +3766,14 @@ bool camera_eye(std::array<float, 3> &eye)
     return true;
 }
 
-// A kept shape's move in the room model's own units (its middle `centre`): its line's shift, then the room's fit,
-// shifted so the shape's (shifted) middle lands where the room's move (its pins, its ground) puts it, not so when
-// `fitted`; false: none
-bool kept_move(const Map &map, const std::array<float, 3> &centre, const std::array<float, 3> &shift, bool fitted,
-               Mat &m)
+// A kept shape's move in the room model's own units: its line's shift; false: none
+bool kept_move(const std::array<float, 3> &shift, Mat &m)
 {
-    const bool shifted = shift[0] != 0.0F || shift[1] != 0.0F || shift[2] != 0.0F;
-    const auto move = kept_moved ? khdays::kh2_collision::map_move(map.file) : nullptr;
     m = kIdentity;
-    if (move == nullptr && !shifted)
+    if (shift[0] == 0.0F && shift[1] == 0.0F && shift[2] == 0.0F)
         return false;
     for (std::size_t k = 0; k < 3; ++k)
         m[12 + k] = shift[k];
-    if (move != nullptr) {
-        const auto &f = move->fit();
-        const std::array<double, 3> c{centre[0] + shift[0], centre[1] + shift[1], centre[2] + shift[2]};
-        const auto by_fit = f.apply(c);
-        const auto moved = move->apply(c);
-        Mat fit = fit_matrix({f.scale, f.turn * 180.0 / 3.14159265358979323846, f.shift[0], f.shift[1], f.shift[2]});
-        for (std::size_t k = 0; k < 3 && !fitted; ++k)
-            fit[12 + k] += static_cast<float>(moved[k] - by_fit[k]);
-        m = mul(fit, m);
-    }
     return true;
 }
 
@@ -4366,7 +4332,7 @@ void end(const KhdaysG3dMaterial &material)
     for (std::size_t i = 0; i < map->marks.size(); ++i) {
         const MapMark &mark = map->marks[i];
         Mat move{};
-        kept_move(*map, mark.centre, mark.shift, mark.fitted, move);
+        kept_move(mark.shift, move);
         Sender marked = sender;
         marked.view = mul(begun_game, move);
         marked.m = mul(projection, marked.view);
@@ -4439,10 +4405,10 @@ std::vector<KeptShape> kept_shapes(const char *file, u32 offset)
     return kept;
 }
 
-bool kept_shape_move(const std::array<float, 3> &centre, const std::array<float, 3> &shift, bool fitted, float out[16])
+bool kept_shape_move(const std::array<float, 3> &shift, float out[16])
 {
     Mat m{};
-    if (drawing == nullptr || !kept_move(*drawing, centre, shift, fitted, m))
+    if (drawing == nullptr || !kept_move(shift, m))
         return false;
     // the current matrix C (the room model's B times the shape's node) times x is B m B^-1 C: the shape moved in the
     // room's frame, whatever node and scale it is drawn under

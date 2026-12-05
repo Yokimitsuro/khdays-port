@@ -6,7 +6,6 @@
 # land 2.2 before eh02's own end walls, so they are kept as Days has them.
 map kh2map/eh02.map
 groups 1ffff00401
-fit 0.995 0 13.158 0 26.42
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit undone), its scale on x, y
-# and z, its turn about y, x and z (degrees), and where it stands (docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room: its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands (docs/KH2_MAP_ROOMS.md)
 map_frame 1.005025 1.005025 1.005025 0.0000 0.0000 0.0000 -13.2241 0.0000 -26.5528

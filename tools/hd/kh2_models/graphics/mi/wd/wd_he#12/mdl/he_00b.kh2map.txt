@@ -60,7 +60,7 @@ move_part 5.5 1.9 -20.05 11.5 7.1 -19.95 8.5 2 -20 11.77 2 -26.72 0 tex 19
 move_part -11.5 1.9 -20.05 -5.5 7.1 -19.95 -8.5 2 -20 -11.77 2 -26.72 0 tex 19
 move_part 5.5 1.9 19.95 11.5 7.1 20.05 8.5 2 20 11.77 2 26.72 0 tex 19
 move_part -11.5 1.9 19.95 -5.5 7.1 20.05 -8.5 2 20 -11.77 2 26.72 0 tex 19
-# Days's platforms on the ring kept where Days has them (`fitted`: by the fit alone, their feet on the ring's
+# Days's platforms on the ring kept where Days has them (their feet on the ring's
 # top): floor_24 their sides (picture block00), floor_24_1 their tops (block01). The tops are drawn in he00's ring slab
 # (texture 16), Days's vertex colours (1 0.97 0.81) brought to the ring's top (0.95 0.96 0.82); `snap`: Days
 # insets their pictures' edges by 0.0195, which cut the slab's dark rim off. The sides are KH1's arena blocks'
@@ -69,5 +69,5 @@ move_part -11.5 1.9 19.95 -5.5 7.1 20.05 -8.5 2 20 -11.77 2 26.72 0 tex 19
 # gap there 39 texels, 31.5 elsewhere): columns 6 to 480 (0.0117 to 0.9375, 15 swirls, both ends mid-gap) do,
 # laid every 3.7 along so its texels stay square;
 # Days's colours (0.81 0.77 0.6) brought to 1, the picture's own as KH1 draws it.
-keep floor_24 fitted picture kh1map/he00_02/-33d05.dds lay 3.7 2 0.0117 0.9375 tint 1.23 1.3 1.67
-keep floor_25 fitted tex 16 snap 0.03 tint 0.95 0.99 1.01
+keep floor_24 picture kh1map/he00_02/-33d05.dds lay 3.7 2 0.0117 0.9375 tint 1.23 1.3 1.67
+keep floor_25 tex 16 snap 0.03 tint 0.95 0.99 1.01

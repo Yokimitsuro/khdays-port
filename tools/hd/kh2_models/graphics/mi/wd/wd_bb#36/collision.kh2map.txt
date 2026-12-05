@@ -2,7 +2,7 @@
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, stretched as the map's settings draw it (Days's
 # room is bb11 at its own size, wider and deeper). From above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's
 # walls lie on the stretched bb11's a median 0.054 units apart, 71% within 0.25, its step's face 0.092 south of
-# bb11's (the fit's shift). The room's places all stand on bb11's floors, clear of its walls (its wall globs on them).
+# bb11's (the map_frame's shift). The room's places all stand on bb11's floors, clear of its walls (its wall globs on them).
 map kh2map/bb11.map
 groups 10040000021
 stretch x -3.0 -2.34
@@ -12,9 +12,8 @@ stretch z 2.0 2.556
 # Whole, as they are drawn: the low ramp over the door lying on the floor (0.068 high), the cabinet against the step.
 stretch_whole -5.35 -0.01 -4.95 -2.3 0.1 -0.85
 stretch_whole -5.85 -0.01 -6.01 -2.7 3.95 -5.55
-fit 1 0 0 0 -0.092
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit's inverse: its scale on x,
-# y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0920
 # The exits are Days's: gate16 (z -16.39 on the map) in the open doorway of the upper floor's back wall (-16.11),
 # before its corridor; gate13 (a nohit gate, -6.0) in the step's doorway, before the passage under the upper floor.

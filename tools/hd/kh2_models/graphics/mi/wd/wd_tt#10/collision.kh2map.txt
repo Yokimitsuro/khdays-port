@@ -4,12 +4,11 @@
 # no shutter, and stay Days's.
 map kh2map/tt04.map
 groups fffc0000407
-# fit: Days's drawn room is tt04 at 1.2 times its size in every direction, in its place and unturned: 148 of its 171
-# upright corners stand on tt04's, a median 0.006 units apart, and its floors and roofs at 1.2 times tt04's heights.
-# (Days's own collision walls stand inside the drawn ones, unevenly, and are no measure of the room.)
-fit 0.833333 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
-# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# Days's drawn room is tt04 at 1.2 times its size in every direction, in its place and unturned: 148 of its 171 upright
+# corners stand on tt04's, a median 0.006 units apart, and its floors and roofs at 1.2 times tt04's heights. (Days's own
+# collision walls stand inside the drawn ones, unevenly, and are no measure of the room.)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # By exit 12 Days's collision closes the corner south of the gate and tt04's does not: one could step round the gate.
 # Days's collision is kept there (nothing is drawn for it).

@@ -4,11 +4,8 @@
 # collision walls onto bb13's upright faces a median 0.023 units, 95% within 0.25 (unscaled: 0.050, 88%).
 map kh2map/bb13.map
 groups 1
-# fit: the plan's similarity (its heights then 1.015 times Days's while KH2 scaled maps are on)
-fit 1.015 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit undone on x and z, the
-# heights kept), its scale on x, y and z, its turn about y, x and z (degrees), and where it stands
-# (docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its heights Days's), its scale on x, y and z, its turn about y, x and z
+# (degrees), and where it stands (docs/KH2_MAP_ROOMS.md)
 map_frame 0.985222 1.000000 0.985222 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # The exit, gate00 (z -24.34, the map's -24.70), stands in bb13's north doorway, 1.2 before the door at its back
 # (z -25.9): kept as Days's. bb13's floor ends at z 25.7 with nothing across the bridge's south end at the floor

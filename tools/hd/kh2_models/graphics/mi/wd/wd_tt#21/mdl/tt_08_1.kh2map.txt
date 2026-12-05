@@ -3,7 +3,7 @@
 # own place (studio/data/kh2_rooms.txt: `tt 6 tt08`, KH2's units at 0.01): drawn in tt_08_1's place, the other two
 # hidden. Its groups the area's (tt08.ard's map program 0x72 sets BgFlag 0x6f: groups 0-3, 5, 6) but group 3, the
 # barred shutter, shown only while the game draws its own (wd_tt#7/mdl/shutter.kh2map.txt). Days built
-# the room 1.2 times tt08 (collision.kh2map.txt's `fit`), so its doorway is tt08's: x -25.2..-21.6, z -19.0 in both.
+# the room 1.2 times tt08 (collision.kh2map.txt's `map_frame`), so its doorway is tt08's: x -25.2..-21.6, z -19.0 in both.
 map kh2map/tt08.map
 groups 67
 # tt08 glows: its area's arif record (03system.bin, world 2 area 8) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)

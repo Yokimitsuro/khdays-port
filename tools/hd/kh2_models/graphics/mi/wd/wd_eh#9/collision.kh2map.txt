@@ -8,7 +8,6 @@ groups 1
 # recess's mouth (x -1.90; its door at -2.50). Each recess named the gate, so Days's gate faces are not kept.
 name gate04 -17.45 -4.15 -12.55 -3.35
 name gate05 -2.55 13.85 -1.85 18.15
-fit 1 0 -15 0 -17
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off: fit's inverse (its scale on x, y and
-# z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 15.0000 0.0000 17.0000

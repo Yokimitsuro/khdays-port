@@ -2,11 +2,10 @@
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (1; all its faces are group 0's).
 map kh2map/tt37.map
 groups 1
-# fit: Days's drawn room is tt37 at its own size, unturned, 1.348 further east, 5 lower and 13.906 further south: its upright
+# Days's drawn room is tt37 at its own size, unturned, 1.348 further east, 5 lower and 13.906 further south: its upright
 # corners stand on tt37's, a median 0.016 apart, its floors 5 under tt37's (docs/KH2_MAPS.md, room 11).
-fit 1 0 -1.348 5 -13.906
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
-# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 1.3480 -5.0000 13.9060
 # Days's shutters (#36's kept shapes, drawn on the map) stand on Days's own walls where tt37 has openings (a passage
 # north at the shutter by z -4.2, a sloping passage at 17.9, a doorway at 24.1): those walls kept (`keep walls`, the

@@ -82,22 +82,8 @@ struct CollisionRules {
     std::map<std::string, std::array<std::int32_t, 4>> markers;
 };
 
-// A room's things moved onto another model of the same place (a KH2 map Days built the room from, larger or a little
-// moved: docs/KH2_MAP_ROOMS.md): p' = scale Ry(turn) p + shift, in the room's units; a facing (65536ths of a turn,
-// its way (sin, cos)) turned by `turn`.
-struct Similarity {
-    double scale = 1.0;
-    double turn = 0.0;  // radians about y: x' = cos x + sin z, z' = -sin x + cos z
-    std::array<double, 3> shift{};
-    std::array<double, 3> apply(const std::array<double, 3>& p) const;
-    std::int32_t apply_facing(std::int32_t facing) const;
-    bool identity() const {
-        return scale == 1.0 && turn == 0.0 && shift == std::array<double, 3>{};
-    }
-};
-
 // A map's group moved (`move_group <group> <from x y z> <to x y z> <turn degrees>` in its settings, the room's units):
-// turned about y around `from` (as Similarity's turn), then put with `from` at `to`. Room 10's tt36 shutter, from its
+// turned about y around `from` (x' = cos x + sin z, z' = -sin x + cos z), then put with `from` at `to`. Room 10's tt36 shutter, from its
 // north arch to the south-east one, where Days's own stands (docs/KH2_MAPS.md).
 struct GroupMove {
     int group = -1;
@@ -216,8 +202,8 @@ bool parse_stretch_whole(const std::string& words, StretchWhole* out);
 
 // A map's place in a Days room (`map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>`, the room's units and
 // degrees): a point of the map (the room's units, the map at KH2's 0.01) taken into the room as
-// p' = shift + Ry(yaw) Rx(pitch) Rz(roll) (scale * p), Ry as Similarity's turn. What the maps are drawn and collide by
-// when they are not scaled (docs/KH2_MAP_ROOMS.md); a room without one takes its cutscene frame undone.
+// p' = shift + Ry(yaw) Rx(pitch) Rz(roll) (scale * p), Ry as GroupMove's turn. What the maps are drawn and collide by
+// (docs/KH2_MAP_ROOMS.md).
 struct MapFrame {
     std::array<double, 3> scale{1.0, 1.0, 1.0};
     std::array<double, 3> turn{};  // yaw, pitch, roll in degrees
@@ -225,47 +211,27 @@ struct MapFrame {
     // rows x, y, z of the 3x4 matrix: the axes' three columns, then the shift
     std::array<double, 12> matrix() const;
     std::array<double, 3> apply(const std::array<double, 3>& p) const;
-    // the map put back in a room's frame by the room's fit onto it (that fit undone)
-    static MapFrame undoing(const Similarity& f);
 };
 // The words after `map_frame`; false when one is missing or a scale is not above 0.
 bool parse_map_frame(const std::string& words, MapFrame* out);
 // The settings line for `f` (`map_frame ...`, enough digits to read back the same frame).
 std::string map_frame_line(const MapFrame& f);
 
-// `c`'s faces (corners, bounds, planes) and markers (places, facings) moved by `f` (20.12 in, 20.12 out).
-void transform_collision(RoomCollision* c, const Similarity& f);
-
-// A point of the room and where it is on the map (the room's units, the floor plan): what the fit alone misses.
-struct Pin {
-    double x = 0, z = 0, map_x = 0, map_z = 0;
-};
-
 // A point of the room put on the map by hand (both the room's units): a place read exactly there goes exactly there,
-// whatever the fit, pins and grounds say (a shadow glob under a roof's edge the map's lower roof would leave showing).
+// whatever the grounds say (a shadow glob under a roof's edge the map's lower roof would leave showing).
 struct Placed {
     std::array<double, 3> at{}, map{};
-};
-
-// A place's lengths grown by hand: a step read exactly at `at` (the room's units) has its lengths (radii, spreads)
-// times `factor` in place of the floor plan's own scale there (a spawner's circle in a room the move squeezes).
-struct Grown {
-    std::array<double, 3> at{};
-    double factor = 1.0;
 };
 
 // Ground triangles (the room's units), for a point's height over the ground under it.
 using GroundTriangles = std::vector<std::array<std::array<double, 3>, 3>>;
 
-// A room's places moved onto its map (docs/KH2_MAP_ROOMS.md, "Pins and heights"): the floor plan by the fit bent
-// through the pins (a thin-plate spline over what the fit misses at each: exact at every pin); a point's height as
-// it stands over the room's ground, scaled by the fit, over the map's ground under its new place (a flier keeps its
-// height above it as the room's walls are scaled).
+// A room's places put on its map's ground (docs/KH2_MAP_ROOMS.md, "Heights"): the map stands in the room by its
+// frame, so a point keeps its place on the floor plan; its height as it stands over the room's ground goes over the
+// map's ground there (a flier keeps its height above it).
 class RoomMove {
 public:
-    RoomMove() = default;
-    RoomMove(const Similarity& fit, std::vector<Pin> pins);
-    // the room's own grounds and the map's: heights kept over the ground (none: the fit's height)
+    // the room's own grounds and the map's: heights kept over the ground (none: as they are)
     void set_grounds(GroundTriangles room, GroundTriangles map);
     // the points put on the map by hand (apply() takes each exactly there, unapply_grounded() back)
     void set_places(std::vector<Placed> places) {
@@ -274,56 +240,22 @@ public:
     const std::vector<Placed>& places() const {
         return places_;
     }
-    // the places whose lengths grow by hand (length_scale() takes each one's factor)
-    void set_growths(std::vector<Grown> growths) {
-        growths_ = std::move(growths);
-    }
-
-    const Similarity& fit() const {
-        return fit_;
-    }
-    const std::vector<Pin>& pins() const {
-        return pins_;
-    }
-    bool identity() const {
-        return fit_.identity() && pins_.empty();
-    }
-    // the room's grounds and the map's given: heights kept over the ground even where the plan moves nothing (the maps
-    // framed, the room's places put on the map's floor under them)
+    // the room's grounds and the map's given: the room's places put on the map's floor under them
     bool grounded() const {
         return !room_grounds_.empty() && !map_grounds_.empty();
     }
 
-    // (x, z) onto the map's floor plan
-    std::array<double, 2> plan(double x, double z) const;
-    // a point moved, its height over the ground kept; one hanging more than 2 over it at the fit's height
+    // a point with its height over the ground kept; one hanging more than 2 over it at its own height
     std::array<double, 3> apply(const std::array<double, 3>& p) const;
-    // as apply(), its height over the ground no more than `most` (the room's units, before the fit's scale)
+    // as apply(), its height over the ground no more than `most` (the room's units)
     std::array<double, 3> apply_standing(const std::array<double, 3>& p, double most) const;
-    // a point moved, its height by the fit alone (a face's corner)
-    std::array<double, 3> apply_flat(const std::array<double, 3>& p) const;
-    // a point on the map back in the room (its height by the fit)
-    std::array<double, 3> unapply(const std::array<double, 3>& p) const;
     // a point on the map back in the room with its height over the ground kept: what apply() takes back to `p`
     // (a place put on the map by hand, stored as the room's)
     std::array<double, 3> unapply_grounded(const std::array<double, 3>& p) const;
-    // the turn (radians, as Similarity::turn) and scale of the floor plan at (x, z)
-    double turn_at(double x, double z) const;
-    double scale_at(double x, double z) const;
-    // what the lengths of a place read at `p` (the room's) grow by: its factor grown by hand, else scale_at() there
-    double length_scale(const std::array<double, 3>& p) const;
-    // a facing (65536ths) at (x, z) turned as the floor plan turns there
-    std::int32_t apply_facing(std::int32_t facing, double x, double z) const;
 
 private:
-    Similarity fit_;
-    std::vector<Pin> pins_;
-    std::vector<std::array<double, 2>> weights_;     // the spline's, one per pin
-    std::array<std::array<double, 2>, 3> affine_{};  // its affine part: 1, x, z
     GroundTriangles room_grounds_, map_grounds_;
     std::vector<Placed> places_;
-    std::vector<Grown> growths_;
-    void jacobian(double x, double z, double j[2][2]) const;
 };
 
 // The ground of `grounds` under (x, z) a point at height `y` stands on: the highest no higher than y + 0.25, else the
@@ -336,8 +268,8 @@ bool ground_nearest(const GroundTriangles& grounds, double x, double z, double y
 // 0.06 up, standing over a level floor (Twilight Town's rooms 3 and 7), over room 8's coarse sloping forest up to 0.34
 constexpr double kArrivalHeight = 0.06;
 
-// `c`'s faces moved by `m` (their corners' heights by its fit) and its markers (with their height over the ground; an
-// arrival point's no more than kArrivalHeight).
+// `c`'s markers put on the map's ground by `m` (their height over the ground kept; an arrival point's no more than
+// kArrivalHeight), its faces' bounds and planes made again.
 void transform_collision(RoomCollision* c, const RoomMove& m);
 
 // What a made room should tell the modder (the window says it in their

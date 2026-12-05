@@ -1,3 +1,3 @@
 # Room 9's closed fence gate (mi/wd/wd_tt #32 tt_14_close, 3.4 wide at z -8.5), left out: hb32 draws its own gate,
-# closed, in the fence where the room's fit puts Days's (wd_tt#31/mdl/tt_14.kh2map.txt).
+# closed, in the fence where the room's map_frame puts Days's (wd_tt#31/mdl/tt_14.kh2map.txt).
 hide

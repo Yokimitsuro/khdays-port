@@ -406,30 +406,10 @@ TEST(the_original_faces_asked_for_are_kept_beside_the_new_ones) {
     CHECK(!build_collision(floor, original, rules, &built, &report, &why));
 }
 
-TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) {
+TEST(a_rooms_places_keep_their_plan_and_their_height_over_the_maps_ground) {
     using khdays::assets::days::GroundTriangles;
-    using khdays::assets::days::Pin;
     using khdays::assets::days::RoomMove;
-    using khdays::assets::days::Similarity;
-    Similarity fit;
-    fit.scale = 0.8;
-    fit.turn = 0.1;
-    fit.shift = {1.0, 0.5, -2.0};
-    // what the fit misses: the room's east end built 1.5 longer than the map's
-    const std::vector<Pin> pins = {{-10, -10, 0, 0}, {10, -10, 0, 0}, {10, 10, 0, 0}, {-10, 10, 0, 0}, {0, 0, 0, 0}};
-    std::vector<Pin> placed = pins;
-    for (Pin& p : placed) {
-        const auto q = fit.apply({p.x, 0, p.z});
-        p.map_x = q[0] + (p.x > 0 ? -1.5 : 0.0);
-        p.map_z = q[2];
-    }
-    RoomMove move(fit, placed);
-    for (const Pin& p : placed) {
-        const auto q = move.plan(p.x, p.z);
-        CHECK(std::fabs(q[0] - p.map_x) < 1e-6 && std::fabs(q[1] - p.map_z) < 1e-6);
-        const auto back = move.unapply({q[0], 0.0, q[1]});
-        CHECK(std::fabs(back[0] - p.x) < 1e-4 && std::fabs(back[2] - p.z) < 1e-4);
-    }
+    RoomMove move;
     // the room's ground flat at 0; the map's a slope rising 0.5 a unit eastwards, and a roof at 6 over it
     const GroundTriangles room = {{{{-20, 0, -20}, {20, 0, -20}, {20, 0, 20}}},
                                   {{{-20, 0, -20}, {20, 0, 20}, {-20, 0, 20}}}};
@@ -437,19 +417,16 @@ TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) 
                            {{{-20, -10, -20}, {20, 10, 20}, {-20, -10, 20}}},
                            {{{-20, 6, -20}, {20, 6, -20}, {20, 6, 20}}},
                            {{{-20, 6, -20}, {20, 6, 20}, {-20, 6, 20}}}};
+    CHECK(move.apply({2, 1, 3}) == (std::array<double, 3>{2, 1, 3}));  // no grounds: as it is
     move.set_grounds(room, map);
-    const auto stands = move.apply({2, 0, 3});  // on the ground: on the map's slope where it lands
-    CHECK(std::fabs(stands[1] - 0.5 * stands[0]) < 1e-6);
-    const auto floats = move.apply({2, 1.5, 3});  // 1.5 over it: 1.5 by the fit's scale over the slope, not snapped
-    CHECK(std::fabs(floats[1] - (0.5 * floats[0] + 0.8 * 1.5)) < 1e-6);
-    // hanging (over 2 up): the fit's height whatever the slope under it, but 2 by its scale over the slope at least
-    const auto hangs = move.apply({2, 5, 3});
-    CHECK(std::fabs(hangs[1] - (0.8 * 5 + 0.5)) < 1e-6);
-    const auto low = move.apply({8, 2.5, 3});
-    CHECK(0.5 * low[0] + 0.8 * 2.0 > 0.8 * 2.5 + 0.5 && std::fabs(low[1] - (0.5 * low[0] + 0.8 * 2.0)) < 1e-6);
+    const auto stands = move.apply({2, 0, 3});  // on the ground: on the map's slope there
+    CHECK(stands[0] == 2 && stands[2] == 3 && std::fabs(stands[1] - 1.0) < 1e-6);
+    CHECK(std::fabs(move.apply({2, 1.5, 3})[1] - 2.5) < 1e-6);  // 1.5 over it: 1.5 over the slope, not snapped
+    // hanging (over 2 up): its own height whatever the slope under it, but 2 over the slope at least
+    CHECK(std::fabs(move.apply({2, 5, 3})[1] - 5.0) < 1e-6);
+    CHECK(std::fabs(move.apply({8, 2.5, 3})[1] - 6.0) < 1e-6);
     // standing: no higher over it than asked, a point lower kept as it is
-    const auto arrives = move.apply_standing({2, 0.3, 3}, 0.06);
-    CHECK(std::fabs(arrives[1] - (0.5 * arrives[0] + 0.8 * 0.06)) < 1e-6);
+    CHECK(std::fabs(move.apply_standing({2, 0.3, 3}, 0.06)[1] - 1.06) < 1e-6);
     CHECK(move.apply_standing({2, 0.02, 3}, 0.06) == move.apply({2, 0.02, 3}));
     // a place put on the map by hand comes back to it from the room's point the editor stores
     for (const std::array<double, 3> on_map :
@@ -458,22 +435,13 @@ TEST(a_room_moved_through_pins_lands_on_each_and_keeps_heights_over_the_ground) 
         CHECK(std::fabs(there[0] - on_map[0]) < 1e-4 && std::fabs(there[1] - on_map[1]) < 1e-4 &&
               std::fabs(there[2] - on_map[2]) < 1e-4);
     }
-    const auto off = move.apply({30, 0, 3});  // past every ground: the fit's height
-    CHECK(std::fabs(off[1] - 0.5) < 1e-6);
+    CHECK(move.apply({30, 0, 3}) == (std::array<double, 3>{30, 0, 3}));  // past every ground: as it is
     // a point put on the map by hand goes exactly there and comes back; a point beside it moves as before
     const auto beside = move.apply({4.01, 2.0, 5.0});
     move.set_places({{{4.0, 2.0, 5.0}, {7.0, 1.25, -3.0}}});
-    const auto placed_by_hand = move.apply({4.0, 2.0, 5.0});
-    CHECK(placed_by_hand == (std::array<double, 3>{7.0, 1.25, -3.0}));
+    CHECK(move.apply({4.0, 2.0, 5.0}) == (std::array<double, 3>{7.0, 1.25, -3.0}));
     CHECK(move.unapply_grounded({7.0, 1.25, -3.0}) == (std::array<double, 3>{4.0, 2.0, 5.0}));
     CHECK(move.apply({4.01, 2.0, 5.0}) == beside);
-    // a place's lengths grown by hand take its factor; a place beside it, the plan's own scale
-    move.set_growths({{{4.0, 2.0, 5.0}, 0.55}});
-    CHECK(move.length_scale({4.0, 2.0, 5.0}) == 0.55);
-    CHECK(move.length_scale({4.01, 2.0, 5.0}) == move.scale_at(4.01, 5.0));
-    // a facing turns as the floor plan does there; with no pins, by the fit's turn
-    CHECK(std::fabs(RoomMove(fit, {}).turn_at(5, 5) - 0.1) < 1e-9);
-    CHECK(std::fabs(move.turn_at(0, 0) - 0.1) < 0.05);
 }
 
 TEST(a_moved_group_turns_about_its_from_point_and_lands_on_its_to_point) {
@@ -554,18 +522,8 @@ TEST(a_warp_keeps_to_its_heights_and_a_whole_part_to_its_pictures) {
     CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 near 1 2", &s));
 }
 
-TEST(a_map_frame_undoes_its_rooms_fit_and_reads_back_from_its_line) {
+TEST(a_map_frame_puts_the_map_in_the_room_and_reads_back_from_its_line) {
     using khdays::assets::days::MapFrame;
-    using khdays::assets::days::Similarity;
-    Similarity fit;
-    fit.scale = 0.83;
-    fit.turn = 0.3;
-    fit.shift = {-7.2, 0.4, 2.5};
-    // the map put back in the room by the room's fit undone: a room point, onto the map and back, is where it was
-    const MapFrame back = MapFrame::undoing(fit);
-    const std::array<double, 3> p{4.0, 1.5, -9.0};
-    const auto there = back.apply(fit.apply(p));
-    CHECK(std::fabs(there[0] - p[0]) < 1e-9 && std::fabs(there[1] - p[1]) < 1e-9 && std::fabs(there[2] - p[2]) < 1e-9);
     // a frame of its own: each axis scaled, then rolled, pitched and turned, then moved
     MapFrame f;
     f.scale = {2.0, 0.5, 1.0};
@@ -596,8 +554,8 @@ TEST(a_drawn_only_maps_settings_are_found_by_the_rooms_models_and_take_their_fra
     CHECK(!find_kh2_room_settings(mods, "tt", 49, &s, &why) && why.empty());  // no collision settings
     CHECK(!find_kh2_drawn_settings(mods, "tt", {46}, &s, &why) && why.empty());
     CHECK(find_kh2_drawn_settings(mods, "tt", {45, 47}, &s, &why));
-    CHECK(s.drawn_only && s.has_fit && s.map == "kh2map/tt08.map" && s.groups == 0x67);
-    CHECK(std::fabs(s.fit.scale - 0.855548) < 1e-9 && std::fabs(s.fit.shift[2] - 0.2865) < 1e-9);
+    CHECK(s.drawn_only && s.has_room_frame && s.map == "kh2map/tt08.map" && s.groups == 0x67);
+    CHECK(std::fabs(s.room_frame[0] - 0.855548) < 1e-9 && std::fabs(s.room_frame[4] - 0.2865) < 1e-9);
     // its frame: the room_frame undone until a map_frame is saved, which goes right after room_frame
     khdays::assets::days::MapFrame f = kh2_room_frame(s);
     CHECK(std::fabs(f.scale[0] - 1.0 / 0.855548) < 1e-9);

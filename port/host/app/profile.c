@@ -869,6 +869,8 @@ static void read_enhancement(Reader *r, const char *key, const char *value, cons
                             i >= KHDAYS_OPT_MISSION_ANCHOR ? 9 : 1, &e->hud[i]);
             return;
         }
+    if (SDL_strcasecmp(key, "kh2_scaled_maps") == 0)
+        return; /* retired: KH2's maps are always fitted to Days's rooms */
     static const struct {
         const char *name;
         size_t offset;

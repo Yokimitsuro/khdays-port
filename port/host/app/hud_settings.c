@@ -16,7 +16,6 @@ const char *const khdays_hud_setting_keys[KHDAYS_OPT_COUNT] = {"hd_font",
                                                                "kh2_models",
                                                                "kh2_corridors",
                                                                "kh2_maps",
-                                                               "kh2_scaled_maps",
                                                                "kh2_reaction_commands",
                                                                "pause_target",
                                                                "information_hud",
@@ -25,8 +24,8 @@ const char *const khdays_hud_setting_keys[KHDAYS_OPT_COUNT] = {"hd_font",
                                                                "mission_panel_anchor",
                                                                "mission_panel_pause_anchor"};
 /* Unpublished tools retain JSON presentation; the normal profile publishes explicit defaults. */
-static SDL_AtomicInt live[KHDAYS_OPT_COUNT] = {{1}, {1}, {1}, {1}, {1}, {1}, {1}, {1},  {1},  {1}, {1},
-                                               {1}, {1}, {1}, {0}, {1}, {1}, {1}, {-1}, {-1}, {0}, {0}};
+static SDL_AtomicInt live[KHDAYS_OPT_COUNT] = {{1}, {1}, {1}, {1}, {1}, {1}, {1},  {1},  {1}, {1}, {1},
+                                               {1}, {1}, {1}, {1}, {1}, {1}, {-1}, {-1}, {0}, {0}};
 static SDL_AtomicInt generation;
 static SDL_AtomicInt character_shadows;
 void khdays_character_shadows_publish(int enabled)
@@ -49,7 +48,6 @@ void khdays_hud_settings_default(int values[KHDAYS_OPT_COUNT])
     values[KHDAYS_OPT_KH2_MODELS] = 1;        /* the same */
     values[KHDAYS_OPT_CORRIDORS] = 1;         /* the same */
     values[KHDAYS_OPT_KH2_MAPS] = 0;          /* off until the player turns them on */
-    values[KHDAYS_OPT_KH2_SCALED_MAPS] = 0;   /* experimental: each map fitted to its Days room until asked */
     values[KHDAYS_OPT_REACTION_COMMANDS] = 1; /* made only with the 1.5+2.5's KH2 enemies' mod: shown once made */
     values[KHDAYS_OPT_MISSION_ANCHOR] = 1;
     values[KHDAYS_OPT_MISSION_PAUSE_ANCHOR] = 7; /* the bottom left, as the one-screen pause has it */

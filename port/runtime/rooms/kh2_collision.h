@@ -19,29 +19,21 @@ namespace khdays::kh2_collision {
 
 // The collisions of world `code` (its archive's `members` entries; `unpacked(member)` the game's, as it stores them
 // unpacked) the mods' settings replace, by member: each made again, in the game's form. Each made or refused is said
-// in the session log. `framed`: each made in its room's own frame, the map put there by its frame (map_frame), the
-// room's exits and places as they are (the maps not scaled); else onto the map at KH2's scale, the room moved onto it.
+// in the session log. Each is made in its room's own frame, the map put there by its frame (`map_frame`), the room's
+// exits and places where Days has them, their heights put on the map's ground.
 std::map<std::size_t, std::vector<unsigned char>>
 replacements(const std::string &code, std::size_t members,
-             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked, bool framed = false);
+             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked);
 
-// How each collision of world `code` replacements made (by member) moves the room's own frame onto its map's (its `fit`
-// and `pin`s, docs/KH2_MAP_ROOMS.md); none for a collision not moved.
-std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fits(const std::string &code,
-                                                                                  bool framed = false);
+// How each collision of world `code` replacements made (by member) puts the room's heights on its map's ground
+// (docs/KH2_MAP_ROOMS.md); none for a collision whose heights stay.
+std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fits(const std::string &code);
 // The move of the room the world `world` (a ModelGroup: GetTrackEntryBase's) holds when it is one of ours and moved.
 // Game thread.
 std::shared_ptr<const khdays::assets::days::RoomMove> held_move(std::uint32_t world);
-// The frame a map is drawn by (undone) while a cutscene keeps a room's own places: the settings' `cutscene_frame` of a
-// room made from map `map`, else that room's fit (rooms sharing a map share them: tt04's rooms 2 and 3, tt08's 6 and 7);
-// none when no moved room is made from it.
-std::optional<khdays::assets::days::Similarity> cutscene_frame(const std::string &map);
-// Where map `map` stands in its room while the maps are not scaled (its settings' `map_frame`, else its cutscene frame
-// undone): the room's the game took up last on that map, else the first's; none when no room is made from it.
+// Where map `map` stands in its room (its settings' `map_frame`): the room's the game took up last on that map, else the
+// first's; none when no room is made from it.
 std::optional<khdays::assets::days::MapFrame> map_frame(const std::string &map);
-// The move of the room made from map `map` (its fit and pins, as gameplay moves its places): the first such room's;
-// none when no moved room is made from it.
-std::shared_ptr<const khdays::assets::days::RoomMove> map_move(const std::string &map);
 
 // A room of ours as KH2's body pass reads it (kh2_body.cpp): its faces in the room model's space (Days's units, y up),
 // with their keys; what a place adds to be in that space.

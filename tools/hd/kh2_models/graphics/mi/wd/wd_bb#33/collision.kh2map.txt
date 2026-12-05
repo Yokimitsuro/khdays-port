@@ -5,9 +5,8 @@
 # clear of its walls (its wall globs on them).
 map kh2map/bb12.map
 groups 2aff
-fit 1 0 -8.6 0 -12.8
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit's inverse: its scale on x,
-# y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 8.6000 0.0000 12.8000
 # The exits are Days's: gate17 (the west door, x -31.19 on the map) 0.81 before bb12's west wall; gate15 (a nohit
 # gate, x 36.25) in the passage past the open east door (x 31), before bb12's own exit wall there (x 38).

@@ -7,11 +7,10 @@
 map kh2map/tt07.map
 groups 3f17
 wall 3 col_wall
-# fit: Days's drawn room is tt07 at 1.2 times its size in every direction, in its place and unturned: its upright corners
+# Days's drawn room is tt07 at 1.2 times its size in every direction, in its place and unturned: its upright corners
 # stand on tt07's, its floors and roofs at 1.2 times tt07's heights (docs/KH2_MAPS.md, room 5).
-fit 0.833333 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
-# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # As the map's settings (wd_tt#18): the east tower's base level with the tower, the low passage's floor on Days's slope.
 stretch_warp x z -4.2 2.6 0 20.8 20.8 20.84 21.87 21.2 22.23 21.5 21.5 30 30 y -0.1 5.6

@@ -447,12 +447,6 @@ bool near_face(const RoomFace& f, const Vec3d& p) {
 
 }  // namespace
 
-std::array<double, 3> Similarity::apply(const std::array<double, 3>& p) const {
-    const double c = std::cos(turn), s = std::sin(turn);
-    return {scale * (c * p[0] + s * p[2]) + shift[0], scale * p[1] + shift[1],
-            scale * (-s * p[0] + c * p[2]) + shift[2]};
-}
-
 std::array<double, 3> GroupMove::turned(const std::array<double, 3>& v) const {
     const double c = std::cos(turn), s = std::sin(turn);
     return {c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]};
@@ -772,17 +766,6 @@ std::array<double, 3> MapFrame::apply(const std::array<double, 3>& p) const {
     return out;
 }
 
-MapFrame MapFrame::undoing(const Similarity& f) {
-    // p = Ry(-turn) (p' - shift) / scale
-    MapFrame m;
-    const double s = f.scale > 0.0 ? f.scale : 1.0;
-    m.scale = {1.0 / s, 1.0 / s, 1.0 / s};
-    m.turn = {-f.turn * 180.0 / 3.14159265358979323846, 0.0, 0.0};
-    const double c = std::cos(-f.turn), n = std::sin(-f.turn);
-    m.shift = {-(c * f.shift[0] + n * f.shift[2]) / s, -f.shift[1] / s, -(-n * f.shift[0] + c * f.shift[2]) / s};
-    return m;
-}
-
 bool parse_map_frame(const std::string& words, MapFrame* out) {
     std::istringstream in(words);
     MapFrame m;
@@ -801,78 +784,7 @@ std::string map_frame_line(const MapFrame& f) {
     return line;
 }
 
-std::int32_t Similarity::apply_facing(std::int32_t facing) const {
-    // a way (sin h, cos h) turned: (sin (h + turn), cos (h + turn))
-    const double steps = turn / (2.0 * 3.14159265358979323846) * 65536.0;
-    return static_cast<std::int32_t>((static_cast<std::int64_t>(facing) + std::llround(steps)) & 0xffff) |
-           (facing & ~0xffff);
-}
-
-void transform_collision(RoomCollision* c, const Similarity& f) {
-    if (c == nullptr || f.identity())
-        return;
-    const auto moved = [&](const std::array<std::int32_t, 3>& v) {
-        const auto p = f.apply({v[0] / 4096.0, v[1] / 4096.0, v[2] / 4096.0});
-        return std::array<std::int32_t, 3>{static_cast<std::int32_t>(std::lround(p[0] * 4096.0)),
-                                           static_cast<std::int32_t>(std::lround(p[1] * 4096.0)),
-                                           static_cast<std::int32_t>(std::lround(p[2] * 4096.0))};
-    };
-    for (int l = 0; l < 3; ++l) {
-        for (RoomFace& face : c->faces[static_cast<std::size_t>(l)]) {
-            for (std::size_t k = 0; k < face.corners && k < face.v.size(); ++k)
-                face.v[k] = moved(face.v[k]);
-            face.bounds = bounds_of(face);
-            compute_planes(l, &face);
-        }
-    }
-    auto m = markers(*c);
-    for (Marker& marker : m) {
-        marker.place = moved(marker.place);
-        marker.extra = f.apply_facing(marker.extra);
-    }
-    set_markers(c, m);
-}
-
 namespace {
-
-// The thin-plate spline's kernel, r^2 log r, from r^2
-double spline_kernel(double r2) {
-    return r2 > 1e-12 ? 0.5 * r2 * std::log(r2) : 0.0;
-}
-
-// `a` (n x n, row-major) x = `b` (n x 2) in place by elimination; false when singular
-bool solve(std::vector<double>& a, std::vector<std::array<double, 2>>& b) {
-    const std::size_t n = b.size();
-    for (std::size_t c = 0; c < n; ++c) {
-        std::size_t best = c;
-        for (std::size_t r = c + 1; r < n; ++r)
-            if (std::fabs(a[r * n + c]) > std::fabs(a[best * n + c]))
-                best = r;
-        if (std::fabs(a[best * n + c]) < 1e-9)
-            return false;
-        if (best != c) {
-            for (std::size_t k = 0; k < n; ++k)
-                std::swap(a[c * n + k], a[best * n + k]);
-            std::swap(b[c], b[best]);
-        }
-        for (std::size_t r = 0; r < n; ++r) {
-            if (r == c)
-                continue;
-            const double m = a[r * n + c] / a[c * n + c];
-            if (m == 0.0)
-                continue;
-            for (std::size_t k = c; k < n; ++k)
-                a[r * n + k] -= m * a[c * n + k];
-            b[r][0] -= m * b[c][0];
-            b[r][1] -= m * b[c][1];
-        }
-    }
-    for (std::size_t c = 0; c < n; ++c) {
-        b[c][0] /= a[c * n + c];
-        b[c][1] /= a[c * n + c];
-    }
-    return true;
-}
 
 // Each height of a ground of `grounds` under (x, z)
 template <typename Take> void grounds_under(const GroundTriangles& grounds, double x, double z, Take take) {
@@ -922,76 +834,9 @@ bool ground_nearest(const GroundTriangles& grounds, double x, double z, double y
     return found;
 }
 
-RoomMove::RoomMove(const Similarity& fit, std::vector<Pin> pins) : fit_(fit), pins_(std::move(pins)) {
-    const std::size_t n = pins_.size();
-    if (n == 0)
-        return;
-    // what the fit misses at each pin, spread by a spline exact at every pin: its affine part (1, x, z) with three
-    // pins or more not in a line, else a constant (the misses' mean)
-    std::vector<std::array<double, 2>> miss(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto p = fit_.apply({pins_[i].x, 0.0, pins_[i].z});
-        miss[i] = {pins_[i].map_x - p[0], pins_[i].map_z - p[2]};
-    }
-    for (const std::size_t terms : {std::size_t{3}, std::size_t{1}}) {
-        if (n < terms)
-            continue;
-        const std::size_t size = n + terms;
-        std::vector<double> a(size * size, 0.0);
-        std::vector<std::array<double, 2>> b(size, {0.0, 0.0});
-        for (std::size_t i = 0; i < n; ++i) {
-            for (std::size_t j = 0; j < n; ++j) {
-                const double dx = pins_[i].x - pins_[j].x, dz = pins_[i].z - pins_[j].z;
-                a[i * size + j] = spline_kernel(dx * dx + dz * dz);
-            }
-            const double row[3] = {1.0, pins_[i].x, pins_[i].z};
-            for (std::size_t k = 0; k < terms; ++k) {
-                a[i * size + n + k] = row[k];
-                a[(n + k) * size + i] = row[k];
-            }
-            b[i] = miss[i];
-        }
-        if (!solve(a, b))
-            continue;
-        weights_.assign(b.begin(), b.begin() + static_cast<std::ptrdiff_t>(n));
-        affine_ = {};
-        for (std::size_t k = 0; k < terms; ++k)
-            affine_[k] = b[n + k];
-        return;
-    }
-    // (pins all at one place: the misses' mean)
-    weights_.assign(n, {0.0, 0.0});
-    affine_ = {};
-    for (const auto& m : miss) {
-        affine_[0][0] += m[0] / static_cast<double>(n);
-        affine_[0][1] += m[1] / static_cast<double>(n);
-    }
-}
-
 void RoomMove::set_grounds(GroundTriangles room, GroundTriangles map) {
     room_grounds_ = std::move(room);
     map_grounds_ = std::move(map);
-}
-
-std::array<double, 2> RoomMove::plan(double x, double z) const {
-    const auto p = fit_.apply({x, 0.0, z});
-    std::array<double, 2> out{p[0], p[2]};
-    if (pins_.empty())
-        return out;
-    for (std::size_t k = 0; k < 2; ++k)
-        out[k] += affine_[0][k] + affine_[1][k] * x + affine_[2][k] * z;
-    for (std::size_t i = 0; i < pins_.size(); ++i) {
-        const double dx = x - pins_[i].x, dz = z - pins_[i].z;
-        const double u = spline_kernel(dx * dx + dz * dz);
-        out[0] += weights_[i][0] * u;
-        out[1] += weights_[i][1] * u;
-    }
-    return out;
-}
-
-std::array<double, 3> RoomMove::apply_flat(const std::array<double, 3>& p) const {
-    const auto q = plan(p[0], p[2]);
-    return {q[0], fit_.scale * p[1] + fit_.shift[1], q[1]};
 }
 
 namespace {
@@ -1000,121 +845,56 @@ bool same_point(const std::array<double, 3>& a, const std::array<double, 3>& b) 
     constexpr double kNear = 0.002;
     return std::fabs(a[0] - b[0]) < kNear && std::fabs(a[1] - b[1]) < kNear && std::fabs(a[2] - b[2]) < kNear;
 }
+
+// How far over the room's ground a place hangs rather than stands (a choice: over every mission's places in the rooms
+// made from KH2's maps, those whose floor the map has more than 0.35 higher or lower are all under 1.5 up)
+constexpr double kHangs = 2.0;
+// Further between the two grounds: not the same floor (a pit, a roof), the height kept
+constexpr double kReach = 4.0;
 }  // namespace
 
 std::array<double, 3> RoomMove::apply(const std::array<double, 3>& p) const {
     return apply_standing(p, std::numeric_limits<double>::infinity());
 }
 
-namespace {
-// How far over the room's ground a place hangs rather than stands (a choice: over every mission's places in the rooms made
-// from KH2's maps, those whose floor the map has more than 0.35 higher or lower are all under 1.5 up)
-constexpr double kHangs = 2.0;
-}  // namespace
-
 std::array<double, 3> RoomMove::apply_standing(const std::array<double, 3>& p, double most) const {
     for (const Placed& h : places_)
         if (same_point(p, h.at))
             return h.map;
-    auto out = apply_flat(p);
-    // its height over the room's ground it stands over, scaled as the fit scales the room, over the map's ground at
-    // its new place (the one nearest where the fit puts the room's: the same floor of several). Scaled: a shadow glob
-    // set on a wall finds the face nearest it (Ov294_TickEnemyAi), at the same place on the map's wall
+    auto out = p;
+    // its height over the room's ground it stands over, over the map's ground at the same place (the one nearest the
+    // room's: the same floor of several)
     double room_ground = 0, map_ground = 0;
     if (!ground_below(room_grounds_, p[0], p[2], p[1], &room_ground))
         return out;
-    const double expected = fit_.scale * room_ground + fit_.shift[1];
-    if (!ground_nearest(map_grounds_, out[0], out[2], expected, &map_ground))
+    if (!ground_nearest(map_grounds_, p[0], p[2], room_ground, &map_ground))
         return out;
-    constexpr double kReach = 4.0;  // further: not the same floor (a pit, a roof): the fit's height
-    if (std::fabs(map_ground - expected) > kReach)
+    if (std::fabs(map_ground - room_ground) > kReach)
         return out;
-    ground_below(map_grounds_, out[0], out[2], map_ground, &map_ground);  // (on top of a plate lying on it)
+    ground_below(map_grounds_, p[0], p[2], map_ground, &map_ground);  // (on top of a plate lying on it)
     const double over = std::min(p[1] - room_ground, most);
     // what hangs over the ground (a glob on a wall, a flier) keeps the room's height, as the walls about it do, the
     // floor under it being no measure of it; but no nearer the map's floor than what still stands on one
-    out[1] = over > kHangs ? std::max(out[1], map_ground + fit_.scale * kHangs) : map_ground + fit_.scale * over;
+    out[1] = over > kHangs ? std::max(out[1], map_ground + kHangs) : map_ground + over;
     return out;
-}
-
-void RoomMove::jacobian(double x, double z, double j[2][2]) const {
-    constexpr double h = 0.05;
-    const auto x0 = plan(x - h, z), x1 = plan(x + h, z), z0 = plan(x, z - h), z1 = plan(x, z + h);
-    for (std::size_t k = 0; k < 2; ++k) {
-        j[k][0] = (x1[k] - x0[k]) / (2 * h);
-        j[k][1] = (z1[k] - z0[k]) / (2 * h);
-    }
-}
-
-double RoomMove::turn_at(double x, double z) const {
-    if (pins_.empty())
-        return fit_.turn;
-    // the rotation nearest the plan's change there: for s Ry(t), j = s [[cos, sin], [-sin, cos]]
-    double j[2][2];
-    jacobian(x, z, j);
-    return std::atan2(j[0][1] - j[1][0], j[0][0] + j[1][1]);
-}
-
-double RoomMove::scale_at(double x, double z) const {
-    if (pins_.empty())
-        return fit_.scale;
-    double j[2][2];
-    jacobian(x, z, j);
-    return std::sqrt(std::fabs(j[0][0] * j[1][1] - j[0][1] * j[1][0]));
-}
-
-double RoomMove::length_scale(const std::array<double, 3>& p) const {
-    for (const Grown& g : growths_)
-        if (same_point(p, g.at))
-            return g.factor;
-    return scale_at(p[0], p[2]);
-}
-
-std::int32_t RoomMove::apply_facing(std::int32_t facing, double x, double z) const {
-    Similarity turn = fit_;
-    turn.turn = turn_at(x, z);
-    return turn.apply_facing(facing);
-}
-
-std::array<double, 3> RoomMove::unapply(const std::array<double, 3>& p) const {
-    // the fit's inverse, then Newton's steps on the plan
-    const double c = std::cos(fit_.turn), s = std::sin(fit_.turn);
-    const double mx = (p[0] - fit_.shift[0]) / fit_.scale, mz = (p[2] - fit_.shift[2]) / fit_.scale;
-    double x = c * mx - s * mz, z = s * mx + c * mz;
-    for (int step = 0; step < 16 && !pins_.empty(); ++step) {
-        const auto q = plan(x, z);
-        const double ex = q[0] - p[0], ez = q[1] - p[2];
-        if (ex * ex + ez * ez < 1e-12)
-            break;
-        double j[2][2];
-        jacobian(x, z, j);
-        const double det = j[0][0] * j[1][1] - j[0][1] * j[1][0];
-        if (std::fabs(det) < 1e-9)
-            break;
-        x -= (j[1][1] * ex - j[0][1] * ez) / det;
-        z -= (-j[1][0] * ex + j[0][0] * ez) / det;
-    }
-    return {x, (p[1] - fit_.shift[1]) / fit_.scale, z};
 }
 
 std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p) const {
     for (const Placed& h : places_)
         if (same_point(p, h.map))
             return h.at;
-    auto out = unapply(p);
-    const auto hung = out;  // (at the room's height by the fit)
-    // apply()'s rule the other way: its height over the map's ground, over the room's ground at the room's place
+    auto out = p;
+    const auto hung = out;  // (at its own height)
+    // apply()'s rule the other way: its height over the map's ground, over the room's ground at the same place
     double map_ground = 0, room_ground = 0;
     if (!ground_below(map_grounds_, p[0], p[2], p[1], &map_ground))
         return out;
-    const double expected = (map_ground - fit_.shift[1]) / fit_.scale;
-    if (!ground_nearest(room_grounds_, out[0], out[2], expected, &room_ground))
+    if (!ground_nearest(room_grounds_, out[0], out[2], map_ground, &room_ground))
         return out;
-    constexpr double kReach = 4.0;
-    if (std::fabs(room_ground - expected) > kReach / fit_.scale)
+    if (std::fabs(room_ground - map_ground) > kReach)
         return out;
     ground_below(room_grounds_, out[0], out[2], room_ground, &room_ground);
-    out[1] = room_ground + (p[1] - map_ground) / fit_.scale;
+    out[1] = room_ground + (p[1] - map_ground);
     // (apply() may pick another of the map's grounds where two lie near: one step towards what it gives)
     const auto back = apply(out);
     out[1] += p[1] - back[1];
@@ -1124,7 +904,7 @@ std::array<double, 3> RoomMove::unapply_grounded(const std::array<double, 3>& p)
 }
 
 void transform_collision(RoomCollision* c, const RoomMove& m) {
-    if (c == nullptr || (m.identity() && !m.grounded()))
+    if (c == nullptr || !m.grounded())
         return;
     const auto fx = [](const std::array<double, 3>& p) {
         return std::array<std::int32_t, 3>{static_cast<std::int32_t>(std::lround(p[0] * 4096.0)),
@@ -1136,8 +916,6 @@ void transform_collision(RoomCollision* c, const RoomMove& m) {
     };
     for (int l = 0; l < 3; ++l) {
         for (RoomFace& face : c->faces[static_cast<std::size_t>(l)]) {
-            for (std::size_t k = 0; k < face.corners && k < face.v.size(); ++k)
-                face.v[k] = fx(m.apply_flat(units(face.v[k])));
             face.bounds = bounds_of(face);
             compute_planes(l, &face);
         }
@@ -1147,7 +925,6 @@ void transform_collision(RoomCollision* c, const RoomMove& m) {
         const auto at = units(marker.place);
         const bool arrival = marker.name.rfind("pent", 0) == 0;
         marker.place = fx(arrival ? m.apply_standing(at, kArrivalHeight) : m.apply(at));
-        marker.extra = m.apply_facing(marker.extra, at[0], at[2]);
     }
     set_markers(c, ms);
 }

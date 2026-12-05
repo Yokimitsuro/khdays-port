@@ -275,12 +275,12 @@ The same thing written in several of a mission's scripts (a step repeated for a 
 one point) is one box written everywhere it is; a spawner's second point moves with it, its offset kept. "Every
 mission" shows all of them, or one mission alone; each kind can be hidden.
 
-A room drawn as a KH2 map (its collision settings in the mods with a `fit`, docs/KH2_MAP_ROOMS.md) is shown on the map
-(its model with its HD pictures, made once from the HD pack's own `kh2map/<map>.map` and pages into the collections'
-`kh2/made-hd/<map>/`, taken in the frame most of the map's floors' corners lie on its points -- its units, KH2's or at
-0.01, and its axes' signs --; else its floors and walls) with each place where the port puts it: its fit,
-its pins, its height over the ground kept (`RoomMove`); "In Days's room" shows the room's own. "Days's room on the
-map" draws the room's floors and walls through the move over the map. A place moved on the map is stored as the room
+A room drawn as a KH2 map (its collision settings in the mods, docs/KH2_MAP_ROOMS.md) is shown on the map put in
+Days's room by its `map_frame`, as the port draws it (its model with its HD pictures, made once from the HD pack's own
+`kh2map/<map>.map` and pages into the collections' `kh2/made-hd/<map>/`, taken in the frame most of the map's floors'
+corners lie on its points -- its units, KH2's or at 0.01, and its axes' signs --; else its floors and walls) with each
+place where the port puts it: its place on the floor plan Days's, its height over the ground kept (`RoomMove`); "In
+Days's room" shows the room's own. "Days's room on the map" draws the room's floors and walls over the map. A place moved on the map is stored as the room
 point the port moves back to exactly there (`RoomMove::unapply_grounded`).
 
 Choosing: a click on a place's model or box (the bounds of what is drawn of it, the pointer's ray against them, nearest first; clicked again on the same spot, the next of those under it, as Blender does; nothing drawn there, the place whose point is nearest), Ctrl+click adds or removes one, Shift+drag a box. Moving: the gizmo's arrows along x, y and z, its
@@ -294,41 +294,31 @@ Saving writes into the chosen mod, each mission by itself (the mission editor's 
 the world's file (`files/mi/wd/wd_<code>`, the mod's own when it has one), each read back as the game reads it; the
 room is read again from what was written.
 
-The pins (docs/KH2_MAP_ROOMS.md, "Pins and heights"): shown as green markers, dragged on the map (where the pin lands)
-or in Days's room (the point it holds; Alt over a place), added at the view's centre, removed, found again ("Find
-pins": the search the docs describe, on a thread of its own, about a minute for Twilight Town's room 1), and written
-into the room's collision settings where they were read (a `.bak` of the old beside it). The panel says how far the
-room's walls lie from the map's with them and with the fit alone, and how much they bend the floor.
-
 ```
 khdays-studio --room-places tt 1 [<Mod>]         every place in the room (the mod's copies where it has them)
-khdays-studio --port <port folder> --room-pins tt 1 [find]
-                                                 the room's pins measured (its settings in that port's mods); find:
-                                                 a search printed, nothing written
 ```
 
 ### Map fit
 
 For a room drawn as a KH2 map, Room places' **Fit the map...** opens the Map fit: the map put in Days's room by the
-frame the port puts it there by while its KH2 scaled maps are off (docs/KH2_MAPS.md, "On and off"), Days's room
-under it. Its scale on each axis (or one for all), its turn (yaw, pitch, roll in degrees) and its position are
+frame the port puts it there by (docs/KH2_MAP_ROOMS.md), Days's room under it. Its scale on each axis (or one for all), its turn (yaw, pitch, roll in degrees) and its position are
 dragged or typed; everything of the map follows at once -- its model (from the HD pack, as Room places makes it),
 its pieces (BOB) where it places them, its effects' places (its PAX's elements, magenta), its collision -- over Days's
 room models, Days's collision (its walls red, its gates orange) and the missions' places (Days's own, in their
 colours). The view is 3D (the orbit camera), one of six straight views without perspective (top, bottom, front, back,
 left, right), or the plan: a flat top view of the map's floors shaded by height, its walls dark and Days's walls and
 gates over them, as fits have been checked by hand. The panel says how far the map's floor lies from Days's under
-the frame (median and 90th percentile over Days's grounds). **From the cutscene frame** starts from the room's
-cutscene frame undone; **Save the frame** writes `map_frame` into the room's collision settings where they were read
-(a `.bak` of the old beside it; the line replaced, else put after `cutscene_frame`). The game takes it when the world
+the frame (median and 90th percentile over Days's grounds). **Save the frame** writes `map_frame` into the room's
+collision settings where they were read (a `.bak` of the old beside it; the line replaced, else put after `map`), and
+Room places shows the room's places on the map so put. The game takes it when the world
 is loaded again (its archive is made as the port starts); copy the line into `tools/hd/kh2_models` too, or the HD
 tool puts the old settings back.
 
 A room whose map is only drawn over it (no KH2 collision: Twilight Town's rooms 14 and 15) is found by its models'
 settings instead (`mdl/<name>.kh2map.txt` under one of the room's model members, the first naming a `map` with a
 `room_frame` or `map_frame`). Its frame starts as `room_frame` undone, and **Save the frame** writes `map_frame` into
-those settings after `room_frame`; the port then draws the map by it in every mode. Such a room has no pins: its
-own collision and places stay as the game has them.
+those settings after `room_frame`; the port then draws the map by it. Its own collision and places stay as the game
+has them.
 
 ## Missions
 

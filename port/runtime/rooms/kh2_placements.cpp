@@ -1,4 +1,4 @@
-// The game's own places of a room drawn as a KINGDOM HEARTS II map, moved onto the map (kh2_placements.h,
+// The game's own places of a room drawn as a KINGDOM HEARTS II map, put on the map's ground (kh2_placements.h,
 // docs/KH2_MAP_ROOMS.md).
 #include "kh2_placements.h"
 #include "kh2_collision.h"
@@ -43,8 +43,7 @@ constexpr int kSlots = 8;  // gEntityMgr's model groups
 
 std::mutex lock;
 using Move = std::shared_ptr<const days::RoomMove>;
-std::map<std::string, std::map<int, Move>> fits;        // by world code, room index
-std::map<std::string, std::map<int, Move>> framed_fits; // ... the maps framed: each room's heights alone
+std::map<std::string, std::map<int, Move>> fits; // by world code, room index
 int world_held = -1;
 
 constexpr int kBattleOverlay = 22; // ov022: the players' actors
@@ -121,19 +120,15 @@ Move table_fit(int room, int world)
 {
     if (room < 0)
         return nullptr;
-    // (the maps scaled: the room's places moved onto the map; framed: each map put in its room, the places' heights
-    // alone put on its floor)
     if (world < 0 ? !khdays_kh2_maps_live() : !khdays_kh2_maps_wanted())
         return nullptr;
-    const bool scaled = world < 0 ? khdays_kh2_maps_scaled() != 0 : khdays_kh2_maps_scaled_wanted() != 0;
     if (world < 0)
         world = world_held;
     if (world < 0 || world >= static_cast<int>(std::size(kWorlds)))
         return nullptr;
     std::lock_guard<std::mutex> hold(lock);
-    const auto &table = scaled ? fits : framed_fits;
-    const auto w = table.find(kWorlds[world]);
-    if (w == table.end())
+    const auto w = fits.find(kWorlds[world]);
+    if (w == fits.end())
         return nullptr;
     const auto r = w->second.find(room);
     return r == w->second.end() ? nullptr : r->second;
@@ -150,20 +145,14 @@ void store(const std::array<double, 3> &p, int *xyz)
         xyz[k] = static_cast<int>(std::lround(p[k] * 4096.0));
 }
 
-// a point moved, its height over the ground kept; what its height gained beyond the fit's (for heights given alone)
+// a point put on the map's ground, its height over the ground kept; what its height gained (for heights given alone)
 double place(const days::RoomMove &m, int *xyz)
 {
     const auto at = units(xyz);
     const auto p = m.apply(at);
-    const double rise = p[1] - m.apply_flat(at)[1];
+    const double rise = p[1] - at[1];
     store(p, xyz);
     return rise;
-}
-
-int turned_degrees(const days::RoomMove &m, int degrees, double x, double z)
-{
-    // a heading of the game's (0 faces -z, -90 +x: func_02020400(deg << 16, 360)) turns with the room there
-    return static_cast<int>(std::lround(degrees + m.turn_at(x, z) * 180.0 / 3.14159265358979323846));
 }
 
 // --- the steps that put something at a point (Game_RunActionScript's operand slots: {s16 mode, s16 sel, s32 value},
@@ -290,21 +279,12 @@ bool same(const Slot &a, const Slot &b)
     return a.mode == b.mode && a.sel == b.sel && a.value == b.value;
 }
 
-// 2.8's lengths by its kind (operand 8: days::path_task_lengths)
-std::array<int, 3> task_lengths(const unsigned char *args, int slots)
-{
-    if (slots <= 8)
-        return {kNone, kNone, kNone};
-    const Slot kind = read_slot(args, 8);
-    return days::path_task_lengths(kind.mode == 1 ? kind.value : -1);
-}
-
 } // namespace
 
-void fit_room(const std::string &code, int room, std::shared_ptr<const days::RoomMove> move, bool framed)
+void fit_room(const std::string &code, int room, std::shared_ptr<const days::RoomMove> move)
 {
     std::lock_guard<std::mutex> hold(lock);
-    (framed ? framed_fits : fits)[code][room] = std::move(move);
+    fits[code][room] = std::move(move);
 }
 
 } // namespace khdays::kh2_placements
@@ -323,60 +303,21 @@ extern "C" void khdays_kh2_world_loaded(int world)
         return;
     std::string rooms;
     for (const auto &[room, move] : w->second)
-        rooms += (rooms.empty() ? "" : ", ") + std::to_string(room) + " (x " + std::to_string(move->fit().scale) +
-                 ", " + std::to_string(move->pins().size()) + " pins)";
-    khdays_log("kh2 placements: wd_%s held; its rooms %s moved onto their maps as the game reads their places",
+        rooms += (rooms.empty() ? "" : ", ") + std::to_string(room);
+    khdays_log("kh2 placements: wd_%s held; its rooms %s put on their maps' grounds as the game reads their places",
                kp::kWorlds[world], rooms.c_str());
 }
 
-extern "C" int khdays_kh2_room_fitted(int room)
-{
-    return kp::room_fit(room) != nullptr ? 1 : 0;
-}
-
-extern "C" void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing)
+extern "C" void khdays_kh2_room_place(int room, int *xyz)
 {
     const kp::Move m = kp::room_fit(room);
-    if (m == nullptr)
-        return;
-    // (a heading turns as the floor plan does where the point is: before it moves)
-    const double x = xyz != nullptr ? xyz[0] / 4096.0 : 0.0, z = xyz != nullptr ? xyz[2] / 4096.0 : 0.0;
-    if (degrees != nullptr)
-        *degrees = kp::turned_degrees(*m, *degrees, x, z);
-    if (facing != nullptr)
-        *facing = m->apply_facing(*facing, x, z);
-    if (xyz != nullptr)
+    if (m != nullptr && xyz != nullptr)
         kp::place(*m, xyz);
 }
 
-extern "C" int khdays_kh2_room_length(int room, int length)
-{
-    const kp::Move m = kp::room_fit(room);
-    return m != nullptr ? static_cast<int>(std::lround(length * m->fit().scale)) : length;
-}
-
-// A height of room `room`'s record: +0x10 (Ov002_GetSlotGround: Ov022_ActorUpdate holds a player 2.0 under it), +0xc
-// (Ov002_GetPeerRecordValue: the camera's ceiling) or +8 (Ov002_GetSlotFloor: a player dies under it), moved with the
-// room by its fit; the room's own in a cutscene. Room 10's 9.0s held the player and camera under tt36's floor.
-extern "C" int khdays_kh2_room_height(int room, int height)
-{
-    const kp::Move m = khdays_kh2_cutscene() != 0 ? nullptr : kp::room_fit(room);
-    if (m == nullptr)
-        return height;
-    return static_cast<int>(std::lround((m->fit().scale * height / 4096.0 + m->fit().shift[1]) * 4096.0));
-}
-
-extern "C" void khdays_kh2_room_unplace(int room, int *xyz)
-{
-    const kp::Move m = kp::room_fit(room);
-    if (xyz == nullptr || m == nullptr)
-        return;
-    kp::store(m->unapply(kp::units(xyz)), xyz);
-}
-
 // A gate part's descriptor (the world's entry 1, Ov002_BuildModelSlot: +0 kind, +1 entry, +2 its turn in 65536ths,
-// +4 its place, +0x10 its scale on each axis, fx32; 0x1c bytes) for the room in `slot`, into `out`: moved onto the
-// room's map by its fit, turned with it and scaled by it (the thorn barring a room, a fight's light wall, a shutter)
+// +4 its place, +0x10 its scale on each axis, fx32; 0x1c bytes) for the room in `slot`, into `out`: its place put on
+// the room's map's ground (the thorn barring a room, a fight's light wall, a shutter)
 extern "C" void khdays_kh2_gate_part(int slot, const void *desc, void *out)
 {
     std::memcpy(out, desc, 0x1c);
@@ -384,20 +325,10 @@ extern "C" void khdays_kh2_gate_part(int slot, const void *desc, void *out)
     if (m == nullptr)
         return;
     auto *bytes = static_cast<unsigned char *>(out);
-    std::int32_t xyz[3], scale[3];
-    std::uint16_t turn = 0;
-    std::memcpy(&turn, bytes + 2, 2);
+    std::int32_t xyz[3];
     std::memcpy(xyz, bytes + 4, sizeof(xyz));
-    std::memcpy(scale, bytes + 0x10, sizeof(scale));
-    const double x = xyz[0] / 4096.0, z = xyz[2] / 4096.0;
-    turn = static_cast<std::uint16_t>(m->apply_facing(turn, x, z));
-    const double grown = m->scale_at(x, z);
-    for (std::int32_t &s : scale)
-        s = static_cast<std::int32_t>(std::lround(s * grown));
     kp::place(*m, xyz);
-    std::memcpy(bytes + 2, &turn, 2);
     std::memcpy(bytes + 4, xyz, sizeof(xyz));
-    std::memcpy(bytes + 0x10, scale, sizeof(scale));
 }
 
 extern "C" int khdays_kh2_slot_room(int slot)
@@ -407,11 +338,6 @@ extern "C" int khdays_kh2_slot_room(int slot)
             return r;
     }
     return -1;
-}
-
-extern "C" int khdays_kh2_local_room(void)
-{
-    return khdays_kh2_slot_room(kp::local_slot());
 }
 
 extern "C" void khdays_kh2_script_step(void *machine, void *step)
@@ -508,74 +434,45 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
         kp::write_slot(args, k, now);
     };
     const khdays::assets::days::RoomMove &fit = *move;
+    // (a point given as an offset from another, or reckoned: its place the room's, as the map stands in the room)
     const bool given = layout->given < 0 || (in_step(layout->given) && kp::read_slot(args, layout->given).mode == 0);
-    // the step's first point as the room had it (where its heading turns and its lengths grow) and what its height
-    // gained over the ground beyond the fit's (its heights given alone gain it too)
+    // what the step's first point's height gained over the ground (its heights given alone gain it too)
     bool first = true;
-    double at_x = 0, at_y = 0, at_z = 0, rise = 0;
-    const auto triple = [&](int p, bool whole) {
+    double rise = 0;
+    const auto triple = [&](int p) {
         if (p < 0 || !in_step(p + 2))
             return;
         const kp::Slot x = kp::read_slot(args, p), y = kp::read_slot(args, p + 1), z = kp::read_slot(args, p + 2);
         if (!kp::literal(x) || !kp::literal(y) || !kp::literal(z))
             return;
         int xyz[3] = {kp::fx(x), kp::fx(y), kp::fx(z)};
-        if (whole) {
-            const double was_x = xyz[0] / 4096.0, was_y = xyz[1] / 4096.0, was_z = xyz[2] / 4096.0;
-            const double gained = kp::place(fit, xyz);
-            if (first) {
-                at_x = was_x;
-                at_y = was_y;
-                at_z = was_z;
-                rise = gained;
-                first = false;
-            }
-        } else { // an offset: its length the room's, its way turned
-            khdays::assets::days::Similarity turn_only = fit.fit();
-            turn_only.shift = {};
-            kp::store(turn_only.apply(kp::units(xyz)), xyz);
+        const double gained = kp::place(fit, xyz);
+        if (first) {
+            rise = gained;
+            first = false;
         }
         keep(p, {0x10, x.sel, xyz[0]});
         keep(p + 1, {0x10, y.sel, xyz[1]});
         keep(p + 2, {0x10, z.sel, xyz[2]});
     };
-    for (const int p : layout->points)
-        triple(p, given);
-    for (const int p : layout->offsets)
-        triple(p, false);
+    if (given)
+        for (const int p : layout->points)
+            triple(p);
     if (layout->list >= 0 && in_step(layout->list)) {
         const kp::Slot n = kp::read_slot(args, layout->list);
         for (int i = 0; n.mode == 1 && i < n.value && i < 128; ++i)
-            triple(layout->list + 1 + 3 * i, true);
-    }
-    if (given && in_step(layout->degrees)) {
-        const kp::Slot d = kp::read_slot(args, layout->degrees);
-        if (d.mode == 1)
-            keep(layout->degrees, {1, d.sel, kp::turned_degrees(fit, d.value, at_x, at_z)});
-    }
-    std::array<int, 3> lengths = layout->lengths;
-    if (layout->group == 2 && layout->command == 8)
-        lengths = kp::task_lengths(args, slots);
-    const double grown = first ? fit.fit().scale : fit.length_scale({at_x, at_y, at_z});
-    for (const int l : lengths) {
-        if (!in_step(l))
-            continue;
-        const kp::Slot s = kp::read_slot(args, l);
-        if (kp::literal(s) && s.value != 0)
-            keep(l, {0x10, s.sel, static_cast<std::int32_t>(std::lround(kp::fx(s) * grown))});
+            triple(layout->list + 1 + 3 * i);
     }
     for (const int h : layout->heights) {
         if (!in_step(h))
             continue;
         const kp::Slot s = kp::read_slot(args, h);
         if (kp::literal(s))
-            keep(h, {0x10, s.sel,
-                     static_cast<std::int32_t>(
-                         std::lround((kp::fx(s) / 4096.0 * fit.fit().scale + fit.fit().shift[1] + rise) * 4096.0))});
+            keep(h, {0x10, s.sel, static_cast<std::int32_t>(std::lround((kp::fx(s) / 4096.0 + rise) * 4096.0))});
     }
     static int told;
     if (!record.after.empty() && told++ < 64)
-        khdays_log("kh2 placements: step %u.%u moved onto its room's map (%zu operands)", cmd[0], cmd[1],
+        khdays_log("kh2 placements: step %u.%u put on its room's map's ground (%zu operands)", cmd[0], cmd[1],
                    record.after.size());
 }
 

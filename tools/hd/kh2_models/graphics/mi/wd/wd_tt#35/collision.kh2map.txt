@@ -2,11 +2,10 @@
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (3: the map and its shutter; 20 left out).
 map kh2map/tt36.map
 groups 3
-# fit: Days's drawn room is tt36 at its own size, unturned, 12.657 further east, 8.6 lower and 9.105 further south: 108 of
+# Days's drawn room is tt36 at its own size, unturned, 12.657 further east, 8.6 lower and 9.105 further south: 108 of
 # its 117 upright corners stand on tt36's, a median 0.011 apart, its floors within 0.02 (docs/KH2_MAPS.md, room 10).
-fit 1 0 -12.657 8.6 -9.105
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
-# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 12.6570 -8.6000 9.1050
 # tt36's shutter moved from its north arch to the south-east one, its faces as the map's settings draw it
 # (graphics/mi/wd/wd_tt#34/mdl/tt_36.kh2map.txt): the way to tt10, which Days never opens, shut.

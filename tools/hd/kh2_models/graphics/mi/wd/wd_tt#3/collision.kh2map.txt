@@ -4,9 +4,8 @@
 # game's collision); they would stand in front of it.
 map kh2map/tt02.map
 groups 19
-# fit: Days's drawn room is tt02 at its own size and place: its upright corners stand on tt02's, a median 0.018 apart, its
+# Days's drawn room is tt02 at its own size and place: its upright corners stand on tt02's, a median 0.018 apart, its
 # floor the same (docs/KH2_MAPS.md, room 0).
-fit 1 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
-# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000

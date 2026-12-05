@@ -10,7 +10,6 @@ groups 1
 # its corners to -14.69). Each named the gate, so Days's gate faces are not kept.
 name gate07 -2.05 4.75 2.05 5.45
 name gate08 -14.75 2.75 -13.95 7.05
-fit 1 0 0 -0.05 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off: its own, 0.05 up (its scale on x, y
-# and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room: its own, 0.05 up (its scale on x, y and z, its turn about y, x and z
+# (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0500 0.0000

@@ -18,7 +18,6 @@
 #include "core/models/model_files.h"
 #include "core/rooms/added_rooms.h"
 #include "core/rooms/collection_source.h"
-#include "core/rooms/kh2_room_move.h"
 #include "core/rooms/kh2_source.h"
 #include "core/rooms/room_places.h"
 #include "core/rooms/room_change.h"
@@ -565,65 +564,36 @@ int kh2_room(const fs::path& root, const std::vector<std::string>& args) {
 }
 
 // --room-places <world> <room> [<mod>]: every place the missions put in the room (the mod's copies where it has
-// them), by mission, with where it is written; --room-pins <world> <room> [find]: the room's pins (its KH2 settings
-// in the mods) measured, and when asked a search for them printed (nothing written).
+// them), by mission, with where it is written.
 int room_places_cli(const fs::path& root, const std::vector<std::string>& args) {
     const fs::path nitrofs = nitrofs_of(root);
-    const fs::path mod_dir =
-        args.size() > 3 && args[0] == "--room-places" ? root / "mods" / path_u8(args[3]) : fs::path();
+    const fs::path mod_dir = args.size() > 3 ? root / "mods" / path_u8(args[3]) : fs::path();
     RoomPlaces p;
     std::string why;
     if (nitrofs.empty() || !collect_room_places(nitrofs, mod_dir, args[1], std::atoi(args[2].c_str()), &p, &why)) {
         std::fprintf(stderr, "khdays-studio: %s\n", why.empty() ? "no extracted game files" : why.c_str());
         return 1;
     }
-    if (args[0] == "--room-places") {
-        std::map<std::string, int> kinds;
-        for (const RoomPlace& place : p.places) {
-            ++kinds[place.what];
-            std::string extra;
-            for (const PlaceFigure& f : place.figures)
-                extra += " [" + f.model + (f.count > 1 ? " x" + std::to_string(f.count) : "") + "]";
-            for (const PlaceLength& l : place.lengths) {
-                char b[64];
-                std::snprintf(b, sizeof(b), " %s=%g", l.name.c_str(), l.value);
-                extra += b;
-            }
-            std::printf("%-12s %8.3f %7.3f %8.3f %5.0f%s  %s%s\n", place.what.c_str(), place.at[0], place.at[1],
-                        place.at[2], place.heading, place.room_guessed ? " ?" : "  ", place.label.c_str(),
-                        extra.c_str());
+    std::map<std::string, int> kinds;
+    for (const RoomPlace& place : p.places) {
+        ++kinds[place.what];
+        std::string extra;
+        for (const PlaceFigure& f : place.figures)
+            extra += " [" + f.model + (f.count > 1 ? " x" + std::to_string(f.count) : "") + "]";
+        for (const PlaceLength& l : place.lengths) {
+            char b[64];
+            std::snprintf(b, sizeof(b), " %s=%g", l.name.c_str(), l.value);
+            extra += b;
         }
-        std::printf("%zu places in %zu missions:", p.places.size(), p.missions.size());
-        for (const auto& [what, n] : kinds)
-            std::printf(" %s %d,", what.c_str(), n);
-        std::printf("\n");
-        for (const std::string& note : p.notes)
-            std::printf("note: %s\n", note.c_str());
-        return 0;
+        std::printf("%-12s %8.3f %7.3f %8.3f %5.0f%s  %s%s\n", place.what.c_str(), place.at[0], place.at[1],
+                    place.at[2], place.heading, place.room_guessed ? " ?" : "  ", place.label.c_str(), extra.c_str());
     }
-    const std::vector<Mod> mods = list_mods(root / "mods");
-    Kh2RoomSettings s;
-    Kh2MapGeometry map;
-    if (!find_kh2_room_settings(mods, args[1], p.collision_member, &s, &why) || !s.has_fit ||
-        !load_kh2_map_geometry(mods, s.map, s.groups, &map, &why)) {
-        std::fprintf(stderr, "khdays-studio: %s\n",
-                     why.empty() ? "the room has no KH2 settings with a fit" : why.c_str());
-        return 1;
-    }
-    drop_kh2_faces(&map, s.drops);
-    const PinFound now = measure_pins(p.collision, map, s.fit, s.pins);
-    std::printf("%s: %zu pins; walls' median %.3f (the fit alone %.3f), %.0f%% within 0.25, bend %.2f\n",
-                u8(s.file).c_str(), s.pins.size(), now.after_median, now.before_median, now.within_quarter * 100,
-                now.worst_stretch);
-    if (args.size() > 3 && args[3] == "find") {
-        const PinFound found = find_pins(p.collision, map, s.fit, {});
-        for (const std::string& line : found.log)
-            std::printf("%s\n", line.c_str());
-        for (const Pin& pin : found.pins)
-            std::printf("pin %.2f %.2f %.3f %.3f\n", pin.x, pin.z, pin.map_x, pin.map_z);
-        std::printf("found: %zu pins; walls' median %.3f, %.0f%% within 0.25, bend %.2f\n", found.pins.size(),
-                    found.after_median, found.within_quarter * 100, found.worst_stretch);
-    }
+    std::printf("%zu places in %zu missions:", p.places.size(), p.missions.size());
+    for (const auto& [what, n] : kinds)
+        std::printf(" %s %d,", what.c_str(), n);
+    std::printf("\n");
+    for (const std::string& note : p.notes)
+        std::printf("note: %s\n", note.c_str());
     return 0;
 }
 
@@ -1918,7 +1888,7 @@ int run_command_line(const fs::path& root, const std::vector<std::string>& args)
         return kh2_room(root, args);
     if ((args.size() == 1 || args.size() == 2) && args[0] == "--kh2-maps")
         return kh2_maps(root, args);
-    if ((args.size() == 3 || args.size() == 4) && (args[0] == "--room-places" || args[0] == "--room-pins"))
+    if ((args.size() == 3 || args.size() == 4) && args[0] == "--room-places")
         return room_places_cli(root, args);
     if (args.size() == 1 && args[0] == "--check-missions")
         return check_missions(root);

@@ -7,7 +7,6 @@ wall 3 col_wall
 # Days's drawn room is tt03 at 1.2 times its size in every direction, unturned, 5 west and 15 north: its wall corners,
 # roofs, floors (0 and 1.80) and stairs stand on it within about 0.05. Days's own collision walls stand 0.2 to 0.5
 # inside them and are no measure of the room.
-fit 0.833333 0 4.166667 0 12.5
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off and in cutscenes (the fit's exact
-# inverse: its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 -5.0000 0.0000 -15.0000

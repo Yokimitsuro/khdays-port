@@ -10,7 +10,6 @@ groups b
 # Its gates (z +-26.55) stay Days's: eh07's corridors there are as wide (x +-2.62).
 wall 6 col_wall09
 wall 5 col_wall10
-fit 1 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off: its own (its scale on x, y and z,
-# its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room: its own (its scale on x, y and z, its turn about y, x and z (degrees), and
+# where it stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000

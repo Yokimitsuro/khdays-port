@@ -122,8 +122,7 @@ struct GameFile {
     // padded to one size; which one is served is chosen as the game starts reading it (at 0: the game loads a world's
     // archive whole into its buffer, assumed so for any read from its start)
     std::vector<u8> without_kh2_maps;
-    std::vector<u8> framed; // ... and with each map put in its room by its frame, its places as they are (one layout)
-    int serving_kh2_maps = -1; // 0 without, 1 scaled (`bytes`), 2 framed
+    int serving_kh2_maps = -1; // 0 without, 1 with (`bytes`)
     // a cutscene's stage's member (its bytes' range): read with the game's own collision while the cutscene runs (its
     // places are the room's own, the map drawn in the room's frame, rooms/kh2_map.cpp); 0, 0 none
     u32 stage_from = 0, stage_to = 0;
@@ -263,9 +262,7 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
         GameFile &g = files[r.index];
         if (!g.without_kh2_maps.empty()) {
             if (at == 0 || g.serving_kh2_maps < 0) {
-                g.serving_kh2_maps = !khdays_kh2_maps_wanted()                             ? 0
-                                     : khdays_kh2_maps_scaled_wanted() || g.framed.empty() ? 1
-                                                                                           : 2;
+                g.serving_kh2_maps = khdays_kh2_maps_wanted() != 0;
                 khdays_kh2_maps_served(g.serving_kh2_maps);
             }
             // a cutscene's stage (Ov023_CmdLoadActor -> Archive_LoadFile reads its member at its own place): the member
@@ -289,9 +286,7 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
                 }
             }
             const bool kh2 = g.serving_kh2_maps != 0;
-            const std::vector<u8> &served = g.serving_kh2_maps == 2   ? g.framed
-                                            : g.serving_kh2_maps == 1 ? g.bytes
-                                                                      : g.without_kh2_maps;
+            const std::vector<u8> &served = kh2 ? g.bytes : g.without_kh2_maps;
             std::memcpy(out, served.data() + at, size);
             if (kh2 && g.stage_to > g.stage_from) {
                 const u32 from = std::max(at, g.stage_from), to = std::min(at + size, g.stage_to);
@@ -459,11 +454,11 @@ extern "C" int khdays_rom_init(void)
             const u32 bytes = static_cast<u32>(worded.size());
             files[id] = {*path, bytes, std::move(worded)};
         } else if (khdays_rooms_serves(game_path) && added_rooms(game_path, *path, worded)) {
-            // the mods' rooms put after the world's own, their maps scaled; a world's again with the maps framed and
-            // without them when they change it (rooms/kh2_maps_switch.h), the three padded to one size for the FAT
-            std::vector<u8> without, framed;
-            if (game_path.rfind("mi/wd/wd_", 0) == 0 && added_rooms(game_path, *path, framed, 2) &&
-                added_rooms(game_path, *path, without, 0) && without != worded) {
+            // the mods' rooms put after the world's own, with KH2's maps; a world's again without them when they change
+            // it (rooms/kh2_maps_switch.h), the two padded to one size for the FAT
+            std::vector<u8> without;
+            if (game_path.rfind("mi/wd/wd_", 0) == 0 && added_rooms(game_path, *path, without, 0) &&
+                without != worded) {
                 // one layout (added.cpp): every member at the same place in all, as the models are named by it
                 const auto place = [](const std::vector<u8> &b, u32 e) {
                     return b.size() >= 0x12 + 2 * e ? b[0x10 + 2 * e] | (b[0x11 + 2 * e] << 8) : -1;
@@ -471,28 +466,25 @@ extern "C" int khdays_rom_init(void)
                 const u32 members = worded.size() >= 4 ? ((worded[2] | (worded[3] << 8)) & 0x1ffu) : 0u;
                 u32 differs = members;
                 for (u32 e = 0; e < members && differs == members; ++e)
-                    if (place(worded, e) != place(without, e) || place(worded, e) != place(framed, e))
+                    if (place(worded, e) != place(without, e))
                         differs = e;
                 if (differs == members)
-                    khdays_log("rom: %s with KH2's maps' collisions scaled, framed and without: one layout (%u "
+                    khdays_log("rom: %s with KH2's maps' collisions and without: one layout (%u "
                                "members)",
                                game_path.c_str(), members);
                 else
-                    khdays_log("rom: %s with KH2's maps' collisions scaled, framed and without: member %u stands "
+                    khdays_log("rom: %s with KH2's maps' collisions and without: member %u stands "
                                "elsewhere (its models are named by their place: a cutscene's stage may be drawn as the "
                                "game's)",
                                game_path.c_str(), differs);
-                const std::size_t longest = std::max({worded.size(), without.size(), framed.size()});
+                const std::size_t longest = std::max(worded.size(), without.size());
                 worded.resize(longest, 0);
                 without.resize(longest, 0);
-                framed.resize(longest, 0);
             } else {
                 without.clear();
-                framed.clear();
             }
             const u32 bytes = static_cast<u32>(worded.size());
             files[id] = {*path, bytes, std::move(worded), std::move(without)};
-            files[id].framed = std::move(framed);
             if (game_path.rfind("mi/wd/wd_", 0) == 0)
                 khdays_origin_want(); // their models named from the start, drawn as the mods' (models.cpp)
         } else {

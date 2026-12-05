@@ -7,7 +7,7 @@
 # x 3 units).
 # Each map's group linked to it (another map's group of the number is its own: tt02's 3 holds its effects): tt08's
 # shutter for rooms 6 and 7 (gate 0's part), tt03's (76 triangles) for room 1 (gate 25's, wd_tt#4/mdl/tt_03.kh2map.txt),
-# tt07's (76 triangles, at Days's exit 14 by the room's fit) for room 5 (gate 14's).
+# tt07's (76 triangles, at Days's exit 14 by the room's map_frame) for room 5 (gate 14's).
 map kh2map/tt08.map
 group 3 unscrolled
 map kh2map/tt03.map

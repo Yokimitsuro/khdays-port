@@ -5,9 +5,8 @@
 map kh2map/bb04.map
 # Group 4's faces are the great chandelier's, whichever of its two models is drawn (the map's settings: group 5's).
 groups 37
-fit 1 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit's inverse, its heights kept:
-# its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # The gallery (its floor, railing, front, underside and end posts) stops only attacks in bb04 and is of kind WALL
 # (0x82: no one goes up there in KINGDOM HEARTS II); in Days exit 25 comes out on it, so it stops everyone, its tops

@@ -417,8 +417,6 @@ static void build_enhancements(Builder *b, KhdaysProfile *w)
                khdays_text(TXT_HUD_CORRIDORS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_KH2_MAPS, TXT_HUD_KH2_MAPS, &e->hud[KHDAYS_OPT_KH2_MAPS], 1,
                khdays_text(TXT_HUD_KH2_MAPS_NOTE));
-    add_switch(b, KHDAYS_SET_HUD_KH2_SCALED_MAPS, TXT_HUD_KH2_SCALED_MAPS, &e->hud[KHDAYS_OPT_KH2_SCALED_MAPS], 1,
-               khdays_text(TXT_HUD_KH2_SCALED_MAPS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_REACTION_COMMANDS, TXT_HUD_REACTION_COMMANDS, &e->hud[KHDAYS_OPT_REACTION_COMMANDS], 1,
                khdays_text(TXT_HUD_REACTION_COMMANDS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_PAUSE_TARGET, TXT_HUD_PAUSE_TARGET, &e->hud[KHDAYS_OPT_PAUSE_TARGET], 1,

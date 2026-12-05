@@ -1,9 +1,9 @@
 // Room places (docs/STUDIO.md, "Room places"): everything the game's missions put in one room -- starts, spawners,
 // chests, emblems, examine points, triggers, field pieces -- and the room's own gate parts (thorns, light walls,
 // shutters) and arrival points, each a named box where it spawns, over Days's room or, for a room drawn as a KH2 map,
-// over the map where the port puts it (its fit and pins). Chosen by a click, Ctrl+click or a box, moved and turned
-// with the gizmo, spread or drawn together, and written back into each mission's own files. The room's pins are
-// shown, dragged, found and written into its collision settings.
+// over the map put in the room by its frame, at the heights the port puts them at on its ground. Chosen by a click,
+// Ctrl+click or a box, moved and turned with the gizmo, spread or drawn together, and written back into each
+// mission's own files.
 #include "../app.h"
 #include "../game_meshes.h"
 #include "../preview3d.h"
@@ -57,7 +57,7 @@ struct RoomModel {
     std::vector<Mat> palette;
 };
 
-enum class Drag { none, axis_x, axis_y, axis_z, plane, ring, box, pin, length };
+enum class Drag { none, axis_x, axis_y, axis_z, plane, ring, box, length };
 
 struct Loaded {
     RoomPlaces places;
@@ -80,32 +80,26 @@ struct View {
     bool has_kh2 = false;
     std::string kh2_note;
     Kh2RoomSettings settings;
-    Kh2MapGeometry map;
-    std::vector<Pin> pins;
-    bool pins_changed = false;
+    Kh2MapGeometry map;     // in its own units (the Map fit frames it itself)
+    Kh2MapGeometry framed;  // in the room, by its saved frame (what the places are shown over)
+    days::MapFrame frame;
     RoomMove move;
     GroundTriangles room_grounds, map_grounds;
     bool has_kh2_model = false;
     assets::ImportedModel kh2_model;
-    PinFound measured;
-    std::future<PinFound> finding;
-    std::atomic<bool> cancel{false};
-    std::vector<std::string> pin_log;
     // what is shown
     bool on_kh2 = true;  // the KH2 map's frame (else Days's room)
-    bool show_room = true, show_floor = false, show_walls = false, show_labels = true, show_pins = true;
+    bool show_room = true, show_floor = false, show_walls = false, show_labels = true;
     int mission = -1;  // -1 every mission
     std::map<std::string, bool> kinds;
     // chosen
     std::set<std::size_t> chosen;
-    int pin = -1;
     // the drag under way: from where each chosen was shown
     Drag drag = Drag::none;
     ImVec2 drag_mouse{};
     P3 drag_floor{};
     std::vector<P3> drag_from;
     std::vector<double> drag_heading;
-    Pin drag_pin{};
     float spread = 1.0f;
     bool spread_heights = false;
     bool keep_floor = true;
@@ -137,8 +131,8 @@ struct View {
     std::string handle_length;
     bool handle_diameter = false;
     P3 handle_centre{};
-    // the Map fit (draw_map_fit): the KH2 map put in Days's room by a frame of its own, as the port puts it while
-    // its KH2 scaled maps are off (port/runtime/rooms/kh2_collision.cpp frame_of)
+    // the Map fit (draw_map_fit): the KH2 map put in Days's room by a frame of its own, as the port puts it
+    // (port/runtime/rooms/kh2_collision.cpp)
     bool fit_open = false;
     std::vector<int> object_members;  // the room's models' world members (a drawn-only map's settings are under one)
     days::MapFrame fit, fit_saved;
@@ -214,7 +208,7 @@ View::Model* model_for(App& app, const std::string& files) {
     return m.ok ? &m : nullptr;
 }
 
-// --- frames: what is shown is the room's own, or where the port puts it on the KH2 map ---
+// --- frames: what is shown is the room's own, or where the port puts it on the KH2 map's ground ---
 
 bool kh2_frame() {
     return v.on_kh2 && v.has_kh2;
@@ -223,25 +217,21 @@ bool kh2_frame() {
 P3 shown(const RoomPlace& p) {
     if (!kh2_frame())
         return p.at;
-    // an arrival point stands on the floor as the port moves it
+    // an arrival point stands on the floor as the port puts it
     return p.what == "arrival" ? v.move.apply_standing(p.at, khdays::assets::days::kArrivalHeight) : v.move.apply(p.at);
 }
 
 double shown_heading(const RoomPlace& p) {
-    return p.heading + (kh2_frame() ? v.move.turn_at(p.at[0], p.at[2]) * 180.0 / kPi : 0.0);
+    return p.heading;
 }
 
-double shown_scale(const RoomPlace& p) {
-    return kh2_frame() ? v.move.length_scale(p.at) : 1.0;
-}
-
-// A point shown taken back to the room's own (on the map: what the port moves back onto it)
+// A point shown taken back to the room's own (on the map: what the port puts back on it)
 P3 from_shown(const P3& d) {
     return kh2_frame() ? v.move.unapply_grounded(d) : d;
 }
 
-double heading_from_shown(const P3& room_at, double shown_degrees) {
-    double h = shown_degrees - (kh2_frame() ? v.move.turn_at(room_at[0], room_at[2]) * 180.0 / kPi : 0.0);
+double heading_from_shown(double shown_degrees) {
+    double h = shown_degrees;
     while (h > 180)
         h -= 360;
     while (h <= -180)
@@ -256,9 +246,11 @@ const GroundTriangles& shown_grounds() {
 void rebuild_move() {
     if (!v.has_kh2)
         return;
-    v.move = kh2_room_move(v.settings, v.pins, v.places.collision, v.map);
+    v.frame = kh2_room_frame(v.settings);
+    v.framed = framed_kh2_map(v.map, v.frame);
+    v.move = kh2_room_move(v.settings, v.places.collision, v.framed);
     v.map_grounds.clear();
-    for (const auto& t : v.map.grounds) {
+    for (const auto& t : v.framed.grounds) {
         std::array<std::array<double, 3>, 3> d{};
         for (std::size_t c = 0; c < 3; ++c)
             for (std::size_t k = 0; k < 3; ++k)
@@ -270,27 +262,14 @@ void rebuild_move() {
 // --- reading ---
 
 void frame_the_room() {
+    // (the room's floor: the map is larger than the room, its part the room stands on)
     double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
-    for (const auto& t : shown_grounds())
+    for (const auto& t : v.room_grounds)
         for (const auto& c : t)
             for (std::size_t k = 0; k < 3; ++k) {
                 lo[k] = std::min(lo[k], c[k]);
                 hi[k] = std::max(hi[k], c[k]);
             }
-    if (kh2_frame()) {  // the map is larger than the room: its part the room lands on
-        for (std::size_t k = 0; k < 3; ++k) {
-            lo[k] = 1e30;
-            hi[k] = -1e30;
-        }
-        for (const auto& t : v.room_grounds)
-            for (const auto& c : t) {
-                const P3 m = v.move.apply_flat(c);
-                for (std::size_t k = 0; k < 3; ++k) {
-                    lo[k] = std::min(lo[k], m[k]);
-                    hi[k] = std::max(hi[k], m[k]);
-                }
-            }
-    }
     if (lo[0] <= hi[0]) {
         v.target = {static_cast<float>((lo[0] + hi[0]) * 0.5), static_cast<float>(lo[1]),
                     static_cast<float>((lo[2] + hi[2]) * 0.5)};
@@ -392,7 +371,7 @@ void adopt_kh2_model() {
 // The room's KH2 settings: its collision's, else (a map only drawn over the room) one of its models'
 bool find_room_kh2_settings(App& app, Kh2RoomSettings* out, std::string* why) {
     if (find_kh2_room_settings(app.mods, v.world, v.places.collision_member, out, why))
-        return out->has_fit;
+        return !out->map.empty();
     return why->empty() && find_kh2_drawn_settings(app.mods, v.world, v.object_members, out, why);
 }
 
@@ -400,9 +379,6 @@ void load_kh2(App& app) {
     v.has_kh2 = false;
     v.has_kh2_model = false;
     v.kh2_note.clear();
-    v.pins.clear();
-    v.pins_changed = false;
-    v.pin = -1;
     std::string why;
     if (!find_room_kh2_settings(app, &v.settings, &why)) {
         v.kh2_note = why.empty() ? tr(app.language, S::rp_no_kh2) : why;
@@ -417,10 +393,8 @@ void load_kh2(App& app) {
     v.fit = v.fit_saved = kh2_room_frame(v.settings);
     v.fit_has_measure = false;
     v.fit_message.clear();
-    v.pins = v.settings.pins;
     v.room_grounds = room_ground_triangles(v.places.collision);
     rebuild_move();
-    v.measured = measure_pins(v.places.collision, v.map, v.settings.fit, v.pins);
     // the map's model with its HD pictures, made once from the HD pack's own files (kh2map/<map>.map and its pages)
     const std::string stem = fs::path(path_u8(v.settings.map)).stem().string();
     v.kh2_model_file = kh2_folder(app.settings) / "made-hd" / path_u8(stem) / path_u8(stem + ".gltf");
@@ -528,18 +502,16 @@ std::array<double, 2> facing_way(double degrees) {
 // A box's eight corners: its point at its base (a trigger's, a task's, an examine point's at its middle)
 std::array<F3, 8> box_corners(const RoomPlace& p) {
     const P3 c = shown(p);
-    const double s = shown_scale(p);
     const auto f = facing_way(shown_heading(p));
     const std::array<double, 2> r{-f[1], f[0]};
     const bool middle = p.what == "trigger" || p.what == "task" || p.what == "examine";
-    const double y0 = middle ? c[1] - p.half[1] * s : c[1],
-                 y1 = middle ? c[1] + p.half[1] * s : c[1] + 2 * p.half[1] * s;
+    const double y0 = middle ? c[1] - p.half[1] : c[1], y1 = middle ? c[1] + p.half[1] : c[1] + 2 * p.half[1];
     std::array<F3, 8> out{};
     int i = 0;
     for (const double y : {y0, y1})
         for (const double a : {-1.0, 1.0})
             for (const double b : {-1.0, 1.0}) {
-                const double x = a * p.half[0] * s, z = b * p.half[2] * s;
+                const double x = a * p.half[0], z = b * p.half[2];
                 out[static_cast<std::size_t>(i++)] = {static_cast<float>(c[0] + r[0] * x + f[0] * z),
                                                       static_cast<float>(y),
                                                       static_cast<float>(c[2] + r[1] * x + f[1] * z)};
@@ -767,12 +739,24 @@ void draw_scene(App& app, Preview& pv) {
                     image = {t->rgba.data(), t->width, t->height};
                 const float tw = t != nullptr ? static_cast<float>(t->width) : 1.0f;
                 const float th = t != nullptr ? static_cast<float>(t->height) : 1.0f;
+                // in the room by its frame, as the map's floors are (v.framed)
+                const auto m = v.frame.matrix();
                 auto vertex = [&](const assets::NeutralVertex& x) {
                     PreviewVertex o;
+                    P3 p{}, n{};
                     for (std::size_t k = 0; k < 3; ++k) {
-                        o.position[k] = x.position[k] * v.kh2_unit * v.kh2_axes[k];
-                        o.normal[k] = x.normal[k] * v.kh2_axes[k];
+                        p[k] = x.position[k] * v.kh2_unit * v.kh2_axes[k];
+                        n[k] = x.normal[k] * v.kh2_axes[k];
                     }
+                    const P3 q = v.frame.apply(p);
+                    double l = 0;
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        o.position[k] = static_cast<float>(q[k]);
+                        o.normal[k] = static_cast<float>(m[4 * k] * n[0] + m[4 * k + 1] * n[1] + m[4 * k + 2] * n[2]);
+                        l += static_cast<double>(o.normal[k]) * o.normal[k];
+                    }
+                    for (std::size_t k = 0; k < 3 && l > 0; ++k)
+                        o.normal[k] /= static_cast<float>(std::sqrt(l));
                     o.uv = {x.texcoord[0] / tw, x.texcoord[1] / th};
                     o.colour = {x.color[0] / 255.0f, x.color[1] / 255.0f, x.color[2] / 255.0f, x.color[3] / 255.0f};
                     return o;
@@ -786,17 +770,16 @@ void draw_scene(App& app, Preview& pv) {
             }
         }
         if (v.show_floor || !v.has_kh2_model || !v.show_room) {
-            draw_triangles(pv, v.map.grounds, {0.72f, 0.72f, 0.7f}, 1.0f);
-            draw_triangles(pv, v.map.walls, {0.5f, 0.52f, 0.58f}, 0.55f);
+            draw_triangles(pv, v.framed.grounds, {0.72f, 0.72f, 0.7f}, 1.0f);
+            draw_triangles(pv, v.framed.walls, {0.5f, 0.52f, 0.58f}, 0.55f);
         }
-        if (v.show_walls) {  // Days's own floor where the move puts it, see-through over the map
+        if (v.show_walls) {  // Days's own floor, see-through over the map
             std::vector<std::array<std::array<float, 3>, 3>> g;
             for (const auto& t : v.room_grounds) {
                 std::array<std::array<float, 3>, 3> m{};
-                for (std::size_t c = 0; c < 3; ++c) {
-                    const P3 q = v.move.apply_flat(t[c]);
-                    m[c] = {static_cast<float>(q[0]), static_cast<float>(q[1]) + 0.03f, static_cast<float>(q[2])};
-                }
+                for (std::size_t c = 0; c < 3; ++c)
+                    m[c] = {static_cast<float>(t[c][0]), static_cast<float>(t[c][1]) + 0.03f,
+                            static_cast<float>(t[c][2])};
                 g.push_back(m);
             }
             draw_triangles(pv, g, {0.9f, 0.35f, 0.35f}, 0.3f);
@@ -841,19 +824,17 @@ void draw_scene(App& app, Preview& pv) {
         std::size_t spot = 0;
         for (const PlaceFigure& f : p.figures) {
             for (int k = 0; k < std::max(1, f.count) && spot < spots.size(); ++k, ++spot) {
-                // on the map, as the game lays them out: about the moved point, the layout's lengths grown
-                // (kh2_placements.cpp: the step's point moved, its lengths scaled; the layout's axes the room's)
+                // on the map, as the game lays them out: about the point put on the map's ground
+                // (kh2_placements.cpp: the step's point moved, its layout the room's)
                 P3 at = spots[spot];
                 if (kh2_frame()) {
                     const P3 centre = shown(p);
-                    const double grown = shown_scale(p);
                     for (std::size_t c = 0; c < 3; ++c)
-                        at[c] = centre[c] + (spots[spot][c] - p.at[c]) * grown;
+                        at[c] = centre[c] + (spots[spot][c] - p.at[c]);
                 }
-                const double heading =
-                    p.heading + (kh2_frame() ? v.move.turn_at(spots[spot][0], spots[spot][2]) * 180.0 / kPi : 0.0);
+                const double heading = p.heading;
                 if (const View::Model* m = model_for(app, f.model)) {
-                    draw_figure(pv, *m, at, heading, f.scale * shown_scale(p));
+                    draw_figure(pv, *m, at, heading, f.scale);
                     drawn = true;
                 } else if (f.character) {
                     draw_stand_in(pv, at, heading, f.name == "player" ? 1.4 : 1.1, kind_colour(p.what),
@@ -948,15 +929,6 @@ void begin_drag(Drag d, const Ray& r) {
         v.drag_heading.push_back(shown_heading(v.places.places[i]));
     }
     on_level(r, chosen_middle()[1], &v.drag_floor);
-}
-
-// The pin's point shown (the map's in the KH2 frame, the room's in Days's), at the ground's height under it
-P3 pin_shown(const Pin& p) {
-    P3 at = kh2_frame() ? P3{p.map_x, 0, p.map_z} : P3{p.x, 0, p.z};
-    double g = 0;
-    if (days::ground_below(shown_grounds(), at[0], at[2], 1e6, &g))
-        at[1] = g;
-    return at;
 }
 
 void draw_view(App& app, ImVec2 size) {
@@ -1059,10 +1031,8 @@ void draw_view(App& app, ImVec2 size) {
         const P3 place_shown = shown(p);
         const auto on_screen = [&](const P3& q, ImVec2* out) {
             P3 d = q;
-            if (kh2_frame()) {
-                const P3 f = v.move.apply_flat(q);
-                d = {f[0], place_shown[1] + (q[1] - p.at[1]), f[2]};
-            }
+            if (kh2_frame())
+                d[1] = place_shown[1] + (q[1] - p.at[1]);
             return project(d, out);
         };
         for (const Shape& sh : place_shapes(p)) {
@@ -1086,32 +1056,17 @@ void draw_view(App& app, ImVec2 size) {
             }
         }
     }
-    // the pins
-    int near_pin = -1;
-    if (v.has_kh2 && v.show_pins) {
-        for (std::size_t i = 0; i < v.pins.size(); ++i) {
-            ImVec2 c;
-            if (!project(pin_shown(v.pins[i]), &c))
+    // Days's walls over the map: where the room's walls stand
+    if (kh2_frame() && v.show_walls)
+        for (const RoomFace& f : v.places.collision.faces[kWall]) {
+            if (f.corners < 2)
                 continue;
-            const bool on = static_cast<int>(i) == v.pin;
-            list->AddTriangleFilled(ImVec2(c.x, c.y), ImVec2(c.x - 6 * dpi, c.y - 14 * dpi),
-                                    ImVec2(c.x + 6 * dpi, c.y - 14 * dpi),
-                                    on ? IM_COL32(255, 255, 255, 255) : IM_COL32(60, 220, 90, 255));
-            if (std::hypot(c.x - mouse.x, c.y + 8 * dpi - mouse.y) < 9 * dpi)
-                near_pin = static_cast<int>(i);
+            const P3 a{f.v[0][0] / 4096.0, f.v[0][1] / 4096.0, f.v[0][2] / 4096.0};
+            const P3 b{f.v[1][0] / 4096.0, f.v[1][1] / 4096.0, f.v[1][2] / 4096.0};
+            ImVec2 pa, pb;
+            if (project(a, &pa) && project(b, &pb))
+                list->AddLine(pa, pb, IM_COL32(220, 40, 40, 255), 2.0f);
         }
-        // Days's walls through the move, over the map: where the room's walls land
-        if (kh2_frame() && v.show_walls)
-            for (const RoomFace& f : v.places.collision.faces[kWall]) {
-                if (f.corners < 2)
-                    continue;
-                const P3 a = v.move.apply_flat({f.v[0][0] / 4096.0, f.v[0][1] / 4096.0, f.v[0][2] / 4096.0});
-                const P3 b = v.move.apply_flat({f.v[1][0] / 4096.0, f.v[1][1] / 4096.0, f.v[1][2] / 4096.0});
-                ImVec2 pa, pb;
-                if (project(a, &pa) && project(b, &pb))
-                    list->AddLine(pa, pb, IM_COL32(220, 40, 40, 255), 2.0f);
-            }
-    }
 
     // the gizmo: arrows along x, y, z, a square across the floor, a ring to turn
     Drag hot = Drag::none;
@@ -1224,11 +1179,6 @@ void draw_view(App& app, ImVec2 size) {
             v.handle_centre = handle_shape.centre;
         } else if (hot != Drag::none) {
             begin_drag(hot, ray);
-        } else if (near_pin >= 0 && (picked < 0 || io.KeyAlt)) {
-            v.pin = near_pin;
-            v.drag = Drag::pin;
-            v.drag_pin = v.pins[static_cast<std::size_t>(near_pin)];
-            on_level(ray, pin_shown(v.drag_pin)[1], &v.drag_floor);
         } else if (io.KeyShift) {
             v.drag = Drag::box;
             v.drag_mouse = mouse;
@@ -1246,7 +1196,6 @@ void draw_view(App& app, ImVec2 size) {
             }
         } else if (!io.KeyCtrl) {
             v.chosen.clear();
-            v.pin = -1;
         }
     }
     if (v.drag != Drag::none && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
@@ -1289,33 +1238,16 @@ void draw_view(App& app, ImVec2 size) {
                     RoomPlace& p = v.places.places[list_chosen[n]];
                     if (!p.turns)
                         continue;
-                    p.heading = std::round(heading_from_shown(p.at, v.drag_heading[n] + by));
+                    p.heading = std::round(heading_from_shown(v.drag_heading[n] + by));
                 }
                 ImGui::SetTooltip("%+.0f", by);
-            }
-        } else if (v.drag == Drag::pin && v.pin >= 0 && v.pin < static_cast<int>(v.pins.size())) {
-            P3 now;
-            if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && on_level(ray, v.drag_floor[1], &now)) {
-                Pin& p = v.pins[static_cast<std::size_t>(v.pin)];
-                const double dx = now[0] - v.drag_floor[0], dz = now[2] - v.drag_floor[2];
-                if (kh2_frame()) {
-                    p.map_x = v.drag_pin.map_x + dx;
-                    p.map_z = v.drag_pin.map_z + dz;
-                } else {
-                    p.x = v.drag_pin.x + dx;
-                    p.z = v.drag_pin.z + dz;
-                }
-                v.pins_changed = true;
-                rebuild_move();
             }
         } else if (v.drag == Drag::length && v.handle_place >= 0 &&
                    v.handle_place < static_cast<int>(v.places.places.size())) {
             RoomPlace& p = v.places.places[static_cast<std::size_t>(v.handle_place)];
-            const P3 centre_shown = kh2_frame() ? v.move.apply_flat(v.handle_centre) : v.handle_centre;
             P3 now;
             if (on_level(ray, shown(p)[1], &now)) {
-                const P3 room = kh2_frame() ? v.move.unapply({now[0], centre_shown[1], now[2]}) : now;
-                double d = std::hypot(room[0] - v.handle_centre[0], room[2] - v.handle_centre[2]);
+                double d = std::hypot(now[0] - v.handle_centre[0], now[2] - v.handle_centre[2]);
                 if (v.handle_diameter)
                     d *= 2;
                 for (PlaceLength& l : p.lengths)
@@ -1341,8 +1273,6 @@ void draw_view(App& app, ImVec2 size) {
                     v.chosen.insert(i);
             }
         }
-        if (v.drag == Drag::pin)
-            v.measured = measure_pins(v.places.collision, v.map, v.settings.fit, v.pins);
         v.drag = Drag::none;
     }
     if (hovered && v.drag == Drag::none && hot != Drag::none)
@@ -1376,7 +1306,7 @@ void draw_chosen(App& app) {
         if (p.turns) {
             float hd = static_cast<float>(shown_heading(p));
             if (ImGui::InputFloat(tr(lang, S::rp_heading), &hd, 15.0f, 45.0f, "%.0f"))
-                p.heading = std::round(heading_from_shown(p.at, hd));
+                p.heading = std::round(heading_from_shown(hd));
         }
         // its radii, sizes and layout (the room's units; the handles on the view set them too)
         if (!p.lengths.empty())
@@ -1431,91 +1361,6 @@ void draw_chosen(App& app) {
             put_shown(list[n], v.keep_floor && !v.spread_heights ? kept_on_floor(before[n].at, tmp[n].at) : tmp[n].at);
         v.spread = 1.0f;
     }
-}
-
-void draw_pins(App& app) {
-    const Language lang = app.language;
-    if (!v.has_kh2) {
-        ImGui::TextWrapped("%s", v.kh2_note.c_str());
-        return;
-    }
-    if (v.settings.drawn_only) {  // the room's own collision and places kept: nothing to bend
-        ImGui::TextWrapped("%s", tr(lang, S::rp_pins_drawn_only));
-        return;
-    }
-    ImGui::TextWrapped("%s", fmt(lang, S::rp_pins_measure,
-                                 {number(v.measured.after_median, 3), number(v.measured.before_median, 3),
-                                  number(v.measured.within_quarter * 100, 0), number(v.measured.worst_stretch, 2)})
-                                 .c_str());
-    ImGui::TextWrapped("%s", tr(lang, S::rp_pin_edit));
-    if (ImGui::Button(tr(lang, S::rp_pin_add))) {
-        // at the view's centre, the room's point taken from the map's or the other way
-        Pin p;
-        const P3 c{v.target[0], v.target[1], v.target[2]};
-        if (kh2_frame()) {
-            const P3 room = v.move.unapply(c);
-            p = {room[0], room[2], c[0], c[2]};
-        } else {
-            const auto q = v.move.plan(c[0], c[2]);
-            p = {c[0], c[2], q[0], q[1]};
-        }
-        v.pins.push_back(p);
-        v.pin = static_cast<int>(v.pins.size()) - 1;
-        v.pins_changed = true;
-        rebuild_move();
-    }
-    if (v.pin >= 0 && v.pin < static_cast<int>(v.pins.size())) {
-        ImGui::SameLine();
-        if (ImGui::Button(tr(lang, S::rp_pin_remove))) {
-            v.pins.erase(v.pins.begin() + v.pin);
-            v.pin = -1;
-            v.pins_changed = true;
-            rebuild_move();
-            v.measured = measure_pins(v.places.collision, v.map, v.settings.fit, v.pins);
-        }
-    }
-    const bool busy = v.finding.valid();
-    if (busy) {
-        ImGui::TextUnformatted(tr(lang, S::rp_pins_finding));
-        ImGui::SameLine();
-        if (ImGui::SmallButton(tr(lang, S::rp_stop)))
-            v.cancel = true;
-        if (v.finding.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            const PinFound found = v.finding.get();
-            v.pins = found.pins;
-            v.measured = found;
-            v.pin_log = found.log;
-            v.pins_changed = true;
-            rebuild_move();
-        }
-    } else {
-        ImGui::SameLine();
-        if (ImGui::Button(tr(lang, S::rp_pins_find))) {
-            v.cancel = false;
-            const RoomCollision room = v.places.collision;
-            const Kh2MapGeometry map = v.map;
-            const Similarity fit = v.settings.fit;
-            const std::vector<Pin> start = v.pins;
-            v.finding = std::async(std::launch::async,
-                                   [room, map, fit, start] { return find_pins(room, map, fit, start, {}, &v.cancel); });
-        }
-    }
-    ImGui::BeginDisabled(!v.pins_changed || busy);
-    if (ImGui::Button(tr(lang, S::rp_pins_save))) {
-        std::string why;
-        if (write_kh2_room_pins(v.settings, v.pins, &why)) {
-            v.message = fmt(lang, S::rp_pins_saved, {u8(v.settings.file)});
-            v.pins_changed = false;
-            Kh2RoomSettings again;
-            if (find_room_kh2_settings(app, &again, &why))
-                v.settings = again;
-        } else {
-            v.message = why;
-        }
-    }
-    ImGui::EndDisabled();
-    for (const std::string& line : v.pin_log)
-        ImGui::TextDisabled("%s", line.c_str());
 }
 
 // --- the Map fit: the KH2 map put in Days's room by a frame of its own (MapFrame), both drawn over each other ---
@@ -1866,9 +1711,6 @@ void draw_map_fit(App& app) {
                        "%.3f");
     ImGui::DragScalarN(tr(lang, S::fit_place), ImGuiDataType_Double, v.fit.shift.data(), 3, 0.005f, nullptr, nullptr,
                        "%.4f");
-    if (ImGui::Button(tr(lang, S::fit_from_cutscene)))
-        v.fit = days::MapFrame::undoing(v.settings.has_cutscene ? v.settings.cutscene : v.settings.fit);
-    ImGui::SameLine();
     ImGui::BeginDisabled(same_frame(v.fit, v.fit_saved));
     if (ImGui::Button(tr(lang, S::fit_revert)))
         v.fit = v.fit_saved;
@@ -1881,6 +1723,7 @@ void draw_map_fit(App& app) {
             if (find_room_kh2_settings(app, &again, &why))
                 v.settings = again;
             v.fit_saved = v.fit;
+            rebuild_move();  // (the places shown over the map in its new frame)
         } else {
             v.fit_message = why;
         }
@@ -2001,8 +1844,6 @@ void draw_room_places(App& app, bool* open) {
         ImGui::Checkbox(tr(lang, S::rp_show_bob), &v.show_bob);
         ImGui::SameLine();
         ImGui::Checkbox(tr(lang, S::rp_show_walls), &v.show_walls);
-        ImGui::SameLine();
-        ImGui::Checkbox(tr(lang, S::rp_pins), &v.show_pins);
     }
     ImGui::Checkbox(tr(lang, S::rp_shapes_all), &v.shapes_for_all);
     ImGui::Checkbox(tr(lang, S::rp_keep_floor), &v.keep_floor);
@@ -2034,8 +1875,6 @@ void draw_room_places(App& app, bool* open) {
     }
     if (ImGui::CollapsingHeader(tr(lang, S::rp_chosen), ImGuiTreeNodeFlags_DefaultOpen))
         draw_chosen(app);
-    if (ImGui::CollapsingHeader(tr(lang, S::rp_pins)))
-        draw_pins(app);
     ImGui::Separator();
     // saving, each mission's files by themselves
     const std::vector<int> missions = changed_missions(v.places);

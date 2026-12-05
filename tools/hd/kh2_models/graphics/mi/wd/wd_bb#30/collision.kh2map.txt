@@ -14,9 +14,8 @@ stretch_whole 6.2 -0.2 -4.25 11.8 2.4 -3.25
 stretch_whole 17.1 -0.2 -2.5 18.01 2.4 2.5 at 17.6 0.005
 stretch_whole -18.01 10.7 -2.6 -17.4 15.7 2.7 at -17.75 0.005
 stretch_warp z x 25.97 27.0 0 -2.6 -2.6 -2.07 0.77 -0.001 2.839 5.691 2.851 7.77 4.93 8.28 8.28 y -1 13.01
-fit 1 0 0 0 0
-# map_frame: the map's place in the room while the port's KH2 scaled maps are off (the fit's inverse, its heights kept:
-# its scale on x, y and z, its turn about y, x and z (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # Places that landed against bb07's walls, each moved to the nearest of its floor 0.65 from them: mission 1007's two
 # starts at the doorway's west side, beside the west room's column (0.19 and 0.31 from it; moved 0.85 and 0.35).

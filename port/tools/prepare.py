@@ -4024,30 +4024,6 @@ HOOKS["ov022@020a0008"].append(  # Ov022_ActorUpdate: a party member's
 HOOKS.setdefault("ov022@0208aa28", []).append(  # Ov022_CastMove: a thrown or flying part's
     kh2_cast_scope("int Ov022_CastMove(struct ReactionCtx *pCtx, struct MoveProbe *pProbe)\n{", 2)
 )
-# A moved room's heights (its record's +0x10: Ov022_ActorUpdate holds a player 2.0 under it; +0xc: the camera's
-# ceiling; +8: the floor a player dies under, Ov022_SelectForcedState) moved with the room (runtime/rooms/
-# kh2_placements.h, docs/KH2_MAP_ROOMS.md)
-HOOKS.setdefault("ov002@020728f4", []).append(
-    (  # Ov002_GetSlotFloor
-        "    return *(int *)(c + 8);\n",
-        "    { extern int khdays_kh2_room_height(int room, int height);\n"
-        "      return khdays_kh2_room_height(arg0, *(int *)(c + 8)); }\n",
-    )
-)
-HOOKS.setdefault("ov002@02072978", []).append(
-    (  # Ov002_GetSlotGround
-        "    return *(int *)(c + 0x10);\n",
-        "    { extern int khdays_kh2_room_height(int room, int height);\n"
-        "      return khdays_kh2_room_height(arg0, *(int *)(c + 0x10)); }\n",
-    )
-)
-HOOKS.setdefault("ov002@02072964", []).append(
-    (  # Ov002_GetPeerRecordValue (Ov002_ResolveCameraAgainstCollision's ceiling)
-        "    return *(int *)(c + 0xc);\n",
-        "    { extern int khdays_kh2_room_height(int room, int height);\n"
-        "      return khdays_kh2_room_height(arg0, *(int *)(c + 0xc)); }\n",
-    )
-)
 # A room made from a KINGDOM HEARTS II map: its movers' and enemies' moves resolved by KH2's body collision
 # (runtime/rooms/kh2_body.h, docs/KH2_MAPS.md "The body"); the game's own rooms go on as they are.
 HOOKS["main@0202da08"].append(
@@ -4085,11 +4061,10 @@ HOOKS.setdefault("ov002@0204ea58", []).append(  # Ov002_ResolveCameraAgainstColl
     )
 )
 
-# A room drawn as a KINGDOM HEARTS II map: the game's own places in it moved onto the map as they are read
+# A room drawn as a KINGDOM HEARTS II map: the game's own places in it put on the map's ground as they are read
 # (runtime/rooms/kh2_placements.h, docs/KH2_MAP_ROOMS.md). A step putting something at a point has its literal
 # point moved just before its handler runs (both of the interpreter's calls); a chest (trbox) and an emblem (evi)
-# row's point as it is spawned (a moved copy: the table stays as read). The minimap's picture and the multiplayer
-# exits' points are the room's own frame: what the map's frame gives them is taken back to it.
+# row's point as it is spawned (a moved copy: the table stays as read).
 HOOKS["main@02020e58"].append(
     (  # Game_RunActionScript
         "        r = hf(st, (int)(cmd + 4));\n",
@@ -4103,13 +4078,12 @@ HOOKS.setdefault("ov002@0206e1a4", []).append(
         "                        pCursor->aRecords[0].nRoom, pPos,\n"
         "                        (short)func_02020400(pCursor->aRecords[0].nAngleDegrees << 16, 360),\n"
         "                        wStateField, 2, (short)nKey);\n",
-        "                    { extern void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);\n"
+        "                    { extern void khdays_kh2_room_place(int room, int *xyz);\n"
         "                      VecFx32 khdays_at = *pPos;\n"
-        "                      int khdays_degrees = pCursor->aRecords[0].nAngleDegrees;\n"
-        "                      khdays_kh2_room_place(pCursor->aRecords[0].nRoom, (int *)&khdays_at, &khdays_degrees, 0);\n"
+        "                      khdays_kh2_room_place(pCursor->aRecords[0].nRoom, (int *)&khdays_at);\n"
         "                      Ov002_SpawnTimedElementAt(pClass, pCursor->aRecords[0].nSlot,\n"
         "                          pCursor->aRecords[0].nRoom, &khdays_at,\n"
-        "                          (short)func_02020400(khdays_degrees << 16, 360),\n"
+        "                          (short)func_02020400(pCursor->aRecords[0].nAngleDegrees << 16, 360),\n"
         "                          wStateField, 2, (short)nKey); }\n",
     )
 )
@@ -4118,31 +4092,21 @@ HOOKS.setdefault("ov002@0206e524", []).append(
         "                        Ov002_SpawnSpot(Ov002_TakeEntryOfKind1(), 0xf,\n"
         "                                            (u16)*(s8 *)(pRow + 4),\n"
         "                                            *(s8 *)(pRow + 5), pPlace, 3, 0);\n",
-        "                        { extern void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);\n"
+        "                        { extern void khdays_kh2_room_place(int room, int *xyz);\n"
         "                          VecFx32 khdays_at = *pPlace;\n"
-        "                          khdays_kh2_room_place(*(s8 *)(pRow + 5), (int *)&khdays_at, 0, 0);\n"
+        "                          khdays_kh2_room_place(*(s8 *)(pRow + 5), (int *)&khdays_at);\n"
         "                          Ov002_SpawnSpot(Ov002_TakeEntryOfKind1(), 0xf,\n"
         "                                              (u16)*(s8 *)(pRow + 4),\n"
         "                                              *(s8 *)(pRow + 5), &khdays_at, 3, 0); }\n",
-    )
-)
-HOOKS.setdefault("ov002@02071230", []).append(
-    (  # Ov002_FindSharedPlayerExit: the player's place in the room's own frame, as the gate parts' and radius are
-        "            nRoster=data_ov002_0207fa10->slots[j];\n",
-        "            nRoster=data_ov002_0207fa10->slots[j];\n"
-        "            pPos=func_ov022_020881f8(i);\n"
-        "            if(nRoster>=0) { extern void khdays_kh2_room_unplace(int room, int *xyz);\n"
-        "                static VecFx32 khdays_own; khdays_own=*pPos;\n"
-        "                khdays_kh2_room_unplace(nRoster,(int *)&khdays_own); pPos=&khdays_own; }\n",
     )
 )
 HOOKS.setdefault("ov002@020729cc", []).append(
     (  # Ov002_CopyLinkItemPositions: an exit's point (the room's frame) onto the map, as the panel's other icons are
         "                    *aOut = *(VecFx32 *)(*(char **)(pSlot + 0x7c) + 8);\n",
         "                    *aOut = *(VecFx32 *)(*(char **)(pSlot + 0x7c) + 8);\n"
-        "                    { extern void khdays_kh2_room_place(int room, int *xyz, int *degrees, int *facing);\n"
+        "                    { extern void khdays_kh2_room_place(int room, int *xyz);\n"
         "                      extern int khdays_kh2_slot_room(int slot);\n"
-        "                      khdays_kh2_room_place(khdays_kh2_slot_room(nKind), (int *)aOut, 0, 0); }\n",
+        "                      khdays_kh2_room_place(khdays_kh2_slot_room(nKind), (int *)aOut); }\n",
     )
 )
 HOOKS.setdefault("ov002@0207145c", []).append(
@@ -4153,18 +4117,6 @@ HOOKS.setdefault("ov002@0207145c", []).append(
         "      khdays_kh2_gate_part(nId, pDesc, &khdays_moved);\n"
         "      pDesc = &khdays_moved; }\n"
         "    pBase = data_ov002_0207fa10;\n",
-    )
-)
-HOOKS.setdefault("ov002@02064cd8", []).append(
-    (  # Ov002_ScreenToCell: a point on the map in the frame of the room's picture (the local player's room)
-        "    char *ctx = data_ov002_0207f638;\n",
-        "    char *ctx = data_ov002_0207f638;\n"
-        "    int khdays_own[3];\n"
-        "    { extern void khdays_kh2_room_unplace(int room, int *xyz);\n"
-        "      extern int khdays_kh2_local_room(void);\n"
-        "      khdays_own[0] = in[0]; khdays_own[1] = in[1]; khdays_own[2] = in[2];\n"
-        "      khdays_kh2_room_unplace(khdays_kh2_local_room(), khdays_own);\n"
-        "      in = khdays_own; }\n",
     )
 )
 
