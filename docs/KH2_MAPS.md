@@ -44,6 +44,9 @@ keep bb_06_43 shift 0 0.03 0 dark 0.18 0.265   # only the dark of that shape's p
 keep bb_08a_4 box 13.8 8.2 -0.65 22.2 9.6 0.1 tex 19 tint 0.9 0.875 0.86   # drawn by the map, as its own triangles
                       # are: the map's texture 19 (GS info) in place of the shape's own picture, by the shape's own places
                       # on it, and (`tint`) the shape's vertex colours times these (rooms 2 and 3's door lip)
+keep a fitted tex 16 snap 0.03   # (`snap <d>`, 0 to 0.5) its picture places within d of a whole picture put on it:
+                      # Days insets a block's edges by a texel of its 64-texel picture, which on the map's larger
+                      # picture cuts its rim off (Olympus Coliseum's platforms)
 stretch -16.5 -5.39   # (`stretch [x|z] <at> <by>`, x when not said; several apply in order, each on the map as the
                       # lines before it left it) the map's corners past x -16.5 on the shift's side
                       # (west here) moved 5.39 along x, the faces
@@ -51,6 +54,10 @@ stretch -16.5 -5.39   # (`stretch [x|z] <at> <by>`, x when not said; several app
                       # settings; its effects and pieces move too): one part of a map made wider (Beast's Castle's rooms 2 and 3)
 stretch z 17 6.66 over 7.94   # (`over <length>`) drawn out evenly over that much past the line, not opened at it: sides that
                       # bend keep their shape (Twilight Town's room 9's forecourt)
+                      # (`... drawn` at the end: the faces' pictures drawn out with them, never carried on; an `over`
+                      # moves every corner, which slid a carried one: the Coliseum's columns; `stretch_scale` always is)
+                      # (`stretch y <at> <by>`: the corners above (or below) a height moved, a room built taller: the
+                      # Coliseum's room 2; `stretch_whole` parts do not follow it, nor `stretch_even`)
 stretch_tile 2 6 0:s  # the map's textures (GS infos) whose pictures tile (`:s` or `:t`: along that way alone, a page
                       # of strips): carried on across a stretch's line and
                       # repeated, not drawn out (else a packet's picture is carried on only where its places already
@@ -60,11 +67,27 @@ stretch_still -9.1 -0.1 -13 9.1 12.1 11.6 tex 4 5 9 12 14:t   # the triangles wh
                       # which tile (`:s` or `:t`: along that way alone, a strip of a page): moved and drawn out with the
                       # rest, their picture left at its own size and place in the room, so that it meets the next one's
                       # everywhere (a carried-on one does not where the neighbour moved whole); drawing only (room 9)
+                      # (`... like <x> <y> <z>` before `tex`: every triangle in the box of those textures laid as the
+                      # one holding that point is, a floor whose faces each lay its tile a little differently: the
+                      # Coliseum's room 2's west strip; of those holding it seen along their planes, the one whose
+                      # plane passes nearest it, so a wall's point never takes a corner's return face or a ledge)
+stretch_hold y -1.55 -0.5 -8.05 1.55 4.55 -4.45 tex 2 4   # (`stretch_hold <x|y|z> <box> [tex ...]`) the triangles
+                      # wholly in the box left by that axis's lines (moved by the others): a doorway kept at the map's
+                      # height while the wall rises over it (the Coliseum's room 2); drawing only
+stretch_light -9 -1 -9 9 7 9 tex 2 3 4   # the triangles in the box lit anew where the stretches put them (their
+                      # vertex colours), from the map's own light drawn out with the room, cut on a 0.375 grid for it:
+                      # copied and laid pieces do not repeat their source's light (the Coliseum's room 2's walls);
+                      # (`... mirror <x|y|z> <at>` before `tex`: lit as their mirror image across that place, the map's
+                      # units, is: one half of a wall as the other; the first line whose box holds a triangle lights it)
 stretch_repeat 4.35 2.5 13.0 5.05 3.7 17.0 0.4   # a part (triangles wholly in the box) cut at a line it crosses, its
                       # far side moved and the gap filled with copies of the slice before the line, each about the
-                      # period wide (a railing's balusters); `... <period> x` (or z): at that axis's lines alone, drawn
-                      # out across the others (a ceiling's bays along a hall, its vault across); then
-                      # `tex <n> ...`: the box's triangles of those textures alone
+                      # period wide (a railing's balusters); `... <period> x` (or y or z): at that axis's lines alone,
+                      # drawn out across the others (a ceiling's bays along a hall, its vault across; a brick wall made
+                      # taller); `... y at <place>`: cut there by that axis's lines, not at their own places (the
+                      # rows under a wall's decoration); a part ending less than a period before the line has its
+                      # slice drawn out to the period; `... at <place> from <place>`: the copies of the slice ending at
+                      # `from`, not at the line, put at `at` (plain rows from under a decoration, which stays where it
+                      # is); then `tex <n> ...`: the box's triangles of those textures alone
 stretch_even z -18.1 13.29 -4.1 18.1 17 4.1 tex 0 2 3   # a part drawn out evenly along x or z between the box's ends
                       # (where the lines take them), its picture with it, drawing only: a vault, whose panels, beams and
                       # ribs meet between their corners and come apart when a line bends them at different places
@@ -82,6 +105,7 @@ stretch_whole -17.75 16.17 0.17 -15.25 24.01 2.83   # a part wholly in the box (
                       # (`... each about <x> <z> [<x> <z> ...]`: each piece by the one of those stems it is of, the
                       # nearest it slopes away from: trees whose foliage is loose cards, each with its trunk)
 stretch_scale z 1.2774 -0.05   # the map scaled along an axis about a place, in order among the stretches
+                      # (the map's pieces sized by it too, about their feet: the Coliseum's statues' legs)
 stretch_warp z x 25.97 27 0 -2.6 -2.6 -2.07 0.77 8.28 8.28 y -1 13.01   # after the stretches: each corner's z
                       # remapped through the knots (from to ...) where its x is 25.97..27, fading to none `falloff`
                       # beyond (0 here), and (`y <lo> <hi>`) its height within that: a window kept its size in a wall
@@ -99,11 +123,19 @@ stretch_lay x -23.5 0 30.19 -9.5 17.1 30.66 -23.5 -16.5 -16.5 -13.1 -13.1 -16.5 
                       # leave it, drawing only (rooms 2 and 3's end walls, three bays for two)
                       # (`... arch <at> <y> <at> <y> ...` before `tex`: along that line, the surface's own across: a
                       # vault's springing, knees and ridge to the map's thousandth, its coffers kept their size)
+                      # (`... follow <y>` before `tex`: raised whole as the `stretch y` lines move that height, else
+                      # drawn out by them; `... light`: each corner lit (its vertex colours) as the map drawn out is
+                      # where it is put, so a light on the wall is not repeated with the pieces: room 2's palmettes)
+                      # (`... across <from> <to> ...` after the ranges: so along the other axis too, a floor's slabs
+                      # laid on both: Olympus Coliseum's ring; not with `arch`)
 copy kh2map/bb11.map 6.6 -0.05 10.49 7.45 1.4 11.01 7.255 0 11.0 -5.03 0 3.2 90   # another map's triangles wholly in
                       # the box (its units) drawn with this one, after its stretch, turned about y around `from` and
                       # put there at `to` (as move_group); read from the mods as that map's own room installs it
-                      # (`... scale <x> <y> <z>`: first sized about `from`, below 0 mirrored; the map may be the room's own; then `cut`:
-                      # triangles across the box's sides too, cut to it; `cutscene`: drawn while a cutscene plays alone; `fade <x y z> <x y z>`: where it is put, its own
+                      # (`... scale <x> <y> <z>`: first sized about `from`, below 0 mirrored; `tilt <degrees>`: then turned
+                      # about x around it, a wall's strip laid flat; the map may be the room's own; then `cut`:
+                      # triangles across the box's sides too, cut to it; `cutscene`: drawn while a cutscene plays alone;
+                      # `light`: lit as the room's own surface in its plane is where it is put (where no face of that
+                      # plane holds the point, its nearest colours blended by distance); `fade <x y z> <x y z>`: where it is put, its own
                       # colours up to the first point, black from the second; then `tex <n> ...`: those textures' alone)
                       # (`... apart <x> <z> [<x> <z> ...]` before `tex`: the pieces of joined triangles of the stem at
                       # `from`, not of those others': one tree of several that overlap; `move_part` with `joined` too)
@@ -111,6 +143,8 @@ move_part -14.5 -0.005 -8.6 14.5 0.013 17.0 0 0 4 0 0.006 9.43 0 scale 1.54 1 1.
                       # triangles wholly in the box, turned, sized and put as a copy's (no `cut`), before the
                       # stretches, which then leave them alone; drawing only (room 0's oval path)
                       # (`joined`, after the turn: whole pieces of joined triangles alone, a tree without its neighbour's)
+effect_off 0          # the map PAX's element 0 never started, several on one line (the Coliseum's room 1: KH2's way
+                      # out past a door Days keeps shut)
 hole z -18.5818 0.002 -14.85 -17.0455 1.7099 -13.2   # the walls across that axis (x or z) in the box cut open
                       # after the stretches, the opening's sides made from the wall's own picture back to the box's
                       # far end, darker inwards (room 0's secret passage)
@@ -584,6 +618,153 @@ The World That Never Was's rooms 9 and 10 are its lift, drawn as eh07 (room 9's 
 at its top) and eh08 (room 10's `#23` `eh_07_down`, at its foot), sharing one collision (`#21`) made from eh07: "The
 lift", below.
 
+Olympus Coliseum's room 1 (`wd_he#5` `he_02`, collision `#4`), the lobby, is drawn and collides as he01
+(`kh2_fifth`; its area file in `kh2_fourth`, so `AREALESS`; `studio/data/kh2_rooms.txt` names he02, the same lobby in
+another state; the maintainer chose he01). he01.ard's six map programs all set BgFlag 7: group 0 the room, 1 the south
+door's two leaves standing open against its jambs (x 2.0 to 2.3, z 20 to 22.3), 2 the north doorway's shut panel. No
+group shuts the south door, and Days's is shut (its gate01 stands there): each leaf is turned a quarter about its
+hinge at the room's face (`move_part`, drawing only), its inner face to the room, 0.3 in front of the wall (Days's
+door 0.39). Days built the room from he01 at its own heights (walls 16 high, the side blocks 1.2, the south steps 1.0)
+but narrower and shallower, measured on the two drawn models' upright faces: its walls at x +-19.62 (he01's +-22),
+0.892 everywhere across (the blocks' and steps' edges too), its two ends 0.89 as deep and the floor between them
+22.29 long for 23.98. The map is squeezed across and along (`stretch_scale x 0.892 0`, `stretch_scale z 0.89 0`),
+then the floor between the ends drawn out evenly (`stretch z -7.111 0.948 over 21.342 drawn`: its pictures drawn out
+with it, as the squeezes' are; carried on, the north portico's columns' slid along them); a moved part is left alone
+by the stretches, so the leaves are put and sized where they take the hinge. Days's floor (its collision) is at 0.16,
+he01's at 0, its walls and blocks starting at 0 in both: `fit 1 0 0 -0.16 5.91`. Days's walls lie on the stretched
+he01's a median 0.18 apart, 60% within 0.25 (the rest the outside window ribs, seven pairs in Days, nine in he01).
+Walked offline, both exits are reached in both modes. The 54 cutscene shots of the room (`ev/HE.p2`) frame the same
+things on both, none with the map in the camera's way (at most 7% of a view within 12 units of the camera). he01's
+large statues are its own, in Days's statues' place (Days draws them in `he_02`, which the map replaces): their
+bodies group 0, their legs pieces (BOB 0 to 3), which the squeezes size about their feet as they do the room (unsized,
+the legs stood apart from the bodies). The leader boards, which the player examines, stand elsewhere in Days (its
+`rank00`-`rank03` faces): its three west boards 2.723 wide with their frames at x -15.82, -12.65 and -9.56, its east
+board 8.965 wide at 12.40, where the squeeze leaves he01's at -16.5, -13.38, -10.26 and 13.38. Each is moved there
+with its frame (`move_part`, texture 10 the frames), the east one with the three boards behind it and its ropes,
+sized across to Days's width and kept at KH2's height. The map PAX's element 0 (block 1, at room z +40) is the dark
+portal past the south door, KH2's way out; Days's door never opens, so it is not started (`effect_off 0`).
+
+Room 2 (`wd_he#7` `he_04`, collision `#6`), the trophy room, is drawn and collides as he04 (`kh2_fifth`, its area
+file in `kh2_fourth`: `AREALESS`). he04.ard's map programs set BgFlag 1 or 3: group 0 the room, group 1 the closed
+sign across the north doorway (two draw entries, 284 triangles). Days draws its sign as a model of its own
+(`wd_he#8` `he_close`) and only in some missions, so group 1 is linked to it (`group 1` in its settings) and left out
+of the map's `groups`. Days built the room from he04 about twice as large, measured on the two drawn models: its walls
+at x -9.84 and 9.93 (he04's +-5), z -9.68 and 10.55 (+-5), the north passage 0.51 longer; the skirting (0.75) and top
+band (0.75) as he04's, the brick wall between them 1.83 higher, the ceiling at 9.42 (5.25). The things in it are he04's
+size: the corner columns, the alcoves (Days's 1.05 deep and 1.76 high, he04's 1.5 and 1.5), the braziers, the trophies,
+the stool, both doors. So the room is opened between its walls and the ceiling's middle, not scaled: lines at x +-3.5,
+z +-3.5 and z -7.0 in the passage, and y 3.74 (under the band) by 1.5; the map stands 0.19 further south
+(`fit 1 0 0 0 -0.19`), where Days's alcoves, braziers and stool are.
+
+Nothing in it may be drawn out. Every he04 picture is clamped to its own (GS region clamp, wrap 2) and each face is one
+picture or a part of one, so the stretch's carrying on finds nothing that repeats and drew 408 triangles out: bricks
+twice as tall, the palmettes and the braid over two metres, a first version the maintainer rejected. Now:
+- the floor (texture 1), the ceiling (6), the bricks (2) and the braid (3) along the walls and the columns' fluting (15)
+  upwards keep their size and place (`stretch_still`);
+- the bricks repeat every two rows (64 texels, 0.75 here; the joints every 85.3 texels, a third of the picture), so the
+  wall is made taller by copies of its 0.75 under the line (`stretch_repeat ... y`), which is why it rises 1.5, not
+  1.83 (the band at 5.25 to Days's 5.59). Over the alcoves only 0.74 of wall is under the line: drawn out to 0.75;
+- the north doorway and its passage stay at he04's height (`stretch_hold y`: the frame's top 4.5, the passage 4.1;
+  Days's 5.06 and 4.51), the wall rising over them as Days's does. Beside the doorway the two rows holding the
+  palmettes (the picture's top left, to about texel 96) stay at he04's height too, as in Days: laid along the wall
+  (`stretch_lay`), the palmette once and four more bricks on each side turned back and forth (a brick's joints come where
+  they were). The 1.5 over them is two copies of the plain rows under them (1.5 to 2.25: `stretch_repeat ... y at 3.75
+  from 2.25`); over the doorway the plain rows from a picture to either side (3.5, the joints kept), mirrored about its
+  middle. The frame's top (which he04 never shows) is the front's lintel (4.1 to 4.5) laid back onto it (`copy ...
+  tilt -90`, 0.4 deep drawn to 0.5), its joints where the front's are; the cornice's underside over the gap is copied
+  from the cornice's underside before it;
+- the band (3) over the north wall is laid anew from corner to corner as eight of its whole pictures (2.5 each: the
+  faces beside the corners; those by the doorway, 1 unit, are squeezed parts), 1.2 percent shorter, so it runs on
+  unbroken over the doorway as Days's does. A first version laid two thirds of a picture at a time and showed a seam
+  at each; the lay's box stops a thousandth short of the corners, else the side walls' band ends (0.05 deep, across
+  the box) were laid at every join;
+- the floor's faces about the west alcove each lay the tiled picture a little differently (he04's own); held still,
+  they showed seams once the lines opened them, so all are laid as the middle's (`stretch_still ... like`);
+- over the south door he04 has only 0.25 of wall: taken out and drawn as the wall beside it, two bricks along and
+  mirrored about the door's middle (`copy ... light`);
+- the passage's ceiling (bricks along it, each face a different part of the picture) is repeated across its line;
+- the cornice's strips (4), whose mitres sit at the strips' ends, are laid along each wall: the middle (with the
+  doorway's notch) left in its place, a quarter of each side's opening on either side turned back and forth;
+- every piece of wall, band and cornice is lit anew where it ends (`stretch_light`), from he04's own vertex colours
+  drawn out with the room. he04 lights its north wall's west half (by the rules board) differently with height, its
+  east half the same at every height; copied rows carried their source's light, so the west half showed light in
+  steps. Relit on a 0.375 grid, both halves are smooth. Drawn out, the west half's shade about the rules board still
+  looked smeared, so its bricks are lit as their mirror image east of the doorway (`stretch_light ... mirror x 0 tex
+  2`; the pictures there are already the east's mirrored); the bands keep their own light.
+The cornice above the band does not tile upwards (its strips are different parts of one picture), so it is kept as he04
+has it and the ceiling is at 6.75, not Days's 9.42; no camera of the room's cutscenes is above 2.2.
+
+What the player examines is where Days has it within 0.07 (the stool, the closed sign) or moved there (`move_part`):
+the rules board on the north wall (Days's 2.93 x 1.26, he04's 2.2 x 0.93, sized to it), the two trophies and the
+shield and trophy in the alcoves (0.25 to 0.35 nearer the room than he04's deeper alcoves leave them; on he04's sills,
+0.15 under Days's). The braziers stay where the stretch takes them, 0.25 deeper than Days's, with their fires (the
+map's PAX elements 0 and 1, which no setting moves alone). Walked offline, both exits are reached in both modes (0.57
+to 0.74 from the gates); the 78 cutscene shots of the room (158 views) frame the same things on both, none with the
+map in the camera's way or a hole in it.
+
+Rooms 0 and 3 to 11, the arena, are drawn and collide as he00 (`kh2_fifth`, its area file in `kh2_fourth`:
+`AREALESS`). Days's room models are he_00 (`wd_he#3`: rooms 0, 5 and 11) and seven of it with platforms on the ring
+(`#10`, `#12`, `#18`, `#20`, `#22`, `#24`, `#26`: rooms 3, 4 and 6 to 10); the collisions are `#2` (room 0), `#13`
+(rooms 5 and 11) and `#9`, `#11`, `#17` to `#25` by twos. he00.ard's map programs set BgFlag 1, 3 or 7: group 0 the
+stands and walls, 1 the ring with its four columns, 2 one dummy face; every room draws `groups 3`. Its collision groups
+are 0 (the room's bounds), 1 (the ring and columns) and 62 (0x3e), walls about the ring at +-9.2, 20 high (surface
+0x1132), which he00's battle programs raise. Rooms 3 to 11 have invisible walls of Days's about the arena (`nohit`, x
+-12.68 to 16.36, z -15.88 to 16.01), so their collisions keep group 62 in their place (`groups 4000000000000003`, the
+walls 0.4 to 0.7 further out, on the ring's edge); room 0 has none and leaves it out (`groups 3`).
+
+Days built the arena from he00 turned a quarter (`fit 1 -90 ...`) and larger, measured on the drawn models from above:
+the lines open it between the ring and the columns (the ring's +-9.2 to +-16.53 across and +-14.935 along, the
+columns' feet at Days's +-17.81, +-15.95), between the columns and the stands, and draw the stands' rows out to Days's
+back walls (29.38 from the middle; the stands' front at 18.81, Days's 19.15). Each part's picture repeats at its own
+length (the ring's slabs 6, the steps' blocks 3, the bricks 3, the frieze 6, the plinth 7.8, the slots 2.5), so no
+line's length suits them all and nothing is drawn out where a joint would show:
+- the ring's top is laid anew on both axes (`stretch_lay ... across`), five slabs a side; its sides' band and the gate
+  towers' roof are laid along;
+- the stands between their aisles are laid along with four more of their blocks' pictures; beyond the aisles the steps
+  are drawn out evenly (`stretch_even`);
+- the sand, the bricks and the frieze and plinth keep their size, each plane laid as he00 lays one of its faces
+  (`stretch_still ... like`). Every brick or band triangle a line crosses must lie wholly in a box, or it is drawn out
+  (smeared): the end walls' boxes start at x 4.3 (beside the gate's pillars) and 3.3 (the door's frame ends at 3.375),
+  and a middle box above y 3.85 takes the bricks over both openings (3 to 6 cross the line at 5.45). he00 lays the
+  end walls' bricks as one plane (s = x 16384 / 3 m, modulo a picture) and its plinth mirrored about x 0, so the
+  plinth keeps a box and point per half;
+- the three slots in each end wall move whole to Days's middle ones (`move_part`), the columns' pieces with the lines,
+  their collision whole with them (`stretch_whole`, since the lines at 9.63 cross their bases).
+Heights: in rooms 3 to 11 Days's ground is 0 throughout, so he00's ring top (0.2) is put on it (`fit ... 0.2`). Room 0
+draws its sand at -0.44 and its ring at 0 (0.44 high, he00's 0.2): its sand is put on Days's (`fit ... 0.44`), the ring
+0.24 under Days's. Rooms 0, 5 and 11 share he_00, so the frame a cutscene draws a map by is now the frame of the room
+the game took up last on that map (`kh2_collision::map_frame`), else the first's; room 0's 72 shots frame the same
+things on both.
+
+Days's platforms are kept where it has them (`keep <shape> fitted tex 16 tint ...`; `fitted`, the fit alone, so their
+feet stand on the ring's top and not on a ground the room's move finds under their middle), drawn in he00's ring slab
+(texture 16, a rimmed stone square as Days's block00 and block01 are). Each model's sides are one shape (block00: `a`,
+`floor_24` in `#12` and `#20`, `c`, `f`, `g`, `h`), its tops another (block01: the same names with `_1`, `floor_25`).
+Days's vertex colours (tops 1 0.97 0.81, sides 0.81 0.77 0.6 on average) are brought to the ring's top (0.95 0.96
+0.82): `tint 0.95 0.99 1.01` on the tops. Days's pictures' edges are inset by 0.0195 (1.25 of their 64 texels), which
+on texture 16 (512) cut its dark rim off: `snap 0.03` puts the tops' on the whole picture. The sides, in the slab's
+picture, read as the floor; they are KH1's arena blocks' sides (the maintainer's choice): `keep <sides> fitted picture
+kh1map/he00_02/-33d05.dds lay 3.7 2 0.0117 0.9375 tint 1.23 1.3 1.67`. The picture (kh1_third's he00_02.img, its HD
+page -33d05.dds, 512 by 256, installed by tools/hd/kh2_models.py's KH1_PICTURES) holds four rows of 16 swirls, each row
+64 texels from a multiple of 64 (dark under the ledge above, bright at its own). It tiles upwards but not across: its
+swirls are about 31.5 texels apart, the gap across its edges 39 and its edge columns differ, so laid whole it showed a
+seam every picture. Its columns 6 to 480 (474 texels, 15 swirls, from one gap's middle to another's) do tile.
+`picture <file>` draws a kept shape in a DDS of the mods; `lay <along> <up> [<from> <to>]` lays its upright faces'
+pictures anew (kh2_map.cpp `lay_upright`): the part from..to of the picture's width every `along` (each face cut at
+those columns), the whole picture every `up` upwards. Here 474 texels every 3.7 and 256 every 2: two rows a 1-high
+level, a row's top at each level's, the texels square (a swirl every 0.49 rows; KH1's own screen shows one every
+0.43). KH1 draws them in the picture's own colour, so the tint brings Days's side colours to 1.
+Their collision is Days's (`keep grounds` and `keep walls` in x -9.2 to 13.2, z -11.2 to 11.2). Days's casts meet
+the kept walls, but only the body's pass lands a mover (see "The body"), so the kept grounds that name nothing are also
+floors of kind FLOOR for it (`kKeptGround`, kh2_collision.cpp `make_room`): until 2026-12-05 the player fell through
+the platforms' tops while enemies, placed by Days's own ground, stood on them.
+Placements stand on them too: the room's move puts a place over the map's ground nearest its height
+(`RoomMove::apply_standing`), and the kept grounds (`keep_faces` with their `keep_shifts`, by the fit) are added to
+the map's for it (kh2_collision.cpp `kept_grounds`). Until 2026-12-05 only the map's were, so a place over a platform
+went to the ring's top when that lay within `kReach` (4) of the platform's: mission 0303's area 21 sets four pieces
+(4.14) on platforms 1, 2, 4 and 5 high; the 5-high one was out of reach and kept its height, the others were put inside
+their platforms.
+
 Room 0 (`wd_tt#2` `tt_02`, collision `#3`), the Usual Spot, is drawn as tt02 (`kh2_first`'s `map/tt02.map`, its
 area `ard/us/tt02.ard`) and collides as it, like room 6. Most of the area's map programs set BgFlag 0x1b (groups 0,
 1, 3, 4); group 1 is a piece hanging in the doorway (36 triangles drawn, six collision faces across it at x
@@ -1052,6 +1233,23 @@ A map's own effects are tested against all this by their distance too, so their 
 sent with the map's 1/100 again: the picture and z / w were the same, but w was a hundredth, so the far depth put an
 effect past z / w 0.999 in front of every far wall. tt07's sun (its PAX's element 0, 235 units out, its halo 11.6 wide)
 showed through the town's outer walls, 25 to 115 units away.
+
+The maps' suns carry a T lens flare (`pppKeLnsLpT`; tt07: Md 1, SmplW 4, SmplH 2, Mbk 0). KH2 draws every lens flare
+element (columns, flashes, streaks, around the source) with `op_shape_draw`'s flag 0x30, and `SHAPE_HEADER::send` sets
+TEST 0x3000d (the depth not tested) for flag 0x10 and puts the default back after: the elements are never hidden by
+what is in front, in KH2 as in the port. What hides them is the T line's own test (`pppKeLnsLpTOtFunc`): on its
+frames (the line's number, `LS_50_KeLns_LpTCnt`, and the frame alike modulo Mbk + 1; Mbk 2 at `pppKeLnsLpTCon`, the
+record's +0x10 on its key) a rectangle of 2 x 4 x SmplW by 2 x 2 x SmplH pixels about the source, drawn at its depth
+(TEST 0x7000d) and read back, the part seen kept (+0xac) and the brightness times it; other frames times the part kept.
+The port makes the test through the camera's `seen` (`kh2_map.cpp` `flare_seen`): an 8 x 4 grid of rays over that
+rectangle (at KH2's focal lengths, assumed 274.79 pixels across and 448 rows shown 4:3) against the opaque triangles of
+the map's entries drawn that frame (their corners in Days's units). Characters, pieces and the see-through pass are not
+in it; KH2's depth buffer has them. Until 2026-12-05 the elements were depth-tested and the source always seen.
+
+The map's effects take Days's model-view as their view, and its scale (the room model's; a `map_frame`'s 1.2 for
+tt07 in cutscenes) moved their places but not the size of what KH2 builds facing the screen from the source's place
+alone (`pppDrawMatrixFront`, the lens flare's elements). Since 2026-12-05 that scale is taken out of the view into
+each effect's world (`kh2_map.cpp`), as KH2's view has none; the session log says it once a map (`effects drawn at`).
 eh03 is built the other way. Its castle and spires, the same pictures (`-75`, `-125`), are map geometry (group 41,
 z -193 to -156) in front of its heart (groups 10 to 12, z -217 to -172), and its sky holds no castle. So there the
 castle is depth-tested and covers the heart. eh02's SK0 and tt08's and tt13's are skies by their model header (words
@@ -1435,6 +1633,15 @@ what the game draws through an orthographic projection (`MTX_OrthoW`), flagged `
 panel (`Ov002_SceneStepPanel`'s `Camera_CommitMatricesEx`: the counters, the markers, `ba/ef/mi_&`'s widget) and the
 room change's wipe (`Ov002_ResetViewToDefault`, `Ov002_UpdateSceneFrame`). Fogged, the wipe's quad was grey inside its
 black bands and the panel's 3D took the room's fog colour (fixed 2026-12-01).
+
+Two of Days's shots are not KH2's cameras, and the fog is measured for them (2026-12-05, the port's choice, not KH2's).
+A lens narrower than 10 degrees (the projection's y scale over 11.43) fogs by how near it shows things: the fog's
+distances in w times its y scale over 11.43. he04's Sora memory with Phil shows the upper screen's shot from 1024
+units through such a lens, past the fog's end (he04's fog 1000 to 100000 KH2 units, 10 to 1000 of the room's): the
+room and its characters all the fog's colour, only the map's fire seen. A view without depth (orthographic: the
+projection's w scale 0) is not fogged. The session log says each (`fog in w: ... lens`). The frame package takes the
+map's fog with its 3D list (`capture_3d`), not at the frame's start: with the 3D on both screens the game has drawn
+the other screen's pass by then, and each screen took the other's fog.
 
 What a character standing somewhere is lit with (`dk::Octree::getOnPolygonInfo`, from `YS::OBJ::move_at_bg`, into
 the object's `OnPolygonInfo::OnColor`): the colour collision's face beneath it (`selectDownAllPolygon`,

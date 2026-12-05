@@ -114,7 +114,7 @@ bool parse_group_move(const std::string& words, GroupMove* out);
 // `at` drawn out between; several apply in order, each on the map as the ones before it left it. Beast's Castle's
 // rooms 2 and 3: bb08's west hall made as wide as Days's (docs/KH2_MAPS.md).
 struct MapStretch {
-    int axis = 0;  // 0 x, 2 z
+    int axis = 0;  // 0 x, 1 y (a line alone: a room built taller; not `stretch_whole`'s, which follow x and z), 2 z
     double at = 0.0, by = 0.0;
     // `stretch_scale <x|z> <factor> <about>`: the map scaled along the axis about `at` in place of a line (a room built
     // deeper than the map as a whole: Beast's Castle's room 7's corridor); 0 a line
@@ -122,6 +122,9 @@ struct MapStretch {
     // `over <length>`: drawn out evenly over that much past `at` on `by`'s side, not opened at the line (a forecourt
     // made deeper, its sides' bends kept: Twilight Town's room 9); 0 a line
     double over = 0.0;
+    // `drawn`: its faces' pictures drawn out with them, never carried on (a stretch whose every corner moves, an
+    // `over`'s, slides a carried picture by the least of its corners' moves; a `stretch_scale` is always drawn)
+    bool drawn = false;
     // A corner on the line (within float's error of it) moves half as far: a map symmetric about the line stays
     // symmetric about its new middle (a ceiling's ridge or an arch's top there, Beast's Castle's west hall)
     bool on_line(double x) const {
@@ -142,8 +145,8 @@ struct MapStretch {
         if (factor > 0.0)
             return at + (x - at) / factor;
         if (over > 0.0) {
-            const double past = by < 0.0 ? at - x : x - at, drawn = over + std::fabs(by);
-            return past <= 0.0 ? x : past >= drawn ? x - by : at + (x - at) * over / drawn;
+            const double past = by < 0.0 ? at - x : x - at, length = over + std::fabs(by);
+            return past <= 0.0 ? x : past >= length ? x - by : at + (x - at) * over / length;
         }
         return moves(x - by) ? x - by : moves(x) ? at : x;
     }

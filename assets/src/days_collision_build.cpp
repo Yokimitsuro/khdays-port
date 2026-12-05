@@ -710,8 +710,8 @@ bool parse_map_stretch(const std::string& words, MapStretch* out) {
     std::string first;
     if (!(in >> first))
         return false;
-    if (first == "x" || first == "z") {
-        s.axis = first == "x" ? 0 : 2;
+    if (first == "x" || first == "y" || first == "z") {
+        s.axis = first[0] - 'x';
         if (!(in >> s.at))
             return false;
     } else {
@@ -721,7 +721,17 @@ bool parse_map_stretch(const std::string& words, MapStretch* out) {
     }
     if (!(in >> s.by) || s.by == 0.0)
         return false;
-    if (std::string word; in >> word && (word != "over" || !(in >> s.over) || !(s.over > 0.0)))
+    std::string word;
+    if (in >> word && word == "over") {
+        if (!(in >> s.over) || !(s.over > 0.0))
+            return false;
+        word.clear();
+        in >> word;
+    }
+    if (!word.empty() && word != "drawn")
+        return false;
+    s.drawn = !word.empty();
+    if (in >> word)
         return false;
     *out = s;
     return true;

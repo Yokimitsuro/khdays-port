@@ -58,9 +58,17 @@ struct KeptShape {
     // `tex <n>`: the map's own picture in place of its own; `tint <r> <g> <b>`: its vertex colours times these
     int texture = -1;
     std::array<float, 3> tint{1.0F, 1.0F, 1.0F};
+    // `snap <d>`: its picture coordinates within d of a whole picture put on it (Days insets a block's edges by a
+    // texel of its small picture, which cuts a larger picture's rim off)
+    float snap = 0.0F;
+    // `picture <file>`: a picture of the mods (a DDS) in place of its own (KH1's: kh1map/...); `lay <along> <up>
+    // [<from> <to>]`: its upright faces' pictures laid anew, a picture every `along` along them (or that part of its
+    // width, 0..1, one that tiles) and every `up` upwards, a top at each multiple of `up` (the Coliseum's platforms)
+    std::string picture;
+    std::array<float, 4> lay{};
     bool by_map() const // drawn by the map, as the map's own triangles are, not as the game draws it
     {
-        return dark[1] > 0.0F || texture >= 0 || tint != std::array<float, 3>{1.0F, 1.0F, 1.0F};
+        return dark[1] > 0.0F || texture >= 0 || !picture.empty() || tint != std::array<float, 3>{1.0F, 1.0F, 1.0F};
     }
 };
 // The model at `file`@`offset`'s map settings' `keep` lines (a hidden model's too): its shapes drawn as the game draws

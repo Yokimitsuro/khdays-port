@@ -42,6 +42,9 @@ constexpr std::uint16_t kCameraPasses = 0x400;
 // KH2's own, kept for the body's pass (kh2_body.cpp): a face of kind WALL (its attribute's low four bits 2); one the
 // body's pass skips (attribute bit 0x100000, `nohit_floor`: dk::OctCollFile::collideWithWorld); one of kind FLOOR (1)
 constexpr std::uint16_t kWallKind = 0x800, kNoBody = 0x1000, kFloorKind = 0x2000;
+// A ground of the game's kept naming nothing (`keep grounds`: Olympus Coliseum's platforms): also a floor of the body's
+// pass, which alone lands a mover (Days's floor pass after it is kept for objects only, kh2_body.cpp)
+constexpr std::uint16_t kKeptGround = 0x4000;
 
 std::filesystem::path u8(const std::string &path)
 {
@@ -432,9 +435,10 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
             if (days::parse_map_stretch(rest, &m))
                 out.stretches.push_back(m);
             else
-                khdays_log("kh2 collision: %s line %d: write `stretch [x|z] <at> <by> [over <length>]` (the room's "
-                           "units, as the map's settings; `by` not 0); not stretched",
-                           path.c_str(), number);
+                khdays_log(
+                    "kh2 collision: %s line %d: write `stretch [x|y|z] <at> <by> [over <length>] [drawn]` (the room's "
+                    "units, as the map's settings; `by` not 0); not stretched",
+                    path.c_str(), number);
         } else if (word == "stretch_scale" || word == "stretch_warp" || word == "stretch_rise") {
             std::string rest;
             std::getline(words, rest);
@@ -774,7 +778,7 @@ std::vector<Held> held;            // the rooms the game holds, by their blob
 thread_local int caster = KHDAYS_KH2_CAST_ENEMY;
 
 Room make_room(const std::string &name, const std::vector<unsigned char> &blob, const days::CollisionReport &built,
-               const days::CollisionSource &source)
+               const days::CollisionSource &source, const days::RoomCollision &made)
 {
     Room r;
     r.name = name;
@@ -791,6 +795,14 @@ Room make_room(const std::string &name, const std::vector<unsigned char> &blob, 
             std::uint16_t key = triangles.empty() ? kAlways : 0;
             for (const std::size_t t : triangles)
                 key = static_cast<std::uint16_t>(key | (t < source.keys.size() ? source.keys[t] : kAlways));
+            const std::size_t i = r.keys[l].size();
+            if (l == 0 && triangles.empty() && i < made.faces[0].size()) {
+                bool names = false;
+                for (std::size_t p = 0; p < 4; ++p)
+                    names = names || (days::slot_names(0, p) && made.faces[0][i].slots[p] < made.named.size());
+                if (!names)
+                    key = static_cast<std::uint16_t>(key | kKeptGround | kFloorKind);
+            }
             r.keys[l].push_back(key);
             r.camera_passes = r.camera_passes || (key & kCameraPasses) != 0;
         }
@@ -851,6 +863,29 @@ days::GroundTriangles room_grounds(const days::RoomCollision &c)
     for (const days::RoomFace &f : c.faces[0]) {
         const auto at = [&](std::size_t k) {
             return std::array<double, 3>{f.v[k][0] / 4096.0, f.v[k][1] / 4096.0, f.v[k][2] / 4096.0};
+        };
+        for (std::size_t k = 2; k < f.corners && k < f.v.size(); ++k)
+            out.push_back({at(0), at(k - 1), at(k)});
+    }
+    return out;
+}
+
+// The grounds of the game's kept beside the map's (`keep`: Olympus Coliseum's platforms), where the map has them:
+// what stands on one stays on it, not put on the map's ground under it. `fit` (none when framed: the room's frame)
+days::GroundTriangles kept_grounds(const days::RoomCollision &c, const days::CollisionRules &rules,
+                                   const days::Similarity *fit)
+{
+    days::GroundTriangles out;
+    for (const auto &[l, i] : rules.keep_faces) {
+        if (l != 0 || i >= c.faces[0].size())
+            continue;
+        const days::RoomFace &f = c.faces[0][i];
+        const auto moved = rules.keep_shifts.find({0, i});
+        const auto at = [&](std::size_t k) {
+            std::array<double, 3> p{};
+            for (std::size_t a = 0; a < 3; ++a)
+                p[a] = (f.v[k][a] + (moved != rules.keep_shifts.end() ? moved->second[a] : 0)) / 4096.0;
+            return fit != nullptr ? fit->apply(p) : p;
         };
         for (std::size_t k = 2; k < f.corners && k < f.v.size(); ++k)
             out.push_back({at(0), at(k - 1), at(k)});
@@ -938,6 +973,8 @@ bool body_stops(std::uint16_t key, int who)
 {
     // the body's pass (dk::OctCollFile::collisionSphere, collisionDown): KH2's faces that stop `who` but those it
     // skips; the game's own (a gate's, a col_wall's) are Days's, as the game turns them
+    if ((key & kKeptGround) != 0)
+        return who != KHDAYS_KH2_CAST_CAMERA && who != KHDAYS_KH2_CAST_GAME;
     return (key & (kAlways | kNoBody | kCamera)) == 0 && stops(key, who);
 }
 
@@ -976,6 +1013,11 @@ std::optional<days::Similarity> cutscene_frame(const std::string &map)
 std::optional<days::MapFrame> map_frame(const std::string &map)
 {
     std::lock_guard<std::mutex> hold(lock);
+    // the room the game took up last on it first: rooms sharing a map need not share its frame (Olympus Coliseum's room
+    // 0 and its battle rooms, the same room model on he00 at two heights)
+    for (auto h = held.rbegin(); h != held.rend(); ++h)
+        if (h->room != nullptr && h->room->map == map)
+            return h->room->frame;
     for (const auto &[name, room] : rooms)
         if (room.map == map)
             return room.frame;
@@ -1055,7 +1097,10 @@ replacements(const std::string &code, std::size_t members,
                         c = {static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])};
                     }
                 move = std::make_shared<days::RoomMove>(days::Similarity{}, std::vector<days::Pin>{});
-                move->set_grounds(room_grounds(original), map_grounds(source));
+                days::GroundTriangles grounds = map_grounds(source);
+                for (const auto &t : kept_grounds(original, rules, nullptr))
+                    grounds.push_back(t);
+                move->set_grounds(room_grounds(original), std::move(grounds));
                 // (a `place` is about the map -- a gate's thorns with its wall there -- so framed as the map is)
                 std::vector<days::Placed> placed = s.places;
                 for (days::Placed &p : placed)
@@ -1066,7 +1111,10 @@ replacements(const std::string &code, std::size_t members,
                 // the game's exits, walls that open and markers where they stand on the map
                 source = source_of(data, s, rules, report);
                 move = std::make_shared<days::RoomMove>(s.fit, s.pins);
-                move->set_grounds(room_grounds(original), map_grounds(source));
+                days::GroundTriangles grounds = map_grounds(source);
+                for (const auto &t : kept_grounds(original, rules, &s.fit))
+                    grounds.push_back(t);
+                move->set_grounds(room_grounds(original), std::move(grounds));
                 move->set_places(s.places);
                 move->set_growths(s.growths);
                 days::transform_collision(&original, *move);
@@ -1077,7 +1125,7 @@ replacements(const std::string &code, std::size_t members,
             out[m] = days::write_collision(made);
             {
                 const std::string name = "wd_" + code + " #" + std::to_string(m) + (framed ? " (framed)" : "");
-                Room room = make_room(name, out[m], built, source);
+                Room room = make_room(name, out[m], built, source, made);
                 room.move = move;
                 room.map = s.map;
                 room.frame = frame;

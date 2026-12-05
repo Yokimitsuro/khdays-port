@@ -1,0 +1,5 @@
+# Olympus Coliseum's closed sign (mi/wd/wd_he entry 8: an object of room 2, across its north doorway, drawn only in
+# some missions) while KINGDOM HEARTS II's he04 is drawn in that room (wd_he#7/mdl/he_04.kh2map.txt): left out, he04's
+# own sign (its group 1: two draw entries, 284 triangles) shown in its place while the game draws this one.
+map kh2map/he04.map
+group 1

@@ -61,19 +61,22 @@ struct PieceShape final {
     }
 };
 
-// A part's line: `<x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y z> <turn degrees> [scale <x> <y> <z>] [cut]
-// [cutscene] [joined] [apart <x> <z> ...] [fade <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box
-// (`cut`: those across its sides too, cut to it; of those pictures alone when named) sized about `from`, turned about y
-// around it, put with it at `to`; `fade`: there, in their own colours at the first point and before, black at the second
-// and past it; `cutscene`: a copy drawn in cutscenes alone; `joined`: a `move_part`'s pieces of joined triangles wholly
-// in the box, one reaching out left whole; `apart`: a copy's pieces of joined triangles (a `move_part`'s: with `joined`)
-// that are `from`'s, not of any of those points (one tree of several: PieceShape)
+// A part's line: `<x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y z> <turn degrees> [scale <x> <y> <z>] [tilt <deg>]
+// [cut] [cutscene] [joined] [apart <x> <z> ...] [fade <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box
+// (`cut`: those across its sides too, cut to it; of those pictures alone when named) sized about `from`, tilted about x
+// and turned about y around it, put with it at `to`; `fade`: there, in their own colours at the first point and before,
+// black at the second and past it; `cutscene`: a copy drawn in cutscenes alone; `joined`: a `move_part`'s pieces of
+// joined triangles wholly in the box, one reaching out left whole; `apart`: a copy's pieces of joined triangles (a
+// `move_part`'s: with `joined`) that are `from`'s, not of any of those points (one tree of several: PieceShape);
+// `light`: a copy's corners lit as the room's own surface in their plane is where they are put
 struct MapPiece final {
     std::array<float, 6> box{};
     khdays::assets::days::GroupMove move;
     std::array<double, 3> scale{1.0, 1.0, 1.0}; // none 0; below 0, mirrored
+    double tilt = 0.0;                          // `tilt <degrees>`: turned about x around `from` after the sizes
     bool cut = false;
     bool cutscene = false;
+    bool light = false;
     bool joined = false;                      // `move_part`: pieces of joined triangles wholly in the box alone
     std::vector<std::array<double, 2>> apart; // the others' stems
     bool fades = false;
@@ -112,6 +115,9 @@ struct MapPiece final {
     {
         for (std::size_t a = 0; a < 3; ++a)
             p[a] = move.from[a] + (p[a] - move.from[a]) * scale[a];
+        const double y = p[1] - move.from[1], z = p[2] - move.from[2];
+        p[1] = move.from[1] + y * std::cos(tilt) - z * std::sin(tilt);
+        p[2] = move.from[2] + y * std::sin(tilt) + z * std::cos(tilt);
         return move.apply(p);
     }
     // Its sizes turn it inside out: its triangles' corners the other way round, to keep their fronts
@@ -126,6 +132,9 @@ struct MapPiece final {
         const double l = std::hypot(n[0], n[1], n[2]);
         for (double &v : n)
             v = l > 0.0 ? v / l : v;
+        const double y = n[1], z = n[2];
+        n[1] = y * std::cos(tilt) - z * std::sin(tilt);
+        n[2] = y * std::sin(tilt) + z * std::cos(tilt);
         return move.turned(n);
     }
 };
@@ -151,10 +160,16 @@ inline bool read_piece(std::istream &words, MapPiece &piece)
             if (!(words >> piece.scale[0] >> piece.scale[1] >> piece.scale[2]) ||
                 piece.scale[0] * piece.scale[1] * piece.scale[2] == 0.0)
                 return false;
+        } else if (word == "tilt") {
+            if (!(words >> piece.tilt))
+                return false;
+            piece.tilt *= 3.14159265358979323846 / 180.0;
         } else if (word == "cut") {
             piece.cut = true;
         } else if (word == "cutscene") {
             piece.cutscene = true;
+        } else if (word == "light") {
+            piece.light = true;
         } else if (word == "joined") {
             piece.joined = true;
         } else if (word == "apart") {
@@ -287,16 +302,20 @@ bool cut_hole(const MapHole &hole, const std::array<P, 3> &face, At at, Mix mix,
     return true;
 }
 
-// `stretch_lay <x|z> <x0> <y0> <z0> <x1> <y1> <z1> <from> <to> [<from> <to> ...] [arch <at> <y> ...] [tex <n> ...]`:
-// what the map has in the box along the axis (its triangles cut to the box, of those pictures alone when named) laid
-// anew between where the stretches take the first range's start and the last one's end: the ranges of its own places
-// end to end, each as often as named and turned over when it runs back, all at one size. `arch`: the line its surface
-// takes across (a vault's springing, knees and ridge): laid along that line, as the stretches take it.
+// `stretch_lay <x|z> <box> <from> <to> [<from> <to> ...] [across ...] [arch <at> <y> ...] [follow <y>] [tex <n> ...]`:
+// what the map has in the box along the axis (cut to it, of those pictures alone when named) laid anew between where
+// the stretches take the first range's start and the last one's end: the ranges of its own places end to end, each as
+// often as named and turned over when it runs back, all at one size. `across`: so along the other axis too. `arch`: the
+// line its surface takes across (a vault's springing, knees and ridge). `follow`: raised whole as the `stretch y` lines
+// move that height (else drawn out by them). `light`: each corner lit as the map drawn out is where it is put.
 struct MapLay final {
     int axis = 0;
     std::array<float, 6> box{};
     std::vector<std::array<double, 2>> ranges;
-    std::vector<std::array<double, 2>> arch; // (place on the axis, height), rising along the axis
+    std::vector<std::array<double, 2>> across; // (`across`) ranges along the other axis, laid so too: a floor's slabs
+    std::vector<std::array<double, 2>> arch;   // (place on the axis, height), rising along the axis
+    double follow = NAN;                       // the height whose rise it takes (`follow`), else none
+    bool light = false;                        // (`light`)
     std::vector<int> textures;
 
     // A piece of what is laid: from the map's places `from` to the room's `to`, raised by `up` at either end
@@ -421,12 +440,30 @@ inline bool read_lay(std::istream &words, MapLay &lay)
     for (const auto &r : lay.ranges)
         if (r[0] == r[1])
             return false;
+    if (word == "across") {
+        if (!pairs(lay.across) || lay.across.back()[1] <= lay.across.front()[0])
+            return false;
+        for (const auto &r : lay.across)
+            if (r[0] == r[1])
+                return false;
+    }
     if (word == "arch") {
-        if (!pairs(lay.arch) || lay.arch.size() < 2)
+        if (!pairs(lay.arch) || lay.arch.size() < 2 || !lay.across.empty())
             return false;
         for (std::size_t i = 1; i < lay.arch.size(); ++i)
             if (lay.arch[i][0] <= lay.arch[i - 1][0])
                 return false;
+    }
+    if (word == "follow") {
+        word.clear();
+        if (!(words >> lay.follow))
+            return false;
+        words >> word;
+    }
+    if (word == "light") {
+        lay.light = true;
+        word.clear();
+        words >> word;
     }
     if (word == "tex") {
         for (int n = 0; words >> n;)
@@ -447,17 +484,28 @@ inline bool read_ways(const std::string &item, bool none, std::pair<int, int> &o
     return end != item.c_str() && (out.second != 0 || (none && way == ":none"));
 }
 
-// `stretch_still <x0> <y0> <z0> <x1> <y1> <z1> tex <n>[:s|:t] ...`: the triangles wholly in the box of those pictures,
-// which tile: drawn out or moved with the rest, their pictures left where they were in the room at their own size
+// `stretch_still <x0> <y0> <z0> <x1> <y1> <z1> [like <x> <y> <z>] tex <n>[:s|:t] ...`: the triangles wholly in the box
+// of those pictures, which tile: drawn out or moved with the rest, their pictures left where they were in the room at
+// their own size. `like`: each laid as the triangle holding that place is (a floor whose faces each lay the tiled
+// picture a little differently: one laying, no seams where they meet)
 struct MapStill final {
     std::array<float, 6> box{};
+    bool like = false;
+    std::array<float, 3> at{};
     std::vector<std::pair<int, int>> textures; // (texture, its ways: 1 s, 2 t)
 };
 
 inline bool read_still(std::istream &words, MapStill &still)
 {
     std::string word;
-    if (!read_box(words, still.box) || !(words >> word) || word != "tex")
+    if (!read_box(words, still.box) || !(words >> word))
+        return false;
+    if (word == "like") {
+        still.like = true;
+        if (!(words >> still.at[0] >> still.at[1] >> still.at[2] >> word))
+            return false;
+    }
+    if (word != "tex")
         return false;
     for (std::pair<int, int> item; words >> word;) {
         if (!read_ways(word, false, item))

@@ -1,0 +1,29 @@
+# Olympus Coliseum's arena, room 10 (mi/wd/wd_he: collision #25, room model #26 he_00h), collides as
+# KINGDOM HEARTS II's he00, stretched as its drawing is (wd_he#26/mdl/he_00h.kh2map.txt).
+map kh2map/he00.map
+# Collision groups 0 (the room's bounds), 1 (the ring, the columns) and 62, the walls about the ring (+-9.2,
+# 20 high) that he00's battle programs raise, in place of Days's own about its arena (`nohit`, about as far).
+groups 4000000000000003
+stretch x -10.99 -0.57 over 10.02 drawn
+stretch x 10.99 0.57 over 10.02 drawn
+stretch x -9.63 -0.48
+stretch x 9.63 0.48
+stretch x -5.45 -7.33
+stretch x 5.45 7.33
+stretch z -11.01 -0.766 over 8.99 drawn
+stretch z 11.01 0.766 over 8.99 drawn
+stretch z -9.63 -0.219
+stretch z 9.63 0.219
+stretch z -2.55 -5.735
+stretch z 2.55 5.735
+# The columns' faces (+-9 to +-11, up to 20) cross the lines at 9.63: moved whole with the columns' pieces.
+stretch_whole 8.95 -0.1 8.95 11.05 20.1 11.05
+stretch_whole -11.05 -0.1 8.95 -8.95 20.1 11.05
+stretch_whole 8.95 -0.1 -11.05 11.05 20.1 -8.95
+stretch_whole -11.05 -0.1 -11.05 -8.95 20.1 -8.95
+# Days's ground here is at 0 throughout: he00's ring top (0.2) put on it.
+fit 1 -90 0.15 0.2 -1.8
+map_frame 1 1 1 90 0 0 1.8 -0.2 0.15
+# Days's platforms (x -9 to 13, z -11 to 11, drawn by the model's settings): their grounds and walls kept.
+keep grounds -9.2 -11.2 13.2 11.2
+keep walls -9.2 -11.2 13.2 11.2

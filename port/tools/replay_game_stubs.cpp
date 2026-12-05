@@ -204,6 +204,11 @@ extern "C" int khdays_kh2_collision_face_stops(unsigned, unsigned, int)
 {
     return -1;
 }
+// no cutscene's room drawn moved offline
+extern "C" int khdays_kh2_map_cutscene_room(float *)
+{
+    return 0;
+}
 
 // no KH2 effects in place of the game's offline either
 extern "C" int khdays_kh2_effects_begin(const void *, const void *)

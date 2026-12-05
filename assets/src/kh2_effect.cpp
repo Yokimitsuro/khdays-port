@@ -6,6 +6,7 @@
 #include "khdays/assets/kh2_effect.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -484,6 +485,8 @@ namespace {
 
 using M4 = EffectMatrix;
 
+std::atomic<unsigned> flare_lines{0}; // LS_50_KeLns_LpTCnt: the T lens flare lines made (each numbered by it)
+
 M4 identity()
 {
     return {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -877,6 +880,7 @@ struct EffectInstance::State {
     M4 world = identity(), view = identity(), proj = identity(), wv = identity(), wvp = identity(), wood = identity(),
        upright = identity();
     std::array<float, 3> world_scale{1, 1, 1};
+    std::function<float(const std::array<float, 3> &, float, float)> seen; // the camera's test (EffectCamera::seen)
     // the instance's bytes pppRyjMngFlag sets (+0xc0 its state for the game, +0xc1 frozen: no ageing, no keyed
     // steps; +0xc2 its place follows the camera's: FUN_1404b1280 adds the eye, 0x142b0ed20)
     std::uint8_t game_state = 0, frozen = 0, follow = 0;
@@ -1040,6 +1044,12 @@ struct EffectInstance::State {
             for (int j = 0; j < 16; ++j)
                 o.setf(c.slots[0] + 0x40, j, identity()[std::size_t(j)]);
             o.setf(c.slots[0] + 0xac, 0, 1.0F);
+            if (c.code == 0xdd) { // pppKeLnsLpTCon (0x5acd8c): numbered by every line made, tested every 3rd frame
+                *o.at(c.slots[0] + 0x8c, 1) = std::uint8_t(flare_lines.fetch_add(1, std::memory_order_relaxed));
+                *o.at(c.slots[0] + 0x8d, 1) = 2;
+                *o.at(c.slots[0] + 0xc0, 1) = 0;
+                *o.at(c.slots[0] + 0xc1, 1) = 0;
+            }
             game_state = 2;
             break;
         case 0xbe: case 0xbf: case 0xc0: case 0xc1: case 0xdf: case 0xe0: case 0xe1: // not tied yet, no shape
@@ -3361,9 +3371,8 @@ struct EffectInstance::State {
     // the middle (pppKeLnsCrn, FUN_1404e2010), a flash (pppKeLnsFls, FUN_1404e2370) -- each a shape's frames
     // tied to a line (slot 1 of theirs) on their key; pppKeLnsLpSft moves the reach and the brightness' distance.
     // the T ones (pppKeLnsLpT, ClmT, CrnT, FlsT: FUN_1404d6e10, FUN_1404d61d0, FUN_1404d65a0, FUN_1404d6970) keep
-    // their record's values on its key and call the plain ones; pppKeLnsLpT's line also numbers itself and tests,
-    // drawing a square at the source and reading it back (FUN_1404d7120), how much of it is seen: not made here,
-    // the source always seen
+    // their record's values on its key and call the plain ones; pppKeLnsLpT's line also numbers itself and tests
+    // how much of a rectangle at the source is seen (FUN_1404d7120, pppKeLnsLpTOtFunc): the camera's `seen` here
     static std::uint32_t plain_flare(std::uint32_t code)
     {
         switch (code) {
@@ -3399,6 +3408,11 @@ struct EffectInstance::State {
             *o.at(s + 0x8e, 1) = k.b(0xc);
             o.setf(s + 0x9c, 0, k.f32(4) + o.f(s + 0x9c, 0));
             *o.at(s + 0x8f, 1) = k.b(0xd);
+            if (c.code == 0xdd) { // pppKeLnsLpT_0 (0x5ac198): the test's rectangle (SmplW x 8, SmplH x 4), its frames
+                *o.at(s + 0xc0, 1) = std::uint8_t(8 * k.b(0xe));
+                *o.at(s + 0xc1, 1) = std::uint8_t(4 * k.b(0xf));
+                *o.at(s + 0x8d, 1) = k.b(0x10);
+            }
             return;
         }
         // the elements (FUN_1404d5fc0, FUN_1404d63a0, ...): tied to the line, their shape and its first wait
@@ -3520,7 +3534,30 @@ struct EffectInstance::State {
                 bright = 0;
             }
         }
+        if (c.code == 0xdd)
+            bright = flare_seen(o, f, p, bright);
         o.setf(f + 0x7c, 0, bright);
+    }
+
+    // pppKeLnsLpTOtFunc (0x5ac258): on its frames (the line's number and the frame alike modulo +0x8d + 1) a
+    // rectangle about the source, half 8 x +0xc0 by 8 x +0xc1 sixteenths of a pixel, drawn at its depth and read
+    // back: the part seen kept (+0xac) and the brightness times it; other frames times the part kept. Its rectangle
+    // here at KH2's focal lengths (assumed: 274.79 pixels across, 448 rows shown 4:3 down) about the view's source
+    float flare_seen(Obj &o, std::int32_t f, const std::array<float, 4> &at, float bright)
+    {
+        if (!seen)
+            return bright;
+        const int every = *o.at(f + 0x8d, 1) + 1;
+        if (bright != 0 && *o.at(f + 0x8c, 1) % every == o.age % every) {
+            constexpr float across = 274.79F, down = across * 448.0F / 384.0F;
+            const float depth = std::abs(at[2]);
+            const float part = std::clamp(seen({at[0], at[1], at[2]}, float(*o.at(f + 0xc0, 1)) * 0.5F * depth / across,
+                                               float(*o.at(f + 0xc1, 1)) * 0.5F * depth / down),
+                                          0.0F, 1.0F);
+            o.setf(f + 0xac, 0, part);
+            return bright * part;
+        }
+        return bright * o.f(f + 0xac, 0);
     }
 
     // a shape's frame clock (each element's and each column's: +0 the time, +2 the frame), one frame a tick
@@ -3565,12 +3602,14 @@ struct EffectInstance::State {
             }
             return m;
         };
+        // (op_shape_draw's flag 0x30, KeLnsArnd_Draw ... KeLnsFls_Draw: SHAPE_HEADER::send sets TEST 0x3000d for 0x10,
+        // the depth not tested; the line's own test hides them)
         const auto draw_it = [&](int frame, const M4 &m, float alpha) {
             if (out != nullptr)
                 draw_shape(shape, frame, mul(m, proj),
                            {colour[0] / 128.0F, colour[1] / 128.0F, colour[2] / 128.0F,
                             float(std::uint8_t(int(alpha))) / 128.0F},
-                           *out);
+                           *out, nullptr, true);
         };
         if (code == 0xbe) { // around the source
             M4 m = at_source();
@@ -5686,6 +5725,7 @@ struct EffectInstance::State {
         wvp = mul(wv, proj);
         for (int r = 0; r < 3; ++r)
             world_scale[std::size_t(r)] = row_length(world, r);
+        seen = c.seen;
         // FUN_1402c3310's upright view (eda0): the world's Y axis in view space kept upright
         std::array<float, 3> y{wv[4], wv[5], wv[6]};
         float n = std::sqrt(y[0] * y[0] + y[1] * y[1] + y[2] * y[2]);

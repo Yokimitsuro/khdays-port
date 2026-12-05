@@ -37,7 +37,7 @@ std::shared_ptr<const khdays::assets::days::RoomMove> held_move(std::uint32_t wo
 // none when no moved room is made from it.
 std::optional<khdays::assets::days::Similarity> cutscene_frame(const std::string &map);
 // Where map `map` stands in its room while the maps are not scaled (its settings' `map_frame`, else its cutscene frame
-// undone); none when no room is made from it.
+// undone): the room's the game took up last on that map, else the first's; none when no room is made from it.
 std::optional<khdays::assets::days::MapFrame> map_frame(const std::string &map);
 // The move of the room made from map `map` (its fit and pins, as gameplay moves its places): the first such room's;
 // none when no moved room is made from it.

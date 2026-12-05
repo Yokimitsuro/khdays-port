@@ -564,7 +564,10 @@ cylinders are not cloth colliders. Nothing calls the game's casts. In a room mad
 from a KH2 map only its real floors are taken: grounds of KH2's kind FLOOR that a
 body stands on (`khdays_kh2_collision_face_stops` with `KHDAYS_KH2_CAST_CLOTH`), no
 wall, ceiling, invisible wall, kind-WALL top (a planter's) nor the game's own gate
-or `col_wall` faces (docs/KH2_MAPS.md, "The body").
+or `col_wall` faces (docs/KH2_MAPS.md, "The body"). A cutscene that draws its KH2 map's room
+moved and turned (its stage's actor 13, Olympus Coliseum's HE.19) keeps the game's collision where the room stands:
+the faces are moved as the room was drawn in the last game frame (`khdays_kh2_map_cutscene_room`), so the cloth meets
+the room it is seen in (the hood caught on faces left where the room stood).
 
 Only the player's room is taken, as an actor's own ground casts take only its
 room's group (`Actor_ResolveGround`: `GetTrackEntryBase` of its link's +0x46):

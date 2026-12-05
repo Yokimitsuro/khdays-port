@@ -370,6 +370,15 @@ static void a_part_laid_anew(void)
     CHECK(!read("x 0 0 0 4 9 1 2 0", lay));                  // ends before it starts
     CHECK(!read("y 0 0 0 4 9 1 0 2", lay));                  // not along x or z
     CHECK(!read("x 0 0 0 4 9 1 0 2 arch 0 0 2 1 tex", lay)); // no texture after `tex`
+    // raised as a height is (`follow`), lit where it is put (`light`)
+    CHECK(read("x 0 0 0 4 9 1 0 2 2 4 follow 3.75 light tex 2", lay) && near(lay.follow, 3.75) && lay.light);
+    CHECK(read("x 0 0 0 4 9 1 0 2", lay) && std::isnan(lay.follow) && !lay.light);
+    CHECK(!read("x 0 0 0 4 9 1 0 2 follow tex 2", lay)); // no height after `follow`
+    // a floor of slabs laid along z too (`across`), not with an arch
+    CHECK(read("x -9 0 -9 9 1 9 -9 -3 -3 3 -3 3 3 9 across -9 -3 -3 3 3 9 light tex 16", lay) &&
+          lay.across.size() == 3 && lay.ranges.size() == 4 && lay.light && lay.takes(16));
+    CHECK(!read("x 0 0 0 4 9 1 0 2 across 2 0", lay));              // ends before it starts
+    CHECK(!read("x 0 0 0 4 9 1 0 2 across 0 2 arch 0 0 2 1", lay)); // with an arch
 }
 
 // A picture that tiles kept in its place (`stretch_still`) on a part drawn out
@@ -387,6 +396,9 @@ static void a_picture_kept_in_its_place(void)
           still.textures[2] == std::make_pair(23, 1));
     CHECK(!read("0 0 0 4 1 4", still));            // no texture
     CHECK(!read("0 0 0 4 1 4 tex 5:none", still)); // `none` is `stretch_tile`'s
+    CHECK(read("0 0 0 4 1 4 like 1.25 0 2 tex 1", still) && still.like && still.at[0] == 1.25F && still.at[2] == 2.0F &&
+          still.textures.size() == 1);
+    CHECK(!read("0 0 0 4 1 4 like 1.25 0 tex 1", still)); // a place has three numbers
     std::pair<int, int> item;
     CHECK(read_ways("24:none", true, item) && item == std::make_pair(24, 0));
     CHECK(!read_ways("24:u", true, item) && !read_ways("t", true, item));
@@ -411,6 +423,9 @@ static void a_part_mirrored(void)
     CHECK(read("0 0 0 4 1 4 0 0 0 0 0 0 0 scale -1 1 -1", piece) && !piece.mirrored());
     CHECK(!read("0 0 0 4 1 4 0 0 0 0 0 0 0 scale 0 1 1", piece));
     CHECK(!piece.cutscene && read("0 0 0 4 1 4 0 0 0 0 0.1 0 0 cutscene tex 2", piece) && piece.cutscene);
+    // (`tilt`: degrees about x, kept as radians; a number is needed)
+    CHECK(read("0 0 0 4 1 4 0 1 0 0 1 0 0 tilt -90 tex 2", piece) && std::fabs(piece.tilt + 1.5707963) < 1e-6);
+    CHECK(!read("0 0 0 4 1 4 0 0 0 0 0 0 0 tilt", piece));
 }
 
 // One tree of several (`apart`): the pieces nearer its own place than the others'

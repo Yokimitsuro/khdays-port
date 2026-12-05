@@ -40,6 +40,7 @@ extern "C" {
 #include "../mods/textures.h"     // khdays_textures_add_info
 #include "../scripts/game_link.h" // khdays_link_frame
 }
+#include "kh2_map_room.h"
 #include "kh2_maps_switch.h"
 
 namespace khdays::kh2_map {
@@ -50,6 +51,7 @@ using Mat = std::array<float, 16>; // column-major, as khdays_g3d_matrices gives
 constexpr Mat kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
 constexpr float kDaysPerKh2 = 0.01F;        // KH2's units at Days's: a room rebuilt from a map is its own size so
+constexpr float kLongLens = 11.430052F;     // the projection's y scale of a 10 degree view: 1 / tan(5 degrees)
 constexpr float kScrollUnit = 268435456.0F; // UVSC: 2^28 the used region a KH2 tick (kn::UVScrollWork)
 constexpr float kTexels = 1024.0F * 16.0F;  // s and t over a mod picture: 1024 texels of 1/16 (models.cpp)
 
@@ -74,6 +76,8 @@ struct Triangle final {
     int repeat = -1;
     std::array<int, 2> even{-1, -1};
     int still = -1;          // (and where its picture was, of a `stretch_still` part)
+    std::uint8_t hold = 0;   // (the axes whose lines leave it, a bit each: `stretch_hold`)
+    std::int16_t relit = -1; // (lit anew where it ends: its `stretch_light`)
     std::uint32_t shots = 0; // the `hide_shot` lines that hold it, a bit each
 };
 
@@ -112,6 +116,26 @@ struct MapRepeat final {
     std::array<float, 6> box{};
     float period = 0.0F;
     int axis = -1;
+    float at = NAN;   // (`at`: where its axis's lines cut it, in place of their own places)
+    float from = NAN; // (`from`: the slice copied ends there, not at the line: a wall's plain rows under its frieze)
+    std::vector<int> textures;
+};
+
+// `stretch_hold <x|y|z> <x0> <y0> <z0> <x1> <y1> <z1> [tex <n> ...]`: its triangles wholly in the box left by the lines
+// along that axis (a doorway and its passage kept as high as the map has them while the wall about them rises)
+struct MapHold final {
+    int axis = 1;
+    std::array<float, 6> box{};
+    std::vector<int> textures;
+};
+
+// `stretch_light <x0> <y0> <z0> <x1> <y1> <z1> [tex <n> ...]`: its triangles wholly in the box lit where they end as
+// the map simply drawn out by the lines is there (its vertex colours): repeated, laid and held pieces lit as one;
+// `... mirror <x|y|z> <at>` before `tex`: lit as their mirror image across that place is (one wall's half as the other)
+struct MapLight final {
+    std::array<float, 6> box{};
+    int mirror = -1; // the axis mirrored on, or none
+    float across = 0.0F;
     std::vector<int> textures;
 };
 
@@ -303,6 +327,8 @@ struct Map final {
     // `stretch_repeat <x0> <y0> <z0> <x1> <y1> <z1> <period>`: parts cut at a stretch's line and repeated across it
     std::vector<MapRepeat> repeats;
     std::vector<MapStill> stills; // `stretch_still`: parts whose pictures stay in their place and size
+    std::vector<MapHold> holds;   // `stretch_hold`: parts an axis's lines leave
+    std::vector<MapLight> lights; // `stretch_light`: parts lit anew after the stretches
     std::vector<MapEven> evens;   // `stretch_even`: parts drawn out evenly along an axis
     std::vector<MapLay> lays;     // `stretch_lay`: what is along an axis laid anew, a range of it as often as named
     std::vector<MapCopy> copies;  // `copy`: other maps' parts drawn with it
@@ -338,12 +364,16 @@ struct Map final {
     std::vector<std::vector<Packet>> skies;     // SK0, SK1: drawn around the camera
     std::vector<std::string> sky_names;         // each one's (SK0 never fogged)
     bool fog_said = false;                      // its fog's scale said in the session log
+    bool lens_said = false, flat_said = false;  // and a long lens's, a view without depth's
+    bool effect_scale_said = false;             // its effects' view scale said in the session log
     bool spot_said = false;                     // a piece of it first seen through, said in the session log
     std::vector<Piece> pieces;                  // BOB, in BAR order
     kh2::MapColor color;                        // its colours and fog (type 0x0e; none: fog off)
     std::unique_ptr<fx::Effects> effects;       // its PAX (type 0x12), its HD pages after the models' pictures
     std::vector<MapEffect> effect_runs;
     std::uint64_t effect_groups = 0; // the groups whose elements were started (and not turned off since)
+    // `effect_off <element> ...`: its PAX's elements never started (an exit's portal behind a door Days keeps shut)
+    std::vector<std::size_t> effects_off;
     // its colour collision (COL_: dk::Octree::s_colorTree), faces in the model's axes, KH2 units, in squares of
     // kColorCell on x and z (each face in every square its corners' bounds touch)
     std::vector<kh2::CollisionFace> color_faces;
@@ -379,6 +409,9 @@ Mat position{}, projection{};
 // the map was drawn
 const Map *lit_map = nullptr;
 Mat begun_world{}, room_world{};
+// a cutscene's room as the game draws it: its turn and shift from where the room stands (khdays_kh2_map_cutscene_room)
+Mat cutscene_room = kIdentity;
+unsigned cutscene_room_frame = 0;
 // the camera a map was last drawn with: its eye in Days's world (the game's camera matrix inverted), the game frame
 std::array<float, 3> drawn_eye{};
 unsigned drawn_eye_frame = 0;
@@ -442,6 +475,22 @@ std::vector<std::uint8_t> read_mod_file(const std::string &relative, std::string
     return {(std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()};
 }
 
+// `lay <along> <up> [<from> <to>]` (KeptShape::lay): its lengths, then the part of the picture when said
+bool parse_lay(std::istream &words, std::array<float, 4> &lay)
+{
+    if (!(words >> lay[0] >> lay[1]) || lay[0] <= 0.0F || lay[1] <= 0.0F)
+        return false;
+    const auto at = words.tellg();
+    float from = 0.0F, to = 0.0F;
+    if (words >> from >> to) {
+        lay[2] = from, lay[3] = to;
+        return from >= 0.0F && from < to && to <= 1.0F;
+    }
+    words.clear();
+    words.seekg(at);
+    return true;
+}
+
 // The settings: `map <file>`, `groups <mask>` (hexadecimal: bit n group n, as the area's BgFlag), `hide`
 std::unique_ptr<Map> read_settings(const std::string &name)
 {
@@ -463,6 +512,15 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             continue;
         if (word == "glow") {
             map->glow = true;
+        } else if (word == "effect_off") {
+            std::size_t element = 0;
+            const std::size_t before = map->effects_off.size();
+            while (words >> element)
+                map->effects_off.push_back(element);
+            if (map->effects_off.size() == before || !words.eof())
+                khdays_log("kh2 map: %s line %d: write `effect_off <element> ...` (its PAX's element numbers); the "
+                           "elements before a word that is none kept off",
+                           path.c_str(), number);
         } else if (word == "hide") {
             map->hide = true;
         } else if (word == "room" && (words >> value)) {
@@ -481,6 +539,12 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                     read = static_cast<bool>(words >> kept.texture) && kept.texture >= 0;
                 else if (option == "tint")
                     read = static_cast<bool>(words >> kept.tint[0] >> kept.tint[1] >> kept.tint[2]);
+                else if (option == "snap")
+                    read = static_cast<bool>(words >> kept.snap) && kept.snap >= 0.0F && kept.snap < 0.5F;
+                else if (option == "picture")
+                    read = static_cast<bool>(words >> kept.picture);
+                else if (option == "lay")
+                    read = parse_lay(words, kept.lay);
                 else if (option == "box")
                     read = kept.boxed = static_cast<bool>(words >> kept.box[0] >> kept.box[1] >> kept.box[2] >>
                                                           kept.box[3] >> kept.box[4] >> kept.box[5]);
@@ -492,7 +556,9 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             else
                 khdays_log(
                     "kh2 map: %s line %d: write `keep <shape> [shift <x> <y> <z>] [fitted] [box <x0> <y0> <z0> <x1> <y1> "
-                    "<z1>] [dark <full> <none>] [tex <n>] [tint <r> <g> <b>]` (the room's units); %s not kept",
+                    "<z1>] [dark <full> <none>] [tex <n>] [tint <r> <g> <b>] [snap <0 to 0.5>] [picture <file>] "
+                    "[lay <along> <up> [<from> <to>]]` (the room's units; a lay's lengths over 0, from under to, both "
+                    "0 to 1); %s not kept",
                     path.c_str(), number, value.c_str());
         } else if (word == "room_frame") {
             std::array<double, 5> f{};
@@ -681,9 +747,10 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             if (khdays::assets::days::parse_map_stretch(rest, &m))
                 map->stretches.push_back(m);
             else
-                khdays_log("kh2 map: %s line %d: write `stretch [x|z] <at> <by> [over <length>]` (the room's units; "
-                           "`by` not 0); not stretched",
-                           path.c_str(), number);
+                khdays_log(
+                    "kh2 map: %s line %d: write `stretch [x|y|z] <at> <by> [over <length>] [drawn]` (the room's units; "
+                    "`by` not 0); not stretched",
+                    path.c_str(), number);
         } else if (word == "copy") {
             MapCopy c;
             if (words >> c.file && read_piece(words, c.piece) && !c.piece.joined)
@@ -691,12 +758,12 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             else
                 khdays_log(
                     "kh2 map: %s line %d: write `copy <map> <x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y z> "
-                    "<turn degrees> [scale <x> <y> <z>] [cut] [cutscene] [apart <x> <z> ...] "
+                    "<turn degrees> [scale <x> <y> <z>] [cut] [cutscene] [light] [apart <x> <z> ...] "
                     "[fade <x y z> <x y z>] [tex <n> ...]` (the maps' units; sizes not 0, below 0 mirrored); nothing copied",
                     path.c_str(), number);
         } else if (word == "move_part") {
             MapPiece piece;
-            if (read_piece(words, piece) && !piece.cut && !piece.cutscene)
+            if (read_piece(words, piece) && !piece.cut && !piece.cutscene && !piece.light)
                 map->parts.push_back(piece);
             else
                 khdays_log(
@@ -715,7 +782,7 @@ std::unique_ptr<Map> read_settings(const std::string &name)
         } else if (word == "prop") {
             map->prop = true;
             if (!read_piece(words, map->prop_pieces.emplace_back()) || map->prop_pieces.back().cutscene ||
-                map->prop_pieces.back().joined) {
+                map->prop_pieces.back().joined || map->prop_pieces.back().light) {
                 khdays_log(
                     "kh2 map: %s line %d: write `prop <x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y "
                     "z> <turn degrees> [scale <x> <y> <z>] [cut] [tex <n> ...]` (the map's units, `to` the model's); "
@@ -761,16 +828,57 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             const bool read = read_box(words, r.box) && words >> r.period && r.period > 0.0F;
             std::string next;
             words >> next;
-            if (next == "x" || next == "z") {
-                r.axis = next == "x" ? 0 : 2;
+            bool fine = true;
+            if (next == "x" || next == "y" || next == "z") {
+                r.axis = next[0] - 'x';
+                next.clear();
+                words >> next;
+                if (next == "at") {
+                    fine = static_cast<bool>(words >> r.at);
+                    next.clear();
+                    words >> next;
+                }
+                if (next == "from") {
+                    fine = fine && static_cast<bool>(words >> r.from);
+                    next.clear();
+                    words >> next;
+                }
+            }
+            if (read && fine && read_pictures(words, next, r.textures))
+                map->repeats.push_back(r);
+            else
+                khdays_log(
+                    "kh2 map: %s line %d: write `stretch_repeat <x0> <y0> <z0> <x1> <y1> <z1> <period> "
+                    "[x|y|z [at <place>] [from <place>]] [tex <n> ...]` (the map's units); stretched as the rest",
+                    path.c_str(), number);
+        } else if (word == "stretch_hold") {
+            MapHold h;
+            std::string axis, next;
+            const bool read = words >> axis && (axis == "x" || axis == "y" || axis == "z") && read_box(words, h.box);
+            h.axis = read ? axis[0] - 'x' : 1;
+            words >> next;
+            if (read && read_pictures(words, next, h.textures))
+                map->holds.push_back(h);
+            else
+                khdays_log("kh2 map: %s line %d: write `stretch_hold <x|y|z> <x0> <y0> <z0> <x1> <y1> <z1> [tex <n> "
+                           "...]` (the map's units); stretched as the rest",
+                           path.c_str(), number);
+        } else if (word == "stretch_light") {
+            MapLight l;
+            std::string next, axis;
+            bool read = read_box(words, l.box);
+            words >> next;
+            if (read && next == "mirror") {
+                read = words >> axis >> l.across && (axis == "x" || axis == "y" || axis == "z");
+                l.mirror = axis == "x" ? 0 : axis == "y" ? 1 : 2;
                 next.clear();
                 words >> next;
             }
-            if (read && read_pictures(words, next, r.textures))
-                map->repeats.push_back(r);
+            if (read && read_pictures(words, next, l.textures))
+                map->lights.push_back(l);
             else
-                khdays_log("kh2 map: %s line %d: write `stretch_repeat <x0> <y0> <z0> <x1> <y1> <z1> <period> [x|z] "
-                           "[tex <n> ...]` (the map's units); stretched as the rest",
+                khdays_log("kh2 map: %s line %d: write `stretch_light <x0> <y0> <z0> <x1> <y1> <z1> [mirror <x|y|z> "
+                           "<at>] [tex <n> ...]` (the map's units); lit as its own pieces",
                            path.c_str(), number);
         } else if (word == "stretch_even") {
             MapEven e;
@@ -792,8 +900,9 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 map->lays.push_back(lay);
             else
                 khdays_log("kh2 map: %s line %d: write `stretch_lay <x|z> <x0> <y0> <z0> <x1> <y1> <z1> <from> <to> "
-                           "[<from> <to> ...] [arch <at> <y> <at> <y> ...] [tex <n> ...]` (the map's units, the first "
-                           "range's start under the last one's end); stretched as the rest",
+                           "[<from> <to> ...] [across <from> <to> ...] [arch <at> <y> <at> <y> ...] [follow <y>] "
+                           "[light] [tex <n> ...]` (the map's units, the first range's start under the last one's "
+                           "end); stretched as the rest",
                            path.c_str(), number);
         } else if (word == "stretch_whole") {
             std::string rest;
@@ -809,7 +918,7 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             khdays_log(
                 "kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `hide`, `group <n>`, "
                 "`room <map>`, `keep <shape>`, `ride_groups`, `ride_object`, `move_group <group> <from x y z> <to x y z> "
-                "<turn>`, `stretch [x|z] <at> <by> [over <length>]`, `stretch_whole <box>`, "
+                "<turn>`, `stretch [x|y|z] <at> <by> [over <length>] [drawn]`, `stretch_whole <box>`, "
                 "`stretch_still <box> tex <n> ...`, `copy <map> <part>`, `move_part <part>`, "
                 "`hole <x|z> <box>`, `prop <part>` (a part: `<box> <from> <to> <turn> [scale <x> <y> <z>] [cut] [tex "
                 "<n> ...]`), `room_frame <scale> "
@@ -1174,6 +1283,17 @@ void load_pieces(Map &map, const std::vector<std::uint8_t> &data, const kh2::Map
         const Mat days{kDaysPerKh2, 0, 0, 0, 0, kDaysPerKh2, 0, 0, 0, 0, kDaysPerKh2, 0, 0, 0, 0, 1};
         place.foot = stretched_place(map, {row.position[0], -row.position[1], -row.position[2]});
         place.place = mul(days, place_of({place.foot[0], place.foot[1], place.foot[2]}, turn, row.scale));
+        // (`stretch_scale`: squeezed about its foot as the map's corners about it are, the statues' legs with their
+        // bodies)
+        Mat squeeze = kIdentity;
+        for (const khdays::assets::days::MapStretch &st : map.stretches)
+            if (st.factor > 0.0)
+                squeeze[st.axis == 0 ? 0 : 10] *= static_cast<float>(st.factor);
+        if (squeeze != kIdentity) {
+            for (std::size_t a = 0; a < 3; a += 2)
+                squeeze[12 + a] = place.foot[a] * kDaysPerKh2 * (1.0F - squeeze[a * 5]);
+            place.place = mul(squeeze, place.place);
+        }
         place.mirrored = row.scale[0] * row.scale[1] * row.scale[2] < 0.0F;
         place.group = row.group;
         place.start_ticks = 2.0 * row.motion_offset;
@@ -1713,6 +1833,82 @@ void cut_at_knots(Map &map)
 // pixel could fall between
 constexpr float kLayOver = 0.004F;
 
+// A triangle's corners, colours and plane, for the light where a laid or copied corner is put (`light`)
+struct LitFace final {
+    std::array<std::array<float, 3>, 3> place{};
+    std::array<std::array<float, 4>, 3> colour{};
+    std::array<float, 3> normal{};
+    float offset = 0.0F;
+};
+
+LitFace lit_face(const std::array<Corner, 3> &cs)
+{
+    LitFace l;
+    for (std::size_t k = 0; k < 3; ++k) {
+        l.place[k] = {cs[k].x, cs[k].y, cs[k].z};
+        l.colour[k] = {cs[k].r, cs[k].g, cs[k].b, cs[k].a};
+    }
+    const auto &p = l.place;
+    const float e1[3] = {p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]};
+    const float e2[3] = {p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]};
+    l.normal = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+    const float length = std::hypot(l.normal[0], l.normal[1], l.normal[2]);
+    for (float &n : l.normal)
+        n /= std::max(length, 1e-12F);
+    l.offset = l.normal[0] * p[0][0] + l.normal[1] * p[0][1] + l.normal[2] * p[0][2];
+    return l;
+}
+
+// A corner given the colours of the face of `faces` in `own`'s plane that holds it (or the nearest), within its own
+void light_from(const std::vector<LitFace> &faces, const LitFace &own, Corner &c)
+{
+    // (the plane seen along its normal's largest axis)
+    const std::size_t drop = std::fabs(own.normal[0]) > std::fabs(own.normal[1])
+                                 ? (std::fabs(own.normal[0]) > std::fabs(own.normal[2]) ? 0 : 2)
+                                 : (std::fabs(own.normal[1]) > std::fabs(own.normal[2]) ? 1 : 2);
+    const std::size_t a = drop == 0 ? 1 : 0, b = drop == 2 ? 1 : 2;
+    const float point[3] = {c.x, c.y, c.z}, u = point[a], v = point[b];
+    float best = -INFINITY;
+    std::array<float, 3> w{};
+    const LitFace *in = nullptr;
+    // (outside them all: the faces' nearest colours blended by how near, so a gap is lit from either side evenly)
+    std::array<double, 4> sum{};
+    double weights = 0.0;
+    for (const LitFace &l : faces) {
+        const float facing = l.normal[0] * own.normal[0] + l.normal[1] * own.normal[1] + l.normal[2] * own.normal[2];
+        if (facing < 0.999F || std::fabs(l.offset - own.offset) > 1e-3F)
+            continue;
+        const auto &q = l.place;
+        const float d = (q[1][a] - q[0][a]) * (q[2][b] - q[0][b]) - (q[2][a] - q[0][a]) * (q[1][b] - q[0][b]);
+        if (std::fabs(d) < 1e-9F)
+            continue;
+        const float b1 = ((u - q[0][a]) * (q[2][b] - q[0][b]) - (q[2][a] - q[0][a]) * (v - q[0][b])) / d;
+        const float b2 = ((q[1][a] - q[0][a]) * (v - q[0][b]) - (u - q[0][a]) * (q[1][b] - q[0][b])) / d;
+        if (const float least = std::min({1.0F - b1 - b2, b1, b2}); least > best)
+            best = least, w = {1.0F - b1 - b2, b1, b2}, in = &l;
+        std::array<float, 3> near{std::max(0.0F, 1.0F - b1 - b2), std::max(0.0F, b1), std::max(0.0F, b2)};
+        const float total = near[0] + near[1] + near[2];
+        for (float &n : near)
+            n /= total;
+        const float du = near[0] * q[0][a] + near[1] * q[1][a] + near[2] * q[2][a] - u;
+        const float dv = near[0] * q[0][b] + near[1] * q[1][b] + near[2] * q[2][b] - v;
+        const double weight = 1.0 / std::pow(static_cast<double>(du * du + dv * dv) + 1e-6, 2.0);
+        for (std::size_t i = 0; i < 4; ++i)
+            sum[i] += weight * (near[0] * l.colour[0][i] + near[1] * l.colour[1][i] + near[2] * l.colour[2][i]);
+        weights += weight;
+    }
+    if (in == nullptr)
+        return;
+    float *to[4] = {&c.r, &c.g, &c.b, &c.a};
+    for (std::size_t i = 0; i < 4; ++i) {
+        const auto &k = in->colour;
+        *to[i] = best >= -1e-3F
+                     ? std::clamp(w[0] * k[0][i] + w[1] * k[1][i] + w[2] * k[2][i],
+                                  std::min({k[0][i], k[1][i], k[2][i]}), std::max({k[0][i], k[1][i], k[2][i]}))
+                     : static_cast<float>(sum[i] / weights);
+    }
+}
+
 // `stretch_lay`: each line's part of the background (cut to its box) taken out and laid anew, as its ranges say, where
 // the stretches take its ends; the stretches then leave it
 void lay_parts(Map &map, std::string &report)
@@ -1722,11 +1918,24 @@ void lay_parts(Map &map, std::string &report)
         std::array<float, 6> box = lay.box;
         box[axis] = std::max(box[axis], static_cast<float>(lay.ranges.front()[0]));
         box[axis + 3] = std::min(box[axis + 3], static_cast<float>(lay.ranges.back()[1]));
-        const auto slabs = lay.slabs([&](double at, double y) {
-            std::array<double, 3> p{};
-            p[axis] = at, p[1] = y, p[other] = (lay.box[other] + lay.box[other + 3]) / 2.0;
-            return stretched(map, p)[axis];
-        });
+        const auto slabs_along = [&](const MapLay &l, std::size_t a, std::size_t b) {
+            return l.slabs([&](double at, double y) {
+                std::array<double, 3> p{};
+                p[a] = at, p[1] = y, p[b] = (lay.box[b] + lay.box[b + 3]) / 2.0;
+                return stretched(map, p)[a];
+            });
+        };
+        const auto slabs = slabs_along(lay, axis, other);
+        // (`across`: the other axis's pieces, each slab's part of one laid as both say; else one piece left to the lines)
+        const bool both = !lay.across.empty();
+        std::vector<MapLay::Slab> slabs_across(1);
+        if (both) {
+            MapLay crosswise = lay;
+            crosswise.axis = static_cast<int>(other), crosswise.ranges = lay.across;
+            slabs_across = slabs_along(crosswise, other, axis);
+            box[other] = std::max(box[other], static_cast<float>(lay.across.front()[0]));
+            box[other + 3] = std::min(box[other + 3], static_cast<float>(lay.across.back()[1]));
+        }
         // each triangle's part in the box, and what is left of it about that
         struct Taken final {
             std::size_t packet;
@@ -1763,25 +1972,59 @@ void lay_parts(Map &map, std::string &report)
             }
             p.triangles = std::move(out);
         }
+        // (`light`) the taken triangles as the lines draw them out along the axis (in their own planes still)
+        std::vector<LitFace> lit;
+        for (const Taken &piece : taken) {
+            if (!lay.light)
+                break;
+            LitFace &l = lit.emplace_back(lit_face(piece.from.corners));
+            for (auto &p : l.place)
+                for (const khdays::assets::days::MapStretch &st : map.stretches)
+                    if (st.axis == lay.axis || (both && st.axis == static_cast<int>(other)))
+                        p[static_cast<std::size_t>(st.axis)] =
+                            static_cast<float>(st.apply(p[static_cast<std::size_t>(st.axis)]));
+        }
+        // the `stretch y` lines: the laid pieces raised as they move `follow`, else each corner by them
+        const double rise = std::isnan(lay.follow) ? 0.0 : stretched(map, {0.0, lay.follow, 0.0})[1] - lay.follow;
         std::size_t laid = 0;
-        for (const Taken &piece : taken)
-            for (const MapLay::Slab &s : slabs) {
-                const double over = kLayOver * std::fabs((s.from[1] - s.from[0]) / (s.to[1] - s.to[0]));
-                const auto lo = static_cast<float>(std::min(s.from[0], s.from[1]) - over);
-                const auto hi = static_cast<float>(std::max(s.from[0], s.from[1]) + over);
-                std::vector<Corner> poly = cut(cut(piece.part, lay.axis, lo, false), lay.axis, hi, true);
+        // a slab's range on its axis, a little over its ends
+        const auto range = [](const MapLay::Slab &s) {
+            const double over = kLayOver * std::fabs((s.from[1] - s.from[0]) / (s.to[1] - s.to[0]));
+            return std::array<float, 2>{static_cast<float>(std::min(s.from[0], s.from[1]) - over),
+                                        static_cast<float>(std::max(s.from[0], s.from[1]) + over)};
+        };
+        for (std::size_t n = 0; n < taken.size(); ++n)
+            for (std::size_t k = 0; k < slabs.size() * slabs_across.size(); ++k) {
+                const MapLay::Slab &s = slabs[k / slabs_across.size()], &s2 = slabs_across[k % slabs_across.size()];
+                const Taken &piece = taken[n];
+                const auto r = range(s);
+                std::vector<Corner> poly = cut(cut(piece.part, lay.axis, r[0], false), lay.axis, r[1], true);
+                if (both) {
+                    const auto r2 = range(s2);
+                    poly = cut(cut(poly, static_cast<int>(other), r2[0], false), static_cast<int>(other), r2[1], true);
+                }
                 for (Corner &c : poly) {
                     float &v = on_axis(c, lay.axis);
                     const double f = (v - s.from[0]) / (s.from[1] - s.from[0]);
                     v = static_cast<float>(s.to[0] + (s.to[1] - s.to[0]) * f);
+                    if (float &w = on_axis(c, static_cast<int>(other)); both)
+                        w = static_cast<float>(s2.to[0] +
+                                               (s2.to[1] - s2.to[0]) * (w - s2.from[0]) / (s2.from[1] - s2.from[0]));
+                    if (lay.light)
+                        light_from(lit, lit[n], c);
                     c.y += static_cast<float>(s.up[0] + (s.up[1] - s.up[0]) * f);
                     if (float &w = on_axis(c, static_cast<int>(other)); !lay.arch.empty()) // (a vault's ends)
                         w += w < first + kLayOver ? -kLayOver : w > last - kLayOver ? kLayOver : 0.0F;
                     for (const khdays::assets::days::MapStretch &st : map.stretches) // (the other lines' as the rest)
-                        if (float &w = on_axis(c, static_cast<int>(other)); st.axis == static_cast<int>(other))
-                            w = static_cast<float>(st.apply(w));
+                        if (float &w = on_axis(c, static_cast<int>(other)); st.axis == static_cast<int>(other)) {
+                            if (!both)
+                                w = static_cast<float>(st.apply(w));
+                        } else if (st.axis == 1 && std::isnan(lay.follow)) {
+                            c.y = static_cast<float>(st.apply(c.y));
+                        }
+                    c.y += static_cast<float>(rise);
                 }
-                if (s.from[1] < s.from[0]) // (turned over: its front kept)
+                if ((s.from[1] < s.from[0]) != (both && s2.from[1] < s2.from[0])) // (turned over: its front kept)
                     std::reverse(poly.begin(), poly.end());
                 Triangle put = piece.from;
                 put.held = true;
@@ -1798,25 +2041,71 @@ void lay_parts(Map &map, std::string &report)
 std::vector<PicturePlace> still_pictures(Map &map)
 {
     std::vector<PicturePlace> places;
+    const auto place_of = [](const Triangle &t, int ways, PicturePlace &place) {
+        std::array<std::array<float, 5>, 3> corners{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const Corner &c = t.corners[k];
+            corners[k] = {c.x, c.y, c.z, c.s, c.t};
+        }
+        return picture_place(corners, ways, place);
+    };
     for (const MapStill &still : map.stills)
-        for (Packet &p : map.background)
-            for (const auto &[texture, ways] : still.textures)
-                for (Triangle &t : p.triangles) {
-                    if (texture != p.texture || t.held || t.still >= 0 ||
-                        !std::all_of(t.corners.begin(), t.corners.end(),
-                                     [&](const Corner &c) { return in_box(still.box, c); }))
+        for (const auto &[texture, ways] : still.textures) {
+            const auto in = [&](const Triangle &t, const Packet &p) {
+                return texture == p.texture && !t.held && t.still < 0 &&
+                       std::all_of(
+                           t.corners.begin(), t.corners.end(), [&](const Corner &c) { return in_box(still.box, c); });
+            };
+            // (`like`: the one laying of the triangle holding the place, seen from above or along its plane; of those,
+            // the one whose plane passes nearest it: a wall's place lies in a corner's return face too, seen so)
+            int shared = -1;
+            float nearest = 0.0F;
+            for (const Packet &p : map.background)
+                for (const Triangle &t : p.triangles) {
+                    if (!still.like || !in(t, p))
                         continue;
-                    std::array<std::array<float, 5>, 3> corners{};
-                    for (std::size_t k = 0; k < 3; ++k) {
-                        const Corner &c = t.corners[k];
-                        corners[k] = {c.x, c.y, c.z, c.s, c.t};
-                    }
+                    const LitFace face = lit_face(t.corners);
+                    const std::size_t drop = std::fabs(face.normal[1]) >= std::fabs(face.normal[0]) &&
+                                                     std::fabs(face.normal[1]) >= std::fabs(face.normal[2])
+                                                 ? 1
+                                             : std::fabs(face.normal[0]) > std::fabs(face.normal[2]) ? 0
+                                                                                                     : 2;
+                    const std::size_t a = drop == 0 ? 1 : 0, b = drop == 2 ? 1 : 2;
+                    const auto &q = face.place;
+                    const float d =
+                        (q[1][a] - q[0][a]) * (q[2][b] - q[0][b]) - (q[2][a] - q[0][a]) * (q[1][b] - q[0][b]);
+                    if (std::fabs(d) < 1e-9F)
+                        continue;
+                    const float u = still.at[a], v = still.at[b];
+                    const float b1 = ((u - q[0][a]) * (q[2][b] - q[0][b]) - (q[2][a] - q[0][a]) * (v - q[0][b])) / d;
+                    const float b2 = ((q[1][a] - q[0][a]) * (v - q[0][b]) - (u - q[0][a]) * (q[1][b] - q[0][b])) / d;
+                    const float off = std::fabs(face.normal[0] * still.at[0] + face.normal[1] * still.at[1] +
+                                                face.normal[2] * still.at[2] - face.offset);
                     PicturePlace place;
-                    if (!picture_place(corners, ways, place))
-                        continue;
-                    t.still = static_cast<int>(places.size());
-                    places.push_back(place);
+                    if (std::min({1.0F - b1 - b2, b1, b2}) >= -1e-4F && (shared < 0 || off < nearest) &&
+                        place_of(t, ways, place)) {
+                        if (shared < 0) {
+                            shared = static_cast<int>(places.size());
+                            places.push_back(place);
+                        } else {
+                            places[static_cast<std::size_t>(shared)] = place;
+                        }
+                        nearest = off;
+                    }
                 }
+            for (Packet &p : map.background)
+                for (Triangle &t : p.triangles) {
+                    if (!in(t, p))
+                        continue;
+                    PicturePlace place;
+                    if (shared >= 0) {
+                        t.still = shared;
+                    } else if (place_of(t, ways, place)) {
+                        t.still = static_cast<int>(places.size());
+                        places.push_back(place);
+                    }
+                }
+        }
     return places;
 }
 
@@ -1836,6 +2125,36 @@ void put_pictures_back(Map &map, const std::vector<PicturePlace> &places)
             p.repeat_s = p.repeat_s || (place.ways & 1) != 0;
             p.repeat_t = p.repeat_t || (place.ways & 2) != 0;
         }
+}
+
+// `stretch_hold` and `stretch_light`: their triangles marked (the map's own places); the light the lit ones take, the
+// map's triangles of their pictures drawn out by the lines (each left by those its holds name)
+std::vector<LitFace> mark_holds_and_lights(Map &map)
+{
+    std::vector<LitFace> light;
+    for (Packet &p : map.background)
+        for (Triangle &t : p.triangles) {
+            if (t.held)
+                continue; // (a `move_part`'s)
+            const auto holds = [&](const std::array<float, 6> &box, const std::vector<int> &textures) {
+                return takes(textures, p.texture) &&
+                       std::all_of(t.corners.begin(), t.corners.end(), [&](const Corner &c) { return in_box(box, c); });
+            };
+            for (const MapHold &h : map.holds)
+                if (holds(h.box, h.textures))
+                    t.hold |= static_cast<std::uint8_t>(1U << h.axis);
+            for (std::size_t n = 0; n < map.lights.size(); ++n)
+                if (t.relit < 0 && holds(map.lights[n].box, map.lights[n].textures)) {
+                    t.relit = static_cast<std::int16_t>(n);
+                    std::array<Corner, 3> drawn = t.corners;
+                    for (Corner &c : drawn)
+                        for (const khdays::assets::days::MapStretch &st : map.stretches)
+                            if (((t.hold >> st.axis) & 1U) == 0)
+                                on_axis(c, st.axis) = static_cast<float>(st.apply(on_axis(c, st.axis)));
+                    light.push_back(lit_face(drawn));
+                }
+        }
+    return light;
 }
 
 // The ways (1 s, 2 t) a packet's picture is carried on across a stretch: those named for its texture (`stretch_tile`),
@@ -1866,7 +2185,7 @@ int listed_ways(const Map &map, const Packet &p)
     return listed;
 }
 
-// The map drawn out along x or z (`stretch`): its corners past each line moved. A triangle across a line has its moved
+// The map drawn out along x, y or z (`stretch`): its corners past each line moved. A triangle across a line has its moved
 // corners' picture places carried on along its own picture (its texels kept their size) on each way its packet tiles
 // the picture (repeated, and its places past one picture's; every way for a `stretch_tile` texture, its picture then
 // repeated), else the picture is drawn out with it: a packet within one picture is a part of a page of several (an
@@ -1898,6 +2217,7 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
         else
             report += " stretch_whole group " + std::to_string(w.group) + ": the map has none;";
     }
+    const std::vector<LitFace> drawn_light = mark_holds_and_lights(map);
     move_each(map, report);
     lay_parts(map, report);
     const std::vector<PicturePlace> still = still_pictures(map);
@@ -1943,7 +2263,7 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
         }
     split_bends(map, report);
     for (const khdays::assets::days::MapStretch &st : map.stretches) {
-        const float at = static_cast<float>(st.at), by = static_cast<float>(st.by);
+        const float at_line = static_cast<float>(st.at), by = static_cast<float>(st.by);
         // each repeated part's reach on the axis now (the lines before this one moved it): repeated when across
         std::vector<std::array<float, 2>> reach(map.repeats.size(), {INFINITY, -INFINITY});
         for (const Packet &p : map.background)
@@ -1959,17 +2279,53 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
             std::vector<Triangle> out;
             out.reserve(p.triangles.size());
             for (Triangle t : p.triangles) {
-                if (t.held) {
+                if (t.held || ((t.hold >> st.axis) & 1U) != 0) {
                     out.push_back(t);
                     continue;
                 }
                 if (t.repeat >= 0 && st.factor == 0.0 && st.over == 0.0 &&
-                    (map.repeats[static_cast<std::size_t>(t.repeat)].axis < 0 ||
-                     map.repeats[static_cast<std::size_t>(t.repeat)].axis == st.axis)) {
+                    map.repeats[static_cast<std::size_t>(t.repeat)].axis == st.axis &&
+                    !std::isnan(map.repeats[static_cast<std::size_t>(t.repeat)].from)) {
+                    // (`from`: its slice there copied into the gap; a triangle across the line cut, its far side moved)
+                    const MapRepeat &part = map.repeats[static_cast<std::size_t>(t.repeat)];
+                    const float at = std::isnan(part.at) ? at_line : part.at;
+                    const int n = std::max(1, static_cast<int>(std::lround(std::fabs(by) / part.period)));
+                    const float q = std::fabs(by) / static_cast<float>(n);
+                    const bool forward = by > 0.0F;
+                    const float edge = forward ? part.from - q : part.from + q;
+                    const std::vector<Corner> poly{t.corners[0], t.corners[1], t.corners[2]};
+                    const std::vector<Corner> slice = cut(cut(poly, st.axis, std::min(edge, part.from), false), st.axis,
+                                                          std::max(edge, part.from), true);
+                    for (int k = 1; k <= n && slice.size() >= 3; ++k) {
+                        std::vector<Corner> copy = slice;
+                        for (Corner &c : copy) {
+                            float &v = on_axis(c, st.axis);
+                            v = at + (forward ? 1.0F : -1.0F) * static_cast<float>(k - 1) * q + (v - edge);
+                        }
+                        fan(copy, t, out);
+                    }
+                    float lo = INFINITY, hi = -INFINITY;
+                    for (Corner c : t.corners)
+                        lo = std::fmin(lo, on_axis(c, st.axis)), hi = std::fmax(hi, on_axis(c, st.axis));
+                    if (slice.size() >= 3)
+                        ++repeated;
+                    if (lo < at && hi > at) {
+                        std::vector<Corner> far = cut(poly, st.axis, at, !forward);
+                        for (Corner &c : far)
+                            on_axis(c, st.axis) += by;
+                        fan(cut(poly, st.axis, at, forward), t, out);
+                        fan(far, t, out);
+                        continue;
+                    }
+                } else if (t.repeat >= 0 && st.factor == 0.0 && st.over == 0.0 &&
+                           (map.repeats[static_cast<std::size_t>(t.repeat)].axis < 0 ||
+                            map.repeats[static_cast<std::size_t>(t.repeat)].axis == st.axis)) {
                     const auto &r = reach[static_cast<std::size_t>(t.repeat)];
+                    const MapRepeat &part = map.repeats[static_cast<std::size_t>(t.repeat)];
+                    const float at = std::isnan(part.at) ? at_line : part.at;
                     if (r[0] < at && r[1] > at) {
                         // cut at the line; the far side moved; copies of the slice before the line across the gap
-                        const float period = map.repeats[static_cast<std::size_t>(t.repeat)].period;
+                        const float period = part.period;
                         const int n = std::max(1, static_cast<int>(std::lround(std::fabs(by) / period)));
                         const float q = std::fabs(by) / static_cast<float>(n);
                         const bool forward = by > 0.0F; // the far side is past the line
@@ -1980,18 +2336,23 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
                             on_axis(c, st.axis) += by;
                         fan(near, t, out);
                         fan(far, t, out);
-                        std::vector<Corner> slice = cut(near, st.axis, forward ? at - q : at + q, !forward);
+                        // (a part ending less than a period before the line: its slice drawn out to the period)
+                        const float from = forward ? std::max(at - q, r[0]) : std::min(at + q, r[1]);
+                        const float size = q / std::fabs(at - from);
+                        std::vector<Corner> slice = cut(near, st.axis, from, !forward);
                         for (int k = 1; k <= n && slice.size() >= 3; ++k) {
                             std::vector<Corner> copy = slice;
-                            for (Corner &c : copy)
-                                on_axis(c, st.axis) += (forward ? q : -q) * static_cast<float>(k);
+                            for (Corner &c : copy) {
+                                float &v = on_axis(c, st.axis);
+                                v = at + (forward ? 1.0F : -1.0F) * static_cast<float>(k - 1) * q + (v - from) * size;
+                            }
                             fan(copy, t, out);
                         }
                         ++repeated;
                         continue;
                     }
                 }
-                if (t.even[st.axis == 0 ? 0 : 1] >= 0) { // (after the lines)
+                if (st.axis != 1 && t.even[st.axis == 0 ? 0 : 1] >= 0) { // (after the lines)
                     out.push_back(t);
                     continue;
                 }
@@ -2019,7 +2380,7 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
                 const Corner &a = before.corners[0], &b = before.corners[1], &c = before.corners[2];
                 const float e1[3] = {b.x - a.x, b.y - a.y, b.z - a.z}, e2[3] = {c.x - a.x, c.y - a.y, c.z - a.z};
                 const float d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), det = d11 * d22 - d12 * d12;
-                if (!(tiles_s || tiles_t) || std::fabs(det) < 1e-12F) {
+                if (!(tiles_s || tiles_t) || st.factor > 0.0 || st.drawn || std::fabs(det) < 1e-12F) {
                     ++drawn_out;
                     out.push_back(t);
                     continue;
@@ -2104,9 +2465,73 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
     if (!map.warps.empty())
         report += " " + std::to_string(warped) + " triangles warped;";
     put_pictures_back(map, still);
-    for (Packet &p : map.background)
+    // (each lit one cut on a grid of the room's places first: two beside each other then have corners at the same
+    // places along their edge, and the light bends alike on both sides of it)
+    constexpr float kLightGrid = 0.375F;
+    std::size_t relit = 0;
+    for (Packet &p : map.background) {
+        std::vector<Triangle> out;
+        out.reserve(p.triangles.size());
+        for (Triangle &t : p.triangles) {
+            if (t.relit < 0) {
+                out.push_back(t);
+                continue;
+            }
+            const LitFace own = lit_face(t.corners);
+            // (`mirror`: the light of its image, a corner's and its plane's, the corners the other way round)
+            const MapLight &light = map.lights[static_cast<std::size_t>(t.relit)];
+            float plane = light.across;
+            for (const khdays::assets::days::MapStretch &st : map.stretches)
+                if (st.axis == light.mirror)
+                    plane = static_cast<float>(st.apply(plane));
+            const auto image = [&](Corner c) {
+                if (light.mirror >= 0)
+                    on_axis(c, light.mirror) = 2.0F * plane - on_axis(c, light.mirror);
+                return c;
+            };
+            const LitFace seen =
+                light.mirror < 0 ? own : lit_face({image(t.corners[0]), image(t.corners[2]), image(t.corners[1])});
+            const auto &n = own.normal;
+            const int drop = std::fabs(n[0]) > std::fabs(n[1]) ? (std::fabs(n[0]) > std::fabs(n[2]) ? 0 : 2)
+                                                               : (std::fabs(n[1]) > std::fabs(n[2]) ? 1 : 2);
+            std::vector<std::vector<Corner>> pieces{{t.corners.begin(), t.corners.end()}};
+            for (int axis = 0; axis < 3; ++axis) {
+                if (axis == drop)
+                    continue;
+                std::vector<std::vector<Corner>> next;
+                for (std::vector<Corner> &poly : pieces) {
+                    float lo = INFINITY, hi = -INFINITY;
+                    for (Corner c : poly)
+                        lo = std::fmin(lo, on_axis(c, axis)), hi = std::fmax(hi, on_axis(c, axis));
+                    for (float at = std::floor(lo / kLightGrid + 1.0F) * kLightGrid; at < hi - 1e-4F;
+                         at += kLightGrid) {
+                        if (at <= lo + 1e-4F)
+                            continue;
+                        if (std::vector<Corner> below = cut(poly, axis, at, true); below.size() >= 3)
+                            next.push_back(std::move(below));
+                        poly = cut(poly, axis, at, false);
+                    }
+                    if (poly.size() >= 3)
+                        next.push_back(std::move(poly));
+                }
+                pieces = std::move(next);
+            }
+            for (std::vector<Corner> &poly : pieces) {
+                for (Corner &c : poly) {
+                    Corner lit = image(c);
+                    light_from(drawn_light, seen, lit);
+                    c.r = lit.r, c.g = lit.g, c.b = lit.b, c.a = lit.a;
+                }
+                fan(poly, t, out);
+            }
+            ++relit;
+        }
+        p.triangles = std::move(out);
         for (Triangle &t : p.triangles)
-            t.held = false, t.repeat = -1, t.even = {-1, -1}, t.still = -1;
+            t.held = false, t.repeat = -1, t.even = {-1, -1}, t.still = -1, t.hold = 0, t.relit = -1;
+    }
+    if (!map.lights.empty())
+        report += " " + std::to_string(relit) + " triangles lit anew;";
     report += " stretched: " + std::to_string(moved_n) + " triangles moved, " + std::to_string(across) +
               " drawn out (" + std::to_string(drawn_out) + " with their picture), " + std::to_string(whole_n) +
               " moved whole, " + std::to_string(repeated) + " cut and repeated;";
@@ -2148,6 +2573,12 @@ void stretch_face(const Map &map, kh2::CollisionFace &f)
 // kh2map/<name>/), once for all the parts copied from it.
 void load_copies(Map &map, std::string &report)
 {
+    // (`light`: the room's own surface, as stretched, for the colours where a copy is put)
+    std::vector<LitFace> room;
+    if (std::any_of(map.copies.begin(), map.copies.end(), [](const MapCopy &c) { return c.piece.light; }))
+        for (const Packet &p : map.background)
+            for (const Triangle &t : p.triangles)
+                room.push_back(lit_face(t.corners));
     std::vector<std::string> done;
     for (const MapCopy &first : map.copies) {
         const std::string &from = first.file;
@@ -2194,6 +2625,12 @@ void load_copies(Map &map, std::string &report)
                     if (piece->cutscene)
                         for (Triangle &t : kept)
                             t.shots |= kCutsceneOnly;
+                    if (piece->light)
+                        for (Triangle &t : kept) {
+                            const LitFace own = lit_face(t.corners);
+                            for (Corner &c : t.corners)
+                                light_from(room, own, c);
+                        }
                     taken += kept.size();
                     Packet made = p;
                     made.triangles = std::move(kept);
@@ -2360,6 +2797,63 @@ void load_prop(Map &map, const char *game_file, u32 offset)
 }
 
 // The `keep ... dark`, `tex` and `tint` shapes read from the room's own model (its pictures from the ROM, or the map's)
+// A kept shape's `lay` (KeptShape::lay): an upright triangle's picture laid anew into `out` (false, left as it is,
+// when not upright). Along the face's outward side right to left, downwards from each multiple of `up`; with a part
+// of the picture (`from` < `to`), cut into columns `along` wide, each laid over that part alone.
+bool lay_upright(const Triangle &t, const std::array<float, 4> &lay, std::vector<Triangle> &out)
+{
+    const auto &c = t.corners;
+    const float e1[3] = {c[1].x - c[0].x, c[1].y - c[0].y, c[1].z - c[0].z};
+    const float e2[3] = {c[2].x - c[0].x, c[2].y - c[0].y, c[2].z - c[0].z};
+    const float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+    const float across = std::hypot(n[0], n[2]);
+    if (across <= 2.0F * std::fabs(n[1]) || across <= 0.0F)
+        return false;
+    const float dir[2] = {-n[2] / across, n[0] / across}; // (x, z)
+    const auto along = [&](const Corner &p) { return (p.x * dir[0] + p.z * dir[1]) / lay[0]; };
+    const bool part = lay[2] < lay[3];
+    float lo = along(c[0]), hi = lo;
+    for (const Corner &p : c)
+        lo = std::min(lo, along(p)), hi = std::max(hi, along(p));
+    const float first = part ? std::floor(lo + 1e-4F) : 0.0F, last = part ? std::ceil(hi - 1e-4F) : 1.0F;
+    for (float k = first; k < last; k += 1.0F) {
+        // (the triangle clipped to the column, Sutherland-Hodgman)
+        std::vector<Corner> poly(c.begin(), c.end());
+        for (int side = 0; part && side < 2 && !poly.empty(); ++side) {
+            const float edge = side == 0 ? k : k + 1.0F;
+            const auto keep = [&](const Corner &p) { return side == 0 ? along(p) >= edge : along(p) <= edge; };
+            std::vector<Corner> next;
+            for (std::size_t i = 0; i < poly.size(); ++i) {
+                const Corner &a = poly[i], &b = poly[(i + 1) % poly.size()];
+                if (keep(a))
+                    next.push_back(a);
+                if (keep(a) != keep(b)) {
+                    const float f = (edge - along(a)) / (along(b) - along(a));
+                    Corner m = a;
+                    const auto mix = [f](float u, float v) { return u + (v - u) * f; };
+                    m.x = mix(a.x, b.x), m.y = mix(a.y, b.y), m.z = mix(a.z, b.z);
+                    m.r = mix(a.r, b.r), m.g = mix(a.g, b.g), m.b = mix(a.b, b.b), m.a = mix(a.a, b.a);
+                    next.push_back(m);
+                }
+            }
+            poly = std::move(next);
+        }
+        if (poly.size() < 3)
+            continue;
+        for (Corner &p : poly) {
+            const float u = along(p);
+            p.s = (part ? lay[2] + (lay[3] - lay[2]) * std::clamp(u - k, 0.0F, 1.0F) : u) * kTexels;
+            p.t = -p.y / lay[1] * kTexels;
+        }
+        for (std::size_t i = 1; i + 1 < poly.size(); ++i) {
+            Triangle piece = t;
+            piece.corners = {poly[0], poly[i], poly[i + 1]};
+            out.push_back(piece);
+        }
+    }
+    return true;
+}
+
 void load_marks(Map &map, const char *game_file, u32 offset)
 {
     for (const KeptShape &kept : map.keep) {
@@ -2370,6 +2864,22 @@ void load_marks(Map &map, const char *game_file, u32 offset)
         for (const Packet &p : map.background)
             if (kept.texture >= 0 && p.texture == kept.texture && !p.alpha && p.replacement >= 0)
                 of_map = &p;
+        // (`picture`: a file of the mods, read once for every shape of the line)
+        int own = -1;
+        if (!kept.picture.empty()) {
+            char found[512];
+            try {
+                if (!khdays_mods_find(kept.picture.c_str(), found, static_cast<int>(sizeof(found))))
+                    throw std::runtime_error("no mod has it: run the HD tool (tools/hd/kh2_models.py) with --kh1");
+                own = register_picture(kept.picture, khdays::assets::read_dds(u8(found)), 128);
+            } catch (const std::exception &e) {
+                khdays_log("kh2 map: keep %s: picture %s not read (%s): not drawn", kept.name.c_str(),
+                           kept.picture.c_str(), e.what());
+                continue;
+            }
+            if (own < 0)
+                continue;
+        }
         if (kept.texture >= 0 && of_map == nullptr) {
             khdays_log(
                 "kh2 map: keep %s: the map's solid parts have no texture %d; name another after `tex`: not drawn",
@@ -2400,7 +2910,8 @@ void load_marks(Map &map, const char *game_file, u32 offset)
                 mark.fitted = kept.fitted;
                 mark.packet.alpha = dark_alone;
                 mark.packet.repeat_s = mark.packet.repeat_t = true;
-                mark.packet.replacement = of_map != nullptr ? of_map->replacement
+                mark.packet.replacement = own >= 0            ? own
+                                          : of_map != nullptr ? of_map->replacement
                                           : dark_alone ? register_picture(map.file + "#" + mesh.name + "_dark", picture,
                                                                           0 /* its alpha as it is */)
                                                        : register_picture(map.file + "#" + mesh.name, picture, 128);
@@ -2413,8 +2924,12 @@ void load_marks(Map &map, const char *game_file, u32 offset)
                     c.x = m[0] * v.position[0] + m[4] * v.position[1] + m[8] * v.position[2] + m[12];
                     c.y = m[1] * v.position[0] + m[5] * v.position[1] + m[9] * v.position[2] + m[13];
                     c.z = m[2] * v.position[0] + m[6] * v.position[1] + m[10] * v.position[2] + m[14];
-                    c.s = v.texcoord[0] / static_cast<float>(picture.width) * kTexels;
-                    c.t = v.texcoord[1] / static_cast<float>(picture.height) * kTexels;
+                    const auto snapped = [&](float u) {
+                        const float whole = std::round(u);
+                        return std::fabs(u - whole) <= kept.snap ? whole : u;
+                    };
+                    c.s = snapped(v.texcoord[0] / static_cast<float>(picture.width)) * kTexels;
+                    c.t = snapped(v.texcoord[1] / static_cast<float>(picture.height)) * kTexels;
                     c.r = static_cast<float>(v.color[0]) / 255.0F * kept.tint[0];
                     c.g = static_cast<float>(v.color[1]) / 255.0F * kept.tint[1];
                     c.b = static_cast<float>(v.color[2]) / 255.0F * kept.tint[2];
@@ -2425,10 +2940,12 @@ void load_marks(Map &map, const char *game_file, u32 offset)
                     if (box[a] > box[a + 3])
                         std::swap(box[a], box[a + 3]);
                 for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
-                    const Triangle made{
-                        {corner(mesh.indices[t]), corner(mesh.indices[t + 1]), corner(mesh.indices[t + 2])}, true};
-                    if (!kept.boxed || std::all_of(made.corners.begin(), made.corners.end(),
+                    Triangle made{{corner(mesh.indices[t]), corner(mesh.indices[t + 1]), corner(mesh.indices[t + 2])},
+                                  true};
+                    if (kept.boxed && !std::all_of(made.corners.begin(), made.corners.end(),
                                                    [&](const Corner &c) { return in_box(box, c); }))
+                        continue;
+                    if (kept.lay[0] <= 0.0F || !lay_upright(made, kept.lay, mark.packet.triangles))
                         mark.packet.triangles.push_back(made);
                 }
                 if (mark.packet.triangles.empty())
@@ -2573,7 +3090,7 @@ void load(Map &map)
         for (const khdays::assets::days::MapStretch &st : map.stretches)
             for (kh2::DrawOctreeEntry &e : map.octree.entries) {
                 const float sign = st.axis == 0 ? 1.0F : -1.0F;
-                const std::size_t lo = st.axis == 0 ? 0 : 2;
+                const auto lo = static_cast<std::size_t>(st.axis);
                 const float a = static_cast<float>(st.apply(sign * e.box[lo] * kDaysPerKh2) * sign / kDaysPerKh2);
                 const float b = static_cast<float>(st.apply(sign * e.box[lo + 3] * kDaysPerKh2) * sign / kDaysPerKh2);
                 e.box[lo] = std::fmin(a, b);
@@ -3146,6 +3663,19 @@ void begin(const char *file, u32 offset, float ride)
     }
     // (its kept shapes: moved onto the map from the room model's place as the game gave it, in gameplay alone)
     begun_game = position;
+    // a cutscene's room (its stage) drawn where the scene puts it, its scale taken out: the room's turn and shift. The
+    // room stands with no turn at the world's origin (assumed: the cutscene renders' stage places, op 1.2 on actor 13)
+    if (drawing != nullptr && drawing->group < 0 && !drawing->hide && khdays_kh2_cutscene() != 0 &&
+        khdays_g3d_camera_in_projection() == 0) {
+        Mat placed = mul(draw_to_world(), begun_game);
+        for (int c = 0; c < 3; ++c) {
+            const float l = std::hypot(placed[c * 4], placed[c * 4 + 1], placed[c * 4 + 2]);
+            for (int r = 0; r < 3 && l > 0.0F; ++r)
+                placed[c * 4 + r] /= l;
+        }
+        cutscene_room = placed;
+        cutscene_room_frame = khdays_link_frame();
+    }
     const bool scaled = khdays_kh2_maps_scaled() != 0;
     kept_moved = drawing != nullptr && !drawing->room_framed && khdays_kh2_cutscene() == 0 && scaled;
     // `room_frame`: the map's draws, lights and feet in the room's frame by the fit undone (or by its `map_frame`)
@@ -3283,6 +3813,99 @@ bool kept_move(const Map &map, const std::array<float, 3> &centre, const std::ar
 
 // A `prop` drawn: its part of the map by the game object's own matrix, as the map's own triangles are drawn (KH2's
 // vertex colours alone, the room's fog), its polygons see-through as the game's material has them
+// pppKeLnsLpTOtFunc's test (kh2_effect.cpp flare_seen): the part of an 8 x 4 grid over the rectangle at `at` (the
+// effects' view, `view` with its scale taken out into `scale`) that the eye sees past the map's opaque triangles drawn
+// this frame. Its characters, pieces and see-through pass not in it (KH2 reads its depth buffer, all of them in it)
+float flare_seen(const Map &map, const fx::Matrix &view, const std::array<float, 3> &scale,
+                 const std::array<float, 3> &at, float half_x, float half_y)
+{
+    using V = std::array<float, 3>;
+    // the view's point in the background's corners' space: the effects' world (the room's axes, KH2's units)
+    // in Days's units (make_packets: a background's corners times kDaysPerKh2, a piece's not)
+    const auto room = [&](float x, float y, float z) {
+        const V q{x - view[12], y - view[13], z - view[14]};
+        V p{};
+        for (std::size_t i = 0; i < 3; ++i)
+            p[i] = (q[0] * view[i * 4] + q[1] * view[i * 4 + 1] + q[2] * view[i * 4 + 2]) / scale[i] * kDaysPerKh2;
+        return p;
+    };
+    const auto minus = [](const V &a, const V &b) { return V{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
+    const auto dot = [](const V &a, const V &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    const auto cross = [](const V &a, const V &b) {
+        return V{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    };
+    constexpr int kAcross = 8, kDown = 4;
+    const V eye = room(0, 0, 0), middle = room(at[0], at[1], at[2]);
+    std::array<V, kAcross * kDown> rays{};
+    for (int j = 0; j < kDown; ++j)
+        for (int i = 0; i < kAcross; ++i) {
+            const float u = (2.0F * static_cast<float>(i) + 1.0F) / kAcross - 1.0F;
+            const float v = (2.0F * static_cast<float>(j) + 1.0F) / kDown - 1.0F;
+            rays[static_cast<std::size_t>(j * kAcross + i)] =
+                minus(room(at[0] + u * half_x, at[1] + v * half_y, at[2]), eye);
+        }
+    const V way = minus(middle, eye);
+    const float length = std::sqrt(dot(way, way));
+    if (length <= 0.0F)
+        return 1.0F;
+    const V unit{way[0] / length, way[1] / length, way[2] / length};
+    const float smallest = std::min({scale[0], scale[1], scale[2]});
+    const float spread = // the grid's radius a unit away (half_x, half_y in the view's KH2 units)
+        std::hypot(half_x, half_y) * kDaysPerKh2 / std::max(smallest, 1e-6F) / length;
+    std::array<bool, kAcross * kDown> hidden{};
+    int seen = kAcross * kDown;
+    const auto &entries = map.octree.entries;
+    for (std::size_t e = 0; e < entries.size() && seen > 0; ++e) {
+        if (e >= map.shown_entries.size() || map.shown_entries[e] == 0)
+            continue;
+        for (int pi : entries[e].packets) {
+            const Packet &packet = map.background[static_cast<std::size_t>(pi)];
+            if (packet.alpha)
+                continue;
+            for (const Triangle &t : packet.triangles) {
+                const V a{t.corners[0].x, t.corners[0].y, t.corners[0].z};
+                const V b{t.corners[1].x, t.corners[1].y, t.corners[1].z};
+                const V c{t.corners[2].x, t.corners[2].y, t.corners[2].z};
+                // left out unless its bounding ball comes near the grid's cone
+                const V mid{(a[0] + b[0] + c[0]) / 3.0F, (a[1] + b[1] + c[1]) / 3.0F, (a[2] + b[2] + c[2]) / 3.0F};
+                const float r =
+                    std::sqrt(std::max({dot(minus(a, mid), minus(a, mid)), dot(minus(b, mid), minus(b, mid)),
+                                        dot(minus(c, mid), minus(c, mid))}));
+                const V to = minus(mid, eye);
+                const float along = dot(to, unit);
+                if (along < -r || along > length + r)
+                    continue;
+                const float off2 = dot(to, to) - along * along;
+                const float reach = r + std::max(along, 0.0F) * spread;
+                if (off2 > reach * reach)
+                    continue;
+                const V e1 = minus(b, a), e2 = minus(c, a), s = minus(eye, a);
+                for (std::size_t k = 0; k < rays.size(); ++k) { // (Moller-Trumbore, either side, before the grid)
+                    if (hidden[k])
+                        continue;
+                    const V h = cross(rays[k], e2);
+                    const float det = dot(e1, h);
+                    if (std::abs(det) < 1e-12F)
+                        continue;
+                    const float f = 1.0F / det, u = f * dot(s, h);
+                    if (u < 0.0F || u > 1.0F)
+                        continue;
+                    const V qv = cross(s, e1);
+                    const float v = f * dot(rays[k], qv);
+                    if (v < 0.0F || u + v > 1.0F)
+                        continue;
+                    const float d = f * dot(e2, qv);
+                    if (d > 1e-4F && d < 1.0F) {
+                        hidden[k] = true;
+                        --seen;
+                    }
+                }
+            }
+        }
+    }
+    return static_cast<float>(seen) / static_cast<float>(kAcross * kDown);
+}
+
 void draw_prop(const Map &map, const KhdaysG3dMaterial &material)
 {
     const bool fogged = lit_map != nullptr && lit_map->color.fog_on();
@@ -3409,7 +4032,8 @@ void end(const KhdaysG3dMaterial &material)
                 e.run.stop();
         for (std::size_t i = 0; i < elements.size(); ++i) {
             const kh2::EffectElement &el = elements[i];
-            if (!el.has_record || el.group >= 64 || ((started >> el.group) & 1U) == 0)
+            if (!el.has_record || el.group >= 64 || ((started >> el.group) & 1U) == 0 ||
+                std::find(map->effects_off.begin(), map->effects_off.end(), i) != map->effects_off.end())
                 continue;
             try {
                 MapEffect e(*map->effects, i, static_cast<std::uint32_t>(i));
@@ -3451,18 +4075,26 @@ void end(const KhdaysG3dMaterial &material)
         const float view_scale =
             std::sqrt(position[0] * position[0] + position[1] * position[1] + position[2] * position[2]);
         const float w_scale = std::fabs(projection[11]);
-        const float w_per_kh2 = kDaysPerKh2 * view_scale * w_scale * 4096.0F;
-        if (!map->fog_said) {
+        // a lens narrower than KH2's cameras ever are fogs by how near it shows things, not how far its eye stands
+        // (he04's Sora memory: the upper screen's shot from 1024 units with a long lens, past the fog's end); a view
+        // without depth (orthographic) is not fogged. The narrowest lens fogged as it is (10 degrees) is assumed.
+        const float lens = std::fabs(projection[5]) > kLongLens ? std::fabs(projection[5]) / kLongLens : 1.0F;
+        const float w_per_kh2 = kDaysPerKh2 * view_scale * w_scale * 4096.0F * lens;
+        const bool deep = w_scale > 1e-4F;
+        if (!map->fog_said || (lens > 1.0F && !map->lens_said) || (!deep && !map->flat_said)) {
             map->fog_said = true;
-            khdays_log("kh2 map: %s fog in w: room to view %.4f, view depth to w %.4f: %.1f a KH2 unit",
+            map->lens_said = map->lens_said || lens > 1.0F;
+            map->flat_said = map->flat_said || !deep;
+            khdays_log("kh2 map: %s fog in w: room to view %.4f, view depth to w %.4f, lens %.1f: %.1f a KH2 unit%s",
                        map->file.c_str(), static_cast<double>(view_scale), static_cast<double>(w_scale),
-                       static_cast<double>(w_per_kh2));
+                       static_cast<double>(lens), static_cast<double>(w_per_kh2),
+                       deep ? "" : " (a view without depth: not fogged)");
         }
         fog = {2.0F, // the whole world's: KH2 fogs its characters and effects too
                map->color.fog_near * w_per_kh2,
                map->color.fog_far * w_per_kh2,
-               map->color.fog_min,
-               map->color.fog_max,
+               deep ? map->color.fog_min : 0.0F,
+               deep ? map->color.fog_max : 0.0F,
                static_cast<float>(map->color.fog_color[0]) / 255.0F,
                static_cast<float>(map->color.fog_color[1]) / 255.0F,
                static_cast<float>(map->color.fog_color[2]) / 255.0F};
@@ -3755,8 +4387,34 @@ void end(const KhdaysG3dMaterial &material)
         std::copy(position.begin(), position.end(), view.begin()); // (column vectors' memory: row vectors')
         std::copy(projection.begin(), projection.end(), proj.begin());
         kh2::EffectCamera camera = khdays::kh2_effects::weapon_camera(view, proj, kDaysPerKh2);
+        // the view's scale (the room model's, a `map_frame`'s) moved into each effect's world: KH2's view has none,
+        // and the pieces it draws facing the screen (the sun, a lens flare) take the view's place of their source
+        // but not its scale, so they were drawn that much smaller or larger than the map about them
+        std::array<float, 3> scale{};
+        for (std::size_t r = 0; r < 3; ++r) {
+            const float *row = &camera.view[r * 4];
+            scale[r] = std::sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+            if (scale[r] <= 0.0F)
+                scale[r] = 1.0F;
+            for (std::size_t c = 0; c < 3; ++c)
+                camera.view[r * 4 + c] /= scale[r];
+        }
+        if (!map->effect_scale_said) {
+            map->effect_scale_said = true;
+            khdays_log("kh2 map: %s's effects drawn at %.4f %.4f %.4f times KH2's size (the view's scale)",
+                       map->file.c_str(), static_cast<double>(scale[0]), static_cast<double>(scale[1]),
+                       static_cast<double>(scale[2]));
+        }
+        camera.seen = [&](const std::array<float, 3> &at, float half_x, float half_y) {
+            return flare_seen(*map, camera.view, scale, at, half_x, half_y);
+        };
         for (MapEffect &e : map->effect_runs) {
             camera.world = e.world;
+            for (std::size_t r = 0; r < 3; ++r)
+                for (std::size_t c = 0; c < 3; ++c)
+                    camera.world[r * 4 + c] *= scale[c];
+            for (std::size_t c = 0; c < 3; ++c)
+                camera.world[12 + c] *= scale[c];
             fx::advance(e.run, e.clock, camera, e.draws);
             if (e.run.done())
                 e.draws.clear();
@@ -3803,6 +4461,15 @@ extern "C" int khdays_kh2_map_glow(void)
 {
     using namespace khdays::kh2_map;
     return lit_map != nullptr && lit_map->glow && map_frame != 0 && khdays_link_frame() - map_frame <= 1U ? 1 : 0;
+}
+
+extern "C" int khdays_kh2_map_cutscene_room(float out[16])
+{
+    using namespace khdays::kh2_map;
+    if (cutscene_room_frame == 0 || khdays_link_frame() - cutscene_room_frame > 1U || khdays_kh2_cutscene() == 0)
+        return 0;
+    std::copy(cutscene_room.begin(), cutscene_room.end(), out);
+    return 1;
 }
 
 extern "C" int khdays_kh2_map_spot(float out[4])

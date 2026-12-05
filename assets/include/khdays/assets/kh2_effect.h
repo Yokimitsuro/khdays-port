@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <random>
 #include <vector>
@@ -182,6 +183,9 @@ struct EffectGameMatrix final {
 
 struct EffectCamera final {
     EffectMatrix world{}, view{}, projection{}; // the instance's place, the camera, the projection
+    // How much of a lens flare's source is seen (0..1): a rectangle of half_x by half_y (view units) about `at`
+    // (the view's space) facing the view, tested against what is drawn (pppKeLnsLpTOtFunc). Empty: always seen.
+    std::function<float(const std::array<float, 3> &at, float half_x, float half_y)> seen;
 };
 
 // One effect running. Not thread-safe; cheap to move.

@@ -1417,7 +1417,9 @@ pictures it cuts come from the file and from KH2's resident ones, `kh2fx/texcomm
 in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<n>.dds` and `kh2fx/texcommon/`.
 Re:Chain of Memories' effects, under `recomfx/`, draw from that game's resident pictures instead,
 `recomfx/texcommon.dpd` and `recomfx/texcommon/` (docs/FORMATS.md; the HD tool's `--recom`), and KINGDOM HEARTS's,
-under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD tool's `--kh1`).
+under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD tool's `--kh1`). The same run
+copies the KH1 HD pictures maps' settings draw on Days's shapes (`KH1_PICTURES`) to `kh1map/<file>/-<page>.dds`
+(docs/KH2_MAPS.md, Olympus Coliseum's platforms).
 
 The port (`port/runtime/mods/kh2_effects.cpp`, sharing `kh2_fx_play.cpp` with the corridors) takes the model's
 draw when it plays an animation its settings name (its joints', or a material one's by name, each with its frame:

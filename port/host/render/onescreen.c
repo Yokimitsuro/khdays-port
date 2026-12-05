@@ -330,8 +330,8 @@ static void mission_panel(KhdaysSituation *s)
 
 /* The port's own state "lower-shown": with the 3D on both screens the lower screen shows a picture --
  * Sora's memories, the game's noise over them (mission 61's Guard Armor) -- not black, nor faded out
- * by its brightness. Once shown it stays until it has been dark for LOWER_DARK_FRAMES, so a dark frame
- * of the noise does not switch the picture back and forth. */
+ * by its brightness; its dots under a mod's model (in->lower_mod) lit. Once shown it stays until it has been
+ * dark for LOWER_DARK_FRAMES, so a dark frame of the noise does not switch the picture back and forth. */
 #define LOWER_DARK_FRAMES 8
 
 static void lower_shown(const KhdaysSituationInputs *in, KhdaysSituation *s)
@@ -349,7 +349,8 @@ static void lower_shown(const KhdaysSituationInputs *in, KhdaysSituation *s)
             for (int x = 4; x < 256; x += 8) {
                 const uint32_t c = pixel(&pixels, 1, x, y);
                 const uint32_t r = c & 0xffu, g = (c >> 8) & 0xffu, b = (c >> 16) & 0xffu;
-                lit += (r > g ? (r > b ? r : b) : (g > b ? g : b)) > 40u;
+                /* a mod's model there counts as lit: the DS's picture leaves it out (a KH2 map's scene) */
+                lit += (r > g ? (r > b ? r : b) : (g > b ? g : b)) > 40u || ((in->lower_mod[y / 8] >> (x / 8)) & 1u);
                 ++all;
             }
         }

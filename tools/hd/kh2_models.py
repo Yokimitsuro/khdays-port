@@ -1,9 +1,10 @@
 """KH2's models over Days' characters: the models, motions and HD pictures from the player's own copy of KINGDOM
 HEARTS HD 1.5+2.5 ReMIX, with the port's settings for them (bone mappings, motions, cloth) from kh2_models/
 beside this tool, and Re:Chain of Memories' and KINGDOM HEARTS's effects with their resident pictures (recomfx/,
-kh1fx/), and KH2's HD pictures in place of some of Days's textures (TEXTURES). Nothing of the games is in the
-repository; each file is copied as the collection holds it, Re:COM's and KH1's unwrapped from their headers, the
-pictures turned as TEXTURES says. docs/KH2_MODELS.md, "In the HD pack".
+kh1fx/), KINGDOM HEARTS's HD pictures for the maps' settings (kh1map/), and KH2's HD pictures in place of some of
+Days's textures (TEXTURES). Nothing of the games is in the repository; each file is copied as the collection holds
+it, Re:COM's and KH1's unwrapped from their headers, the pictures turned as TEXTURES says. docs/KH2_MODELS.md,
+"In the HD pack".
 
     python tools/hd/kh2_models.py <kh2_first.hed_out> <kh2_fifth.hed_out> <kh2_sixth.hed_out> [--recom
         <Recom.hed_out>] [--kh1 <kh1_first.hed_out> <kh1_third.hed_out> <kh1_fifth.hed_out>] [--mod "HD PACK"]
@@ -179,6 +180,9 @@ MAPS = {
     "eh09": FIFTH,  # The World That Never Was's (wd_eh's room 8 is it, in its place; its area file in kh2_fourth: AREALESS)
     "eh10": FIFTH,  # The World That Never Was's (wd_eh's room 2 is it, both floors; its area file in kh2_fourth: AREALESS)
     "eh12": FIFTH,  # The World That Never Was's (wd_eh's room 3 is it; its area file in kh2_fourth: AREALESS)
+    "he00": FIFTH,  # Olympus Coliseum's arena, for wd_he's rooms 0 and 3 to 11 (area file in kh2_fourth: AREALESS)
+    "he01": FIFTH,  # Olympus Coliseum's lobby, for wd_he's room 1 (its area file in kh2_fourth: AREALESS)
+    "he04": FIFTH,  # Olympus Coliseum's, for wd_he's room 2 (its area file in kh2_fourth: AREALESS)
 }
 # Maps whose area file (ard/us) is not copied: it is in an archive the tool does not read, and their settings name
 # their groups (`groups`; the port reads the area only for `program`)
@@ -205,6 +209,9 @@ AREALESS = {
     "eh09",
     "eh10",
     "eh12",
+    "he00",
+    "he01",
+    "he04",
 }
 # The KH2 objects maps' settings draw (`ride_object`, docs/KH2_MAPS.md): obj/<file> into the mod's kh2map/, a model's
 # HD pictures into kh2map/<its name up to the first dot>/. eh07's and eh08's lift's, as its scripts play them:
@@ -480,6 +487,12 @@ KH1_EFFECTS = {
     # its .dpx (at 0x22400): an enemy's heart (S_END_A, element 0), the healing (S_Recovery, elements 7 and 10)
     "xa_ex_2140.mdls": ("kh1_fifth", 1),
 }
+# KH1's HD pictures drawn on Days's shapes as they are (`keep ... picture kh1map/<file stem>/<page>`): each file's
+# archive and pages.
+KH1_PICTURES = {
+    # Olympus Coliseum's arena: its blocks' sides, four rows of swirls (Days's platforms' sides, wd_he#10 ...)
+    "he00_02.img": ("kh1_third", ["-33d05.dds"]),
+}
 
 
 def kh1_common(source: Path) -> bytes:
@@ -518,10 +531,11 @@ def put(source: Path, target: Path) -> None:
 
 
 def kh1_files(folders: list[Path], mod: Path) -> None:
-    """KH1's resident pictures and KH1_EFFECTS' .dpx, with their HD pages, into the mod's kh1fx/, from the
-    archives' folders (`kh1_<x>.hed_out`)."""
+    """KH1's resident pictures and KH1_EFFECTS' .dpx, with their HD pages, into the mod's kh1fx/, and
+    KH1_PICTURES into its kh1map/, from the archives' folders (`kh1_<x>.hed_out`)."""
     archives = {f.name.removesuffix(".hed_out"): f for f in folders}
-    missing = sorted({"kh1_first", *(a for a, _ in KH1_EFFECTS.values())} - archives.keys())
+    needed = {"kh1_first", *(a for a, _ in KH1_EFFECTS.values()), *(a for a, _ in KH1_PICTURES.values())}
+    missing = sorted(needed - archives.keys())
     if missing:
         sys.exit(f"kh2_models: --kh1 lacks {missing[0]}.hed_out: extract it from your 1.5+2.5 ReMIX")
     kh1 = archives["kh1_first"]
@@ -539,6 +553,9 @@ def kh1_files(folders: list[Path], mod: Path) -> None:
         (mod / "kh1fx" / f"{stem}.dpx").write_bytes(dpx)
         for n, pixels in enumerate(recom_pages(dpx)):
             put(kh1 / "remastered" / file / f"-{start + pixels:x}.dds", mod / "kh1fx" / stem / f"-{n}.dds")
+    for file, (archive, pages) in KH1_PICTURES.items():
+        for page in pages:
+            put(archives[archive] / "remastered" / file / page, mod / "kh1map" / Path(file).stem / page)
 
 
 def make(

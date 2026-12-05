@@ -270,6 +270,49 @@ static int engine_upper; /* engine A on the upper screen at the VBlank before */
 static u32 swap_history; /* bit n: engine A changed screens n VBlanks ago */
 static u32 engine_swaps; /* how many of the last 8 VBlanks engine A changed screens in */
 
+/* The samples of the one-screen picture's lower-shown (onescreen.c: the dots 4 + 8x, 4 + 8y) a mod's polygon covers
+ * in the list engine A showed on the lower screen, with the frame it did: the DS's picture (gpu3d.c) leaves mods'
+ * models out, so a scene all KH2 (a map and its characters: an Olympus Coliseum Sora memory) read as black. */
+static uint32_t lower_mod[24];
+static u32 lower_mod_frame = ~0u;
+
+static void mod_cover(const KhdaysG3dList *list, uint32_t rows[24])
+{
+    memset(rows, 0, 24 * sizeof(rows[0]));
+    for (int i = 0; i < list->npolys; ++i) {
+        const KhdaysG3dPolygon *p = &list->polys[i];
+        const KhdaysG3dVertex *v = &list->verts[p->first];
+        float x0 = v[0].x, x1 = v[0].x;
+        if ((p->flags & (KHDAYS_G3D_MOD | KHDAYS_G3D_HUD)) != KHDAYS_G3D_MOD || p->count < 3) {
+            continue;
+        }
+        for (int k = 1; k < p->count; ++k) {
+            x0 = v[k].x < x0 ? v[k].x : x0;
+            x1 = v[k].x > x1 ? v[k].x : x1;
+        }
+        const int c0 = x0 < 4.0f ? 0 : (int)ceilf((x0 - 4.0f) / 8.0f),
+                  c1 = x1 > 252.0f ? 31 : (int)((x1 - 4.0f) / 8.0f);
+        const int r0 = p->ymin < 4.0f ? 0 : (int)ceilf((p->ymin - 4.0f) / 8.0f);
+        const int r1 = p->ymax > 188.0f ? 23 : (int)((p->ymax - 4.0f) / 8.0f);
+        for (int r = r0; r <= r1 && x1 >= 4.0f && p->ymax >= 4.0f; ++r) {
+            for (int c = c0; c <= c1; ++c) {
+                const float sx = 4.0f + 8.0f * (float)c, sy = 4.0f + 8.0f * (float)r;
+                int above = 0,
+                    below = 0; /* the sample on one side of every edge: inside (clipped polygons are convex) */
+                for (int k = 0; k < p->count; ++k) {
+                    const KhdaysG3dVertex *a = &v[k], *b = &v[(k + 1) % p->count];
+                    const float cross = (b->x - a->x) * (sy - a->y) - (b->y - a->y) * (sx - a->x);
+                    above |= cross > 0.0f;
+                    below |= cross < 0.0f;
+                }
+                if (!(above && below)) {
+                    rows[r] |= 1u << c;
+                }
+            }
+        }
+    }
+}
+
 /* KHDAYS_HEADLESS: only the frames a shot saves are drawn, with the two before them (they settle the
  * windows' vertical latch). The game reads nothing from the drawing, so it runs the same. */
 static int headless;
@@ -670,10 +713,25 @@ static int reference_draws(u32 frame, int want)
            record_dir != NULL || trace_2d != NULL || shot_at(frame);
 }
 
+/* A KH2 map's fog, glow and spot as the map was drawn last (rooms/kh2_map_fog.h), into `p`. */
+static void kh2_map_looks(KhdaysFramePackage *p)
+{
+    if (!khdays_kh2_map_fog(p->kh2_fog)) {
+        memset(p->kh2_fog, 0, sizeof(p->kh2_fog));
+    }
+    p->kh2_glow = (uint32_t)khdays_kh2_map_glow();
+    if (!khdays_kh2_map_spot(p->kh2_spot)) {
+        memset(p->kh2_spot, 0, sizeof(p->kh2_spot));
+    }
+}
+
 /* Right after the 3D engine drew: puts what it drew, and what it drew it
- * from, into the package of the frame that shows it (the next one). */
+ * from, into the package of the frame that shows it (the next one). The KH2 map's looks with it: the map drawn last
+ * is this list's, while at that frame's start the game has drawn the next (the 3D on both screens: the other
+ * screen's, its shot through a long lens fogged as the other's). */
 static void capture_3d(KhdaysFramePackage *p)
 {
+    kh2_map_looks(p);
     memcpy(p->layer3d, layer3d, sizeof(layer3d));
     memcpy(p->io3d, khdays_io_host + 0x300, sizeof(p->io3d));
     p->disp3dcnt = IO16(0x060);
@@ -1209,17 +1267,19 @@ static void begin_package(KhdaysFramePackage *p, u32 frame, int want, int captur
     if (!khdays_kh2_enemies_screen_trail(p->trail)) {
         memset(p->trail, 0, sizeof(p->trail));
     }
-    if (!khdays_kh2_map_fog(p->kh2_fog)) {
-        memset(p->kh2_fog, 0, sizeof(p->kh2_fog));
-    }
-    p->kh2_glow = (uint32_t)khdays_kh2_map_glow();
-    if (!khdays_kh2_map_spot(p->kh2_spot)) {
-        memset(p->kh2_spot, 0, sizeof(p->kh2_spot));
+    if (p != prepared || !(p->wants & KHDAYS_WANT_3D)) {
+        kh2_map_looks(p); /* (a package with its 3D took them with it: capture_3d) */
     }
     if (want & KHDAYS_WANT_SITUATION) {
         /* the one-screen picture's inputs: a few of the game's bytes */
         khdays_situation_take(&p->situation, frame);
         p->situation.engine_swaps = engine_swaps;
+        /* the lower screen's 3D of this VBlank or of the capture it shows (one or two VBlanks before, one skipped) */
+        if (lower_mod_frame != ~0u && frame - lower_mod_frame <= 2u) {
+            memcpy(p->situation.lower_mod, lower_mod, sizeof(lower_mod));
+        } else {
+            memset(p->situation.lower_mod, 0, sizeof(p->situation.lower_mod));
+        }
         p->wants |= KHDAYS_WANT_SITUATION;
     } else {
         p->situation.taken = 0;
@@ -1611,6 +1671,10 @@ void khdays_display_vblank(u32 frame)
         const int a_upper = (IO16(0x304) & 0x8000) != 0;
         engine_swaps = khdays_situation_recent(&swap_history, a_upper != engine_upper);
         engine_upper = a_upper;
+        if (engine_swaps != 0u && !a_upper && (IO32(0x000) & 8u)) { /* the list this frame shows, its 3D on */
+            mod_cover(khdays_g3d_shown(), lower_mod);
+            lower_mod_frame = frame;
+        }
     }
     if (InterlockedExchange(&mark_requests, 0) != 0 && mark_frame == ~0u) {
         mark_frame = frame + 2u; /* F12: two VBlanks on, so the frame before it draws its 3D */
