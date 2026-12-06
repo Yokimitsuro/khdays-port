@@ -17,7 +17,9 @@ Exports go to the ignored `private/xion/` directory at the repository root.
 `--out` selects another directory; keep those outputs private too. Do not attach
 ROMs, models, textures or generated reports to a pull request.
 
-The model list was checked against the European YKGP revision 0 cartridge.
+All 16 models passed the export checks on European YKGP and North American YKGE
+revision 0 cartridges. Blender 5.2.3 imported all 16 North American glTF exports
+with matching triangle counts, readable textures and finite rest-pose vertex coordinates.
 `ba/ch/xo/def_h.p.z` is the high-detail, hood-down Xion; `def_hh.p.z` is its
 hood-up counterpart. `mi/ch/0D.z` is a separate event model and rig. Other
 cartridge revisions are not verified.
