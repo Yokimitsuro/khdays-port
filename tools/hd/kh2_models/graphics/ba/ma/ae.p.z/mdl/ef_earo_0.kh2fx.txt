@@ -14,15 +14,18 @@
 # the game's frame 16 at size 3 (the maintainer's). The game draws Aeroga's model at its record's word 5, 0.8-1.0 by
 # level (Ov022_CreateReactionSlot), and the effects follow. At the model's place, the caster's feet
 # (Ov022_EnterReactionAtActor aims there; Days's own Aeroga model rises from it, y -0.2..3.5 units).
+# Aero's and Aerora's lines greyed and tinted with the hue Days's own animation draws (the maintainer's): the colour
+# of the textures it shows weighted by alpha x saturation (their tinted rims, not their white cores), by its BVA0
+# visibility, BMA0 alpha and the parts' sizes over its frames, its top channel at 0x80. Aeroga keeps Re:COM's own.
 switch kh2_models
 pax kh2fx/B_EX130.a.us
 world
-ef_earo_0 137 place 0 0 0
-ef_earo_1 138 size 0.6 along turn 0 3.14 0
-ef_earo_2 139
-ef_earl_0 137 place 0 0 0
-ef_earl_1 138 size 0.5 turn 1.57 0 0
-ef_earl_2 139
+ef_earo_0 137 place 0 0 0 colour 30807b
+ef_earo_1 138 size 0.6 along turn 0 3.14 0 colour 49807a
+ef_earo_2 139 colour 36807a
+ef_earl_0 137 place 0 0 0 colour 30807b
+ef_earl_1 138 size 0.5 turn 1.57 0 0 colour 49807a
+ef_earl_2 139 colour 3e8079
 ef_earg_0 4 recomfx/EF2060.dpx
 ef_earg_0 9 recomfx/EF2060.dpx after 0
 ef_earg_0 1 recomfx/EF2060.dpx at 16 size 3

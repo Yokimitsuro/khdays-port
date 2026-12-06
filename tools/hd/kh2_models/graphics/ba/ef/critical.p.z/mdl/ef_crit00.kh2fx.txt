@@ -3,7 +3,9 @@
 # effect slot 2 (Ov022_BuildEffectSlots); which hit plays it is not traced. The maintainer's choice: KH1's
 # xw_di_5000.wpn's .dpx (its part 0, at 0x80; kh1_first) element 2 (block 0, emitter 2: no records, so unbound, facing
 # the camera at the model's place), at size 2 (a line's `size` taken there too). It draws KH1's resident pictures
-# (kh1fx/texcommon.dpd).
+# (kh1fx/texcommon.dpd), greyed and tinted Days's yellow (the maintainer's): c_03's and c_04's hue, each texel weighted
+# by alpha x saturation (255 235 90), its top channel at 0x80.
 switch kh2_models
 pax kh1fx/xw_di_5000.dpx
+colour 80762d
 ef_crit00 2 size 2

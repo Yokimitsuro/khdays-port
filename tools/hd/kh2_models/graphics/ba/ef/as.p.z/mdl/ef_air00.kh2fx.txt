@@ -6,13 +6,14 @@
 # maintainer's choices: KH2's P_LK100.a.us record 2 (its Id 2, No 2: block 1, emitter 1; bound to the object, 0x4000,
 # flag 0xa41: on the model's frame, so turned as the character), turned a half turn about its y (`turn 0 3.14159 0`:
 # unturned it ran the wrong way), on the character's root (`root`: its `_R` node), 100 cm up (`place 0
-# -100 0`), in Days's purple (its texture's alpha-weighted colour, 161 123 255). Started again by
+# -100 0`), in Days's purple (its texture's hue: each texel weighted by alpha x saturation, 143 102 255, its top
+# channel at 0x80; the plain alpha-weighted 161 123 255 drew pale). Started again by
 # each air slide (`alpha_restart`: one chained while the last still fades raises the wind's alpha,
 # Ov022_RotateAboutAxis). Each pose sized alike on every axis: 1.5 times the smaller of its width and height (in
 # comments, x y z) over the tube's at its widest (205 cm across, 212 tall, steps 4-8), at 100 cm a unit.
 switch kh2_models
 pax kh2fx/P_LK100.a.us
-colour 513e80
+colour 483380
 alpha_restart
 ef_ro_air00 2 size 1.27 turn 0 3.14159 0 root place 0 -100 0             # 1.73 x 1.87 x 1.35 units
 ef_ax_air00 2 size 1.30 turn 0 3.14159 0 root place 0 -100 0             # 1.78 x 2.02 x 1.95 units

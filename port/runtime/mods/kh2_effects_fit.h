@@ -64,6 +64,8 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // another's KH2 effect already shows); a file of such lines alone needs no `pax`.
 // `alpha_restart`: the effect starts again when the game raises the model's alpha while it is still drawn
 // (NNS_G3dMdlSetMdlAlphaAll: the wind, started again at full strength by the next air slide while it fades).
+// `follow`: once the game's model is gone, its effects play out moving with the character that stood at the model's
+// place (within half a unit across), not left where the model was.
 // `world`: unbound elements drawn on KH2's world axes at the model's place (as KH2 starts them), not facing the
 // camera. `lift <element> <cm> [<pax>]` raises an element drawn on the world's or the model's axes by KH2's
 // centimetres; `scale <element> <k> [<pax>]` sizes one drawn so (its record's scale times k, its place kept). Without
@@ -161,6 +163,8 @@ struct Settings final {
     struct With final {
         int element = -1;
         std::string pax; // empty: the settings' own
+        bool coloured = false; // `colour <rrggbb>`: its own, in place of the file's
+        std::array<float, 3> colour{};
     };
     std::vector<With> with;
     // `top <joint> <cm>`: a KH2 keyblade's top (KH2's collision type 15, YS::OBJ::get_top_matrix): the joint whose
@@ -180,6 +184,7 @@ struct Settings final {
     std::map<std::string, std::vector<Later>> later;
     bool world = false; // `world`: unbound elements on KH2's world axes at the model's place, not facing the camera
     bool alpha_restart = false; // `alpha_restart`: started again when the game raises the model's alpha
+    bool follow = false;        // `follow`: played out on the character at the model's place once the model is gone
     bool coloured = false; // `colour <rrggbb>`: every effect of the file (its trail too) grey, times the colour / 128
     std::array<float, 3> colour{};
     // `lift <element> <cm> [<pax>]`: that element raised by KH2's centimetres (KH2's up); `scale <element> <k> [<pax>]`
@@ -244,9 +249,9 @@ inline void grey_texels(std::vector<std::uint8_t> &rgba)
 // A settings line's first word that is not an animation's.
 inline bool keyword(const std::string &w)
 {
-    static const std::set<std::string> words{"pax",  "switch", "trail", "scale",    "weapon", "otherwise", "lift",
-                                             "body", "unless", "world", "unscaled", "colour", "with",      "top",
-                                             "alpha_restart"};
+    static const std::set<std::string> words{"pax",  "switch", "trail",         "scale", "weapon",   "otherwise",
+                                             "lift", "body",   "unless",        "world", "unscaled", "colour",
+                                             "with", "top",    "alpha_restart", "follow"};
     return words.count(w) != 0;
 }
 
@@ -290,6 +295,8 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
             s.world = true;
         } else if (word.size() == 1 && a == "alpha_restart") {
             s.alpha_restart = true;
+        } else if (word.size() == 1 && a == "follow") {
+            s.follow = true;
         } else if (a == "colour") {
             if (word.size() != 2 || !effect_colour(b, s.colour))
                 problems.push_back(at + "write `colour <rrggbb>`, six hexadecimal digits (KH2's: 80 a channel unchanged)");
@@ -305,10 +312,23 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                 problems.push_back(at + "write `trail <element> opacity <k>`, the element a number from 0 and k from 0 "
                                         "to 1 (times its alpha)");
         } else if (a == "with") {
-            if ((word.size() == 2 || word.size() == 3) && whole_number(b) >= 0)
-                s.with.push_back({static_cast<int>(whole_number(b)), word.size() == 3 ? word[2] : std::string()});
-            else
-                problems.push_back(at + "write `with <element> [<pax>]`, the element a number from 0 (the PAX's)");
+            // with <element> [<pax>] [colour <rrggbb>]
+            Settings::With w;
+            std::size_t n = word.size();
+            bool ok = n >= 2 && whole_number(b) >= 0;
+            if (ok && n >= 4 && word[n - 2] == "colour") {
+                ok = effect_colour(word[n - 1], w.colour);
+                w.coloured = true;
+                n -= 2;
+            }
+            ok = ok && (n == 2 || n == 3);
+            if (ok) {
+                w.element = static_cast<int>(whole_number(b));
+                w.pax = n == 3 ? word[2] : std::string();
+                s.with.push_back(w);
+            } else
+                problems.push_back(at + "write `with <element> [<pax>] [colour <rrggbb>]`, the element a number from 0 "
+                                        "(the PAX's), the colour six hexadecimal digits");
         } else if (a == "top") {
             char *end = nullptr;
             const float cm = word.size() == 3 ? std::strtof(word[2].c_str(), &end) : 0.0F;

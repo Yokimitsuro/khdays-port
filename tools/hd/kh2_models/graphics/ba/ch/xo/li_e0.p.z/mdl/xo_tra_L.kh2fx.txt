@@ -1,14 +1,15 @@
-# Xion's Limit's swing (xo_tra_L, ba/ch/xo/li_e0: her trail model, as Roxas's ro_tra_L; xo_tra_L001) as KH2's own,
-# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): W_EX010.a.us's trail (element 4,
-# as the Kingdom Key's ro_w00_trace) with P_EX100_KH1F.a.us's records 31 and 32 (its pax ids 35 and 36, entries 24
-# and 25: glows KH2 binds to the weapon's frame, 0x4005, and its tip, 0x4003) on the weapon while the trail shows,
-# all grey and coloured 0x94ffff (the maintainer's). The game draws the trail model at its actor's own place
-# (Ov030_DrawNodeAtOwner), so its weapon is the one drawn on that actor's weapon node, whatever it is (`weapon game`,
-# kh2_effects.cpp weapon_blade): Roxas's and Xion's at once each on their own.
+# Xion's Limit's swing (xo_tra_L, ba/ch/xo/li_e0: her trail model, as Roxas's ro_tra_L; xo_tra_L001) as KH2's own, while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): W_EX010.a.us's trail (element 4, as the
+# Kingdom Key's ro_w00_trace) with P_EX100_KH1F.a.us's records 31 and 32 (its pax ids 35 and 36, entries 24 and 25:
+# glows KH2 binds to the weapon's frame, 0x4005, and its tip, 0x4003) on the weapon while the trail shows. Each part
+# greyed and tinted with the hue of the Days part it replaces (the maintainer's), as Roxas's: her tra_L00 and tra_L01
+# are his byte for byte, so the trail 0x237180 and the glows 0x477580 (each texture's colour weighted by alpha x
+# saturation, its top channel at 0x80). The game draws the trail model at its actor's own place (Ov030_DrawNodeAtOwner),
+# so its weapon is the one drawn on that actor's weapon node, whatever it is (`weapon game`, kh2_effects.cpp
+# weapon_blade): Roxas's and Xion's at once each on their own.
 switch kh2_models
 pax kh2fx/W_EX010.a.us
-colour 94ffff
 trail 4
-weapon game
-with 31 kh2fx/P_EX100_KH1F.a.us
-with 32 kh2fx/P_EX100_KH1F.a.us
+weapon game colour 237180
+with 31 kh2fx/P_EX100_KH1F.a.us colour 477580
+with 32 kh2fx/P_EX100_KH1F.a.us colour 477580

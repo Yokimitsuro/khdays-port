@@ -1408,6 +1408,7 @@ B13E011_001 4 node EF_B13E01   # along that `weapon_model` node as the port plac
                                # node left out); one effect through every animation drawn along the same node
 B13E0010_01 0 until 30         # its loop closed (its ends played out) once the game's animation reaches frame 30
 alpha_restart              # started again when the game raises the model's alpha while it is drawn (a fade restarted)
+follow                     # once the model is gone, played out moving with the character that stood at its place
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
 lift 0 87.5                # element 0 raised 87.5 of KH2's centimetres (on the world's or the model's axes)
 scale 2 0.355              # element 2 (of any of the PAXes) sized x 0.355, its place kept (likewise)
@@ -1524,6 +1525,11 @@ mirrored on its x (`size -2 1 2`: a size under 0 mirrors that axis), upside down
 (`facing_place`), not its record's; on a `body` joint it is at the joint's place (`draw_on_body`). The warping character
 is hidden while the effect starts, so the nearest root within 4 units was the leader's (seen in game with `body`, bound
 once at the start): `own` takes only a character within half a unit across of the model's place, else the model's place.
+The game starts it once at a fixed place (`Ov022_StartGroundEffect` copies the actor's `vecPos`), and looked for every
+frame, `own` took the leader walking over that place and stayed on him: now its character is chosen once and kept
+(`own_root`): the one standing there at its first look (Mission Mode's, drawn at its actor), else the first to come
+there that was not drawn at that look (the warping one, hidden then), never one that was; its later elements take
+their parent's.
 `Ov022_BuildEffectSlots` loads `appe` as the second effect context of an actor with flag bit 16 (by its uses the story's
 computer partner; inferred), which `Ov022_StartGroundEffect` plays once at its feet, sized 1.0/1.5/2.0 by model, when it
 enters state 0x1c and when `Ov022_StepStuckRespawnState` puts it beside the leader. `mg` is loaded for the other actors
@@ -1557,7 +1563,8 @@ slot 2 (`Ov022_BuildEffectSlots`); which hit plays it is not traced. It plays KI
 unbound, facing the camera at the model's place, at size 2 (`size 2`). Such an element is drawn by `draw_at`, which
 takes no record's scale; a line's `size` is taken there (`take_line_size`, its axes' mean), as `facing`'s is: before, it
 was not, so the effect kept its own size whatever the line said. Its shapes draw KH1's resident pictures (tbp 0x3760,
-`kh1fx/texcommon/-5.dds`).
+`kh1fx/texcommon/-5.dds`), greyed and tinted Days's yellow (`colour 80762d`: `c_03`'s and `c_04`'s hue, see "Matching
+a Days effect's colour").
 
 **A splash.** `ba/ef/sh.p.z/mdl/ef_shibuki` (its one 15-frame animation `ef_shibuki`) is the object
 `Ov022_SetUpDustEffect` builds from `sh.p.z` for an actor whose flags hold bit 36 (beside its nine `ag.p.z` blocks);
@@ -1632,8 +1639,8 @@ model's x is the wind's width, its y the height, its z its length. Its colour is
 block 1's emitter 1), the maintainer's choice, bound to the object (0x4000, flag 0xa41, no flag 4), so on the
 model's frame and turned as the character, a half turn about its y (`turn 0 3.14159 0`: unturned, it ran the wrong
 way in game), on the character's root (`root`, its `_R` node, not the anchor) 100 cm up (`place 0 -100 0`,
-the maintainer's, after -50, -150 and 50 on its z; a line's `place` is not turned by its `turn`), in the texture's alpha-weighted purple (`colour 513e80`; its
-darkest, 150080, was tried). An air slide starts it (`Ov022_RotateAboutAxis` from `Ov022_SetAnimState`, animation
+the maintainer's, after -50, -150 and 50 on its z; a line's `place` is not turned by its `turn`), in the texture's purple hue (`colour 483380`, see "Matching
+a Days effect's colour"; its alpha-weighted 513e80 drew pale, its darkest, 150080, was tried). An air slide starts it (`Ov022_RotateAboutAxis` from `Ov022_SetAnimState`, animation
 0x13: its state 1, full strength, the large ring fixed at the slide's start), and the game draws it only while that
 state is not 0, about 15 frames: slides chained within them start it again while it is still drawn, and its pose is
 one held frame, so the effect did not start again. What changes is its alpha, which the game sets on the whole model
@@ -1813,8 +1820,16 @@ texcommon's page 0x2a00 (the file has no pictures of its own, and the remaster n
 the model's place facing the camera, as the hits are, and runs until the game stops drawing the model. The game
 starts it whenever HP or casts come back (`Ov022_UpdateSubsystems`, while the actor's recovery flags are up), an
 item's use too: while the item's KH2 effect plays at the same character (within 2 units), nothing is drawn
-(`unless ba/ef/i.p.z/mdl/ef_item`). The HD tool's
+(`unless ba/ef/i.p.z/mdl/ef_item`). Once the game stops drawing the model, its sparkles play out on the character it
+was drawn at (`follow`, below). The HD tool's
 `EFFECTS` names it `../00effect.bar` (a path from `obj/`), copied to `kh2fx/00effect.bar`.
+
+**Effects that follow their character.** With `follow`, an effect takes the character whose root (`_R`) stands within
+half a unit across of the model's place while the game draws the model (`character_across`, chosen once), and once
+the model is gone (Days's animation over, the effect closing and playing out) its world is moved each frame as that
+character's root has moved (`follow_character`), as KH2's stay on the bone they are bound to; without it they play
+out where the model last was. Not drawn, the character leaves it where it was. Used by the prize's glow, the items'
+effects and Cure's (`ef_car_0`).
 
 **A guard's reflect.** `ba/ef/re_g.p.z/mdl/ef_ref00` (its one animation `ef_ref00`) is the same system PAX's element 7
 (its eighth record, id 11, on directory entry 6: a record names its entry by number): one of the reflect marks KH2's guard starts (`YS::PARTY::_OVR_exec_reflect` hands
@@ -1954,7 +1969,8 @@ place by `func_ov022_0208b6c0`) are removed when they hit (`kill`, as `ryj::EFFE
 script picks, `trap_effect_loop_end`, `_loop_end_kill`, `_kill` or `_fadeout`, was not read), and Blizzard's is
 turned the way it flies (`along`: KH2's +z toward the model's move from its last place, turning at most the line's
 degrees a second, 360 unsaid (`turned_toward`, `heading_frame`); before it moves the model's own +z, its first
-move's way at once (the model's +z is not a projectile's flight);
+move's way at once (the model's +z is not a projectile's flight; Blizzard's at 2700, `along 2700`, the maintainer's:
+a half turn in 2 of the game's 2/60 s frames (4 was tried); 360 turned far too slowly);
 `YS::trap_effect_set_dir` turns an effect so, `trap_effect_dir` reading +z by its angle). The casts' element 1 is
 drawn unturned (`turn 0 0 0`): KH2 turns it a quarter about y on the keyblade's tip, whose x runs along the blade, so
 its +z goes the spell's way; on the model's frame standing in for the blade that turn would aim it sideways, while
@@ -1981,7 +1997,13 @@ records, so each element one directory entry, unbound, at scale 1): its elements
 the game's frame 16 at size 3 (the maintainer's), drawn at the game's scale for Aeroga's model (0.8-1.0 by level),
 at the model's place, the caster's feet (Days aims Aeroga there). Re:COM's effects are laid out as KH2's, y down (the
 maintainer checked these in KH2 at a player's 0, 0, 0); elements 4 and 9 stand 90 cm up by their emitters' own place
-(docs/FORMATS.md, "An emitter's header"), which the port reads since.
+(docs/FORMATS.md, "An emitter's header"), which the port reads since. Aero's and Aerora's six lines are greyed and
+tinted with the hue the Days animation each replaces draws (the maintainer's; Aeroga keeps Re:COM's colours; see
+"Matching a Days effect's colour"), its textures weighted over its frames by its BVA0 visibility, its BMA0 alpha
+(the diffuse stays white) and each part's size: the cast 0x30807b (`Fire_m`, `sml_wind`), the shields 0x49807a
+(`op`), Aero's hit 0x36807a (`op`, `sml_wind`), Aerora's 0x3e8079 (`op`, `earodot`, `earocoa`). The shapes' materials
+and nodes come from the model's render commands (SBC: NODE, MAT, SHP), its materials' textures from its texture
+dictionary. The plain alpha-weighted colours (0x587f7c to 0x62807c) drew near white.
 
 Fire, Fira and Firaga (`ba/ma/fi.p.z`'s one model `ef_fire_0`; its animations in `f0_mo`, `f1_mo` and `f2_mo`, 15
 frames each: 0 the cast, 1 the shot, 2 the hit, as Aero's) play Re:COM's `EFFECT/2000/EF2000.EFF` (its
@@ -2091,14 +2113,17 @@ its own. The game's weapon is drawn on its holder's node as the game saved it, w
 own weapon bone at the end of the body's draw (`khdays_models_joint_saved`), so not exactly where the game's node
 was when its draw placed it. Two earlier tries failed: the trail model's
 vertices (taken for the blade) and the weapon nearest its nodes (another character's).
-`with <element> [<pax>]`
-lines start elements with the trail, closed with it (KH2's loop end, played out where they were). They are placed by
+`with <element> [<pax>] [colour <rrggbb>]`
+lines start elements with the trail, closed with it (KH2's loop end), each coloured by its own `colour` (else the
+file's). They are placed by
 their records on KH2's weapon points (`YS::OBJ::get_bone_matrix`, PS3 0x45e240: 0x4005/6 weapon 0's/1's frame, the
 bone of its collision of type 15 (`get_top_matrix`); 0x4003/4 that frame moved along its x by that collision's
 `Xofs`, the tip; 0x4007/8 half way): on a KH2 keyblade the settings' `top <joint> <cm>` (the Kingdom Key's
 `top kh2_2 -78`, W_EX010's type-15 collision on bone 2), on the game's weapon the blade (the frame at its base, KH2's
--x toward the tip, y the view's up across it). Other bones bind as a weapon's effects do. A trail or a `with`
-element not placed again in a frame (closed and playing out, or the game's trail model not drawn) keeps its world
+-x toward the tip, y the view's up across it). Other bones bind as a weapon's effects do. A closed trail and its
+`with` elements play out on the weapon while it is still drawn (`Ending`): a mod's keyblade found by its name as
+before, the game's weapon found again each frame from the actor that held it (`held_blade`), since its trail model
+is no longer drawn to say where. A trail or a `with` element not placed in a frame (its weapon gone) keeps its world
 and takes the camera of the frame (`follow_camera`), so what it left behind stays in the world.
 
 **Colouring an effect.** `colour <rrggbb>` (a settings file's line: all its effects and its trail; or a line's
@@ -2114,12 +2139,23 @@ bright one shows more than in the original (P_EX100_KH1F's entry 24: its halo, 0
 `opacity <k>` (a line's option) and `trail <element> opacity <k>` multiply the alpha by k (0 to 1): an additive
 effect's light, a blended one's cover.
 
+**Matching a Days effect's colour.** Take the hue of the Days textures' tinted texels, not their mean: each texel
+weighted by its alpha times its saturation ((max - min) / max), the result scaled so its top channel is 0x80. A
+texture's plain alpha-weighted mean is pulled near white by its white core (Days's Aero and trail textures are
+14-89% near-white texels), and a near-white colour on a grey KH2 effect whose additive layers overlap clips to
+white everywhere. A saturated tint keeps the rims coloured while the overlapping cores still clip to near white,
+as Days's own white-cored textures draw.
+
 **Roxas's Limit: the trail.** `ba/ch/ro/li_e2.p.z/mdl/ro_tra_L` (the Limit's trace model, its animation
 `ro_tra_L001`) is W_EX010's trail (element 4) with P_EX100_KH1F.a.us's records 31 and 32 (kh2_sixth; pax ids 35 and
 36: a record's id is its +2, apart from its place in the list; entries 24 and 25, KH2's 0x4005 and 0x4003 glows) on
-the weapon, all coloured 0x94ffff (the maintainer's; 0x32d8ff clipped its glow's core but not its halo, which showed as an
-outline, and 0x196c80, the same at half, was tried after): on the KH2 Kingdom Key when a mod draws it (`top kh2_2 -78`),
-on the weapon of its actor (`weapon game`, every weapon alike); Xion's `ba/ch/xo/li_e0.p.z/mdl/xo_tra_L` the same.
+the weapon, each tinted with the hue of the Days part it replaces (the maintainer's): the trail (`weapon game colour
+237180`) as `tra_L00`, the ribbon, the glows (`with ... colour 477580`) as `tra_L01`, the blade's glow (see "Matching
+a Days effect's colour"). 0x94ffff on all of it (its blue and green near double) drew them too bright in game;
+0x32d8ff clipped the glow's core but not its halo, which showed as an outline; each texture's plain alpha-weighted
+colour (0x3c7580, 0x697c80) drew them near white. On the KH2 Kingdom Key when a mod draws it (`top kh2_2 -78`),
+on the weapon of its actor (`weapon game`, every weapon alike). Xion's `ba/ch/xo/li_e0.p.z/mdl/xo_tra_L` is
+the same, colours included: her `tra_L00` and `tra_L01` are Roxas's byte for byte.
 
 ## Not yet
 

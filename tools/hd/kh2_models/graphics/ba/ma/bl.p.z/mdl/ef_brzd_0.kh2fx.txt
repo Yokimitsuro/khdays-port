@@ -8,7 +8,8 @@
 # unturned its +z is the model's, the way the caster faces (Ov022_EnterReactionAlongFacing aims at the facing).
 # The projectiles (ef_brzd_1, ef_brzr_1: one model each, its hit bound in its place) are removed when they hit
 # (`kill`; KH2's own ending not read: its magic script); Blizzard's turned the way it flies (`along`, as
-# YS::trap_effect_set_dir turns KH2's: +z its way; at 360 degrees a second, `along <rate>` to tune).
+# YS::trap_effect_set_dir turns KH2's: +z its way; at 2700 degrees a second, the maintainer's: a half turn in 2 of
+# the game's frames, 2/60 s each (khdays_link_frame_seconds); the default 360 turned far too slowly).
 # Blizzaga's model plays ef_brzg_0, then ef_brzg_1 (its loop, bound as ef_brzg_0 ends), then ef_brzg_2 (the burst,
 # bound when the run ends: Ov022_OnEndMessage): BLIZZARD_2's element 0, twice for density, starts with ef_brzg_0 and
 # runs on through ef_brzg_1 (`continues`), closing (KH2's loop end) when ef_brzg_2 starts. The burst starts with
@@ -20,7 +21,7 @@ switch kh2_models
 pax kh2fx/BLIZZARD_1.mag
 world
 ef_brzd_0 1 turn 0 0 0
-ef_brzd_1 2 kh2fx/BLIZZARD_2.mag size 0.5 along kill
+ef_brzd_1 2 kh2fx/BLIZZARD_2.mag size 0.5 along 2700 kill
 ef_brzd_2 3
 ef_brzr_0 1 kh2fx/BLIZZARD_2.mag turn 0 0 0
 ef_brzr_1 2 size 1.5 kill

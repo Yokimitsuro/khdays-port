@@ -337,6 +337,20 @@ void settings()
                    limit_trail.elements.empty(),
                "a trail's `with` elements, its keyblade's `top` and `weapon game`; a bad `with` and `top` said");
         problems.clear();
+        const Settings tinted = read_settings("pax kh2fx/W_EX010.a.us\ntrail 4\nweapon game colour 3c7580\n"
+                                              "with 31 kh2fx/P_EX100_KH1F.a.us colour 697c80\nwith 32 colour 697c80\n"
+                                              "with 34 colour zz\n",
+                                              problems);
+        expect(problems.size() == 1 && tinted.with.size() == 2 && tinted.with[0].coloured &&
+                   tinted.with[0].pax == "kh2fx/P_EX100_KH1F.a.us" && near(tinted.with[0].colour[0], 0x69 / 128.0F) &&
+                   tinted.with[1].coloured && tinted.with[1].pax.empty() &&
+                   near(tinted.with[1].colour[2], 0x80 / 128.0F) && tinted.weapons[0].coloured,
+               "a `with` element's own `colour`; a bad one said");
+        problems.clear();
+        const Settings followed = read_settings("pax kh2fx/00effect.bar\nfollow\nef_prize00 5\n", problems);
+        expect(problems.empty() && followed.follow && !tinted.follow && followed.options.count("ef_prize00") == 0,
+               "`follow`: its effects played out on the character at the model's place");
+        problems.clear();
     }
     {
         const Settings faint = read_settings("pax kh2fx/W_EX010.a.us\ntrail 4 opacity 0.5\nweapon game\n"

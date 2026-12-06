@@ -15,10 +15,12 @@
 # the model's scale at every level (Curaga's mp.z records: radius 1.8-3.0, scale 0.9-1.5), and the effect follows the
 # model's scale, so CURE_2's ring (287 cm across its radius in its own space, its record's scale 1.965: 5.64 of the
 # model's units) x 0.355 reaches 2 units. CURE_3's element 2 by the same. CURE_2's lowered with its size: 51 cm down
-# leaves 28 cm of its 79 (79 x 0.355; the maintainer found it too high).
+# leaves 28 cm of its 79 (79 x 0.355; the maintainer found it too high). Played out on the caster once the game's
+# model is gone (`follow`), as element 3 stays on the bone KH2 binds it to.
 switch kh2_models
 pax kh2fx/CURE_1.mag
 world
+follow
 lift 3 87.5
 lift 2 -51 kh2fx/CURE_2.mag
 scale 2 0.355
