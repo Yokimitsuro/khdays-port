@@ -4024,8 +4024,9 @@ HOOKS["ov022@020a0008"].append(  # Ov022_ActorUpdate: a party member's
 HOOKS.setdefault("ov022@0208aa28", []).append(  # Ov022_CastMove: a thrown or flying part's
     kh2_cast_scope("int Ov022_CastMove(struct ReactionCtx *pCtx, struct MoveProbe *pProbe)\n{", 2)
 )
-# A room made from a KINGDOM HEARTS II map: its movers' and enemies' moves resolved by KH2's body collision
-# (runtime/rooms/kh2_body.h, docs/KH2_MAPS.md "The body"); the game's own rooms go on as they are.
+# A room made from a KINGDOM HEARTS II map: its movers' moves resolved by KH2's body collision (runtime/rooms/kh2_body.h,
+# docs/KH2_MAPS.md "The body"); the game's own rooms go on as they are. Enemies keep Days's own code, against KH2's
+# enemy faces (0x20).
 HOOKS["main@0202da08"].append(
     (  # Mover_Step: the move made, its collision, fall and landing KH2's
         "    if (collide) {\n        Actor_ResolveMove(&owner->pos, &disp, mover);\n    }\n",
@@ -4038,20 +4039,8 @@ HOOKS["main@0202da08"].append(
         "    if (collide) {\n        Actor_ResolveMove(&owner->pos, &disp, mover);\n    }\n",
     )
 )
-HOOKS.setdefault("ov107@020c3e50", []).append(
-    (  # Ov107_AiState_IntegrateVelocity: an enemy's tick's move, its walls, ceiling and ground KH2's
-        "    if ((((u32)(self->flags60 << 24) >> 24) & 4) == 0) {\n        position = self->field_74;\n",
-        "    { extern int khdays_kh2_enemy_step(void *self);\n"
-        "      if (khdays_kh2_enemy_step(self)) break; }\n"
-        "    if ((((u32)(self->flags60 << 24) >> 24) & 4) == 0) {\n        position = self->field_74;\n",
-    )
-)
-HOOKS.setdefault("ov107@020c41e4", []).append(  # Ov107_AiState_ResolveContacts: the game's own faces, then KH2's
-    kh2_cast_scope(
-        "void Ov107_AiState_ResolveContacts(Actor *self, unsigned int tick)\n{",
-        4,
-        "    { extern void khdays_kh2_enemy_contacts(void *self); khdays_kh2_enemy_contacts(self); }\n",
-    )
+HOOKS.setdefault("ov107@020c41e4", []).append(  # Ov107_AiState_ResolveContacts: KH2's enemy faces
+    kh2_cast_scope("void Ov107_AiState_ResolveContacts(Actor *self, unsigned int tick)\n{", 0)
 )
 HOOKS.setdefault("ov002@0204ea58", []).append(  # Ov002_ResolveCameraAgainstCollision: the game's camera
     kh2_cast_scope(

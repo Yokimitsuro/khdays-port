@@ -23,3 +23,8 @@ stretch_whole 8.95 -0.1 -11.05 11.05 20.1 -8.95
 stretch_whole -11.05 -0.1 -11.05 -8.95 20.1 -8.95
 # Days's sand at -0.44 under its ring at 0, he00's 0.2: the sand put on Days's (Days's ring 0.24 higher).
 map_frame 1 1 1 90 0 0 1.8 -0.44 0.15
+# Exit 3's gate (gate03, x 26.54, 1.2 wide) stood 2.1 before the back of he00's doorway in the arena's wall (x 28.30,
+# its back 28.67), the floor about it open to walk round it: moved to 0.05 before the back and centred in it (z 0.15),
+# its part (Days's 0.96 behind the gate, deeper than he00's doorway) 0.02 before the gate (`place`).
+keep gate03 26.4 -0.6 26.7 0.8 shift 2.08 0 0.06
+place 27.5 -0.384 0.087 0.0030 0.0560 26.8000

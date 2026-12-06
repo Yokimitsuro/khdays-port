@@ -1,6 +1,7 @@
 // A KH2 model's own motions: its .motions.txt read, and its slots played on the game's animations.
 
 #include "../kh2_enemies/shell.h"
+#include "../rooms/kh2_body.h"
 #include "model_parts.h"
 
 namespace khdays::model_parts {
@@ -697,6 +698,18 @@ void load_kh2_motions(Model &model, const std::string &path, const std::vector<s
                 else if (c == "offset") {
                     bad = !(options >> section.offset[0] >> section.offset[1] >> section.offset[2]);
                     section.offset_to = section.offset;
+                } else if (c == "kh2_map_offset") { // [to <x> <y> <z>] right after it: its own glide
+                    auto &o = section.map_offset;
+                    bad = !(options >> o[0] >> o[1] >> o[2]);
+                    section.map_offset_to = o;
+                    const auto mark = options.tellg();
+                    if (std::string w; !bad && options >> w && w == "to") {
+                        auto &t = section.map_offset_to;
+                        bad = !(options >> t[0] >> t[1] >> t[2]);
+                    } else {
+                        options.clear();
+                        options.seekg(mark);
+                    }
                 } else if (c == "lift")
                     bad = !(options >> d && number(d, section.lift)) || section.lift < 0.0F;
                 else if (c == "to")
@@ -708,7 +721,7 @@ void load_kh2_motions(Model &model, const std::string &path, const std::vector<s
             if (bad) {
                 say("\"" + line +
                     "\": after the slot write `blend <frames>`, `loop_blend <frames>`, `follow`, `start_loop [always]`, `cut`, "
-                    "`rotate <x> <y> <z>` (degrees), `finish [<slot>...]`, `after <slot>...`, `offset <x> <y> <z> [to <x> <y> <z>]` or `lift <cm>` (centimetres); the line is ignored");
+                    "`rotate <x> <y> <z>` (degrees), `finish [<slot>...]`, `after <slot>...`, `offset <x> <y> <z> [to <x> <y> <z>]`, `kh2_map_offset <x> <y> <z> [to <x> <y> <z>]` or `lift <cm>` (centimetres); the line is ignored");
                 continue;
             }
             section.realtime = section.realtime || walk_line; // a walk at its own pace, not the game's slowed run
@@ -1358,6 +1371,8 @@ void play_kh2(Model &m, const Mat &base)
     // the game's state for this actor (khdays_models_actor_state): damage in the air, or a landing straight out of it
     const auto known = actor_states.find(drawn_object != nullptr ? KHDAYS_REF(drawn_object) - 0x24U : 0U);
     const ActorState *game_state = known != actor_states.end() ? &known->second : nullptr;
+    // in a room made from a KH2 map (`kh2_map_offset`)
+    const bool in_map = drawn_object != nullptr && khdays_kh2_actor_in_map(KHDAYS_REF(drawn_object) - 0x24U) != 0;
     if (game_state != nullptr && !m.said_states && !m.kh2_air.empty() && !m.kh2_air_floor) {
         m.said_states = true;
         khdays_log("models: %s: the game's actor states reach its draws (state %d): its `air` lines play",
@@ -1730,8 +1745,11 @@ void play_kh2(Model &m, const Mat &base)
         track.face_ticks = ticks;
         // `offset`, gliding to its `to` over the motion's length
         const float along = motion->length_ticks() > 0.0F ? std::fmin(1.0F, ticks / motion->length_ticks()) : 0.0F;
-        for (std::size_t i = 0; i < 3; ++i)
+        for (std::size_t i = 0; i < 3; ++i) {
             a.shown_offset[i] = section.offset[i] + (section.offset_to[i] - section.offset[i]) * along;
+            if (in_map) // `kh2_map_offset`, added to it
+                a.shown_offset[i] += section.map_offset[i] + (section.map_offset_to[i] - section.map_offset[i]) * along;
+        }
         if (section.lift >= 0.0F) // `lift`: its rise off the ground held under about that much
             a.shown_offset[1] += lift_by(m, section, piece, *motion, ticks, track.joints, taken);
         a.shown_turn = section.turn;

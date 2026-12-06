@@ -337,6 +337,56 @@ TEST(a_collision_is_made_from_a_model_as_the_game_reads_it) {
     CHECK(built.faces[kGround].size() == 1);
 }
 
+TEST(a_big_wall_is_cut_to_fit_the_games_wall_test) {
+    // a wall of 30 by 30 units (tt07's): whole, Tri_SqrDistToPoint's 32-bit det wraps and an enemy's wall test misses
+    // it; cut, every triangle the game takes of its faces (v0 v1 v2, v0 v2 v3) fits within a sixteenth of 2^31
+    const RoomCollision original = room();
+    CollisionRules rules;
+    rules.drop_original = {"gate01"};
+    CollisionSource wall;
+    quad(&wall, {0, 0, -27.6f}, {0, 30, -27.6f}, {0, 30, 2.64f}, {0, 0, 2.64f});
+    quad(&wall, {-15, 0, -15}, {-15, 0, 15}, {15, 0, 15}, {15, 0, -15});  // a ground as big: left whole
+    RoomCollision built;
+    CollisionReport report;
+    std::string why;
+    CHECK(build_collision(wall, original, rules, &built, &report, &why));
+    CHECK(built.faces[kGround].size() == 1);
+    CHECK(built.faces[kWall].size() > 2);
+    const auto det = [](const RoomFace& f, std::size_t b, std::size_t c) {
+        double e0[3], e1[3];
+        for (std::size_t k = 0; k < 3; ++k) {
+            e0[k] = static_cast<double>(f.v[b][k]) - f.v[0][k];
+            e1[k] = static_cast<double>(f.v[c][k]) - f.v[0][k];
+        }
+        const double a00 = (e0[0] * e0[0] + e0[1] * e0[1] + e0[2] * e0[2]) / 4096,
+                     a11 = (e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2]) / 4096,
+                     a01 = (e0[0] * e1[0] + e0[1] * e1[1] + e0[2] * e1[2]) / 4096;
+        return std::abs(a00 * a11 - a01 * a01) / 4096;
+    };
+    double total = 0;  // the pieces' own area (each fan triangle's, a unit 4096)
+    for (const auto& f : built.faces[kWall]) {
+        for (std::size_t c = 2; c < f.corners; ++c) {
+            CHECK(det(f, c - 1, c) <= 134217728.0);
+            double e0[3], e1[3];
+            for (std::size_t k = 0; k < 3; ++k) {
+                e0[k] = (static_cast<double>(f.v[c - 1][k]) - f.v[0][k]) / kUnit;
+                e1[k] = (static_cast<double>(f.v[c][k]) - f.v[0][k]) / kUnit;
+            }
+            total += std::sqrt(std::pow(e0[1] * e1[2] - e0[2] * e1[1], 2) + std::pow(e0[2] * e1[0] - e0[0] * e1[2], 2) +
+                               std::pow(e0[0] * e1[1] - e0[1] * e1[0], 2)) /
+                     2;
+        }
+    }
+    CHECK(std::abs(total - 30.0 * 30.24) < 0.05);
+    // every piece from the wall's own two triangles (0 and 1), none from the ground's
+    for (const auto& from : report.face_triangles[kWall]) {
+        CHECK(!from.empty());
+        for (const std::size_t t : from)
+            CHECK(t < 2);
+    }
+    CHECK(check_collision(built, original).empty());
+}
+
 TEST(the_original_gates_stay_where_no_new_face_takes_them) {
     const RoomCollision original = room();
     CollisionSource floor;

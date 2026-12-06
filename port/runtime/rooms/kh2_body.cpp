@@ -24,8 +24,6 @@ int Actor_ResolveMove(KhdaysRef pos, KhdaysRef move, KhdaysRef mover);
 KhdaysRef GetTrackEntryBase(int index);
 int Mover_ResolveFloor(KhdaysRef pos, KhdaysRef mover, KhdaysRef fall);
 int GetFrameRateMode(void);
-void Srt_SetTranslation(KhdaysRef srt, KhdaysRef place);
-int Ov107_UpdateCollisionSphere(int actor);
 void khdays_models_actor_ground(void *mover); // (mods/models.h: the feet's IKAdjust follows the movers it hears of)
 }
 
@@ -131,14 +129,10 @@ struct Body final {
     // KH2's pass mode (CollisionParam::InStatus bits 29-30, collideWithWorld): 1 a capsule (a body record's of type
     // other than 0: YS::OBJ::set_clsn), its second sphere lower against all but floors; 0 the sphere alone
     int mode = 1;
-    // a sphere on its feet (Days's: an enemy's, a large piece's) lifted straight up out of a floor facing up, as Days
+    // a sphere on its feet (Days's: a large piece's) lifted straight up out of a floor facing up, as Days
     // lifts one onto its floor ray's ground (Ov107_AiState_ResolveContacts), not pushed down its slope
     bool lift = false;
-    // landed on any ground, KH2's kind WALL too: a Days enemy has no slide, and waits for its ground bit after a fall
-    // (Ov115_AiDecelUntilAnimEnd: +0x17a or +0x17c bit 0)
-    bool any_ground = false;
-    double snap = kPlayerSnap;            // a grounded move's reach down
-    double drop_reach = kPlayerDropReach; // the ground ray's reach above the centre for a fall
+    double snap = kPlayerSnap; // a grounded move's reach down
     int who = KHDAYS_KH2_CAST_PLAYER;
 };
 
@@ -351,7 +345,7 @@ Landed resolve(const kc::BodyRoom &room, const V &from, const V &move, const Bod
     out.feet = sub(c, up);
     if (!floors)
         return out;
-    const double drop = std::min(std::fabs(move[1]), body.drop_reach);
+    const double drop = std::min(std::fabs(move[1]), kPlayerDropReach);
     double y = 0.0;
     out.face = ground(room, out.feet, out.feet[1] + body.centre + drop, out.feet[1] - 3.0 * body.centre, body, y);
     if (out.face == nullptr)
@@ -362,13 +356,13 @@ Landed resolve(const kc::BodyRoom &room, const V &from, const V &move, const Bod
         const double above = dot(n, out.feet) - out.face->d;
         got.above = above;
         // a sphere lifted straight out of a slope (body.lift) rests with its feet over the plane, its centre a radius
-        // from it: landed there, its feet kept (a Days enemy on tt06's slope held in the air for good before)
+        // from it: landed there, its feet kept (a Days sphere on tt06's slope held in the air for good before)
         const bool resting = body.lift && above + body.centre * n[1] <= body.radius + kEps + kOnPlane;
         if (move[1] > 0.0 || (above > kOnPlane && !resting))
             return out;
         if (!resting)
             out.feet[1] = y;
-        out.air = kc::wall_kind(out.face->key) && !body.any_ground;
+        out.air = kc::wall_kind(out.face->key);
     } else {
         if (y < from[1] + std::min(move[1], 0.0) - body.snap)
             return out;
@@ -408,6 +402,14 @@ const kc::BodyFace *face_of(const kc::BodyRoom &room, KhdaysRef ref)
 constexpr unsigned kMoverWords = 0x440 / 4; // a Mover, to its timer (+0x43c)
 
 } // namespace
+
+extern "C" int khdays_kh2_actor_in_map(unsigned int actor)
+{
+    if (actor == 0 || !khdays_game_ram(actor + 0x68))
+        return 0;
+    const int slot = static_cast<short>(rd16(actor + 0x66)); // (Ov022Actor's nSlotIndex, Ov022_FindClimbTarget)
+    return slot >= 0 && kc::body_room(GetTrackEntryBase(slot)) != nullptr ? 1 : 0;
+}
 
 extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *pos_host, int collide)
 {
@@ -666,156 +668,4 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
             "kh2 body: movers resolved by KH2's body collision (the first's sphere: radius %.2f, centre %.2f up)",
             body.radius, body.centre);
     return 1;
-}
-
-extern "C" int khdays_kh2_enemy_step(void *self_host)
-{
-    // an enemy (Ov107_AiState_IntegrateVelocity): +0 flags, +4 its scene (+0x7c its world), +0x60 flags (4 no walls,
-    // 0x10 no ceiling, 8 no ground), +0x74 its sphere's centre, +0x80 its radius, +0xfc this tick's move, +0x114 a
-    // wall's normal, +0x120 its distance, +0x124 the ground's normal (ints), +0x130 a ceiling's, +0x140 the ground's
-    // face, +0x17a contacts (1 ground, 4 wall, 8 ceiling), +0x180 the centre on the ground
-    if (self_host == nullptr)
-        return 0;
-    const KhdaysRef self = KHDAYS_REF(self_host);
-    const KhdaysRef scene = rd32(self + 4);
-    if (!khdays_game_ram(scene + 0x80))
-        return 0;
-    const auto room = kc::body_room(rd32(scene + 0x7c));
-    if (room == nullptr)
-        return 0;
-    const unsigned no = rd16(self + 0x60) & 0xff;
-    Body body;
-    body.who = KHDAYS_KH2_CAST_ENEMY;
-    body.radius = static_cast<std::int32_t>(rd32(self + 0x80)) / 4096.0;
-    if (body.radius <= 0.0)
-        return 0;
-    body.centre = body.radius;
-    body.mode = 0; // (Days's sphere on its feet: lifted out of floors, as Days keeps it on them)
-    body.lift = true;
-    body.any_ground = true;
-    body.drop_reach = 1e9;
-    const V off{room->offset[0], room->offset[1], room->offset[2]};
-    const V centre = add(read_v(self + 0x74), off);
-    const V move = read_v(self + 0xfc);
-    std::uint8_t contacts = static_cast<std::uint8_t>(rd8(self + 0x17a) & ~8u);
-    const bool air = (contacts & 1) == 0 || move[1] != 0.0; // (on the ground it falls by no gravity)
-    Contacts got;
-    const Landed to =
-        resolve(*room, sub(centre, {0.0, body.centre, 0.0}), move, body, air, (no & 4) == 0, (no & 8) == 0, got);
-    const V now = add(to.feet, {0.0, body.centre, 0.0});
-    write_v(self + 0xfc, sub(now, centre));
-    if (got.wall) {
-        contacts |= 4;
-        write_v(self + 0x114, got.wall_n);
-        wr32(self + 0x120, static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(got.wall_d * 4096.0))));
-    }
-    if (got.ceiling && (no & 0x10) == 0) {
-        contacts |= 8;
-        for (unsigned k = 0; k < 3; ++k)
-            wr32(self + 0x130 + 4 * k,
-                 static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(got.ceiling_n[k] * 4096.0))));
-    }
-    if (got.ground) {
-        contacts |= 1;
-        wr32(self + 0x140, got.ground_face->ref);
-        for (unsigned k = 0; k < 3; ++k)
-            wr32(self + 0x124 + 4 * k,
-                 static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(got.ground_face->n[k] * 4096.0))));
-        write_v(self + 0x180, sub(now, off));
-    }
-    wr8(self + 0x17a, contacts);
-    // KHDAYS_TRACE_KH2_BODY: each enemy's step, every 15th
-    static const bool trace = std::getenv("KHDAYS_TRACE_KH2_BODY") != nullptr;
-    static unsigned steps;
-    if (trace && steps++ % 15 == 0)
-        khdays_log(
-            "kh2 body: enemy 0x%08x (+0 0x%04x, +0x60 0x%04x, mode %d) at %.2f %.2f %.2f moved %.3f %.3f %.3f to "
-            "%.3f %.3f %.3f: %s, ground %s, contacts 0x%02x%s (sphere %.2f)",
-            static_cast<unsigned>(self), rd16(self), rd16(self + 0x60), static_cast<int>(rd32(self + 0x50)), centre[0],
-            centre[1], centre[2], move[0], move[1], move[2], now[0] - centre[0], now[1] - centre[1], now[2] - centre[2],
-            air ? "in the air" : "on it",
-            to.face != nullptr ? (kc::wall_kind(to.face->key) ? "of kind WALL" : "a floor") : "none", contacts,
-            got.undone ? ", undone" : "", body.radius);
-    return 1;
-}
-
-extern "C" void khdays_kh2_enemy_contacts(void *self_host)
-{
-    // after Ov107_AiState_ResolveContacts (run with the game's own faces alone): KH2's faces push the enemy out
-    // (a pass of its sphere where it stands) and give its ground as that routine does: +0x13c its distance below the
-    // centre, +0x140 its face, +0x124 its normal, a sunk one lifted onto it; +0x50 its mode (1 moving), +0xa0 its
-    // transform (+0xb0 its place), +0x17c bit 0 standing
-    if (self_host == nullptr)
-        return;
-    const KhdaysRef self = KHDAYS_REF(self_host);
-    const KhdaysRef scene = rd32(self + 4);
-    if (!khdays_game_ram(scene + 0x80))
-        return;
-    const auto room = kc::body_room(rd32(scene + 0x7c));
-    if (room == nullptr)
-        return;
-    Body body;
-    body.who = KHDAYS_KH2_CAST_ENEMY;
-    body.radius = static_cast<std::int32_t>(rd32(self + 0x80)) / 4096.0;
-    body.centre = body.radius;
-    body.mode = 0;
-    body.lift = true;
-    if (body.radius <= 0.0)
-        return;
-    const unsigned no = rd16(self + 0x60) & 0xff;
-    const V off{room->offset[0], room->offset[1], room->offset[2]};
-    const V centre = add(read_v(self + 0x74), off);
-    V c = centre;
-    Contacts got;
-    const bool moving = static_cast<std::int32_t>(rd32(self + 0x50)) == 1 && (no & 1) != 0 && (rd16(self) & 0x80) == 0;
-    // as Days's two sphere passes: the walls unless +0x60 bit 4, the floors unless +0 bit 0x100 (a flier's too)
-    const bool walls = (no & 4) == 0, floors = (rd16(self) & 0x100) == 0;
-    if (moving && (walls || floors)) {
-        std::vector<const kc::BodyFace *> faces;
-        for (const kc::BodyFace *f : near(*room, c, c, body)) {
-            if (normal_of(*f)[1] > 0.5 ? floors : walls)
-                faces.push_back(f);
-        }
-        for (int p = 0; p < kPasses; ++p) {
-            if (pass(c, faces, body, true, got) <= 0)
-                break;
-        }
-    }
-    const auto place = [&](const V &by) {
-        V at = read_v(self + 0xb0);
-        at = add(at, by);
-        std::int32_t to[3];
-        write_v(to, at);
-        Srt_SetTranslation(self + 0xa0, KHDAYS_REF(to));
-        Ov107_UpdateCollisionSphere(static_cast<int>(self));
-    };
-    if (length(sub(c, centre)) > 0.0)
-        place(sub(c, centre));
-    if (got.wall)
-        wr8(self + 0x17a, static_cast<std::uint8_t>(rd8(self + 0x17a) | 4));
-    double y = 0.0;
-    const kc::BodyFace *f = ground(*room, c, c[1], c[1] - 50.0, body, y);
-    if (f == nullptr) {
-        write_v(self + 0x124, V{0.0, 1.0, 0.0});
-        wr32(self + 0x13c, 0);
-        wr32(self + 0x140, 0);
-        return;
-    }
-    const double below = c[1] - y;
-    static const bool trace = std::getenv("KHDAYS_TRACE_KH2_BODY") != nullptr;
-    static unsigned passes;
-    if (trace && passes++ % 15 == 0)
-        khdays_log("kh2 body: enemy 0x%08x contacts: pushed %.3f, ground %.3f below the centre (%s), %s", self,
-                   length(sub(c, centre)), below, kc::wall_kind(f->key) ? "of kind WALL" : "a floor",
-                   moving ? "moving" : "not moving");
-    wr32(self + 0x13c, static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(below * 4096.0))));
-    wr32(self + 0x140, f->ref);
-    for (unsigned k = 0; k < 3; ++k)
-        wr32(self + 0x124 + 4 * k,
-             static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(f->n[k] * 4096.0))));
-    // (any ground, as Days's ray takes it: KH2's kind WALL too)
-    if (moving && below <= body.radius + 0.01)
-        wr8(self + 0x17c, static_cast<std::uint8_t>(rd8(self + 0x17c) | 1));
-    if ((no & 8) == 0 && below < body.radius)
-        place({0.0, body.radius - below, 0.0});
 }

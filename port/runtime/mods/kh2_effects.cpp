@@ -386,7 +386,7 @@ void draw_at(Running &r, const fx::Place &p)
 }
 
 void place_bound(const kh2::EffectElement &e, const float bone_f[16], const float view[16], const float projection[16],
-                 float metre, float held, kh2::EffectCamera &camera, float &units);
+                 float metre, float held, kh2::EffectCamera &camera, float &units, bool stretched = false);
 
 // An element placed as KH2's ryj::PAX::MANAGER::bind does on `frame` (in the world; `metre` its units) under the
 // camera `cam` (the world to the view): the element's turn, place and scale on it. Its world the game's, so what it
@@ -397,7 +397,7 @@ void draw_framed(Running &r, const Matrix &frame, float metre, const Matrix &cam
         return;
     kh2::EffectCamera camera{};
     float units = 1.0F;
-    place_bound(r.element, frame.data(), cam.data(), p.projection.data(), metre, 0.0F, camera, units);
+    place_bound(r.element, frame.data(), cam.data(), p.projection.data(), metre, 0.0F, camera, units, r.on_object);
     fx::advance(r.fx, r.clock, camera, r.draws);
     if (r.fx.done())
         r.draws.clear();
@@ -1125,10 +1125,10 @@ Matrix element_turn(const std::array<float, 3> &rotate)
 // An element bound to a weapon's bone (its record's flag 1), placed as KH2's ryj::PAX::MANAGER::bind does each frame:
 // the bone's matrix after the element's own turn (kn::FMatrix::rotateXYZ: x, then y, then z) and place, its axes made
 // unit and sized by the element's scale; the effect's world in KH2's centimetres on the weapon's camera (`held`
-// over 0 the centimetre's units, else the bone's own now). False: the weapon's mod model not drawn in the game's
-// frame `frame_wanted` or later.
+// over 0 the centimetre's units, else the bone's own now). `stretched`: the frame's own stretch on each axis kept
+// (a game model scaled on one axis, as Days's gate parts, Ov002_BuildModelSlot), its size `metre` divided out.
 void place_bound(const kh2::EffectElement &e, const float bone_f[16], const float view[16], const float projection[16],
-                 float metre, float held, kh2::EffectCamera &camera, float &units)
+                 float metre, float held, kh2::EffectCamera &camera, float &units, bool stretched)
 {
     units = held > 0.0F ? held : metre * khdays::kh2_effects::kDaysPerKh2;
     camera = weapon_camera(view, projection, units);
@@ -1140,8 +1140,9 @@ void place_bound(const kh2::EffectElement &e, const float bone_f[16], const floa
     std::copy(bone_f, bone_f + 16, bone.begin());
     Matrix placed = fx::multiply(local, bone);
     for (std::size_t r = 0; r < 3; ++r) {
-        const float n = std::sqrt(placed[r * 4] * placed[r * 4] + placed[r * 4 + 1] * placed[r * 4 + 1] +
-                                  placed[r * 4 + 2] * placed[r * 4 + 2]);
+        const float n = stretched ? metre
+                                  : std::sqrt(placed[r * 4] * placed[r * 4] + placed[r * 4 + 1] * placed[r * 4 + 1] +
+                                              placed[r * 4 + 2] * placed[r * 4 + 2]);
         for (std::size_t c = 0; c < 3; ++c)
             placed[r * 4 + c] = n > 0.0F ? placed[r * 4 + c] / n * e.scale[r] : 0.0F;
         placed[12 + r] /= units;
@@ -1149,6 +1150,8 @@ void place_bound(const kh2::EffectElement &e, const float bone_f[16], const floa
     camera.world = placed;
 }
 
+// As place_bound, on a weapon's bone. False: the weapon's mod model not drawn in the game's frame `frame_wanted` or
+// later.
 bool bound_camera(const kh2::EffectElement &e, const std::string &weapon, unsigned frame_wanted,
                   kh2::EffectCamera &camera, float &units, float held = 0.0F)
 {

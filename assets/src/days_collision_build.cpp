@@ -389,6 +389,16 @@ bool convex(const RoomFace& f) {
     return true;
 }
 
+// Tri_SqrDistToPoint's determinant for the triangle (a, b, c) as the game works it ((e0.e0 e1.e1 - (e0.e1)^2) >> 12
+// in 20.12, a 32-bit number): past 2^31 it wraps, and Ov107_CollectSphereContacts (an enemy's wall push-out, a shadow
+// glob's wall) misses the face. Walls are kept to a sixteenth of that (KH2's 30-unit walls were 30 times it).
+constexpr double kWallDetBound = 134217728.0;
+double game_det(const Fx3& a, const Fx3& b, const Fx3& c) {
+    const Vec3d e0 = sub(b, a), e1 = sub(c, a);
+    const double a00 = dot(e0, e0) / 4096, a11 = dot(e1, e1) / 4096, a01 = dot(e0, e1) / 4096;
+    return std::fabs(a00 * a11 - a01 * a01) / 4096;
+}
+
 std::array<std::int32_t, 4> bounds_of(const RoomFace& f) {
     std::array<std::int32_t, 4> b{f.v[0][0], f.v[0][2], f.v[0][0], f.v[0][2]};
     for (std::size_t i = 1; i < f.corners; ++i) {
@@ -1018,6 +1028,91 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         tris.push_back(std::move(tri));
     }
 
+    // walls cut until each fits the game's wall test (game_det): each pass halves the longest edge of every wall
+    // triangle still over, and every wall triangle on that edge with it (no T-junction between walls)
+    for (int pass = 0; pass < 24; ++pass) {
+        const auto det_of = [&](const Tri& t) {
+            return game_det(points[static_cast<std::size_t>(t.id[0])], points[static_cast<std::size_t>(t.id[1])],
+                            points[static_cast<std::size_t>(t.id[2])]);
+        };
+        const auto edge = [](int a, int b) { return std::make_pair(std::min(a, b), std::max(a, b)); };
+        std::set<std::pair<int, int>> cut;
+        for (const Tri& t : tris) {
+            if (t.list != kWall || det_of(t) <= kWallDetBound)
+                continue;
+            std::size_t longest = 0;
+            double most = -1;
+            for (std::size_t k = 0; k < 3; ++k) {
+                const Vec3d e =
+                    sub(points[static_cast<std::size_t>(t.id[(k + 1) % 3])], points[static_cast<std::size_t>(t.id[k])]);
+                if (dot(e, e) > most) {
+                    most = dot(e, e);
+                    longest = k;
+                }
+            }
+            cut.insert(edge(t.id[longest], t.id[(longest + 1) % 3]));
+        }
+        if (cut.empty())
+            break;
+        std::map<std::pair<int, int>, int> middles;
+        const auto middle = [&](int a, int b) {
+            const auto found = middles.find(edge(a, b));
+            if (found != middles.end())
+                return found->second;
+            Fx3 q{};
+            for (std::size_t k = 0; k < 3; ++k) {
+                const std::int64_t sum =
+                    std::int64_t{points[static_cast<std::size_t>(a)][k]} + points[static_cast<std::size_t>(b)][k];
+                q[k] = static_cast<std::int32_t>(sum >= 0 ? (sum + 1) / 2 : -((-sum + 1) / 2));
+            }
+            const auto made = id_of.emplace(q, static_cast<int>(points.size()));
+            if (made.second)
+                points.push_back(q);
+            middles.emplace(edge(a, b), made.first->second);
+            return made.first->second;
+        };
+        std::vector<Tri> next;
+        for (const Tri& t : tris) {
+            std::array<int, 3> m{-1, -1, -1};  // edge k (id k to k + 1)'s middle
+            int marked = 0;
+            for (std::size_t k = 0; t.list == kWall && k < 3; ++k) {
+                if (cut.count(edge(t.id[k], t.id[(k + 1) % 3])) != 0) {
+                    m[k] = middle(t.id[k], t.id[(k + 1) % 3]);
+                    ++marked;
+                }
+            }
+            const auto piece = [&](int a, int b, int c) {
+                Tri p = t;
+                p.id = {a, b, c};
+                next.push_back(std::move(p));
+            };
+            if (marked == 0) {
+                next.push_back(t);
+            } else if (marked == 3) {
+                piece(t.id[0], m[0], m[2]);
+                piece(m[0], t.id[1], m[1]);
+                piece(m[2], m[1], t.id[2]);
+                piece(m[0], m[1], m[2]);
+            } else {
+                // turned so that edge 0 (a b) is cut, and edge 1 (b c) too when two are
+                std::size_t turn = 0;
+                while (!(m[turn] >= 0 && (marked == 1 || m[(turn + 1) % 3] >= 0)))
+                    ++turn;
+                const int a = t.id[turn], b = t.id[(turn + 1) % 3], c = t.id[(turn + 2) % 3];
+                if (marked == 1) {
+                    piece(a, m[turn], c);
+                    piece(m[turn], b, c);
+                } else {
+                    const int ab = m[turn], bc = m[(turn + 1) % 3];
+                    piece(ab, b, bc);
+                    piece(a, ab, bc);
+                    piece(a, bc, c);
+                }
+            }
+        }
+        tris = std::move(next);
+    }
+
     // coplanar neighbours of one kind and names joined into convex quads:
     // triangle (x, p, q) and its neighbour across p-q, (q, p, y), make (x, p, y, q)
     std::map<std::pair<int, int>, std::vector<std::size_t>> by_edge;  // directed edge -> triangles
@@ -1066,6 +1161,10 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
                 for (std::size_t c = 0; c < 4; ++c)
                     probe.v[c] = points[static_cast<std::size_t>(quad[c])];
                 if (!convex(probe))
+                    continue;
+                // (a wall's two triangles as the game takes them, v0 v1 v2 and v0 v2 v3, within its wall test)
+                if (a.list == kWall && (game_det(probe.v[0], probe.v[1], probe.v[2]) > kWallDetBound ||
+                                        game_det(probe.v[0], probe.v[2], probe.v[3]) > kWallDetBound))
                     continue;
                 used[u] = true;
                 pieces.push_back({{x, p, y, q}, t, {a.index, tris[u].index}});

@@ -83,10 +83,13 @@ room 5's exit 15 0.18, room 0's 0.10, room 4's 0.09), where the player appeared 
 
 A place no rule puts right is put by hand: the collision settings' `place <x> <y> <z> <map x> <map y> <map z>` takes a
 place read exactly at that point of the room (within 0.002: a step's 20.12 point) exactly to that point of the map
-(the room's units, the map in the room), in every mission, and the studio's editor back (`RoomMove::set_places`).
+(the map's own frame, before `map_frame` puts it in the room: `kh2_collision.cpp` frames it as the map), in every mission, and the studio's editor back (`RoomMove::set_places`).
 Room 5 has one, mission 160's chest 3, put on its roof's clear part where the maintainer chose: tt07 has pipes where
 it stood. Mission 106's two shadow globs had one each until 2026-12-04, when tt07's own walls and floor there were put
-on Days's instead (docs/KH2_MAPS.md, room 5).
+on Days's instead (docs/KH2_MAPS.md, room 5). Room 1 has one (2026-12-06), mission 106's glob of group 0: a glob sticks
+to the nearest face within 1.125 (`Ov294_TickEnemyAi`), and in Days's corner at (-4.0, 3.1, 3.3) that is the north
+wall (0.61; the west 0.70), while tt03's corner is wider (0.90 and 0.82) and it took the west wall. Moved 0.29 north,
+0.61 from tt03's north wall: the room's (-4.0, 3.1, 3.59), the map's (0.8333, 2.5833, 15.4917).
 
 A wall of the map across a way the room keeps open is left out of the room's collision by `drop <x0> <z0> <x1> <z1>
 [<y0> <y1>]`: the map's faces whose corners all lie in that box of the map (the room's units), between the heights when

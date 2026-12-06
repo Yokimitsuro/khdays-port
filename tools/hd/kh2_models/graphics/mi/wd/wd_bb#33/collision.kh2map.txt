@@ -8,5 +8,9 @@ groups 2aff
 # map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
 # stands; docs/KH2_MAP_ROOMS.md)
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 8.6000 0.0000 12.8000
-# The exits are Days's: gate17 (the west door, x -31.19 on the map) 0.81 before bb12's west wall; gate15 (a nohit
-# gate, x 36.25) in the passage past the open east door (x 31), before bb12's own exit wall there (x 38).
+# The exits are Days's: gate15 (a nohit gate, x 36.25) in the passage past the open east door (x 31), before bb12's
+# own exit wall there (x 38). gate17 (the west door, x -22.59) stood 0.81 before bb12's west wall (x -23.40), its thorns
+# and light wall 1.4 before the door, the floor behind it open to walk into round its ends: moved to 0.05 before the
+# wall, the thorns and light wall with it, 0.59 before it as in Days (`place`).
+keep gate17 -22.7 -1.1 -22.5 1.6 shift -0.76 0 0
+place -22.004 0 0.263 -31.364 0 -12.537

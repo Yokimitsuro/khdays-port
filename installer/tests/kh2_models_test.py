@@ -228,7 +228,13 @@ class Models(unittest.TestCase):
                 (folder / "remastered" / file).mkdir(parents=True)
                 for pixels in (0x78, 0x98):  # in the .dpx, which starts at 0x80
                     (folder / "remastered" / file / f"-{0x80 + pixels:x}.dds").write_bytes(b"%x" % pixels)
-            kh1s = sorted({kh1, *(root / f"{a}.hed_out" for a, _ in models.KH1_EFFECTS.values())})
+            for file, (archive, pages) in models.KH1_PICTURES.items():  # taken as they are
+                folder = root / f"{archive}.hed_out" / "remastered" / file
+                folder.mkdir(parents=True, exist_ok=True)
+                for page in pages:
+                    (folder / page).write_bytes(page.encode())
+            archives = {a for a, _ in [*models.KH1_EFFECTS.values(), *models.KH1_PICTURES.values()]}
+            kh1s = sorted({kh1, *(root / f"{a}.hed_out" for a in archives)})
             mod = root / "mod"
             models.make(first, fifth, sixth, mod, kh1=kh1s)
             self.assertEqual((mod / "kh1fx/texcommon.dpd").read_bytes(), block)
@@ -239,6 +245,9 @@ class Models(unittest.TestCase):
                 self.assertEqual((mod / f"kh1fx/{stem}.dpx").read_bytes(), dpx)
                 self.assertEqual((mod / f"kh1fx/{stem}/-0.dds").read_bytes(), b"98")
                 self.assertEqual((mod / f"kh1fx/{stem}/-1.dds").read_bytes(), b"78")
+            for file, (_, pages) in models.KH1_PICTURES.items():
+                for page in pages:
+                    self.assertEqual((mod / "kh1map" / Path(file).stem / page).read_bytes(), page.encode())
             with self.assertRaises(SystemExit) as stop:
                 models.make(first, fifth, sixth, root / "mod2", kh1=[kh1])
             self.assertIn("--kh1 lacks", str(stop.exception))

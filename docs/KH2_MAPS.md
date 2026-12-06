@@ -287,9 +287,11 @@ its walls lie on bb00's a median 0.078 units apart, 75% within 0.25, unscaled an
 the one with the east doorway shut by group 2's door and the room past it (group 1) left out: Days's room has a wall
 there. That program also shuts the player in (a fight's state): its groups 5 and 62 hold only walls no one sees
 (surfaces 0x172 and 0x972) across the hall at the stairs' foot (z -7.6, up to y 14.5), at the south door and across the
-east doorway, so they are left out of both the drawing and the collision (`5014000001d`). The other programs show group 1 and the upper landing's group 7. Days's four gates each stand before bb00's own
-wall there (the south door's recess 0.31 on, the north doorway 0.14, bb00's exit walls on the upper landings 1.1), so
-they are kept and none is named. Days's room model holds the room's examine points as shapes of its own, kept on the
+east doorway, so they are left out of both the drawing and the collision (`5014000001d`). The other programs show group 1 and the upper landing's group 7. Days's four gates are kept and none is named. The
+south door's (gate03, z 21.69) stood 1.2 before the door at the back of its recess and the north landing's (gate04) 0.64
+before its doorway's back: both are moved to 0.05 before the door (`keep ... shift`), gate03's thorns with it, 0.19
+before it as in Days (`place`; gate04's already stand in its doorway). The upper landings' stand 1.1 before bb00's
+own exit walls, where nothing is drawn: their doorways are open behind them. Days's room model holds the room's examine points as shapes of its own, kept on the
 map (`keep`): the prints on the floor (`asiato2`), the claw marks on the wall by the south door (`tumeato`) and on a
 column (`tumeato2`). bb00's skirting stands 0.05 before the wall's marks and its column, thicker than Days's, 0.20 to
 0.28 before the column's, so both are shifted out onto bb00's faces (`keep <shape> shift <x> <y> <z>`, the room's
@@ -303,7 +305,8 @@ Beast's Castle's room 1 (`wd_bb#8` `bb_13a`; `#52` to `#54` and `#56` to `#59`, 
 bb13's own, 0.985 times its plan, not turned, its floor bb13's (y 0): from above Days's walls lie on bb13's a median
 0.023 units apart, 95% within 0.25 (at 1.015 times Days's plan; at its own size a median 0.050, 88%;
 `map_frame 0.985222 1 0.985222 0 0 0 0 0 0`). Its one exit, `gate00`
-(the map's z -24.70), stands in bb13's north doorway 1.2 before the door at its back, so it is kept. bb13's floor
+(the map's z -24.70), stood in bb13's north doorway 1.0 before the door at its back, the doorway about it open
+to walk into: it is moved to 0.05 before the door (`keep gate00 ... shift`), its light wall with it (`place`). bb13's floor
 ends at z 25.7 with nothing across the bridge's south end at the floor (two posts, an invisible wall only from y 7.3),
 so Days's own wall there (the map's z 25.29) is kept (`keep walls`). The world's first scene there (`ev/EV_BB.p2`'s 1,
 Roxas's arrival) is seen from past that end, behind bb13's west gate post: while a cutscene's camera stands there, the
@@ -375,8 +378,9 @@ south (`map_frame 1 1 1 0 0 0 8.6 0 12.8`): its walls lie on bb12's a median 0.0
 bb12.ard's program `2aff`, as the maintainer asked: the lanterns lit (groups 1 and 2, with their four flames, the map
 PAX's elements of those groups, and their colliders 3 to 6), the east door open (group 7; 14 and 15 shut it) and the
 rooms in the lanterns' light (9, 11 and 13, whose texture 8 lays the light on the walls; 8, 10 and 12 are the same rooms
-without it). Days's gates are kept: gate17 0.81 before bb12's west wall, gate15 (nohit) in the passage past the open
-east door, before bb12's own exit wall. bb12 does not glow (world 5 area 12, flags 0x0).
+without it). Days's gates are kept: gate15 (nohit) in the passage past the open east door, before bb12's own exit wall,
+and gate17, which stood 0.81 before bb12's west wall with the floor behind it open to walk into round its ends, moved
+to 0.05 before the wall (`keep ... shift`), its thorns and light wall with it, 0.59 before it as in Days (`place`). bb12 does not glow (world 5 area 12, flags 0x0).
 
 Beast's Castle's room 6 (`wd_bb#26` `bb_09_a`, `#27` `bb_09_b` hidden, collision `#25`) is drawn and collides as bb09
 (`kh2_fifth`; its area file in `kh2_fourth`, so `AREALESS`), groups `50140000001` (program 0: the room and its four
@@ -454,8 +458,11 @@ bend is cut there (`split_bends`; bb07 has many such T-junctions, which a warp a
 Mission 1007's two starts at the doorway's west side stood 0.19 and 0.31 from the west room's column and are moved
 0.85 and 0.35 (`place`). Its exit is bb07's: the invisible wall across the stairs' top (surface
 0x172, z -4.5, behind the trigger `bb07.ard` m_10) is named Days's gate07, which stands 3.15 further down, behind it,
-its thorns and light wall (the world's entry 1: archive entries 48 and 49) moved with it (`place`). Every other exit of the castle's rooms stays Days's: each stands within 1
-unit of bbNN's own (its trigger's front and the wall or door behind it, 1 apart). bb07 does not glow (world 5 area 7,
+its thorns and light wall (the world's entry 1: archive entries 48 and 49) moved with it (`place`). Every exit of the castle's rooms
+was measured against what bbNN has behind it (2026-12-06, a ray from each gate's plane outward through the made
+collision and the drawn map): a gate before a drawn door or wall is moved onto it, its thorns and light walls with it
+(rooms 1, 4 and 8); one before bbNN's invisible exit wall with its doorway open behind (nothing drawn) stays where Days
+has it. bb07 does not glow (world 5 area 7,
 flags 0x0).
 
 Beast's Castle's room 11 (`wd_bb#44` `bb_02`, collision `#43`, Days's kept), Belle's room, is used only by one cutscene
@@ -735,6 +742,12 @@ draws its sand at -0.44 and its ring at 0 (0.44 high, he00's 0.2): its sand is p
 0.24 under Days's. Rooms 0, 5 and 11 share he_00, so the frame a cutscene draws a map by is now the frame of the room
 the game took up last on that map (`kh2_collision::map_frame`), else the first's; room 0's 72 shots frame the same
 things on both.
+
+Room 0's exit 3 (`gate03`, a face 1.2 wide) stood 2.1 before the back of he00's doorway in the arena's wall (x 28.30,
+its back 28.67), with the arena's floor about it, so the player could walk round it. It is moved to 0.05 before the
+doorway's back and centred in it (`keep gate03 ... shift`); its part (mission 302's, 0.96 behind the gate in Days's
+deeper doorway) is put 0.02 before the gate (`place`). The KH2 body's sphere (radius 0.9) still reaches the gate
+between the doorway's bevelled sides.
 
 Days's platforms are kept where it has them (`keep <shape> tex 16 tint ...`, so their feet stand on the
 ring's top), drawn in he00's ring slab
@@ -1457,6 +1470,17 @@ an attack's or a body's; the feet's floor ray: the player's). A face the game tu
 thread) asks `khdays_kh2_collision_face_stops` instead of the flag. Flying enemies (KH2's 0x40) are not told from the
 others: they take the enemies' faces.
 
+Walls are cut to fit the game's wall test (`days_collision_build.cpp`, `game_det`; 2026-12-06). An enemy's wall
+push-out (`Ov107_AiState_ResolveContacts`) and a shadow glob's wall (`Ov294_TickEnemyAi`) go through
+`Ov107_CollectSphereContacts`, which measures each face's triangles (v0 v1 v2, v0 v2 v3) with `Tri_SqrDistToPoint`, in
+20.12 with a 32-bit determinant (`(e0.e0 e1.e1 - (e0.e1)^2) >> 12`). Past 2^31 (a face about 27 units square) it wraps
+and the face is missed: tt07's 30-unit wall at x -28.68 was 13.6 from a glob 0.18 from it (the compiled routine, run
+offline; halved, 0.18), and mission 106's glob of group 9 fell to the floor. KH2's maps had up to 34 such walls a room
+(Days's own rooms a few, mostly grounds, which that routine never reads). So before the build joins triangles into
+quads, every wall triangle over a sixteenth of the limit has its longest edge halved, with every wall triangle on
+that edge (no T-junction between walls), until none is; a join is refused whose two triangles would be over it.
+Grounds and ceilings stay whole; the game's own faces kept (a gate's, a `col_wall`'s) are as it has them.
+
 tt08 into room 6's #24: of ID_'s 368 faces and CH_'s 147, 198 walls stop attacks alone (the visible planters, the
 bushes' tops: attacks only, no body stands on them), 76 walls stop characters alone, 55 everyone, 29 floors (24 stone,
 5 ground 0), the six steps (0x284: attacks and feet) left out; its shutter's wall (group 3) named `col_wall`, the wall
@@ -1466,8 +1490,9 @@ Days turns on and off with gate 0 (`Ov002_ConfigureGateFromPeerRow`); the exits 
 `dk::Octree::intersectLineIk`).
 
 **The body.** In a room made from a KH2 map, the game's movers (the player, party members, a guest's replay, a field
-piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2's characters do
-(`port/runtime/rooms/kh2_body.cpp`, read from the PS3 build): the game's own rooms keep Days's code untouched.
+piece's knockback, a scene's actor) meet the map's faces as KH2's characters do (`port/runtime/rooms/kh2_body.cpp`,
+read from the PS3 build): the game's own rooms keep Days's code untouched. Its enemies keep Days's own code, against
+KH2's enemy faces (below, "Enemies").
 - The body (`YS::OBJ::set_clsn`): the first record of type 0 or 4 of the model's collision (`.mdlx` BAR entry 0x17:
   a 64-byte header, then 20-byte records: +0 group, +4 type, +5 shape, +6 bone, +8 x y z, +0xE Hofs, +0x10 Radius,
   +0x12 Height, s16) is one sphere of `Radius`, its centre `Hofs` above the feet. P_EX110 (and P_EX100): type 4,
@@ -1476,9 +1501,9 @@ piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2'
   face before the feet do and pushes the body off it: why a bigger player collision makes KH2's own player slide off
   stairs). It is taken for every character mover: the player (owner radius +0x148 0xd00) and party members (0x900),
   Days's own ring for one (`Mover_ResolveFloor`: a radius past 0xd00 is a bigger piece's). Type other than 0 sets
-  `CollisionParam::InStatus` bits 29-30 to 1 (`set_clsn`), the capsule mode. A larger piece and an enemy (a Days
-  enemy's sphere, a KH2 enemy's too) keep their own sphere, centred its radius above the feet, without the capsule:
-  floors stay in its pass, as Days's sphere contacts keep an enemy out of them (`Ov107_QuerySphereContacts_2`), but one
+  `CollisionParam::InStatus` bits 29-30 to 1 (`set_clsn`), the capsule mode. A larger piece keeps its own sphere,
+  centred its radius above the feet, without the capsule: floors stay in its pass, as Days's sphere contacts keep an
+  enemy out of them (`Ov107_QuerySphereContacts_2`), but one
   of kind FLOOR facing up lifts it straight up, as Days lifts one onto its floor ray's ground
   (`Ov107_AiState_ResolveContacts`), so it does not slide down a slope -- the port's choice, as no body record says.
   (Left to the ground ray alone, KH2's mode 2, a Shadow sliding flat along the station's steps went into them: the
@@ -1505,15 +1530,7 @@ piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2'
   shutter's `col_wall`; objects) so an exit's press works as before, then integrates the fall as `Mover_Step` does
   and resolves it, writing what the game reads: the place, the floor flag 4 and resting speed 0x80000000, the floor's
   hit record (+0x48, the face of the room's blob), its point (+0xe0) and +0xec 2, flag 2 on a wall, 8 under a
-  ceiling (upward speed stopped). An enemy's `Ov107_AiState_IntegrateVelocity` hands its tick's move to
-  `khdays_kh2_enemy_step` (its +0xfc clipped, its contacts +0x114 ... +0x180 and +0x17a bits written; a landing on a
-  ground of kind WALL is a landing: a Days enemy has no slide, and after a fall waits for +0x17a or +0x17c bit 0,
-  `Ov115_AiDecelUntilAnimEnd`; before 2026-11-27 one landing there was held in the air for good). Its sphere,
-  lifted straight up out of a slope, rests with its feet over the face's plane: landed when its centre is a radius
-  from the plane (before, only feet on the plane landed: on tt06's slope a falling enemy was held for good); its
-  `Ov107_AiState_ResolveContacts` runs with the game's own faces alone, then `khdays_kh2_enemy_contacts` pushes it out
-  of KH2's (the walls unless +0x60 bit 4, the floors unless +0 bit 0x100, as Days's two sphere passes) and writes its
-  ground (+0x13c, +0x140, +0x124, a sunk one lifted onto it, +0x17c bit 0 on it: any ground, as Days's ray). As
+  ceiling (upward speed stopped). As
   `Mover_ResolveFloor` would, the step tells the models' feet of the mover under gravity
   (`khdays_models_actor_ground`): KH2's IKAdjust follows only movers heard of lately (before it the feet stood off
   in these rooms).
@@ -1524,6 +1541,15 @@ piece's knockback, a scene's actor) and its enemies meet the map's faces as KH2'
 - Faces carry KH2's kind WALL (key bit 0x800), kind FLOOR (0x2000) and `nohit_floor` (0x100000: the body's pass
   skips it, key 0x1000); the
   room's grounds of kind WALL carry no Days `slide` tag (the studio's import still gives it).
+- Enemies (since 2026-12-06): Days's own `Ov107_AiState_IntegrateVelocity` (its wall sphere cast, ceiling and ground
+  rays) and `Ov107_AiState_ResolveContacts` (its sphere push-out, `prepare.py` scoping it as an enemy's), against the
+  faces of KH2's enemy bit 0x20 as the room's blob holds them. From 2026-11-25 they took KH2's body pass instead; Riku
+  (eh room 1) hung at an edge after his ground slam there (2026-12-05). The game's compiled code run offline on all 40
+  KH2 rooms (tt, eh, he, bb; walkers and fliers of radius 0.3 to 4) found: no walker through a floor; walls crossed
+  only by radii under 1 (bb 9/15's west wall, tt 20's east wall, eh 4's slanted rocks; Days's xz-only wall test meets
+  a slanted face where its plane crosses y = 0), a few small ones wedged in corners, and spheres of 2 or more resting
+  on the he arena platforms' lips (z +-18.5), as Days's own rooms hold its large enemies less often. Not yet judged
+  in game.
 - `KHDAYS_TRACE_KH2_BODY` says, every 15th move, a mover's place, its move as asked and as resolved, its ground and
   contacts, and any move undone or landing not taken (with the sphere it used).
 - Days's objects (a field piece's collision: `tt_box`; an enemy's own, a shadow glob's, moved with it by

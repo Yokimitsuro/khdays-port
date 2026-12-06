@@ -365,7 +365,14 @@ the take-off's time it played the jump's start instead of its loop.
 `offset <x> <y> <z> [to <x> <y> <z>]` moves the whole pose,
 in KH2 centimetres on the model's axes (x its left, y up, z forward), gliding
 from the first to the second over the motion's length; a fade out of the
-section keeps the offset last shown. Roxas's ledge (Days' `b_ro_A009` grab,
+section keeps the offset last shown. `kh2_map_offset <x> <y> <z> [to <x> <y> <z>]` adds
+to it in a room made from a KH2 map (the actor's slot's world's collision one of ours,
+`khdays_kh2_actor_in_map`), gliding likewise: there the ledge's hang sank into KH2's walls
+(Days's climb hangs it 0.41 from the wall it meets either way, `Ov022_FindClimbTarget`; why it
+looks deeper on KH2's walls is not traced), so the five ledge sets (`roxas_b_h`, `roxas_ho_h`,
+`riku_h`, `donald`, `goofy`) hang 10 cm further back there (`kh2_map_offset 0 0 -10`, the climb
+`to 0 0 0`; the maintainer's). `roxas_bf_h` plays the game's own ledge animations, which no
+offset moves. Roxas's ledge (Days' `b_ro_A009` grab,
 `A010` hang, `A011` climb up; KH2's P_EX110 slots 30, a grab looping from tick
 110, and 34):
 
@@ -1502,7 +1509,7 @@ texcommon's pages 0x2d00 and 0x2d40. Its record binds it (flag 1) to bone 0x4000
 (translate y -119, KH2's y down) at x 1.145. With no `weapon` lines such an element is drawn on the game model's own
 frame (`object_frame`, kh2_effects_fit.h: its axes KH2's turned half a turn about z, a model unit KH2's metre as
 `effect_units`'s) by the same placing as a bound one (`place_bound`), so it turns and moves with the model and plays
-out where the model was. Inferred, not traced: the Days model sits at the character's feet (its two quads' box is
+out where the model was; a model scaled more on one axis stretches it so (`stretched`). Inferred, not traced: the Days model sits at the character's feet (its two quads' box is
 0.13-1.61 units above its origin) with the character's turn; not yet compared with KH2 on screen.
 
 **The appearing.** `ba/ef/appe.p.z/mdl/ef_appe_0` and `ba/ef/mg.p.z/mdl/ef_appe_1` (each its one 24-frame animation of
@@ -1765,7 +1772,12 @@ always 7.82 of its units across, its loop rippling only its height (0.7 to 1.74 
 placed and turned where KH2's room has it), drawn on the model's frame (`frame`) with its place and turn 0 and at
 `size 0.869` (the wall's width at a model scale of 1), so the gate's scale stretches it as it does Days's. The event's
 start adds record 0 once (`until 0`: its repeat closed at once), the loop runs on (`continues`), and its end closes it
-(`ends`). KH2's is taller for its width than Days's (582 against 900 cm; Days's 1.74 against 7.82).
+(`ends`). KH2's is taller for its width than Days's (582 against 900 cm; Days's 1.74 against 7.82). The gate's scale is mostly
+on x alone (`wd_eh` exit 16's 2, 1, 1; most of `wd_bb`'s 0.5, 1, 1; `wd_tt`'s even): `frame` keeps a model's stretch on
+each axis (`place_bound`'s `stretched`, its size, the cube root of the frame's determinant, divided out), where a
+uniform size drew exit 16's 1.26 times its width, 9.9 units across a 13-unit corridor, not 15.6. Raised 5 cm (`place 0
+-5 0`: at 0 it sank into the ground) and coloured as Days's texture (`colour 804a80`: `light01`'s magenta, 255 148
+255, times 128/255; its material and vertex colours white), the maintainer's choices, the event's alike.
 
 **The thorn.** The thorn that bars a world's closed rooms is a texture of its own in each world's archive (`thorn`,
 palette `thorn_pl`, 32 x 64: `mi/wd/wd_al` entry 30, `wd_aw` 26, `wd_bb` 48, `wd_eh` 39, `wd_he` 15, `wd_nm` 21,

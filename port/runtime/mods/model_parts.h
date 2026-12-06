@@ -265,6 +265,9 @@ struct Kh2Section {
     bool start_loop_always = false;
     // the whole pose moved (KH2 centimetres, the model's axes): `offset`, gliding to `offset_to` over the motion
     std::array<float, 3> offset{}, offset_to{};
+    // `kh2_map_offset`: added to `offset` in a room made from a KH2 map (its walls, where Days's climb hangs it, as
+    // drawn), gliding to its `to` likewise
+    std::array<float, 3> map_offset{}, map_offset_to{};
     // `lift <cm>`: the lowest foot held about that much over where the feet stand at the motion's first tick while
     // its root motion is up (lift_by; -1: as authored)
     float lift = -1.0F;

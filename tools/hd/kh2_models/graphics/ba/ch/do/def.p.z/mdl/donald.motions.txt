@@ -35,9 +35,11 @@ b_do_A004 22 finish 24 blend 8
 # 15 frames: `follow` ends it with the game's) glides from there to where the game's climb ends against its idle:
 # there the game's hips are 19.1 cm over its idle's (A000) and 4.7 further forward, KH2's 32.1 over its idle's
 # (slot 0) and 5.8 further forward.
-b_do_A009 30 blend 8 offset 9.9 11.8 -45.1
-b_do_A010 30 start_loop blend 8 offset 9.9 11.8 -45.1
-b_do_A011 34 follow blend 8 offset 9.9 11.8 -45.1 to -3.1 -13.0 -1.1
+# In a room made from a KH2 map 10 cm further back (`kh2_map_offset`, the maintainer's): there he sank into its
+# walls; the climb glides it back to 0.
+b_do_A009 30 blend 8 offset 9.9 11.8 -45.1 kh2_map_offset 0 0 -10
+b_do_A010 30 start_loop blend 8 offset 9.9 11.8 -45.1 kh2_map_offset 0 0 -10
+b_do_A011 34 follow blend 8 offset 9.9 11.8 -45.1 to -3.1 -13.0 -1.1 kh2_map_offset 0 0 -10 to 0 0 0
 # Damage, as riku_h's: KH2 returns to its calm idle after these, then readies (slot 24, A010) back into the battle
 # stance when the game goes back to its idle
 b_do_A008 50 finish 24 blend 8
