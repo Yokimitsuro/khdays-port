@@ -530,13 +530,16 @@ int khdays_gfx_render_open(SDL_GPUDevice *d)
         pre_usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE;
     }
     pre_shared = (pre_usage & SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE) != 0;
+    SDL_GPUTextureUsageFlags dummy_usage = SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
+    if (SDL_strcmp(SDL_GetGPUDeviceDriver(d), "metal") == 0)
+        dummy_usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_READ;
     for (int e = 0; e < 2; ++e) {
         desc[e] = make_buffer(DESC_BYTES);
         desc_bytes[e] = DESC_BYTES;
         pre2d[e] = make_texture(SDL_GPU_TEXTUREFORMAT_R32_UINT, pre_usage, 2 * KHDAYS_FRAME_W, KHDAYS_FRAME_H);
 
-        dummy3d[e] = make_texture(SDL_GPU_TEXTUREFORMAT_R32_UINT, SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE, 1, 1);
-        dummy_hud[e] = make_texture(SDL_GPU_TEXTUREFORMAT_R32_UINT, SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE, 1, 1);
+        dummy3d[e] = make_texture(SDL_GPU_TEXTUREFORMAT_R32_UINT, dummy_usage, 1, 1);
+        dummy_hud[e] = make_texture(SDL_GPU_TEXTUREFORMAT_R32_UINT, dummy_usage, 1, 1);
         ok = ok && desc[e] != NULL && dummy3d[e] != NULL && dummy_hud[e] != NULL && pre2d[e] != NULL;
     }
     layer3d = make_buffer(KHDAYS_FRAME_PIXELS * 4);

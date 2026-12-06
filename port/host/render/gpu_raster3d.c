@@ -270,6 +270,9 @@ int khdays_raster3d_open(SDL_GPUDevice *d)
     tiles = make_buffer(tiles_capacity * 4u);
     vram_valid = 0;
     target_usage = SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
+    /* The following compose pass reads the raster color and attributes. */
+    if (SDL_strcmp(SDL_GetGPUDeviceDriver(device), "metal") == 0)
+        target_usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_READ;
     if (SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_R32_UINT, SDL_GPU_TEXTURETYPE_2D,
                                      SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE)) {
         target_usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE;
