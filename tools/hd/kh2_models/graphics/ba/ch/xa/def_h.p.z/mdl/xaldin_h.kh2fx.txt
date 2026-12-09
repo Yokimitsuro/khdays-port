@@ -1,0 +1,15 @@
+# Xaldin's Limit (his body playing b_xa_L000-L004, li.p.z: the stages 0x2e-0x32, Ov034_ApplyModeChange), as KH2's
+# own while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Days plays ef_xa_Limit01's
+# Particle01 on him through stage 0x2f alone (Ov034_enterState5ConfigAnims, Ov034_PickSourcePosAndDraw: his place
+# 0.95 up, 0.8 its size); the maintainer's choice: B_EX130.a.us's pax IDs 7 (record 7, effect 2: on his chest, bone 98,
+# repeating) and 101 (record 101, effect 27: on his object 170 cm up, repeating) for the whole Limit, started with
+# it and running on through each stage (`continues`) until it ends. KH2's own size; his model drawn too (`keep`).
+switch kh2_models
+pax kh2fx/B_EX130.a.us
+body 7 Bip01_Spine1
+b_xa_L000 7 keep
+b_xa_L000 101 after 0 unscaled
+b_xa_L001 continues b_xa_L000 b_xa_L002 b_xa_L003 b_xa_L004
+b_xa_L002 continues b_xa_L000 b_xa_L001 b_xa_L003 b_xa_L004
+b_xa_L003 continues b_xa_L000 b_xa_L001 b_xa_L002 b_xa_L004
+b_xa_L004 continues b_xa_L000 b_xa_L001 b_xa_L002 b_xa_L003

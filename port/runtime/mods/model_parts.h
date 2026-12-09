@@ -414,6 +414,37 @@ struct Model {
     // boss Riku's sword object, hidden by B13_02w_002 as his energy sword takes its place)
     bool game_visibility = true;
     std::vector<int> held_bone;
+    // `held_by <bone> <joint> [rotate <x> <y> <z>] [offset <x> <y> <z>]`: in the hand of the body's KH2 bone <bone>
+    // (its `weapon` line's), that joint held on it so turned and moved; the meshes of the other lines' joints not drawn
+    // ... follow <bone>: turned as the body's KH2 pose holds that bone on <bone> now (the turn in the game's animations)
+    struct HeldBy {
+        int bone = -1, joint = -1;
+        Mat turn = kIdentity;
+        int follow = -1;
+    };
+    std::vector<HeldBy> held_by;
+    // each draw of it (the game's render object): the body node it was last drawn on, kept while the game draws it off
+    // the hand (a thrown chakram), so it keeps its own hand's turn and joint
+    std::unordered_map<const void *, int> held_node;
+    // `lay <joint> <node> [rotate ...] [offset ...]`: the joint, and what hangs from it, on the game's node so turned
+    // and moved (in the node's axes, its scale kept: a node the game shrinks to nothing hides it)
+    struct Lay {
+        int joint = -1, node = -1;
+        Mat turn = kIdentity;
+    };
+    std::vector<Lay> lays;
+    // `game_visibility nodes`: per lay, the game's shapes on its node (their lists' places); while the game draws none
+    // of them (its visibility animation hides the node), the meshes that lay places are not drawn (Luxord's cards)
+    std::vector<std::vector<std::uint32_t>> lay_lists;
+    // `pose <mset> <slot> [<tick>]`: each joint's frame in that motion (metres, the model's space); what a held or laid
+    // joint carries keeps its place to it as posed there (none: at rest)
+    std::vector<Mat> posed;
+    // `pose ... body`: in the KH2 motions of the body holding it, the joints under the first `lay` posed on it as those
+    // motions pose them (Zexion's book opening in his idle), by their share
+    bool posed_by_body = false;
+    std::vector<int> mesh_joint;    // per mesh: its first vertex's joint (-1 none), for `held_by`
+    std::vector<char> mesh_off;     // this draw: the meshes of the `held_by` joints not held
+    std::vector<char> held_carried; // this draw: the joints its `held_by` line placed (empty: all of them)
     // motions.txt's `weapon_motions <mset> <mdlx> <bone>`: what this body holds plays that mset's slots as its
     // own motions play theirs, on that mdlx's bones; <bone> is the weapon itself. Its held pose under the game's
     // own animations: slot 0's first frame (each bone's frame, metres)
@@ -757,6 +788,18 @@ struct MeshScale {
 struct HideLine {
     std::vector<std::string> joints;
     float top = 0.0F, bottom = 0.0F, fade = 0.0F;
+    int axis = 1; // `along x|y|z`: the axis top and bottom are measured on (y, the height, unless said)
+};
+// bones.txt's `held_by` and `lay` lines (Model::HeldBy, Model::Lay): a turn in degrees and an offset in centimetres
+struct HeldByLine {
+    int bone = -1;
+    std::string joint;
+    std::array<float, 3> degrees{}, offset{};
+    int follow = -1;
+};
+struct LayLine {
+    std::string joint, node;
+    std::array<float, 3> degrees{}, offset{};
 };
 struct LimbLine {
     std::array<std::string, 3> joints;
@@ -807,7 +850,14 @@ struct BonesFile {
     std::string held;
     bool held_rest = false, held_own_turn = false, held_onto = false, held_body = false;
     bool game_visibility = true;
+    bool game_visibility_nodes = false; // `game_visibility nodes`: see Model::lay_lists
     std::array<float, 3> held_turn{};
+    std::vector<HeldByLine> held_by;
+    std::vector<LayLine> lays;
+    std::string pose_mset; // `pose <mset> <slot> [<tick>]`: see Model::posed
+    int pose_slot = -1;
+    float pose_tick = 0.0F;
+    bool pose_body = false;
     std::vector<CuffLine> cuffs;
     std::vector<CuffPoseLine> cuff_pose;
     khdays::models::CuffFit::Settings cuff_settings;
@@ -869,6 +919,9 @@ extern "C" int khdays_overlay_loaded(int id);             // runtime/core/overla
 // as Days holds it (the game's own pose and the slots the weapon has no motion for)
 inline std::vector<Mat> kh2_weapon_pose;
 inline float kh2_weapon_share = 1.0F;
+// this draw: each KH2 motion playing, its bones' frames by KH2 bone (metres, play_kh2) and its share of the pose
+inline std::vector<std::vector<Mat>> kh2_placed;
+inline std::vector<float> kh2_placed_share;
 // the last weapon a body held with `weapon_motions`: its pose, the turn from the game's weapon frame (what the
 // game draws it at) to the weapon's root, and the vblank of that body's draw (a `held` weapon's model, bones.txt)
 struct HeldWeapon {
@@ -882,20 +935,26 @@ struct HeldWeapon {
     unsigned link_frame = 0;
     u32 serial = 0; // this hold's number (hold_count)
 };
-// the last bone a `weapon` line held something on (`held <joint> rest`): the turn from it to the game's weapon frame,
-// its rest (metres) and the vblank of that body's draw
+// a bone a `weapon` line held something on this draw (`held <joint> rest`): the turn from it to the game's weapon frame,
+// its rest (metres), the vblank of that body's draw, its KH2 number and the frame the game draws the weapon at
 struct HoldingBone {
     Mat from_game = kIdentity;
     Mat rest = kIdentity;
     u32 vblank = 0;
+    int bone = -1;
+    Mat frame = kIdentity;
+    int node = -1; // the body's game node the weapon hangs from
 };
 // Each body's last hold (its `weapon` line this draw): what its `held` weapon models and `weapon_model ... weapon` lines
 // ride, so two bodies drawn in one frame (the player Riku and the boss) each keep their own
 struct Holder {
     const Model *body = nullptr;
     HeldWeapon weapon;
-    HoldingBone bone;
+    std::vector<HoldingBone> bones; // one a weapon node, in the order drawn (a hand each)
     u32 vblank = 0;
+    // its KH2 motions then, each one's bones (kh2_placed) and share of the pose (`held_by ... follow`)
+    std::vector<std::vector<Mat>> kh2_poses;
+    std::vector<float> kh2_shares;
 };
 inline std::vector<Holder> holders;
 
@@ -1000,7 +1059,8 @@ inline std::unordered_map<KhdaysRef, ActorState> actor_states;
 // Whether the game's animations named by bones.txt's `limit_animations` (a name, or a prefix ending in *) hold at
 // least half of the game's pose this draw (B_EX160's berserk face in Saix's b_sa_L000-L004), or the game drew one of
 // its `limit_shapes` (the boss's berserk head, head_02_*)
-inline bool limit_shape_drawn = false; // this draw sent one of the model's `limit_shapes` (khdays_models_shape)
+inline bool limit_shape_drawn = false;         // this draw sent one of the model's `limit_shapes` (khdays_models_shape)
+inline std::vector<std::uint32_t> drawn_lists; // `game_visibility nodes`: the shapes this draw sent (lists' places)
 
 inline bool limit_plays(const Model &m)
 {
@@ -1142,7 +1202,6 @@ Floor floor_of(const Model &m, const Mat &base);
 Mesh::Picture picture_now(const Mesh &mesh, std::uint64_t frames);
 bool triangle_attr(const Mesh &mesh, std::size_t t, uint32_t attr, uint32_t &out);
 void play_face(Model &m);
-void hold_on_bone(Model &m, const Mat &root);
 void draw(Model &m);
 bool room_of_replaced_world(const std::string &name, const char *path);
 void read_playing(const void *render_obj);

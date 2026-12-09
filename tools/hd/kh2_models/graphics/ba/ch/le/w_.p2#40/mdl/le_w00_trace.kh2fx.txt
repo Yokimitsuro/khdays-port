@@ -1,0 +1,12 @@
+# Lexaeus's axe sword's swing trail (le_w00_trace: one shape, tra, its animations le_w00_trace000-011) as KH2's own:
+# obj/N_CM020_BTL.a.us's record 29 (directory number 24, block 7's emitter 2), on the KH2 axe sword drawn for
+# le_w00600 (bone 227), shown while the game's trail shows, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The file has five trails, all on bone 227, started by N_CM020_BTL.mset's
+# attacks (trigger id 1): 50A 27 and 28 (one swing in two pieces, 102.7-145 and 18-109.6 cm along the bone), 51A 29,
+# 70A 30 and 31 (90-144 and 0-108 cm). 29 alone repeats (its layer loops steps 2-3; the others one swing of 14-24
+# steps) and alone spans the blade in one piece (0 to 126.3 cm along the bone, 18 cm off it), so it runs as W_EX010's
+# does through every Days trail and closes with KH2's loop end (the maintainer: the most fitting, looping).
+switch kh2_models
+pax kh2fx/N_CM020_BTL.a.us
+trail 29
+weapon ba/ch/le/w_.p2#0/mdl/le_w00600

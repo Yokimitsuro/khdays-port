@@ -5,10 +5,12 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 
 #include "khdays/assets/dds.h"
+#include "khdays/assets/image.h"
 #include "khdays/assets/kh2_bar.h"
 #include "kh2_effects_fit.h"
 
@@ -238,9 +240,18 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bo
         if (hd && khdays::kh2_effects::hd_shows(h, static_cast<unsigned>(tbp), static_cast<unsigned>(cbp)))
             chosen = &relative;
     char path[512];
-    if (chosen != nullptr && khdays_mods_find(chosen->c_str(), path, static_cast<int>(sizeof(path)))) {
+    bool png = false; // some files' HD pictures are PNGs (N_HB040_BTL's), installed as they are
+    if (chosen != nullptr && !khdays_mods_find(chosen->c_str(), path, static_cast<int>(sizeof(path)))) {
+        const std::string other = chosen->substr(0, chosen->size() - 4) + ".png";
+        png = khdays_mods_find(other.c_str(), path, static_cast<int>(sizeof(path))) != 0;
+        if (!png)
+            chosen = nullptr;
+    }
+    if (chosen != nullptr) {
         try {
-            auto t = khdays::assets::read_dds(path);
+            auto t = png ? khdays::assets::read_image(
+                               std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(path))))
+                         : khdays::assets::read_dds(path);
             // the same view, larger: its fractions name the same places
             if (static_cast<long long>(t.width) * height == static_cast<long long>(t.height) * width) {
                 if (grey)

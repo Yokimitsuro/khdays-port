@@ -1,0 +1,11 @@
+# Larxene's four knives (ba/ch/la/w_.p2 entry 0's la_w00600a, in either hand) drawn as her KH2 model's own: B_EX400's
+# knives, blades and handles meshes 3 and 5 on the left hand (bone 127), 4 and 7 on the right (188). KH2's size.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# Each hand draws its own knives, where B_EX400's hand holds them: the body carries la_h_L and la_h_R by the hands
+# (`weapon la_h_L hand 127`, `weapon la_h_R hand 188`); the other hand's meshes are not drawn.
+held_by 127 kh2_127
+held_by 188 kh2_188
+
+hide_mesh 0 1 2 6 8

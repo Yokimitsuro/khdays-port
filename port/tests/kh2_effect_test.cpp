@@ -359,6 +359,46 @@ void test_point_ap()
     expect(fx.objects() == 5, "two more after the wait");
 }
 
+// stop_spawning: the never-ending parent bearing children gone, no more children, no later layer; the children
+// born live out their 5 frames, then the effect is done long before its length
+void test_stop_spawning()
+{
+    const auto made = [](bool seal) {
+        MadeLayer parent;
+        parent.commands.push_back(command(0xac, 0x10, {0x20, 0x70}, [](auto &k) {
+            put(k, 4, std::int32_t(1));
+            put(k, 8, std::int32_t(0x20));
+            put(k, 0xc, std::uint8_t(3));
+            put(k, 0xd, std::uint8_t(2));
+        }));
+        MadeLayer child;
+        child.start = 0x7fffffff;
+        child.life = 5 * 0x1000;
+        child.commands = placed(0x57, 0, 0, 0, 0, 0);
+        child.commands.erase(child.commands.begin());
+        MadeLayer later;
+        later.start = 4 * 0x1000;
+        later.life = 20 * 0x1000;
+        later.commands = placed(0x57, 0, 0, 0, 0, 0);
+        EffectInstance fx(block_of(made_block({parent, child, later}, {triangle(1, 0, 0)}, {}, 60, false)), 0, 1);
+        const EffectCamera cam{identity(), identity(), identity()};
+        fx.tick(cam, nullptr);
+        expect(fx.objects() == 3, "two children born");
+        if (seal)
+            fx.stop_spawning();
+        int ticks = 1;
+        for (; ticks < 100 && !fx.done(); ++ticks) {
+            fx.tick(cam, nullptr);
+            if (seal)
+                expect(fx.objects() <= 2, "nothing born once sealed");
+        }
+        return ticks;
+    };
+    expect(made(false) == 60, "unsealed: played to its length");
+    const int sealed = made(true);
+    expect(sealed >= 5 && sealed <= 7, "sealed: done when its children's lives are over");
+}
+
 void test_vt_mime()
 {
     // vertex 0 half way from (0, 0, 0) to (100, 50, -20)
@@ -690,6 +730,7 @@ int main()
         test_rotation_orders();
         test_random_ranges();
         test_point_ap();
+        test_stop_spawning();
         test_vt_mime();
         test_textured_triangle();
         test_primitive_order();

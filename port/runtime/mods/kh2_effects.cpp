@@ -266,28 +266,47 @@ int weapon_element(const Model &m, int w, int element)
                : element;
 }
 
-// A line's `loop`: the element's block with its emitter looping (loop_emitter), made once and kept (the original
-// held so its address is not reused); null, logged once, when no layer would loop.
+// A line's `loop` and `hide`: the element's block with its emitter looping (loop_emitter) and those layers left out
+// (hide_layers), made once and kept (the original held so its address is not reused); null, logged once, when
+// neither changes it. `looped`: whether it loops.
 std::shared_ptr<const kh2::EffectBlock> looped_block(const fx::Effects &e, const kh2::EffectElement &el,
-                                                     const khdays::kh2_effects::ElementOptions &o)
+                                                     const khdays::kh2_effects::ElementOptions &o, bool *looped)
 {
-    using Key = std::tuple<const void *, std::size_t, float, float>;
-    static std::map<Key, std::pair<std::shared_ptr<const kh2::EffectBlock>, std::shared_ptr<const kh2::EffectBlock>>>
-        made;
+    struct Made {
+        std::shared_ptr<const kh2::EffectBlock> original, block;
+        bool looped = false;
+    };
+    using Key = std::tuple<const void *, std::size_t, bool, float, float, std::vector<int>>;
+    static std::map<Key, Made> made;
+    if (looped != nullptr)
+        *looped = false;
+    if (!o.loop && o.hidden.empty())
+        return nullptr;
     const auto &original = e.blocks()[el.block];
-    const Key key{original.get(), el.emitter, o.loop_from, o.loop_to};
-    if (const auto it = made.find(key); it != made.end())
-        return it->second.second;
-    auto copy = std::make_shared<kh2::EffectBlock>(*original);
-    std::shared_ptr<const kh2::EffectBlock> looped;
-    if (el.emitter < copy->emitters.size() &&
-        khdays::kh2_effects::loop_emitter(copy->emitters[el.emitter], o.loop_from, o.loop_to))
-        looped = std::move(copy);
-    else
-        khdays_log("kh2 effects: %s's emitter %zu: `loop` makes no layer loop (none lives to its end): played as it is",
-                   e.relative().c_str(), el.emitter);
-    made[key] = {original, looped};
-    return looped;
+    const Key key{original.get(), el.emitter, o.loop, o.loop_from, o.loop_to, o.hidden};
+    auto it = made.find(key);
+    if (it == made.end()) {
+        auto copy = std::make_shared<kh2::EffectBlock>(*original);
+        Made m{original, nullptr, false};
+        if (el.emitter < copy->emitters.size()) {
+            auto &emitter = copy->emitters[el.emitter];
+            m.looped = o.loop && khdays::kh2_effects::loop_emitter(emitter, o.loop_from, o.loop_to);
+            if (o.loop && !m.looped)
+                khdays_log("kh2 effects: %s's emitter %zu: `loop` makes no layer loop (none lives to its end): played "
+                           "as it is",
+                           e.relative().c_str(), el.emitter);
+            const bool hid = !o.hidden.empty() && khdays::kh2_effects::hide_layers(emitter, o.hidden);
+            if (!o.hidden.empty() && !hid)
+                khdays_log("kh2 effects: %s's emitter %zu has %zu layers: `hide` names none of them",
+                           e.relative().c_str(), el.emitter, emitter.layers.size());
+            if (m.looped || hid)
+                m.block = std::move(copy);
+        }
+        it = made.emplace(key, std::move(m)).first;
+    }
+    if (looped != nullptr)
+        *looped = it->second.looped;
+    return it->second.block;
 }
 
 // One KH2 effect running for a model's render object.
@@ -333,6 +352,11 @@ struct Running final {
     bool coloured = false;         // `colour`: its line's or its file's (fx::submit's colour)
     std::array<float, 3> colour{}; // the colour / 128
     float opacity = 1.0F;          // `opacity`: its line's
+    // `fade <frames>` (its first line's): ended, it runs on and its alpha (and its children's, from their own
+    // `fade_from`) goes to 0 by the game's frame `fade_end`, when it is removed
+    int fade = 0;
+    unsigned fade_end = 0;
+    float fade_from = -1.0F;
     bool root = false;             // `root`: at the nearest character's node ending `root_node`
     bool own_root = false;         // `own`: that character only one standing at the model's place
     std::string root_node;
@@ -348,6 +372,8 @@ struct Running final {
     std::string node; // `node`: drawn along that `weapon_model` node as the port places it (draw_on_node)
     float until = -1.0F; // `until`: its loop closed once its animation reaches that frame (`closed` then)
     bool closed = false;
+    float spawn_until = -1.0F; // `spawn_until`: nothing more born from that frame (`sealed` then) or once it ends
+    bool sealed = false;
     std::array<float, 3> heading{}, last_place{};
     bool placed_once = false;
     // `along`'s: the way the model last moved (`heading` turns toward it, at most `turn_rate` radians a second) and
@@ -373,6 +399,17 @@ struct Running final {
     kh2::EffectElement element;
     kh2::EffectCamera bound_view{};
     float units = 0.0F; // the world's units a KH2 centimetre once on its weapon, held (as a trail's), 0 not yet
+    // `hands`: the bone of the copy it plays for (hand_of), -1 none; `silent`: its element another hand's, not drawn
+    // (its later elements are)
+    int hand = -1;
+    bool silent = false;
+    // a trail element (its record's flag 0x10000) on its weapon: run as a trail there (animation_trails, by this
+    // serial), its own `fx` never ticked
+    bool as_trail = false;
+    std::uint64_t trail_serial = 0;
+    // `unscaled` on a weapon's bone: sized as its weapon model's root joint (kh2_0), not the bone, which a game node
+    // may scale (Xaldin's thrown lances growing in and out)
+    bool rest_size = false;
 };
 
 std::unordered_map<const void *, std::unique_ptr<Running>> live; // by the model's render object
@@ -438,6 +475,7 @@ void choose_placement(Running &r, const kh2::EffectElement &el, bool world)
 
 kh2::EffectElement adjusted(const kh2::EffectElement &el, const Model *owner, int number, const std::string &pax);
 void draw_on_body(Running &r);
+void start_due(Running &r, const fx::Place &p);
 
 // `frame`: an element drawn on the game model's own frame (object_frame), its place and full turn, whatever its
 // record (`along` takes the model's +z alone, so a roll about it, a hexagon stood on a wall, is lost).
@@ -736,6 +774,17 @@ void draw_placed(Running &r, const fx::Place &p)
     } else {
         draw_at(r, p);
     }
+    start_due(r, p);
+    for (auto &c : r.children) {
+        c->heading = r.heading;
+        draw_placed(*c, p);
+    }
+}
+
+// Its animation's later elements now due started (`children`), drawn at its place; a bound one's bound to its weapon
+// as it is (its record binding it: flag 1), with `hand` on its copy's bone.
+void start_due(Running &r, const fx::Place &p)
+{
     const double steps = static_cast<double>(khdays_link_frame() - r.waiting_since) * fx::steps_per_frame();
     for (auto it = r.later.begin(); it != r.later.end();) {
         // due: that many of KH2's steps since this one started, or (`at`) the game's animation at that frame
@@ -759,8 +808,11 @@ void draw_placed(Running &r, const fx::Place &p)
                 c->game_scale = r.game_scale;
                 if (it->options.unscaled && r.owner != nullptr)
                     c->scale = r.owner->settings.scale / r.game_scale;
+                c->rest_size = it->options.unscaled;
                 kh2::EffectElement own = el;
                 khdays::kh2_effects::apply_options(own, it->options);
+                if (it->options.hand && r.hand >= 0)
+                    own.bone = static_cast<std::uint16_t>(r.hand);
                 c->element = adjusted(own, r.owner, it->element, from->relative());
                 c->along = it->options.along;
                 c->turn_rate = it->options.turn_rate * 0.017453292F;
@@ -783,11 +835,12 @@ void draw_placed(Running &r, const fx::Place &p)
                 c->follow_root = r.follow_root;
                 c->node = it->options.node;
                 c->until = it->options.until;
-                if (it->options.loop)
-                    if (auto looped = looped_block(*from, el, it->options)) {
-                        c->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
-                        c->once = true;
-                    }
+                c->spawn_until = it->options.spawn_until;
+                bool looped = false;
+                if (auto altered = looped_block(*from, el, it->options, &looped)) {
+                    c->fx = kh2::EffectInstance(std::move(altered), el.emitter, ++seeds);
+                    c->once = c->once || looped;
+                }
                 c->fx.set_upright(it->options.upright);
                 c->clock.skip = static_cast<unsigned>(it->options.skip);
                 c->owner = r.owner;
@@ -797,7 +850,15 @@ void draw_placed(Running &r, const fx::Place &p)
                 take_line_size(*c, it->options);
                 if (it->options.facing)
                     face_camera(*c, it->options);
-                bind_to_body(*c, r.owner, it->element, from->relative(), p.view);
+                if (r.bound && el.has_record && (el.flags & 1U) != 0 && !object_point(el.bone)) {
+                    c->bound = true;
+                    c->weapon = r.weapon;
+                    c->weapon_index = r.weapon_index;
+                    c->base_element = it->element;
+                    c->hand = r.hand;
+                } else {
+                    bind_to_body(*c, r.owner, it->element, from->relative(), p.view);
+                }
                 if (tracing())
                     khdays_log("kh2 effects: %s plays %s's later element %d of %s at frame %u", r.model.c_str(),
                                r.animation.c_str(), it->element, from->relative().c_str(), khdays_link_frame());
@@ -811,10 +872,6 @@ void draw_placed(Running &r, const fx::Place &p)
                        r.model.c_str(), from->relative().c_str(), it->element, elements.size());
         }
         it = r.later.erase(it);
-    }
-    for (auto &c : r.children) {
-        c->heading = r.heading;
-        draw_placed(*c, p);
     }
 }
 
@@ -884,7 +941,7 @@ void follow_character(Running &r)
 // Whether an effect has played out: itself, its later elements all started and played out.
 bool finished(const Running &r)
 {
-    if (!r.fx.done() || !r.later.empty())
+    if ((!r.silent && !r.as_trail && !r.fx.done()) || !r.later.empty())
         return false;
     for (const auto &c : r.children)
         if (!finished(*c))
@@ -903,9 +960,23 @@ void end_one(std::unique_ptr<Running> r, const char *why)
                        why, khdays_link_frame());
         return;
     }
-    for (auto &c : r->children)
+    // `fade`: not closed (KH2's loop end left out), faded out as it runs (list_closing), then removed
+    if (r->fade > 0) {
+        r->fade_end = khdays_link_frame() + static_cast<unsigned>(r->fade);
+        if (tracing())
+            khdays_log("kh2 effects: %s's %s %s at frame %u: KH2's fades over %d frames", r->model.c_str(),
+                       r->animation.c_str(), why, khdays_link_frame(), r->fade);
+        ending.push_back(std::move(r));
+        return;
+    }
+    for (auto &c : r->children) {
         c->fx.stop();
+        if (c->spawn_until >= 0.0F) // `spawn_until`: what lives played out, nothing more born
+            c->fx.stop_spawning();
+    }
     r->fx.stop(); // (a repeating one closes; the others play out)
+    if (r->spawn_until >= 0.0F)
+        r->fx.stop_spawning();
     if (tracing())
         khdays_log("kh2 effects: %s's %s %s at frame %u: KH2's plays out", r->model.c_str(), r->animation.c_str(), why,
                    khdays_link_frame());
@@ -1017,6 +1088,15 @@ struct Ending final {
     std::array<float, 16> projection{};
 };
 std::vector<Ending> endings;
+// A trail element named on an animation's line, bound to a weapon (a Running's `as_trail`): a trail on that weapon's
+// bones while its Running is drawn (`seen`: the 3D list it last was), then closed and played out (endings)
+struct AnimationTrail final {
+    std::unique_ptr<Trail> trail;
+    unsigned seen = 0;
+};
+std::map<std::uint64_t, AnimationTrail> animation_trails;
+std::uint64_t trail_serials = 0;
+void run_trail(Trail &t);
 const void *trail_drawing = nullptr;               // the trail model whose draw is being taken, null none
 
 // The game's weapons as they are drawn (khdays_kh2_effects_trace_draw): a weapon's model is a model of a weapons'
@@ -1203,6 +1283,17 @@ kh2::EffectCamera weapon_camera(const float camera[16], const float projection[1
     return khdays::kh2_effects::weapon_camera(view, proj, units);
 }
 
+// A trail's element as its `weapon` line has it: its `points` and `bones` in place of its record's BonePos
+kh2::EffectElement line_element(const kh2::EffectElement &e, const khdays::kh2_effects::Weapon &line)
+{
+    kh2::EffectElement out = e;
+    if (line.pointed)
+        out.point_ratio = line.points;
+    if (line.boned)
+        out.point_bone = line.bones;
+    return out;
+}
+
 // The element's two points on `weapon`'s bones (KH2's bone n is the mod model's joint kh2_<n>) in the world, with
 // the camera and units the trail is drawn by: `held` (over 0) or else the weapon's own now. False: that weapon's mod
 // model was not drawn in the game's frame `frame_wanted` or later.
@@ -1278,7 +1369,7 @@ void place_bound(const kh2::EffectElement &e, const float bone_f[16], const floa
 // As place_bound, on a weapon's bone. False: the weapon's mod model not drawn in the game's frame `frame_wanted` or
 // later.
 bool bound_camera(const kh2::EffectElement &e, const std::string &weapon, unsigned frame_wanted,
-                  kh2::EffectCamera &camera, float &units, float held = 0.0F)
+                  kh2::EffectCamera &camera, float &units, float held = 0.0F, bool rest_size = false)
 {
     const std::string joint = "kh2_" + std::to_string(e.bone);
     const float none[3] = {};
@@ -1288,6 +1379,14 @@ bool bound_camera(const kh2::EffectElement &e, const std::string &weapon, unsign
                                    &frame) ||
         frame < frame_wanted || !(metre > 0.0F))
         return false;
+    if (rest_size && !(held > 0.0F)) { // the model's own size: its root joint's
+        float root_at[3], root[16], root_view[16], root_projection[16], root_metre = 0.0F;
+        unsigned root_frame = 0;
+        if (khdays_models_joint_point(weapon.c_str(), "kh2_0", 0.0F, none, root_at, root, root_view, root_projection,
+                                      &root_metre, &root_frame) &&
+            root_metre > 0.0F)
+            held = root_metre * khdays::kh2_effects::kDaysPerKh2;
+    }
     place_bound(e, bone_f, view, projection, metre, held, camera, units);
     return true;
 }
@@ -1382,9 +1481,50 @@ bool draw_bound(Running &r)
     const unsigned now = khdays_link_frame();
     kh2::EffectCamera camera{};
     float units = 1.0F;
-    // waiting: another of its weapons drawn first makes it that weapon's; one of the game's `otherwise` weapons, that
-    // line's effect at the model's place
-    if (!r.on_weapon && !r.on_blade && r.owner != nullptr) {
+    // its later elements: a bound one on the weapon (gone with it), another at the model's place
+    const auto later = [&r] {
+        start_due(r, r.place);
+        for (auto c = r.children.begin(); c != r.children.end();) {
+            if ((*c)->bound) {
+                if (!draw_bound(**c)) {
+                    c = r.children.erase(c);
+                    continue;
+                }
+            } else {
+                draw_placed(**c, r.place);
+            }
+            ++c;
+        }
+        return true;
+    };
+    // a trail element (flag 0x10000): KH2's trail on the weapon's bones (its points), not drawn as an effect; its
+    // block (a `loop`ed one) taken from `fx`, which is left unticked
+    if (r.as_trail || (!r.on_blade && !r.silent && r.element.has_record && (r.element.flags & 0x10000U) != 0)) {
+        if (!r.as_trail) {
+            r.as_trail = true;
+            r.trail_serial = ++trail_serials;
+        }
+        AnimationTrail &t = animation_trails[r.trail_serial];
+        if (!t.trail) {
+            try {
+                t.trail = std::make_unique<Trail>(*r.effects, r.element, ++seeds);
+            } catch (const std::exception &) {
+                return false;
+            }
+            std::swap(t.trail->fx, r.fx);
+            t.trail->model = r.model;
+            t.trail->weapon = r.weapon;
+            t.trail->coloured = r.coloured;
+            t.trail->colour = r.colour;
+            t.trail->opacity = r.opacity;
+        }
+        t.seen = generation;
+        run_trail(*t.trail);
+        return later();
+    }
+    // waiting: another of its weapons drawn first makes it that weapon's (not a `hands` copy's: its weapon is the one
+    // carrying its bone); one of the game's `otherwise` weapons, that line's effect at the model's place
+    if (!r.on_weapon && !r.on_blade && r.owner != nullptr && r.hand < 0) {
         const int w = weapon_drawn(*r.owner, now >= 2U ? now - 2U : 0U);
         if (w >= 0 && w != r.weapon_index && !rebind(r, w))
             return false;
@@ -1401,8 +1541,12 @@ bool draw_bound(Running &r)
         }
     }
     const unsigned wanted = now >= 2U ? now - 2U : 0U;
-    if (r.on_blade ? blade_camera(r.element, r.model, wanted, camera, units, r.units)
-                   : bound_camera(r.element, r.weapon, wanted, camera, units, r.units)) {
+    if (r.silent && !r.on_blade) {
+        // another copy's element (`hands`), drawn by that copy: nothing of its own to place on this copy's weapon,
+        // which need not carry its bone; its later elements still bound
+        r.on_weapon = true;
+    } else if (r.on_blade ? blade_camera(r.element, r.model, wanted, camera, units, r.units)
+                          : bound_camera(r.element, r.weapon, wanted, camera, units, r.units, r.rest_size)) {
         r.bound_view = camera;
         r.units = units;
         // the weapon appearing (YS::WEAPON::appear starts its element of id 0 and, but for object 114, a white object
@@ -1415,11 +1559,13 @@ bool draw_bound(Running &r)
     } else if ((r.element.flags & 0x400U) != 0) {
         return false;
     }
-    fx::advance(r.fx, r.clock, r.bound_view, r.draws);
-    if (r.fx.done())
-        r.draws.clear();
-    fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing(), r.coloured ? &r.colour : nullptr, r.opacity);
-    return true;
+    if (!r.silent) {
+        fx::advance(r.fx, r.clock, r.bound_view, r.draws);
+        if (r.fx.done())
+            r.draws.clear();
+        fx::submit(*r.effects, r.block, r.draws, 1.0F, tracing(), r.coloured ? &r.colour : nullptr, r.opacity);
+    }
+    return later();
 }
 
 // An effect on a character (`body`): bound to the joint carrying its node as the body was drawn in the last frames,
@@ -1719,6 +1865,21 @@ void run_glow(Glow &g, bool placed)
 // The 3D list closes: each weapon's trail whose shapes the list's draw sent runs KH2's trail, one not shown closes.
 void trails_closing()
 {
+    // animation lines' trails whose effect was not drawn in the last list: closed, played out on their weapon
+    for (auto it = animation_trails.begin(); it != animation_trails.end();) {
+        if (generation - it->second.seen <= 1U) {
+            ++it;
+            continue;
+        }
+        if (it->second.trail) {
+            it->second.trail->fx.stop();
+            Ending e;
+            e.weapon = it->second.trail->weapon;
+            e.trail = std::move(it->second.trail);
+            endings.push_back(std::move(e));
+        }
+        it = animation_trails.erase(it);
+    }
     for (auto it = trail_models.begin(); it != trail_models.end();) {
         TrailModel &tm = it->second;
         bool any = false;
@@ -1742,12 +1903,20 @@ void trails_closing()
                     lane.running = std::make_unique<Trail>(*lane.effects, element, ++seeds);
                     lane.running->model = tm.model->name;
                     lane.running->weapon = lane.weapon;
-                    // its `weapon` line's colour, else the file's; its `points` in place of its record's ratios
+                    // its `weapon` line's colour, else the file's; its `points` and `bones` in place of its record's
                     const auto &line = tm.model->settings.weapons[lane.line];
                     lane.running->coloured = line.coloured || tm.model->settings.coloured;
                     lane.running->colour = line.coloured ? line.colour : tm.model->settings.colour;
-                    if (line.pointed)
-                        lane.running->element.point_ratio = line.points;
+                    lane.running->element = line_element(lane.running->element, line);
+                    // `trail <element> loop`: its emitter repeating while its shape shows, then played out
+                    if (const auto &st = tm.model->settings; st.trail_loop) {
+                        khdays::kh2_effects::ElementOptions o;
+                        o.loop = true;
+                        o.loop_from = st.trail_loop_from;
+                        o.loop_to = st.trail_loop_to;
+                        if (auto looped = looped_block(*lane.effects, element, o, nullptr))
+                            lane.running->fx = kh2::EffectInstance(std::move(looped), element.emitter, ++seeds);
+                    }
                     lane.running->opacity = tm.model->settings.trail_opacity;
                     lane.running->game = lane.game;
                     if (tracing())
@@ -1951,8 +2120,8 @@ int trail_begin(const Model &m, const void *object, const void *resource)
         kh2::EffectCamera camera{};
         float units = 1.0F;
         // drawn this frame or the last two: the weapon and its trail are drawn in either order
-        if (weapon_points(e->elements()[static_cast<std::size_t>(t)], line.model, now >= 2U ? now - 2U : 0U, points,
-                          camera, units))
+        if (weapon_points(line_element(e->elements()[static_cast<std::size_t>(t)], line), line.model,
+                          now >= 2U ? now - 2U : 0U, points, camera, units))
             found.push_back({shaped ? static_cast<int>(w) : -1, w, e, t, list});
     }
     // no mod's model drawn for its weapons: a `weapon game` line's trail on the game's own weapon (its blade the
@@ -2049,6 +2218,26 @@ void list_closing()
     std::copy(camera, camera + 16, now.begin());
     for (auto it = ending.begin(); it != ending.end();) {
         Running &r = **it;
+        // `fade`: its alpha down to 0 by its last frame, then removed with its children (nothing of it kept)
+        if (r.fade > 0) {
+            const unsigned frame_now = khdays_link_frame();
+            if (frame_now >= r.fade_end) {
+                if (tracing())
+                    khdays_log("kh2 effects: %s's %s faded out at frame %u: KH2's removed", r.model.c_str(),
+                               r.animation.c_str(), frame_now);
+                it = ending.erase(it);
+                continue;
+            }
+            const float share = static_cast<float>(r.fade_end - frame_now) / static_cast<float>(r.fade);
+            const auto faded = [share](Running &one) {
+                if (one.fade_from < 0.0F)
+                    one.fade_from = one.opacity;
+                one.opacity = one.fade_from * share;
+            };
+            faded(r);
+            for (auto &c : r.children)
+                faded(*c);
+        }
         if (r.one_per_character) { // played out on its character
             draw_on_body(r);
             if (r.fx.done() || !(r.units > 0.0F))
@@ -2065,7 +2254,7 @@ void list_closing()
             continue;
         }
         if (r.bound) { // played out on its weapon
-            if (!draw_bound(r) || r.fx.done())
+            if (!draw_bound(r) || finished(r))
                 it = ending.erase(it);
             else
                 ++it;
@@ -2119,6 +2308,72 @@ int model_alpha(const void *resource)
     return static_cast<int>((poly >> 16) & 31U);
 }
 
+// `hands`: the bone of `m`'s copy being drawn now, the one of the settings' `hands` nearest the copy's place on any
+// `weapon` line's model drawn in the last frames (Axel's Limit1, drawn once at each joint his chakrams are carried on,
+// ax_h_L and ax_h_R: Ov031_ActorCtor, Ov031_configureSubObjectSlot; Xigbar's reload, each gun a model of its own),
+// -1 none placed yet; `w` the weapon line whose model placed it.
+int hand_of(const Model &m, int &w)
+{
+    float camera[16];
+    if (w < 0 || m.settings.hands.empty() || !khdays_g3d_camera(camera))
+        return -1;
+    const unsigned now = khdays_link_frame();
+    Matrix cam;
+    std::copy(camera, camera + 16, cam.begin());
+    const Matrix here = fx::multiply(fx::place_now().view, fx::inverse_affine(cam));
+    int best = -1, best_w = w;
+    float best_d2 = 0.0F;
+    for (std::size_t v = 0; v < m.settings.weapons.size(); ++v)
+        for (const std::uint16_t bone : m.settings.hands) {
+            const std::string joint = "kh2_" + std::to_string(bone);
+            const float none[3] = {};
+            float at[3], frame_of_joint[16], view[16], projection[16], metre = 0.0F;
+            unsigned frame = 0;
+            // the line's own model as before; another's only if it placed the bone lately
+            if (!khdays_models_joint_point(m.settings.weapons[v].model.c_str(), joint.c_str(), 0.0F, none, at,
+                                           frame_of_joint, view, projection, &metre, &frame) ||
+                (static_cast<int>(v) != w && frame + 2U < now))
+                continue;
+            float d2 = 0.0F;
+            for (std::size_t c = 0; c < 3; ++c)
+                d2 += (at[c] - here[12 + c]) * (at[c] - here[12 + c]);
+            if (best < 0 || d2 < best_d2) {
+                best = bone;
+                best_w = static_cast<int>(v);
+                best_d2 = d2;
+            }
+        }
+    w = best_w;
+    return best;
+}
+
+// Whether element `el` is another copy's (`hands`): bound by its record (flag 1) to one of the hands' bones not the
+// copy's own `hand`, and its line not `hand`.
+bool other_hand(const Model &m, int hand, const kh2::EffectElement &el, bool own_hand)
+{
+    return hand >= 0 && !own_hand && el.has_record && (el.flags & 1U) != 0 && el.bone != hand &&
+           std::find(m.settings.hands.begin(), m.settings.hands.end(), el.bone) != m.settings.hands.end();
+}
+
+// The smallest axis of the model being drawn in the world (its view less the camera's), -1 with no camera: under
+// `hidden_below`, drawn too small to see (Xemnas's blades: their nodes at 0.01 while hidden, thinned first)
+float drawn_size()
+{
+    float camera[16];
+    if (!khdays_g3d_camera(camera))
+        return -1.0F;
+    Matrix cam;
+    std::copy(camera, camera + 16, cam.begin());
+    const Matrix world = fx::multiply(fx::place_now().view, fx::inverse_affine(cam));
+    float smallest = -1.0F;
+    for (std::size_t a = 0; a < 3; ++a) {
+        const float n = std::sqrt(world[a * 4] * world[a * 4] + world[a * 4 + 1] * world[a * 4 + 1] +
+                                  world[a * 4 + 2] * world[a * 4 + 2]);
+        smallest = smallest < 0.0F ? n : std::min(smallest, n);
+    }
+    return smallest;
+}
+
 // The animation the model plays that its settings name, and its frame (a joint animation's or a material one's: the
 // miss's text, one widget the game starts again while it shows, Ov002_StepPanelPointer).
 bool chosen(const Model &m, const void *render_obj, std::string &animation, float &frame, int &element)
@@ -2157,6 +2412,13 @@ bool chosen(const Model &m, const void *render_obj, std::string &animation, floa
             frame = i < frames.size() ? frames[i] : -1.0F;
             return true;
         }
+    // `*`: none of those named playing (or none at all: a held weapon, a shot), one effect while it is drawn
+    if (const auto any = m.settings.elements.find("*"); any != m.settings.elements.end()) {
+        animation = any->first;
+        element = any->second;
+        frame = -1.0F;
+        return true;
+    }
     return false;
 }
 
@@ -2172,6 +2434,16 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         return 0;
     if (m->settings.trail >= 0)
         return trail_begin(*m, render_obj != nullptr ? render_obj : resource, resource);
+    // `hidden_below`: drawn too small to see, as if not drawn: its effect closes as KH2's (its loop end, its own fade)
+    // and a new one starts, from its first step, when the model grows back
+    if (m->settings.hidden_below > 0.0F) {
+        const float size = drawn_size();
+        if (size >= 0.0F && size < m->settings.hidden_below) {
+            if (tracing() && khdays_link_frame() % 30U == 0U)
+                khdays_log("kh2 effects: %s drawn at %.3f, under its hidden_below: none drawn", m->name.c_str(), size);
+            return 1;
+        }
+    }
     // another model's KH2 effect playing here (`unless`): nothing drawn, its own effect dropped
     if (!m->settings.unless.empty() && near_unless(*m)) {
         live.erase(render_obj != nullptr ? render_obj : resource);
@@ -2249,7 +2521,9 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         const bool same_node = !it->second->node.empty() && o != m->settings.options.end() &&
                                o->second.node == it->second->node && e != m->settings.elements.end() &&
                                e->second == it->second->base_element;
-        if (same_node || (next != m->settings.continues.end() && next->second == it->second->animation)) {
+        if (same_node ||
+            (next != m->settings.continues.end() &&
+             std::find(next->second.begin(), next->second.end(), it->second->animation) != next->second.end())) {
             if (tracing())
                 khdays_log("kh2 effects: %s's %s continues %s at frame %u", m->name.c_str(), animation.c_str(),
                            it->second->animation.c_str(), khdays_link_frame());
@@ -2261,18 +2535,23 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
     // `alpha_restart`: the model's alpha raised by the game, started again while drawn (as a frame going back)
     const int alpha = m->settings.alpha_restart ? model_alpha(resource) : -1;
     const bool raised = it != live.end() && alpha >= 0 && it->second->alpha >= 0 && alpha > it->second->alpha;
+    // (the same going back to a later frame than its start: a held loop, as Days's guards; its `at` lines passed by
+    // then not started again, as a Days model's material keyed to those frames shows only when its frame comes again)
+    float looped_to = -1.0F;
     if (it != live.end() &&
         (it->second->animation != animation || ((raised || (frame >= 0.0F && frame + 0.5F < it->second->frame)) &&
                                                 !repeats(*it->second) && body == nullptr))) {
+        if (it->second->animation == animation && !raised)
+            looped_to = frame;
         end_one(std::move(it->second), "ended");
         live.erase(it);
         it = live.end();
     }
     if (it == live.end()) {
-        // its lines all `at` a frame: nothing drawn, neither KH2's nor the game's model, until the earliest's
+        // its lines all `at` a frame: nothing drawn until the earliest's, nor the game's model unless `keep`
         if (const auto o = m->settings.options.find(animation);
             o != m->settings.options.end() && frame >= 0.0F && o->second.from > frame + 1e-3F)
-            return 1;
+            return o->second.keep ? 0 : 1;
         // with `weapon` lines, the effect of the weapon it goes with: an element bound to a bone (its record's flag 1)
         // the one drawn in the last frames, else one a mod has until one is drawn (it may be drawn after this effect;
         // draw_bound), another the one drawn last this second; none, or `none`: the game's own effect. One of the
@@ -2280,7 +2559,8 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         // line's, an element KH2 binds on the hand's blade (blade_camera), another at the model's place
         const unsigned now = khdays_link_frame();
         const kh2::EffectElement &own = base->elements()[static_cast<std::size_t>(element)];
-        bool bound = own.has_record && (own.flags & 1U) != 0 && !m->settings.weapons.empty();
+        // (one bound to its object's point never on a weapon: object_point)
+        bool bound = own.has_record && (own.flags & 1U) != 0 && !object_point(own.bone) && !m->settings.weapons.empty();
         fx::Effects *effects = base;
         int weapon_index = -1, chosen_element = element;
         bool other_chosen = false;
@@ -2313,9 +2593,26 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
             said[m->name + animation + effects->relative()] = true;
             return 0;
         }
+        if (other_chosen) {
+            const kh2::EffectElement &chosen = effects->elements()[static_cast<std::size_t>(chosen_element)];
+            bound = chosen.has_record && (chosen.flags & 1U) != 0;
+        }
+        // `hands`: the copy's hand (and the weapon model carrying it), its weapon's joints not placed yet: nothing
+        // drawn until they are
+        const int was = weapon_index;
+        const int hand = bound && !m->settings.hands.empty() ? hand_of(*m, weapon_index) : -1;
+        if (bound && !m->settings.hands.empty() && hand < 0)
+            return 1;
+        if (weapon_index != was) {
+            const int other_element = weapon_element(*m, weapon_index, element);
+            fx::Effects *other_effects = m->weapon_effects[static_cast<std::size_t>(weapon_index)];
+            if (other_effects == nullptr || other_element < 0 ||
+                static_cast<std::size_t>(other_element) >= other_effects->elements().size())
+                return 0;
+            effects = other_effects;
+            chosen_element = other_element;
+        }
         const kh2::EffectElement &el = effects->elements()[static_cast<std::size_t>(chosen_element)];
-        if (other_chosen)
-            bound = el.has_record && (el.flags & 1U) != 0;
         std::unique_ptr<Running> r;
         try {
             r = std::make_unique<Running>(*effects, el, ++seeds);
@@ -2327,6 +2624,21 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                 choose_placement(*r, el, m->settings.world);
             if (const auto more = m->settings.later.find(animation); more != m->settings.later.end() && body == nullptr)
                 r->later = more->second;
+            // `hands`: another copy's elements left to it
+            r->hand = hand;
+            const auto line_options = m->settings.options.find(animation);
+            r->silent =
+                other_hand(*m, hand, el, line_options != m->settings.options.end() && line_options->second.hand);
+            r->later.erase(std::remove_if(r->later.begin(), r->later.end(),
+                                          [&](const khdays::kh2_effects::Settings::Later &l) {
+                                              const fx::Effects *from = l.pax.empty() ? effects : effects_of(l.pax);
+                                              return from != nullptr && l.element >= 0 &&
+                                                     static_cast<std::size_t>(l.element) < from->elements().size() &&
+                                                     other_hand(*m, hand,
+                                                                from->elements()[static_cast<std::size_t>(l.element)],
+                                                                l.options.hand);
+                                          }),
+                           r->later.end());
             r->body = body;
             r->body_node = m->settings.body;
             r->one_per_character = body != nullptr;
@@ -2346,16 +2658,20 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                 r->root_node = o->second.root_node;
                 r->node = o->second.node;
                 r->until = o->second.until;
+                r->spawn_until = o->second.spawn_until;
                 khdays::kh2_effects::apply_options(given, o->second);
+                if (o->second.hand && hand >= 0)
+                    given.bone = static_cast<std::uint16_t>(hand);
                 r->along = o->second.along;
                 r->turn_rate = o->second.turn_rate * 0.017453292F;
                 r->kill = o->second.kill;
                 r->once = o->second.once;
-                if (o->second.loop)
-                    if (auto looped = looped_block(*effects, el, o->second)) {
-                        r->fx = kh2::EffectInstance(std::move(looped), el.emitter, ++seeds);
-                        r->once = true;
-                    }
+                r->fade = o->second.fade;
+                bool looped = false;
+                if (auto altered = looped_block(*effects, el, o->second, &looped)) {
+                    r->fx = kh2::EffectInstance(std::move(altered), el.emitter, ++seeds);
+                    r->once = r->once || looped;
+                }
                 r->fx.set_upright(o->second.upright);
                 r->clock.skip = static_cast<unsigned>(o->second.skip);
             }
@@ -2384,14 +2700,26 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         r->scale = m->settings.scale;
         r->game_scale = game_base_scale();
         const auto line = m->settings.options.find(animation);
-        if (m->settings.unscaled.count(animation) != 0 || (line != m->settings.options.end() && line->second.unscaled))
+        if (m->settings.unscaled.count(animation) != 0 ||
+            (line != m->settings.options.end() && line->second.unscaled)) {
             r->scale /= r->game_scale;
+            r->rest_size = true;
+        }
         if (!r->one_per_character && !r->bound && weapon_index < 0 && !other_chosen)
             bind_to_body(*r, m, chosen_element, effects->relative(), fx::place_now().view);
         if (tracing())
             khdays_log("kh2 effects: %s plays %s at frame %u: KH2's element %d of %s%s%s", m->name.c_str(),
                        animation.c_str(), khdays_link_frame(), chosen_element, effects->relative().c_str(),
                        weapon_index >= 0 ? " with " : "", weapon_index >= 0 ? r->weapon.c_str() : "");
+        if (looped_to >= 0.0F) {
+            r->later.erase(std::remove_if(r->later.begin(), r->later.end(),
+                                          [&](const khdays::kh2_effects::Settings::Later &l) {
+                                              return l.at >= 0.0F && l.at + 0.5F < looped_to;
+                                          }),
+                           r->later.end());
+            if (line != m->settings.options.end() && line->second.from >= 0.0F && line->second.from + 0.5F < looped_to)
+                r->fx.stop_spawning();
+        }
         it = live.emplace(object, std::move(r)).first;
     }
     Running &r = *it->second;
@@ -2402,6 +2730,10 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         if (x.until >= 0.0F && !x.closed && frame + 1e-3F >= x.until) {
             x.fx.stop();
             x.closed = true;
+        }
+        if (x.spawn_until >= 0.0F && !x.sealed && frame + 1e-3F >= x.spawn_until) {
+            x.fx.stop_spawning();
+            x.sealed = true;
         }
     };
     close_due(r);

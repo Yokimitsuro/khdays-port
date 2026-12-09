@@ -111,12 +111,24 @@ EFFECTS = {
     "P_EX330.a.us": SIXTH,
     "P_LK100.a.us": SIXTH,  # its element 2, the wind of an air slide (ef_air00)
     "P_EH000.a.us": SIXTH,  # Riku's: its records 0-3, 5 and 11 for the boss Riku's (Ms/54.p)
+    "B_EX110_LV99.a.us": FIFTH,  # Axel's: his chakrams' hits (records 3, 46), trail (2) and Limit (li_e0-li_e4)
+    "N_CM000_BTL.a.us": FIFTH,  # Marluxia's: his scythe's hits (records 3, 27) and trail (45)
+    "B_EX400.a.us": FIFTH,  # Larxene's: her knives' hits (records 45, 17)
+    "W_EX030_B0.a.us": SIXTH,  # a shield of Goofy's: its one effect for Vexen's shield's hits (ve_w00600_hit)
+    "B_EX380.a.us": FIFTH,  # Zexion's: its record 3 for his lexicon's hits (ze_w00600_hit)
+    "N_CM020_BTL.a.us": FIFTH,  # Lexaeus's: his axe sword's hits (records 17, 18) and trail (29)
+    "B_EX120_HB.a.us": FIFTH,  # Demyx's: his sitar's hits (record 2), trail (5), Limit (li_e0, li_e1: 8, 3)
+    "N_HB040_BTL.a.us": FIFTH,  # its record 4 for Demyx's water (de_wa)
+    "B_EX140.a.us": FIFTH,  # Xigbar's: his shot, bullet, hits, reload and Limit (records 60, 1, 2, 17-18, 11-13, 50-53)
+    "B_EX150.a.us": FIFTH,  # Luxord's: his card hits (record 8)
+    "B_EX170.a.us": FIFTH,  # Xemnas's: his reflect (record 11)
+    "B_EX170_LAST.a.us": FIFTH,  # Xemnas's: his blades, their trails, hits and his thrown blade (records 3-7, 16)
     "B_EX160.a.us": FIFTH,  # Saix's: his trail (19), hits and berserk effects for the boss Saix's (Ms/53.p)
     "F_HE010.a.us": FIFTH,  # a KH2 barrier: its records 0 and 1 for the light walls of scripted fights (lightwall)
     "P_EX100_KH1F.a.us": SIXTH,  # its weapon glows (records 31 and 32) on the Limit's trail
     "N_CM040_BTL.a.us": FIFTH,  # its element 25 in Blizzaga's burst
     "N_EX610_BTL2.a.us": FIFTH,  # its element 5 for a character's death (ef_pcdie)
-    "B_EX130.a.us": FIFTH,  # Aero and Aerora
+    "B_EX130.a.us": FIFTH,  # Aero, Aerora; Xaldin's lance flash, trails, hits, Limit (7, 23-24, 35, 38-39, 78, 101)
     "B_EX390.a.us": FIFTH,  # Roxas's Limit: the lasers
     "B_EX100.a.us": FIFTH,  # the Limits' shared effect (ef_lim00_04)
     "../00effect.bar": FIRST,  # the system PAX, beside obj/
@@ -337,6 +349,24 @@ MODELS = (
     ("graphics/ba/ch/go/w_.p2#0/mdl", "go_w00600", "W_EX030.mdlx", ()),
     ("graphics/ba/ch/go/w_.p2#1/mdl", "go_w01600", "F_TT150.mdlx", ()),
     ("graphics/ba/ch/go/w_.p2#2/mdl", "go_w02600", "W_EX030_B0.mdlx", ()),
+    # The Organization's battle weapons (each w_.p2's w00600 entries alone) as their bodies' own weapon meshes, the
+    # bodies hidden (docs/KH2_MODELS.md, "Weapons from a body"); Zexion's book posed by his motions
+    ("graphics/ba/ch/ax/w_.p2#0/mdl", "ax_w00600", "B_EX110.mdlx", ()),
+    ("graphics/ba/ch/de/w_.p2#0/mdl", "de_w00600", "B_EX120_HB.mdlx", ()),
+    ("graphics/ba/ch/la/w_.p2#0/mdl", "la_w00600a", "B_EX400.mdlx", ()),
+    ("graphics/ba/ch/la/w_.p2#190/mdl", "la_w00600b", "B_EX400.mdlx", ()),
+    ("graphics/ba/ch/le/w_.p2#0/mdl", "le_w00600", "N_CM020_BTL.mdlx", ()),
+    ("graphics/ba/ch/lu/w_.p2#0/mdl", "lu_w00600a", "B_EX150.mdlx", ()),
+    ("graphics/ba/ch/lu/w_.p2#80/mdl", "lu_w00600b", "B_EX150.mdlx", ()),
+    ("graphics/ba/ch/ma/w_.p2#0/mdl", "ma_w00600", "N_CM000_BTL.mdlx", ()),
+    ("graphics/ba/ch/sa/w_.p2#0/mdl", "sa_w00600", "B_EX160.mdlx", ()),
+    ("graphics/ba/ch/ve/w_.p2#0/mdl", "ve_w00600", "N_CM040.mdlx", ()),
+    ("graphics/ba/ch/xa/w_.p2#0/mdl", "xa_w00600a", "B_EX130.mdlx", ()),
+    ("graphics/ba/ch/xa/w_.p2#80/mdl", "xa_w00600b", "B_EX130.mdlx", ()),
+    ("graphics/ba/ch/xi/w_.p2#0/mdl", "xi_w00600", "B_EX140.mdlx", ()),
+    ("graphics/ba/ch/xi/w_.p2#80/mdl", "xi_w00600", "B_EX140.mdlx", ()),
+    ("graphics/ba/ch/ze/w_.p2#0/mdl", "ze_w00600a", "B_EX370.mdlx", ("B_EX370.mset",)),
+    ("graphics/ba/ch/ze/w_.p2#80/mdl", "ze_w00600b", "B_EX370.mdlx", ("B_EX370.mset",)),
     ("graphics/ba/ch/r2/w_.p2#80/mdl", "ro_w14600", "W_EX010_20.mdlx", ()),
     ("graphics/mi/ob/17.z/mdl", "e_ro_w", "W_EX010.mdlx", ()),
     ("graphics/mi/ob/67.z/mdl", "ro_w9999b", "F_TT580.mdlx", ()),
@@ -607,7 +637,8 @@ def make(
                 page = EFFECT_PAGE_NAMES.get(name, "-{}.dds").format(number)
                 put(pages / page, mod / "kh2fx" / file.split(".")[0] / f"-{n}.dds")
             continue
-        for page in sorted(pages.glob("-*.dds")) if pages.is_dir() else []:
+        # (some files' HD pages are PNGs, N_HB040_BTL's: the port reads either)
+        for page in sorted([*pages.glob("-*.dds"), *pages.glob("-*.png")]) if pages.is_dir() else []:
             put(page, mod / "kh2fx" / file.split(".")[0] / page.name)
     for name, archive in MAPS.items():
         put(archives[archive] / "original" / "map" / f"{name}.map", mod / "kh2map" / f"{name}.map")

@@ -1,0 +1,9 @@
+# Xemnas's blade hit (ba/ch/xe/w_.p2 entry 160, xe_w00600_hit: 160 + the weapon's byte; 15 frames each), as KH2's own
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): xe_w00600_hit00 a normal hit,
+# _hit01 a full one. The maintainer's choice: B_EX170_LAST.a.us's pax ID 7 (record 7, effect 4: block 2's emitter 2,
+# 25 steps; unbound, camera-facing shapes centred on its place, 1.21 its size) for both, facing the camera at the
+# model's place.
+switch kh2_models
+pax kh2fx/B_EX170_LAST.a.us
+xe_w00600_hit00 7
+xe_w00600_hit01 7

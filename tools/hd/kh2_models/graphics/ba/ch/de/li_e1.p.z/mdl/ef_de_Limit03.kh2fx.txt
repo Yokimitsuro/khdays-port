@@ -1,0 +1,8 @@
+# One of Demyx's Limit's effects (ef_de_Limit03, its one 21-frame animation of that name; opened by
+# Ov036_OpenSecondarySubObjects as channel 2's sub-object) as KH2's own, from obj/B_EX120_HB.a.us (Demyx's battle
+# file), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice:
+# record 3 (number 3: block 2's emitter 0, unbound), facing the camera at the model's place and KH2's size: about
+# 6.6 units out at its widest, centred on the model's place as Days's disc is (6.3 out at its last frame).
+switch kh2_models
+pax kh2fx/B_EX120_HB.a.us
+ef_de_Limit03 3

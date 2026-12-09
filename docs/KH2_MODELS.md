@@ -838,11 +838,108 @@ model's draw in an earlier game frame (`hold_current`, either draw order), so wh
 back with him rather than at his old place. A `weapon_model ... weapon` node (his energy sword's) is placed by the same
 rule, and a KH2 effect along it (`node`) is drawn only on a node placed in the latest frame drawn.
 
+### Weapons from a body
+
+The Organization's battle weapons (each `ba/ch/<xx>/w_.p2`'s w00600 entries, Roxas's excepted) are drawn as their KH2
+bodies' own weapon meshes: the body's whole file as the weapon's `.mdlx`, everything else hidden (`hide_mesh`). Four
+`bones.txt` lines place them (parsed in model_bones.cpp, resolved in model_load.cpp's `resolve_held`, drawn by
+models.cpp's `hold_on_bone` and `lay_on_nodes`):
+
+- `held_by <KH2 bone> <joint> [rotate <x> <y> <z>] [offset <x> <y> <z>]`: drawn on whichever hand holds it, with each
+  hand's own joint. A body records every weapon node it places (`Holder::bones`: the node, its KH2 bone and the turn
+  from the game's frame to that bone's), and the model takes the record nearest its own root, so a model drawn in both
+  hands finds each hand. A `weapon` line's record is its KH2 bone; a `weapon ... hand` line's is the hand, its frame
+  measured from the two rests (the node's rest frame in the hand's). The named joint goes on that bone turned by
+  `rotate`/`offset` (the joint's frame in the bone's; degrees and cm, as a `weapon` line's), its subtree carried; the
+  meshes under the other `held_by` joints are not drawn in that hand (`Model::mesh_off`). Each draw of the model (the
+  game's render object) keeps the node it was last on (`Model::held_node`): drawn away from every hand (a thrown
+  chakram) it stays with the hand that threw it, not the nearest. `follow <KH2 bone>`: in the body's KH2 motions the
+  joint goes where each motion playing puts that bone in the hand (its own poses, before the limbs reach the game's
+  nodes: `Holder::kh2_poses`, from play_kh2), mixed by their shares with the line's turn at the game's animations'.
+- `lay <joint> <game node> [rotate ...] [offset ...]`: the joint and its subtree on one of the game's own weapon nodes
+  (the node's frame as drawn times the turn, then `scale`), for weapons the game moves node by node (Xaldin's lances,
+  Luxord's cards, Zexion's book). Lines may lay several joints on one node.
+- `pose <file>.mset <slot> [<tick>]`: what a `held_by` or `lay` joint carries is posed as that slot of the KH2 file
+  (in the model's folder, evaluated once on load) instead of at rest: Zexion's book shut as his walk holds it. A later
+  `lay` of a joint under an earlier one's places it on its own node, so a posed part can follow another node (the
+  book's halves on Days's covers). `body` after it: while the body holding it plays KH2 motions, the first `lay`'s
+  joint and those under it are posed on that line's frame as the motions pose them (each motion's bones in the
+  holder, `Holder::kh2_poses`), mixed with the lines' pose at the game's animations' share (`lay_on_nodes`).
+- `hide <joint>... along x|y|z from <top> to <bottom>`: `hide` on another axis of the model's space at rest (the
+  default y), for parts of one mesh side by side (Larxene's four knives, one mesh).
+
+| Days model | entry | KH2 | Placed |
+| --- | --- | --- | --- |
+| `ax_w00600` | ax #0 | B_EX110 meshes 3, 4 | `held_by 147 kh2_148 follow 148`, `held_by 234 kh2_235 follow 235`: each hand its own chakram (the `weapon` lines' bones) |
+| `de_w00600` | de #0 | B_EX120_HB 3, 6 | `lay kh2_264 de_w00`, the inverse of the body's `weapon_model` turn: KH2's place in KH2 motions |
+| `la_w00600a` | la #0 | B_EX400 3, 5 (left), 4, 7 | `held_by 127 kh2_127`, `held_by 188 kh2_188` on the hands carrying `la_h_L`, `la_h_R` |
+| `la_w00600b` | la #190 | B_EX400 3, 5 | the second left knife (model z -4.1 to -2.4; the others hidden by two `hide ... along z`), laid on `la_w00600` handle end first, `scale 1.7185` to Days's 32.6 cm |
+| `le_w00600` | le #0 | N_CM020_BTL 3 | `held kh2_227 rest` |
+| `lu_w00600a` | lu #0 | B_EX150 4-8 | five cards laid on `lu_w00a` as its picture fans them (below), `scale 0.0919` |
+| `lu_w00600b` | lu #80 | B_EX150 4-8 | one card on each `lu_w00b00`-`04`, `rotate 90 0 90` (`lu_w00b00`'s `90 0 -90`), `scale 0.0919`, `game_visibility nodes` |
+| `ma_w00600` | ma #0 | N_CM000_BTL 4 | `held kh2_258 rest` |
+| `sa_w00600` | sa #0 | B_EX160 10-13, 16 | `held kh2_379 rest`; calm 10-12, `limit_shapes big` shows 13 and 16 for 12 (`W00`, `W01`'s meshes) |
+| `ve_w00600` | ve #0 | N_CM040 3 | `held kh2_156 rest` |
+| `xa_w00600a`, `b` | xa #0, #80 | B_EX130 lances | 311, 313 on `xa_w_L`, `xa_w_R01`; 311, 309, 313, 315 on `xa_w00`-`03`, `rotate 0 -90 90 offset 0 0 -1.8` |
+| `xi_w00600` | xi #0, #80 | B_EX140 9-24 | `held_by 191 kh2_232`, `held_by 118 kh2_237`, both `rotate 0 0 -80 offset 10.6 0 2.0`, each `follow`ing its gun bone |
+| `ze_w00600a` | ze #0 | B_EX370 5, 6 | shut (slot 1, `body`): `lay kh2_94` on `ze_w00`, the right half (96, 98, 101) on `ze_w00_R`, the left (106, 108, 111) on `ze_w00_L` |
+| `ze_w00600b` | ze #80 | B_EX370 6 | the two single leaves, shut: the right one with 94 on `ze_w00_p01`, the left (111) on `ze_w00_p02` |
+
+Measured (offline, from the mdlx and the studio's glTF of each Days model; KH2 PC data, little-endian):
+
+- **Xigbar.** KH2's grip is the gun bone at (10.6, 0, 2.0) cm in the hand's frame, turned -80 degrees about z (his
+  00A and 01A; gun A, 231-235, in hand 191, gun B, 236-240, in 118). B_EX140 rests the guns in front of him, not in
+  his hands. Each rod (235, 240) hangs under its gun and rides it at rest, out in front, as Days's barrel (node
+  `xi_w00600b`) rests. Nothing in the decomp names that node and the entry has no animation, so it stays at rest.
+- **Xaldin.** Each lance runs along its joint's x from an asymmetric blade with its point at -205 cm to a star at
+  +169 cm (the star a mesh of its own, 10, 12-14, 16, 17); its blade is flat in x-z, the hook at its foot toward -z.
+  Days's picture puts the star at v=0 (the node's +z), the point at -z, the hook toward +y. Both shafts are half the
+  lance, so the joint (KH2's shaft's middle) goes on the node (Days's shaft's middle, 1.8 cm off). KH2's size, 3.74 m
+  against Days's 2.86 m. `xa_w00600b`'s glow shapes (material 1) are not drawn.
+- **Luxord.** A card's joint has x along the card to its top, its face (plain, the HD page `-6`'s left half) on -x and
+  its back (the pattern) on +x. Days's `lu_w00600b` cards have their top on +y, face on -z and back on +z; both backs'
+  pictures run the same way, so the turn is unambiguous (0.1 cm). `lu_w00600a` is one 25 cm square with a picture of
+  five fanned cards (backs on +z, faces on -z). Five same-size cards about one pivot were fitted to the picture's
+  opaque area (IoU 0.97): turned 0, 16, 27, 52 and 79 degrees, 18.7 cm tall, the same as the b cards. Each is laid
+  there 0.4 cm behind the one before (the maintainer's spacing). Days's card page (`lu_w00a`, 128 by 128) and KH2's
+  (B_EX150's page 4) are laid out alike, face on the left half, back on the right, the back's spike at the top (the
+  small v). `lu_w00b00`'s picture lies half round on its node (its top at the node's -y, the other four's at +y), so
+  its KH2 card is laid `rotate 90 0 -90`. Checked posed with the studio's loader (`load_game_model`,
+  `pose_game_model`): in the guard (`b_lu_Ca003we_b`, w_.p2 entry 221, frame 14) `lu_w00b00` is the centre card, all
+  three shown pictures upright; KH2's picture top and right on each card then point as Days's (the old turn gave -1 on
+  both for that card); `b_lu_B005we_b` frame 18, all five shown, the same. The guard's visibility (BVA0) hides
+  `b03` and `b04` there, left lying on the floor (y 0): hence `game_visibility nodes`.
+- **Larxene.** B_EX400's four left knives fan in 127's x-y plane, the second nearly along x, each in its own band of
+  model z.
+- **Zexion.** The book is bones 93-113 under the spine 94 (its middle; the book 37 cm tall): right half cover 96-97,
+  pages 98-100, leaf 101-103; left half 106-107, 108-110, 111-113; the spine's back 104-105. At rest and in his idle it
+  is open (covers 115-120 degrees apart); his walk (slot 1) holds it shut, every leaf closed. Days's open book
+  (`ze_w00600b`) is two two-sided pages (38.8 by 24.5 cm), each on its own node hinged along x, top at +x: `ze_w00_p01`
+  the right page, `ze_w00_p02` the left. At rest they lie together; `b_ze_D001we_b` and `D002we_b` turn p02 off p01
+  about the hinge (up to 125 degrees) and scale them (2 times, then 0.02 to hide); the magic sends several out at once
+  while the book in his hand opens, so these draw KH2's single leaves alone (mesh 6), one on each page. The book in his
+  hand (`ze_w00600a`) has its covers on `ze_w00_L` and `ze_w00_R`, both on one hinge along `ze_w00`'s x at (7.4, 0,
+  -5.0) cm; Days's own animations (w_.p2 entry 220) turn them apart about it: the idle 85 degrees (L +45, R -40), the
+  walk and the attacks shut, others up to 160. R opens toward `ze_w00`'s +y, where KH2's right half lies.
+- **Saix.** Days's `small` head (54 cm long) is B_EX160's meshes 10-12, its `big` head (103 cm) 10, 11, 13 and 16: 13,
+  the inner eight-point ring on its own glowing page, is the berserk head's, not the calm one's.
+- **Axel.** In every motion 148 sits on 147 turned 16.7 degrees; 235 sits on 234 at rest.
+- **Xaldin, in Days.** Days's own lance animations (`b_xa_A000we_a` and the rest) hold the left lance in front, point
+  forward and down, and the right lance behind his back, level, across to his left: one is reversed in Days itself.
+
 `game_visibility off` draws the model even when the game's visibility animation (its BVA) hides every shape of the
 game's model, its nodes still placed (`khdays_models_draw_end`: a mod's model is otherwise drawn only when the game drew
 a shape of its own). Days hides the boss Riku's sword object once he powers up (`B13_02w_002`, 91 frames, played on its
 track 1 by pose 0xc in `Ov260_SetPose`, hides nodes 1-4 by its end; pose 0x1e plays `_001` again), his energy sword
 (`B13E011`) taking its place; with the line his KH2 keyblade stays, the energy sword's KH2 effect drawn along it.
+
+`game_visibility nodes` hides part of the model instead: a mesh placed by a `lay` (the last line its joint hangs under)
+is not drawn while the game draws none of the shapes on that line's node (`Model::lay_lists`, the shapes the draw sent
+counted in `khdays_models_shape`), so a node the game's visibility animation hides takes its laid joint with it
+(Luxord's cards). A lay on a node with no shapes of its own is always drawn. The game's own gate: the SBC NODE
+command sets the render state's bit 0 from the visibility animation, else the node's default
+(`NNSi_G3dFuncSbc_NODE`, `BlendVisibility`), and `NNSi_G3dFuncSbc_SHP` sends a shape (reaching the hook) only when
+`flags & 0x303` is 1; a game mesh's `node` is that last NODE command before it.
 
 **Fingers under the game's animations.** Days' models have no fingers, so a
 KH2 model's unpaired bones ride their parents at rest (an open hand) whenever
@@ -1357,6 +1454,7 @@ models drawn while it is off. A new model's settings carry the same line.
 | `ro_w14600` | `mi/ob/B1.z/mdl` | W_EX010_20 | the same |
 | `016` | `Ms/53.p#0/mdl` | B_EX160 | the boss Saix's body (his skeleton is `saix_h`'s node for node, its root `016`): `saix_h`'s settings (his bones with `lower_hips`, 379 on `sa_h_R` riding the right hand, `weapon sa_h_R 379 rotate 138.4 -87.4 10.9`, the strands' `ds_pose`; that turn measured on B_EX160's slots `saix_h` plays, not on the boss's own), and his cloth; his claymore meshes hidden; the berserk face by `limit_shapes head_02*`, and his berserk idle's hair in the game's animations while it shows (`ds_pose 256 ... limit`, the back strands left out); every cut faded over 8 frames (`cut_blend`); `plant_feet` in 016_018-020, 023, 025, 026; `hip_motion 2.5` in his standing attacks; drawn `upright` on slopes, his feet put on the floor. B_EX160.mset with B_EX160_2.mset at 256: `016_000` 00A (0), `016_002` the berserk idle (256), `016_001` the berserk run (257, `follow`: its stride on the game's 18 frames), `016_004` 81A (232, `follow lift 8`); the rest Days' own, fading into the two idles. The game's claymore object (`Ov259_HelperUpdate`) reads `sa_h_R` back while held (`NNS_G3dGetResultMtx`, `Obj_RenderModel`), so it sits in the KH2 hand (offline: 10.7-11.1 cm from the hand bone in Days' animations) and goes where KH2 keys 379 in his motions: 81A sends it up to 157 cm off the hand |
 | `A_016` | `Ms/53.p#1/mdl` | B_EX160 | Mission Mode's body: `016`'s settings (`saix_h`'s cloth through them) |
+| `ax_w00600` and the other Organization weapons | `ba/ch/<xx>/w_.p2#<n>/mdl` | their bodies' | as their bodies' own weapon meshes, the rest hidden ("Weapons from a body"). Axel's chakrams 107 cm across at KH2's size; `obj/B_EX320.mdlx` is the same 1704-vertex mesh at 2.5 times |
 | `W00` | `Ms/53.p#60/mdl` | B_EX160 | his claymore object's normal model, as B_EX160's claymore meshes 10-13 (the rest hidden): `held kh2_379 rest 0 90 0` (W00 and W01 share one frame, the blade along z from -37.9 cm; 379's along x from -38.6) |
 | `W01` | `Ms/53.p#62/mdl` | B_EX160 | the berserk one: 10, 11, 13 and the long spikes 16 for the short ones 12 (assumed from their shapes) |
 | `A_W00`, `A_W01` | `Ms/53.p#61`, `#63/mdl` | B_EX160 | Mission Mode's: `W00`'s and `W01`'s settings |
@@ -1395,9 +1493,11 @@ B13E002_01 1 at 28         # nor the game's) before that frame
 ef_brzr_3 0 kh2fx/BLIZZARD_2.mag size 5 times 2   # its scale 5 (in place of its record's), twice at one place
 ef_brzg_2 1 kh2fx/BLIZZARD_3.mag turn 1.57 0 0 place 0 -50 0   # KH2's turn (radians) and place (cm, y down)
 ef_brzg_1 continues ef_brzg_0   # the effect ef_brzg_0 started runs on through ef_brzg_1
+b_xa_L001 continues b_xa_L000 b_xa_L002   # the effect runs on coming from any of them
 ef_earl_2 ends ef_earl_1   # the effect ef_earl_1 started closes (its loops' ends played out); nothing drawn
 E02 none                   # while the model plays E02 nothing is drawn, neither KH2's nor the game's (no pax needed)
 ef_brzr_3 3 kh2fx/BLIZZARD_2.mag after 0 unscaled   # that element at KH2's size, the game's scale taken out
+b_xa_B002we_b 38 at 5 bone 311 unscaled   # on a weapon's bone: the weapon model's root joint's size, not the bone's
 ef_brzg_2 25 kh2fx/N_CM040_BTL.a.us size 3 facing   # facing the camera (with `world` on; the line's turn, place, root taken), at its size
 ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model moves (at most 360 degrees a second);
                                                   # removed when its animation ends
@@ -1407,6 +1507,15 @@ ef_miss 14 keep            # the game's own model drawn as well (by default the 
 B13E011_001 4 node EF_B13E01   # along that `weapon_model` node as the port places it (the game's own scale of the
                                # node left out); one effect through every animation drawn along the same node
 B13E0010_01 0 until 30         # its loop closed (its ends played out) once the game's animation reaches frame 30
+de_wa 4 spawn_until 15         # nothing more born from frame 15 (or once its model is gone): no layer started, no
+                               # child, no particle; what was born lives out its life, then the effect ends
+de_wa 4 hide 10                # that layer of its emitter (from 0, in its order) never born, drawn or as a child
+* 16 kill unscaled             # while the model plays none of the animations named (or none: a held weapon, a
+                               # shot), one effect as long as it is drawn, its frame unknown (no `at`, `until`)
+xe_rifrect_00 11 fade 4        # at its end not played out: running on, its alpha to 0 over 4 of the game's
+                               # frames, then removed with its children (KH2's loop end left out)
+hidden_below 0.03              # drawn with its smallest axis under 0.03 of the world's units: as not drawn (its
+                               # effect closes, KH2's own fade; a new one starts when it grows back)
 alpha_restart              # started again when the game raises the model's alpha while it is drawn (a fade restarted)
 follow                     # once the model is gone, played out moving with the character that stood at its place
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
@@ -1417,17 +1526,37 @@ unscaled ef_carl_0         # that animation's effect at KH2's size: the scale th
 body 4 Bip01_Pelvis kh2fx/CURE_2.mag   # that element on the near character's joint carrying the node, as bound
 unless ba/ef/i.p.z/mdl/ef_item   # nothing drawn while that model's KH2 effect plays within 2 units (one character)
 body Bip01_Pelvis          # one effect per character, on the joint of its mod's model carrying that game node
+hands 148 235              # the model drawn once a weapon: each copy that of the `weapon` model's nearest KH2 bone
+ef_ax_Limit1_03 53 hand    # bound to the copy's own bone of those (its record's other: another copy's, not played)
+b_xa_L002we_b 23 bone 309  # bound to KH2's bone 309 in place of its record's (a trail element, flag 0x10000:
+                           # a trail on the weapon's bone while the animation's effect plays, then played out)
 ```
 
 An element is one of the PAX's records in their order, on the directory entry it names (`read_effect_elements`): an
 effect block and its emitter. The
 pictures it cuts come from the file and from KH2's resident ones, `kh2fx/texcommon.dpd` (the KH2 Prizes mod's copy
-in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<n>.dds` and `kh2fx/texcommon/`.
+in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<n>.dds` (`.png` where the
+collection's are PNGs, N_HB040_BTL's) and `kh2fx/texcommon/`.
 Re:Chain of Memories' effects, under `recomfx/`, draw from that game's resident pictures instead,
 `recomfx/texcommon.dpd` and `recomfx/texcommon/` (docs/FORMATS.md; the HD tool's `--recom`), and KINGDOM HEARTS's,
 under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD tool's `--kh1`). The same run
 copies the KH1 HD pictures maps' settings draw on Days's shapes (`KH1_PICTURES`) to `kh1map/<file>/-<page>.dds`
 (docs/KH2_MAPS.md, Olympus Coliseum's platforms).
+
+How the Days model faces the camera decides how its effect is drawn. A model drawn as full billboards (its render
+program's BB, `NNSi_G3dFuncSbc_BB`) faces the camera whole, as an unbound element does by default; one whose main
+shapes are Y-axis billboards (BBY) or on its own matrices stands upright, and an effect facing the camera in its place
+tips with the camera's pitch (Demyx's and r2's Limits did): those take `world`, or `frame` where the shapes turn with
+the model. `tools/hd/kh2_effect_billboards.py <nitrofs> [<settings> ...]` lists each settings file's model shapes by
+the matrix they are drawn with (`nitro3d.shape_matrices`; a node under a billboarded one counted as billboarded) and
+marks CHECK those with upright shapes drawn facing the camera: a hint to look at, not a verdict (some were judged in
+game facing). With `--mod <HD PACK>` it reads each line's KH2 record: an element bound to its object (flag 1 on an
+object point) is on the model's frame or world axes already, and a file of `none` lines draws nothing. Of what it
+marked (2026-12-08), `S_END_A` took `world` (8 BBY hearts rising); the rest stay facing: the hits (`la_w00600_hit`,
+`le_w00600_hit`, `E01`) because they are short bursts of camera-facing sprites (pppDrawMatrixFront) judged in game
+facing (the effect dump's identity camera puts many of KH2's camera-facing draws at z -80, not only those hits' one
+world-axes layer, so that depth says nothing about the frame they were made for), and Riku's orb (`B13E004_03`)
+because its Re:COM element's discs are flat in x-y and would stand edge-on on the world's.
 
 The port (`port/runtime/mods/kh2_effects.cpp`, sharing `kh2_fx_play.cpp` with the corridors) takes the model's
 draw when it plays an animation its settings name (its joints', or a material one's by name, each with its frame:
@@ -1476,7 +1605,262 @@ NNSi_G3dFuncSbcSHP passes on; the nodes' descriptions all come before the shapes
 shape whose keyblade has no KH2 model drawn stays the game's. After its shape a trail's `weapon` line may say
 `colour <rrggbb>` (that trail's colour, in place of the file's) and `points <a> <b>` (its two points along their
 bones in place of its record's BonePos ratios, as KH2 writes them: W_EX010's -0.65 -3.7 of bone 2, 21.1 cm; a longer
-or shorter trail on the same bones).
+or shorter trail on the same bones) and `bones <a> <b>` (the KH2 bones those points lie on, in place of its record's
+BonePos bones: one record on another of the same model's weapons). A weapon model drawn more than once a frame, each
+draw placing only some of its joints (`held_by`: Axel's chakram once per hand), is followed joint by joint from the
+last draw that placed it, so each hand's trail finds its own chakram: a draw places the joint it holds and those
+under it (the rest are carried rigidly at their rest from it, the other chakram a body's width off). After its
+element the `trail` line may say `loop [<from> <to>]`: a trail element that ends on its own repeats (loop_emitter, as
+an animation line's `loop`) while its shape shows, then plays out.
+
+**Axel's chakrams.** His hits (`ba/ch/ax/w_.p2#160 ax_w00600_hit`: `ax_w00600_hit00` and `_hit01`, 15 frames each)
+are `obj/B_EX110_LV99.a.us`'s records 3 and 46 (kh2_fifth; the maintainer's choice), both unbound (bone 0, flag 0):
+record 3 (directory number 3, block 2's emitter 1) a burst up to 345 cm across, gone by KH2's step 20; record 46
+(directory number 35, block 1's emitter 32) one quad about 80 cm across, gone by step 30. A record's Id is its place
+in the table here, so the settings' element is the maintainer's "pax ID" and the directory number the "effect ID".
+The file's 21 HD pages are its PAX's (`--hd`). His trail model is `#40 ax_w00_trace` (no `ax_100_trace` in the file):
+two shapes, `tra_a` on node `tra_a` (1) under `tra_a00`-`03` and `tra_b` on `tra_b` (6) under `tra_b00`-`03`, one
+material (`ef_ax03`), its animations `ax_w00_trace000`-`011` as long as his attacks `b_ax_B000`-`B011` (24 to 42
+frames). Posed together (the studio's loader) over every second frame of all twelve, `tra_a` while shown lies
+nearer his right hand (`ax_h_R`) in all 73 frames, `tra_b` nearer the left (`ax_h_L`) in all 61. B_EX110_LV99's
+record 2 (flag 0x10000, bound to bone 235) is the only one with two points from bones: BonePos 148 and 148 at -1.1
+and 1.07 of the bone's 53.35 cm. KH2 takes those points from the record's bones, not its bound bone
+(`ryj::PAX::MANAGER::get_obj_data`, PS3 0x2b4db8: `get_bone_pos` with +0x40 and RatioA, +0x42 and RatioB), so as
+KH2 has it the element follows chakram 148, the left hand's (bone 147 carries it, `axel_h.motions.txt`); 235 (the
+right's) is as long. So `ax_w00_trace.kh2fx.txt` plays record 2 for each shape on the KH2 chakram (`ax_w00600`):
+`tra_b` with the record's own bones, `tra_a` with `bones 235 235` (the maintainer's choice: the record's points on
+the right chakram, KH2 having one trail record for both). Whether KH2 runs record 2 for both chakrams at once is not
+known from the file; the port runs each while the game shows its shape. Record 2's emitter is 8 steps long and does
+not repeat (its one layer lives 8 steps; W_EX010's keyblade trail repeats), and B_EX110.mset starts it once, in 50A at
+frame 18 (trigger id 1: `YS::ANMATR::ExecTriggerCallback` → `TriggerEffect` → `ryj::PAX::start` with the trigger's
+parameter as the record Id), as that motion's attack range 18-30 opens. As KH2 plays it the trail ends long before
+Days's trail shapes (24 to 42 frames), so the settings loop it (the maintainer's). Its colour (0x2b) is set full at
+step 0 and held; at step 5 0x1f/0x27 start it falling, to its end at 8: the same layout as W_EX010's trail (full from
+0, falling from 1 to 5), which KH2 loops over 0-1. Looping all 0-8 restarted the swing every 8 steps (a frame drawn
+empty each time, then its start again); `trail 2 loop 4 5` plays 0-5 once, holds its last full step while the shape
+shows, then plays 5-8 as its fade at once (the player: full colour every frame, the fade the step after the stop, as
+W_EX010's; looping 0-5 held it full up to 5 steps past the stop).
+
+**Axel's Limit.** His Limit draws four models of `ba/ch/ax` (the decomp, ov031): `li_e0 ef_ax_Limit1` twice, one copy
+at each body joint his chakrams are carried on (`ax_h_L`, `ax_h_R`, looked up by name in `Ov031_ActorCtor` and drawn
+at by `Ov031_configureSubObjectSlot`), so it shows on the chakrams; the right copy while the Limit runs, the left at
+its second level (`Ov031_updateSubObjectsAndRebind`). Each plays `_01` then `_02` (looping), `_03` once on `b_ax_L001`'s
+throw (the right copy) or when the Limit ends, `_04` on `L002`'s (both: `Ov031_ActorApplyModeChange`). The shots
+(`Ov031_ActorCreateSubObjects`): `li_e2 ef_ax_Limit3` thrown by L001 at frame 9, `li_e3 ef_ax_Limit4` by L002 at
+frame 18, and three `li_e4 ef_ax_Limit5` 120 degrees apart from Limit4's burst (`Ov031_emitTripleSpreadShots`); each
+plays `_01` (9 frames, looping) while it flies and `_02` (21 frames) its burst (`Ov022_SpawnShot`, then
+`Ov022_StepStandingShot` or, Limit5's, `Ov031_advanceProjectileAndSteer`). Limit3's and Limit5's animations are
+`li_ea2`'s and `li_ea4`'s; there is no Limit2. All from B_EX110_LV99 (the maintainer's records): Limit1 plays 49 (the
+right chakram's, bone 235) and 50 (the left's, 148), one repeating start and loop (directory number 38) running on
+through `_02` (`continues`), with 9 and 8 (number 8) on `_01` alone, and 53 (number 40, on 148 alone in KH2) on `_03`
+and `_04`. The two copies play the same animation names, so the settings name the chakram's bones (`hands 148 235`):
+each copy is that of the KH2 chakram's bone nearest where it is drawn, plays the records bound to it (the other's left
+out; a first element of the other's runs silent, its later ones drawn) and `hand` puts 53 on its own bone. Later
+elements of a bound effect are bound to its weapon too. The shots' `_01` is record 32 (number 23: a ring of fire in
+its x-z plane, about 120 cm out at scale 1, 64 steps, not repeating: `once`, started 4 steps in: `skip 4`, removed when the burst starts as Days's
+model turns to it: `kill`) on the shot's frame (`frame`; its record binds it to bone 235, which a shot has not), as
+Days's fire discs lie in its x-z plane, sized to Days's largest disc while `_01` plays (posed with the studio's loader;
+its pictures fill their squares): Limit3's 0.73 units out (`size 0.61`; Limit3 is posed with `li_ea2`'s `_01` by
+node number, as NNS binds it, though that animation has 18 nodes to the model's 17), Limit4's 1.64 (`size 1.37`),
+Limit5's 0.375 (`size 0.31`; its 8.5-unit flame, Fire07, not matched). The bursts: Limit3's record 4 at the shot's
+place (its record's place, (0, -179.45, -218.28) cm, left out) 8 steps in (`skip 8`) with 5 at size 2; Limit4's 5 at size 2;
+Limit5's 5 at size 2 and 37 (number 28) at its place, twice, one half a turn about x (upside down).
+
+**Marluxia's scythe.** His hits (`ba/ch/ma/w_.p2#160 ma_w00600_hit`: `ma_w00600_hit00` and `_hit01`, 15 frames each)
+are `obj/N_CM000_BTL.a.us`'s records 3 (directory number 3, block 3's emitter 0) and 27 (number 20, emitter 2)
+(kh2_fifth; the maintainer's choice), both unbound bursts up to about 480 cm across lasting 30 of KH2's steps. His
+trail model, `#40 ma_w00_trace`, has one shape (`tra`) and plays `ma_w00_trace000`-`011` (24 to 51 frames, and their
+`b`s from `t2.p2`). The file has six trails (flag 0x10000, both points on bone 258, his scythe's, moved by the record's
+place and turn: (126, 0, 18) and (126.5, 0, -150.6) cm), each started by one attack in N_CM000_BTL.mset (trigger id 1
+with the record Id): 50A 44, 52A 45, 53A 46, 54A 47, 55A 48, 70A 64. Only record 45 (number 36, block 12's emitter 1)
+repeats (its emitter's two layers loop 0-18), running through 52A's two hits (attack ranges 11-19 and 29-39); the
+others are one swing of 10 to 43 steps. The maintainer asked for a looping one if the file had one, so the trail is
+record 45 on the KH2 scythe (`ma_w00600`, N_CM000_BTL's mesh 4 on bone 258), running while the shape shows and
+closing with KH2's loop end, as W_EX010's.
+
+**Larxene's knives.** Her hits (`ba/ch/la/w_.p2#160 la_w00600_hit`: `la_w00600_hit00`, `_hit01` and `_hit02`, 15
+frames each) are `obj/B_EX400.a.us`'s (kh2_fifth; its 20 HD pages) record 45 (directory number 31, block 3's emitter
+1, 50 steps) on `_hit00` and `_hit01` and record 17 (number 12, block 2's emitter 2, 35 steps) on `_hit02`, both
+unbound (the maintainer's choice). Each opens with a flash about 1190 and 1400 cm wide at scale 1 (their records'
+scales 1.234 and 1.612 on top), then holds at 300-400 cm. B_EX400 has no trail: none of its 56 records has flag
+0x10000, so her trail models stay the game's.
+
+**Vexen's shield.** His hits (`ba/ch/ve/w_.p2#160 ve_w00600_hit`: `ve_w00600_hit00` and `_hit01`, 15 frames each)
+are both `obj/W_EX030_B0.a.us`'s one effect (kh2_sixth; a shield of Goofy's, `go_w02600`'s model): record 0 (Id 1,
+block 0's emitter 0), unbound, 26 steps, about 250-300 cm across (the maintainer's choice). It draws from KH2's
+resident pictures alone, so the file has no HD pages of its own. It has no trail; his trail models stay the game's.
+
+**Zexion's lexicon.** His hits (`ba/ch/ze/w_.p2#160 ze_w00600_hit`: `ze_w00600_hit00` and `_hit01`, 15 frames each)
+are both `obj/B_EX380.a.us`'s record 3 (kh2_fifth, its 7 HD pages; directory number 3, Id 6, block 1's emitter 0;
+the maintainer's choice): unbound, about 600 cm across, gone by KH2's step 25. B_EX380 has no trail (none of its 8
+records has flag 0x10000): his trail models stay the game's.
+
+**Lexaeus's axe sword.** His hits (`ba/ch/le/w_.p2#160 le_w00600_hit`: `le_w00600_hit00` and `_hit01`, 15 frames
+each) are `obj/N_CM020_BTL.a.us`'s (kh2_fifth, its 29 HD pages) records 17 (directory number 14, block 3's emitter
+0: about 1230 cm across at its start, gone by step 20) and 18 (number 15, emitter 1: up to about 3300 cm across at
+step 10), both unbound (the maintainer's choice). His trail model, `#40 le_w00_trace`, has one shape (`tra`) and plays
+`le_w00_trace000`-`011` (24 to 51 frames). The file's five trails all lie on bone 227 (the axe sword's: the KH2 model
+`le_w00600` is N_CM020_BTL's mesh 3 on it), their points moved by the record's place and turn, and N_CM020_BTL.mset
+starts them (trigger id 1): 50A 27 and 28 together (102.7-145 and 18-109.6 cm along the bone), 51A 29, 70A 30 and 31
+together (90-144 and 0-108 cm). Only record 29 (number 24, block 7's emitter 2) repeats (its layer loops steps 2-3;
+the others are one swing of 14 to 24 steps), and only it spans the blade in one piece (0 to 126.3 cm along the bone,
+18 cm off it), so the trail is record 29, running while the shape shows and closing with KH2's loop end, as
+W_EX010's (the maintainer asked for the most fitting, looping).
+
+**Demyx's sitar.** His hits (`ba/ch/de/w_.p2#160 de_w00600_hit`: `de_w00600_hit00` and `_hit01`, 15 frames each)
+are both `obj/B_EX120_HB.a.us`'s record 2 (kh2_fifth, its 12 HD pages; directory number 2, block 0's emitter 1;
+the maintainer's choice): unbound, 30 steps, about 980 cm wide at its start, then 300-500 cm. His trail model, `#40
+de_w00_trace`, has one shape (`tra`) and plays `de_w00_trace000`-`009` (24 to 48 frames). The file's three trails lie
+on bone 264 (the sitar's) and B_EX120_HB.mset starts them (trigger id 1): 50A 5 (one hit), 51A 4 (through a five-hit
+combo), 61A 7 (one hit, 30 frames in). None repeats. 4 and 5 share their points (-0.51 and 1.06 of the bone's length,
+no adjust; 7's 0 and 1.1) and their colour: full, then a 5-step fade, 4's after 100 steps, 5's after 10. Closing a
+trail only stops its loops, so one closed before its fade plays on to it: 4 would stay lit up to 100 steps after
+Days's shape is gone (the player: still full 50 frames after the stop). The trail is record 5 with `loop 9 10`, its
+last full step looped while the shape shows, KH2's 5-step end after (gone 5 frames after the stop; the maintainer
+asked for the most fitting, looped).
+
+**Demyx's Limit and water.** Each of his Limit's models plays one animation of its own name, facing the camera at the
+model's place (the maintainer's elements): `ba/ch/de/li_e0.p.z ef_de_Limit01` (21 frames; opened by
+`Ov036_OpenSecondarySubObjects` as channel 1's sub-object) is `obj/B_EX120_HB.a.us`'s record 8 (directory number 0,
+block 0's emitter 0, 40 steps, unbound); `li_e1 ef_de_Limit03` (21 frames, channel 2's) its record 3 (number 3, block
+2's emitter 0, 45 steps); `li_e2 ef_de_Limit02` (9 frames, registered by `Ov036_InitGlobalRecordAndForward`) and
+`li_e3 ef_de_Limit02_02` (15 frames; its opener not traced) both the system PAX's (`00effect.bar`) pax ID 12, its
+record 8 (number 12, block 0's emitter 7, unbound). His water, `ba/ch/de/ef_wa.p.z de_wa` (15 frames, registered by
+`Ov036_InitRegionRecordAndZero`), is `obj/N_HB040_BTL.a.us`'s record 4 (kh2_fifth; directory number 4, block 2's
+emitter 1, unbound; its 20 HD pages PNGs in the collection, installed as they are). Unbound elements drawn facing the
+camera take no record's place, turn or size (`draw_at`), so each was measured against its Days model's shapes in the
+model's own space (Days's units, KH2's centimetres x 0.01, KH2's x and y turned): Limit01's column is Days's at its
+record's size (0.55: 10.9 high and 2.3 out, Days's 10.4 and 2.2; at KH2's own, twice as high). It is drawn on KH2's
+world axes (`world`, which takes the record's size): Days's column stands upright (its Plane01, 04 and 06 Y-axis
+billboards, SBC BBY, Plane07 alone a full one; the other Limit models' and the water's all full ones, BB), as KH2's
+own does (pppDrawMatrixWood, two small shapes pppDrawMatrixFront), and facing the camera tipped the whole column with
+the camera's pitch; Limit03 (6.6 out at its widest, Days's disc 6.3) and Limit02_02 (4.6, Days's 3.7) centred on the
+place as Days's are, at KH2's size; Limit02's Days shapes are raised, centred 0.96 over the place (`facing size 1
+place 0 -96 0`), and the water's 0.94 (`place 0 -94 0`). The water's emitter runs 67 steps, its layers starting at 0,
+17, 29, 35 and 55, longer than Days's; `spawn_until 15` (the maintainer's choice) lets nothing more be born from
+Days's frame 15 (`EffectInstance::stop_spawning`, not KH2's): the later layers never start, what was born lives out
+its life. Its layer 10, a glow 2.4 units across behind the ring lasting all 67 steps, is left out (`hide 10`, the
+maintainer's choice); the effect then draws nothing after its 28th step.
+
+**Xigbar's arrowguns.** All from `obj/B_EX140.a.us` (kh2_fifth), the maintainer's records: the user's "pax ID" is a
+record's Id, its "effect" the record's directory number. Days draws his left gun from `ba/ch/xi/w_.p2` entry 0 and his
+right from entry 80 (`Ov002_BindActorResources`: for character kind 2 the second part's entry is 0x50 on), on `xig_h_L`
+and `xig_h_R` (`Ov032_Boot`; the +0x528 and +0x558 matrices). His shot, `w_.p2#40 xi_w00600_sh` (40 + the weapon's byte,
+`Ov032_SceneSetup`), plays `xi_w00600_sh00` (6 frames) once on the firing hand's matrix (`Ov032_SpawnAttachEffects`),
+its flash along +z for Days's barrel (its tip 0.96 out): pax ID 91 (record 60, number 1; KH2's on the rod's bone 235, 72
+cm out, its flash along the element's -y). The guns drawn are KH2's, whose rods reach past Days's barrel (KH2's rest
+pose: the gun body to 0.99 m, the rod to 1.48), so placed on Days's hand frame the flash sat inside the drawn gun: it is
+bound as KH2 binds it, on the rod of the gun nearest the copy (both guns `weapon` lines, `hands 235 240`, the line's
+`hand`), KH2's turn and size. His bullet, `w_.p2#140 xi_w00600_bu` (`Ov032_CreateSubObject`; `Ov032_SpawnShot` and
+`Ov022_SpawnShot`: 0.8-1.2 units a tick, 5-25 units, 30 ticks), drawn along its way (`Ov022_DrawShot`), plays its own
+entry's `xi_w99990_bu00` (1 frame) or, a full shot, `_bu01` (6): pax ID 17 (record 1, number 2: unbound, repeating, a
+streak along +z) on its frame, `once kill`. Its hits, `w_.p2#160 xi_w00600_hit` (`Ov022_ResolveShotHit`, turned to the
+shot's way; `_hit00` normal, `_hit01` full; all full billboards, centred on the place), pax ID 18 (record 2, number 3)
+facing the camera, turned in its own axes so its +x, along which its sparks fly (KH2 turns it along the shot), comes
+toward the viewer (`facing turn 0 1.5708 0`): facing as it was, the burst lay 1-2 m to the screen's right of Days's. His
+reload, `w_.p2#120 xi_w00600_re`, is two copies, one on each hand (`Ov032_EffectTick`), playing `xi_w00600_re00` (36
+frames) in modes 0x1b and 0x1c on the body's frame less 2: pax IDs 41 and 42 (records 17 and 18, both number 16) bound
+in KH2 to the right gun's bone 232 and the left's 237. Both guns are `weapon` lines, and `hands 232 237` finds each
+copy's bone on whichever weapon model placed it in the last frames (`hand_of`; one model per gun, not Axel's one model
+in both hands). A copy's record bound to the other gun's bone is silent (`other_hand`): it neither waits for that bone
+on its own gun's model nor moves to another weapon (`draw_bound`), else the left copy, waiting for 232 on the left gun,
+gave up after 15 frames and drew Days's model. Days's `re00` shows from its frame 15 (its material's alpha 0 before, 21
+then 31 to 24, fading by 30), so KH2's starts there (`at 15`). The Limit (`Ov032_*`): `li_e1 ef_xi_Limit3` at his place
++ (0.08, 5.04, 0.43) turned with his heading (`Ov032_EffectBlockPlace`) plays `_01` (12 frames) from the Limit's 29th
+frame through his aiming and hovering (`Ov032_HoverStep`) and again after each shot, `_02` (18) once at a shot and `_03`
+at a charged one (`Ov032_EffectBlockStop`; `Ov022_IsSlotReady`). `_01` is pax ID 34 (record 10, number 9; on the object
+in KH2, 108 cm up and 21 along -z, rolled -0.388; repeating, a charge sphere with streaks reaching 1.6 m along -z), on
+the model's frame at its place with its -z on +z (`turn 0 3.1416 -0.388`), `once`; `_02` and `_03` pax ID 80 (record 50,
+number 45; on the rod in KH2) and 35 (record 11, number 10; on the object, 115 cm up and 68 ahead, turned 88 degrees
+about x), each on the model's frame at its place with its -y on +z (`turn -1.5708 0 0`, `-1.539 0 0`). `li_e0
+ef_xi_Limit2`, the Limit's shot (`Ov032_ShotStep`: from his place + (0.07, 5.5, 1.06) along his heading, 25 units),
+`_01` normal and `_02` charged (15 frames each): pax IDs 82 (record 52, number 46) and 36 (record 12, number 11),
+streaks along +z on its frame, `once kill`. 36's streak is 170 cm x its record's 2.998, 5.1 m, against Days's beam
+model's 4.2 units (before the game's scale): KH2's own size. `li_e2 ef_xi_Limit1` where that shot lands, hit or miss
+(effect slot 5), `_01` and `_02` (18 frames, full billboards, centred): pax IDs 83 (record 53, number 47; its sparks
+along +x, turned toward the viewer as the hits') and 37 (record 13, number 12; centred already) facing the camera. Every
+frame-drawn one is `unscaled`: KH2's size.
+
+**Xaldin's lances and Limit.** All from `obj/B_EX130.a.us` (kh2_fifth), the maintainer's records. His two held lances
+are `w_.p2#0 xa_w00600a` (nodes `xa_w_L`, `xa_w_R01` on KH2's lance bones 311 and 313) and his four thrown ones
+`w_.p2#80 xa_w00600b` (`xa_w00`-`03` on 311, 309, 313, 315); each model is its own `weapon`, every line `keep` so the
+KH2 lances stay drawn. B_EX130's lance joints are 168.8 cm long, x along the lance, the point at -205 cm. The thrown
+lances' flash, material `ef_xa_w00_b` (left out with the model), shows as they appear and vanish in his attacks (w_.p2
+190-194 and 221's `we_b` animations, two flashes each but `Ca004`'s one) and at the Limit's start and end (li_ea1's
+`b_xa_L000we_b`, `L004we_b`); from the frame it first shows, pax ID 38 (record 38, number 19: at the point, 216 cm along
+bone 317, turned 90 degrees about x) plays on each lance by `bone` (`L000we_b`'s at 0: its joint animation is one frame,
+the material one 12, and the port reads the joint one's frame). Days's lances scale in from 0.2 and are 1.5 to 3.1 times
+their size thrown (`B005`, `B002`, the final attack's `L003` from frame 14 to 26); the flash and 78 keep KH2's size
+throughout (`unscaled` on a weapon's bone: the size of the weapon model's root joint `kh2_0`, not of the bone; the
+maintainer's), placed at the point as the lance's size puts it. Days's flash is a material keyed to the weapon's frame,
+so a held guard looping back past it shows none: a non-repeating effect whose animation goes back to a frame past its
+start starts again without the `at` lines (its first included) whose frames it went back past. His Limit (stages
+0x2e-0x32, `Ov034_ApplyModeChange`; body `b_xa_L000`-`L004`, held lances `li_ea0`, thrown `li_ea1`) has one Days effect,
+`li_e2 ef_xa_Limit01`, shown three ways by which of its ten materials its stage draws (cull mode 0 hides, 3 draws both
+sides): Particle01 on him through 0x2f (his place 0.95 up, 0.8 size), Particle01 and the winds at his anchor in the
+attack (0x30, from its timer 6, `Ov022_GetEffectAnchor`), all ten at his place in the final attack (0x31 or 0x33, timer
+18 to 24; `Ov034_DriveGuardSequence`, `Ov034_PickSourcePosAndDraw`). It is left out (`none`) and KH2's take its stages:
+pax IDs 7 (record 7, number 2: his chest, bone 98, `body 7 Bip01_Spine1`) and 101 (record 101, number 27: his object 170
+cm up), both repeating, on his body from `b_xa_L000` through every stage (`continues` naming the others) until the Limit
+ends; in the attack (`L002we_a`, `L002we_b`) KH2's swing trail record 23 on each of the six lances (`bone`, `loop 9
+10`); in the final attack (`L003we_b`) pax ID 78 (record 78, number 22: on lance bone 309 by its place, 212 cm along it)
+at frame 18 and 39 (record 39, number 20: on his object) at 20, 2 of Days's frames later, the maintainer's delay. The
+timer is taken as the stage's animation frame (both start with the stage; not checked). His swing trail, `w_.p2#40
+xa_w00_trace`, has two shapes, `tra_a` riding `xa_w_R01`'s lance and `tra_b` `xa_w_L`'s (their nearest points 0.16 from
+it against 0.6 to 1.9 from the other through all eight `xa_w00_trace` animations, each played with the `b_xa_B`
+held-lance animation of its number): records 28 (bone 313) and 24 (311) by shape; the file's lance trails are records
+23-34 and 86-97 (two emitters, six bones 307-317 each) and 107-122, none repeating; 23-34's emitter 0 is the longest (15
+steps: full 3-10, fading 11-14) and lies on the blade (0.53 to 1.26 of the bone), so it loops steps 9-10 while Days's
+shape shows. His hits, `w_.p2#160 xa_w00600_hit` (`_hit00`, `_hit01`), are pax ID 35 (record 35, number 16: unbound,
+centred camera-facing sprites) facing the camera. A trail element named on an animation's line runs as a trail
+(`as_trail`, `animation_trails`) on its weapon's bones; an element KH2 binds to its object's point (0x4000-0x4009) is
+never put on a `weapon` model's bone.
+
+**Luxord's card hits.** His one KH2 effect (the maintainer's): `w_.p2#160 lu_w00600_hit` (160 + the weapon's byte;
+`_hit00` a normal hit, `_hit01` a full one, 15 frames each, ten full billboards) is `obj/B_EX150.a.us` (kh2_fifth)'s pax
+ID 8 for both: record 8, effect 8, block 3's emitter 0 (26 steps, no repeat), unbound at 1.378, camera-facing shapes and
+sprites centred on its place, so drawn facing the camera at the model's place with no turn. His Limit (ov039: the wheel
+`ef_lu_Limit01`, its result `ef_lu_Limit02`, the bursts `ef_lu_Limit03`) stays Days's.
+
+**Xemnas's blades, shots and reflect.** From `obj/B_EX170_LAST.a.us` and `obj/B_EX170.a.us` (kh2_fifth), the
+maintainer's records. His kind (0xd) loads `w_.p2` entry 0 for both parts (`Ov002_BindActorResources`), each its own
+render object on `xe_h_L` and `xe_h_R` (`Ov043_Construct`); `xe_w00600` plays no animation of its own, so `* 3` and `* 4
+after 0`: pax IDs 3 and 4 (records 3 and 4, effect 2: block 2's emitter 0, repeating), bound to his KH2 body's blade
+bones 311 (right, by kh2_286) and 173 (left, by 148), 1.3 m long. The body's two models are the `weapon` lines
+(`def.p.z/mdl/xemnas`, `def_h.p.z/mdl/xemnas_h`: `Ov043_Construct` loads one), and `hands 311 173` plays each record on
+its own copy. Days hides them by their nodes' scale, not by leaving them out: `xe_h_L` and `xe_h_R` stand at 0.01 on
+every axis in his idle, moves, damage and Limit, grow in his attacks (`b_xe_B000`-`B016`: to 2.5 along the blade, 1
+across) and thin to 0.01 first as they go (`b_xe_B003` 26-31). With `hidden_below 0.03` a copy drawn thinner than that
+counts as not drawn: KH2's blade closes with its own fade (its loop end) and starts again from its first step when
+Days's grows back (the maintainer's: KH2's own fade in and out, not the blade scaled). His trail, `w_.p2#40
+xe_w00_trace`: `tra_a` follows his right hand and `tra_b` his left (0.03-0.06 from it against 0.6-1.4 from the other
+through `xe_w00_trace000`-`005` with `b_xe_B000`-`B005`), records 5 (bone 311) and 6 (173), effect 3, block 2's emitter
+1, already repeating (steps 2-3 looped); the file's other blade trails are 78-81 (one swing each) and 93-94 (the same
+emitter as 5-6), all from -0.04 to 1.26 of the bone. His hits (`w_.p2#160 xe_w00600_hit`, `_hit00` and `_hit01`, full
+billboards) are pax ID 7 (record 7, effect 4: unbound, centred) facing the camera. His thrown blade, `w_.p2#190
+xe_w00600b` (his shot group, `Ov043_BuildPeerGroup`; each shot its own render object, `Ov022_DrawShot`), is pax ID 16
+(record 16, effect 13: one repeating 80 cm sprite) facing the camera, `* 16 kill unscaled`. His reflect, `ef_rg.p.z
+xe_rifrect_00` (`Ov043_DriveScriptNode`: in his guard, mode 0x11, its material animation `xe_rifrect_00` at the body's
+frame wrapped, at his place and heading turned half round; a counter, 0x12, plays `xe_rifrect_01`; else it plays on to
+its end and is no longer drawn), two planes on the model's matrices facing its z, 1.1 out along +z and centred 1.29 up,
+is `B_EX170.a.us`'s pax ID 11 (record 11, effect 8: block 4's emitter 0, 63 steps, repeating; walls facing z, centred 30
+cm under its place) on the model's frame with `place 0 -159 110`; repeating, it is not started again as the guard comes
+round. When Days's goes (`xe_rifrect_01`, which stays Days's, or no longer drawn) it is not closed by KH2's loop end
+(the maintainer's: it looked wrong) but runs on, its alpha down to 0 over 4 of the game's frames, then removed with its
+children (`fade 4`).
+
+**Saix's claymore.** The boss Saix's trail and hits (the maintainer's), from `obj/B_EX160.a.us` (kh2_fifth). His trail,
+`w_.p2#40 sa_w00_trace` (one shape, `tra`), is record 19 (repeating, steps 3-5, on the claymore's bone 379) on his KH2
+claymore `w_.p2#0 sa_w00600` (B_EX160's own meshes), as `Ms/53.p#32 K` on the boss's. His hits, `w_.p2#160
+sa_w00600_hit` (full billboards), are the boss's two: `_hit00` record 1 (`016_hit00`), `_hit01` record 2 (`016_hit01`),
+unbound, facing the camera. His Limit's shockwaves, `li_e0.p.z ef_sa_Limit01` (six slots: `Ov033_LaunchProjectile` plays
+`_01`, `_02` or `_03` by kind at its point, turned to his heading, tilted at random in the air), are records 4 (`_01`,
+`_02`: flat rings) and 21 (`_03`: a 3D shockwave) on the model's own frame (`frame`), KH2's widest circle sized to
+Days's (the maintainer's): Days's ground ring (`s_00`, a mirrored quarter picture whose ring reaches 0.95 of the quad)
+widens to 2.40 units in `_01` and 2.98 in `_02`, its burst disc (`s_08`, 0.98 of the quad) to 4.79 in `_03`; KH2's
+widest ring is 708 cm (record 4) and its shell 596 cm across (record 21, step 16), so `size 0.34`, `0.42` and `0.8`. His
+weapon flash, `li_e1.p.z ef_sa_Limit02` (the effect block's main slot, drawn on `+0x558`, `sa_h_R`'s matrix: the
+claymore's hand), is record 7 bound as KH2 binds it to the claymore's bone 379, as the boss's `016_weapon`.
 
 **Riku and Mickey.** Their KH2 keyblades take their KH2 files' effects (all in kh2_sixth), each trail and hit model
 its own settings: Riku's Way to the Dawn (`ba/ch/ri/w_.p2#1 ri_w01600`, `W_EH000`: 0 appearing, 1 and 2 the hits, 3
@@ -1680,7 +2064,9 @@ KH2's from step 4 (M_EX010's 182 and 244 cm, M_EX020's 147, M_EX420's 272), at 1
 element 0 for `S_END_A` (its G animations grey: `colour 808080`, the effect's own brightness without its hue) and
 elements 7 and 10 together for `S_Recovery` (10 recoloured to 7's green, `colour 33bb17`: 7's alpha-weighted vertex
 colour over its grey); Re:COM's `EF4013.dpx` entry 12 (`ef_attribute_01`) and `EF2073.dpx` entry 0
-(`ef_attribute_02`) at size 1. The KH1 and Re:COM ones have no records, so face the camera at the model's place.
+(`ef_attribute_02`) at size 1. The KH1 and Re:COM ones have no records, so face the camera at the model's place;
+`S_END_A` is on KH2's world axes there (`world`: Days's hearts are Y-axis billboards, and facing the camera their
+rise tipped with its pitch).
 Each starts at its first visible step (`skip`: the first at a fifth of its brightest, its draws' alpha times colour
 in the effect dump; KH1's element 7 at step 5, 10 at step 1), and the KH2 ones stand where Days's do (`place`): the
 middle of the KH2 effect's bounds over its life at the middle of the Days animation's, in height only (KH2's records

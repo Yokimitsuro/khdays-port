@@ -1,0 +1,11 @@
+# Xigbar's bullet's hit (ba/ch/xi/w_.p2 entry 160, xi_w00600_hit: 160 + the weapon's byte, Ov022_BuildActorSlot), as
+# KH2's own while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov022_ResolveShotHit
+# plays it where a bullet hits, turned to its heading: xi_w00600_hit00 (15 frames) for a normal shot, _hit01 for a
+# full one. Its shapes are all full billboards (SBC BB), centred on its place, so the effect faces the camera there.
+# The maintainer's choice: B_EX140.a.us's pax ID 18 (record 2, effect 3: block 2, emitter 0; unbound) for both. Its
+# sparks fly out along its +x (KH2 turns it along the shot), to the screen's right when facing: turned in its own axes
+# so its +x comes toward the viewer (`facing turn 0 1.5708 0`), the burst centred where Days's is.
+switch kh2_models
+pax kh2fx/B_EX140.a.us
+xi_w00600_hit00 2 facing turn 0 1.5708 0
+xi_w00600_hit01 2 facing turn 0 1.5708 0

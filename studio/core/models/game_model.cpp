@@ -241,8 +241,10 @@ bool load_game_model(const fs::path& nitrofs, const fs::path& graphics_dump, con
                     if (a.bones.size() != g.model.object_names.size() &&
                         !(own != shared.end() && a.bones.size() > g.model.object_names.size()))
                         continue;
+                    // its own data's are made for it, however far they move it (Xigbar's bullet, xi_w00600_bu,
+                    // plays xi_w99990_bu00/01 from its own entry)
                     g.animations.push_back({data.label, at, size, i, i < named.size() ? named[i].name : a.name,
-                                            a.frame_count, fits_skeleton(g.model, a)});
+                                            a.frame_count, data.label == g.label || fits_skeleton(g.model, a)});
                 }
             }
             // a pack of animations the game binds to a model of another file (ba/ma/<magic>_mo.p.z to

@@ -2134,6 +2134,9 @@ void play_kh2(Model &m, const Mat &base)
         is_mixed[j] = 1;
         skin[j] = mul(mixed[j], m.joints[j].inverse_bind);
     }
+    for (const Pose &pose : poses)
+        kh2_placed_share.push_back(pose.weight / total);
+    kh2_placed = std::move(placed);
     into_idle();
 }
 

@@ -1,0 +1,15 @@
+# Larxene's single knife (ba/ch/la/w_.p2 entry 190's la_w00600b: one knife 32.6 cm along node la_w00600's +z, the
+# handle's end on the node), drawn as one of B_EX400's: the second of her left hand's four (meshes 3 and 5 on bone 127,
+# the one nearest straight along 127). At Days's length, 1.72 times KH2's 18.9 cm (the maintainer's choice).
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+scale 1.7185
+
+# The knife's end on the node, its point along +z (its axis from its own end points), its guard across y.
+lay kh2_127 la_w00600 rotate -90.1 -84.9 -179.9 offset -1.89 -2.80 -15.67
+
+# The left hand's other three knives, by their places at rest (model z: this one -4.1 to -2.4, the next -2.0 to 3.5,
+# the others below -5.9); the right hand's knives and the body as whole meshes.
+hide kh2_127 along z from 20 to -2.2
+hide kh2_127 along z from -5 to -30
+hide_mesh 0 1 2 4 6 7 8

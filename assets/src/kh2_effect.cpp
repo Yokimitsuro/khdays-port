@@ -872,6 +872,7 @@ struct EffectInstance::State {
     std::mt19937 random;
     std::int32_t age = 0;
     bool stopping = false, finished = false, fastforward = false;
+    bool sealed = false; // stop_spawning: nothing born any more, what lives runs out
     std::vector<std::shared_ptr<Obj>> objs;
     std::vector<bool> started;
     std::vector<std::weak_ptr<Obj>> layer_objs; // each layer's own object (KH2's table at the instance's +0x88)
@@ -1652,7 +1653,7 @@ struct EffectInstance::State {
     // a child of the layer given, its parent this object (FUN_1404b02f0); null when there is no such layer
     std::shared_ptr<Obj> child_of(Obj &o, std::int32_t layer)
     {
-        if (layer < 0 || std::size_t(layer) >= emitter->layers.size())
+        if (sealed || layer < 0 || std::size_t(layer) >= emitter->layers.size())
             return nullptr;
         auto child = birth(emitter->layers[std::size_t(layer)]);
         child->skip = true;
@@ -2533,7 +2534,7 @@ struct EffectInstance::State {
         int born = 0;
         for (auto &p : pool.particles) {
             if (p.life == 0) {
-                if (k.u16(0x20) <= pool.timer && born < k.u16(0x1e)) {
+                if (!sealed && k.u16(0x20) <= pool.timer && born < k.u16(0x1e)) {
                     p = model_particle_birth(o, pool, c, k);
                     ++born;
                 }
@@ -4676,7 +4677,7 @@ struct EffectInstance::State {
         int born = 0;
         for (auto &p : pool.particles) {
             if (p.life == 0) { // born when the wait is over, so many a tick: in the ball, through the camera
-                if (pool.timer < k.u16(0xe) || born >= int(k.u16(0xc)))
+                if (sealed || pool.timer < k.u16(0xe) || born >= int(k.u16(0xc)))
                     continue;
                 p = FilterParticle{};
                 std::array<float, 4> d{k.f32(0xb8), k.f32(0xbc), k.f32(0xc0), 1};
@@ -4877,7 +4878,7 @@ struct EffectInstance::State {
         int born = 0;
         for (auto &slot : o.pool) {
             if (!slot || slot->life == 0) {
-                if (k.u16(0x20) <= o.pool_count && born < k.u16(0x1e)) {
+                if (!sealed && k.u16(0x20) <= o.pool_count && born < k.u16(0x1e)) {
                     slot = particle_birth(o, k, alpha);
                     ++born;
                 } else {
@@ -5600,11 +5601,28 @@ struct EffectInstance::State {
         frozen = was;
     }
 
+    // an object holding particles still alive: a never-ending one sealed lives while they do
+    static bool bearing(const Obj &o)
+    {
+        for (const auto &p : o.pool)
+            if (p && p->life != 0)
+                return true;
+        for (const auto &[c, pool] : o.model_pools)
+            for (const auto &p : pool.particles)
+                if (p.life != 0)
+                    return true;
+        for (const auto &[slot, pool] : o.filter_pools)
+            for (const auto &p : pool.particles)
+                if (p.life != 0)
+                    return true;
+        return false;
+    }
+
     void run(std::vector<EffectDraw> *draws)
     {
         // FUN_1404aff20: the layers whose start has come
         for (std::size_t i = 0; i < emitter->layers.size(); ++i)
-            if (!started[i] && emitter->layers[i].start <= age) {
+            if (!sealed && !started[i] && emitter->layers[i].start <= age) {
                 started[i] = true;
                 auto o = birth(emitter->layers[i]);
                 o->skip = false;
@@ -5657,7 +5675,7 @@ struct EffectInstance::State {
         for (const auto &po : current) {
             Obj &o = *po;
             const EffectLayer &L = *o.layer;
-            if (!stopping && L.loop_end <= o.age && L.loop_start < kNever && L.loop_end < kNever) {
+            if (!stopping && !sealed && L.loop_end <= o.age && L.loop_start < kNever && L.loop_end < kNever) {
                 // a loop the port made (`keep_scroll`): the model draws' UV scrolls kept through it (a scroll
                 // starting over each loop showed), as the scrolling draws keep them (pppDrawMdlTs3's u, du, ddu, v,
                 // dv, ddv; pppDrawMdlLoop's handle and the same)
@@ -5687,7 +5705,7 @@ struct EffectInstance::State {
                     std::memcpy(o.at(slot, bytes.size()), bytes.data(), bytes.size());
             } else {
                 lives |= L.life;
-                o.gone = L.life <= o.age;
+                o.gone = L.life <= o.age || (sealed && L.life == kNever && !bearing(o));
                 any_gone |= o.gone;
             }
         }
@@ -5697,7 +5715,9 @@ struct EffectInstance::State {
             objs.clear();
         // FUN_1404b08e0: the instance's age and its end
         age += kFrame;
-        if (!emitter->repeat)
+        if (sealed)
+            finished = objs.empty() || (!emitter->repeat && emitter->length <= age);
+        else if (!emitter->repeat)
             finished = emitter->length <= age;
         else
             finished = stopping && objs.empty();
@@ -5787,6 +5807,11 @@ void EffectInstance::hold(const EffectCamera &camera, std::vector<EffectDraw> *d
 void EffectInstance::stop()
 {
     state->stopping = true;
+}
+
+void EffectInstance::stop_spawning()
+{
+    state->sealed = true;
 }
 
 void EffectInstance::set_points(std::vector<EffectPoint> points)

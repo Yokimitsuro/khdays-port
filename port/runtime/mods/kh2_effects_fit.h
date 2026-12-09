@@ -35,10 +35,12 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // animation's), or `none`: the game's effect with that weapon. An element KH2 binds to a bone (its record's flag 1) is
 // drawn on that bone of the mod's model drawn for the weapon; another goes with the weapon drawn last. A weapon's swing
 // trail instead says `trail <element>` and one or more `weapon` lines: while a mod's model is drawn for one of them,
-// KH2's trail element runs on its bones while the game's trail shows. A trail model holding several weapons' trails
+// KH2's trail element runs on its bones while the game's trail shows (`loop [<from> <to>]` after its element: one
+// that ends on its own repeated till then, as loop_emitter). A trail model holding several weapons' trails
 // names each weapon's shape last (`weapon <model> <pax> <element> <shape>`): each runs while its shape shows, after it
-// `colour <rrggbb>` (that trail's colour) and `points <a> <b>` (its two points along their bones: its record's BonePos
-// ratios, W_EX010's -0.65 -3.7 of bone 2, in place of the record's). Lines
+// `colour <rrggbb>` (that trail's colour), `points <a> <b>` (its two points along their bones: its record's BonePos
+// ratios, W_EX010's -0.65 -3.7 of bone 2, in place of the record's) and `bones <a> <b>` (the KH2 bones they lie on, in
+// place of the record's BonePos bones: Axel's right chakram's trail on 235, his record's on the left's 148). Lines
 // `otherwise <pattern> [<pax> [<element>]]` name the game's other weapons (`*` any characters, `?` one): with none of
 // the `weapon` ones drawn lately but one of these, the element is drawn: one KH2 binds to a bone on the blade the hand
 // holding that weapon would hold a KH2 keyblade's by, another at the model's place facing the camera. `otherwise *`
@@ -52,18 +54,26 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // KH2's +z ahead), `kill` (removed at once when its animation ends, not played out), `once` (started once, running on
 // through its animation's loops as a repeating one does), `loop [<from> <to>]` (loop_emitter: its emitter made to
 // repeat, its layers looping; implies `once`), `unscaled` (that element at KH2's size: the scale the game draws the
-// model at taken out, as the animation's `unscaled` line does for all) and `facing` (facing the camera at the model's
-// place, `world` or not, sized by its record or `size`; the line's `turn`, `place` and `root` taken, its record's not),
+// model at taken out, as the animation's `unscaled` line does for all; on a weapon's bone, the weapon model's root
+// joint's size, not the bone's) and `facing` (facing the camera at the model's place, `world` or not, sized by its
+// record or `size`; the line's `turn`, `place` and `root` taken, its record's not),
 // `skip <steps>` (started that many of KH2's steps in: its first frame shows step n), `own` (`root` only on a character
-// standing at the model's place), `keep` (the game's own model drawn as well, not left out).
-// `<animation> continues <first>`: when the model goes from <first>
-// to it, the effect <first> started runs on (its repeating emitters too), closing when that animation ends.
+// standing at the model's place), `keep` (the game's own model drawn as well, not left out), `bone <n>` (bound to KH2's
+// bone n in place of its record's: one element on each lance; a trail element, flag 0x10000, runs as a trail there
+// while its animation's effect plays, then plays out), `fade <frames>` (at its end its alpha taken to 0 over that many
+// of the game's frames, running on as it was, then removed: not played out).
+// `* <element> [<options>]`: while the model plays none of the animations named (or none at all: a held weapon, a
+// shot), one effect running as long as it is drawn, its frame unknown (no `at`, `until` or `spawn_until`).
+// `<animation> continues <first>...`: when the model goes from any of them to it, the effect started runs on (its
+// repeating emitters too), closing when that animation ends.
 // `<animation> ends <first>`: when the model goes from <first> to it, <first>'s effect closes (its repeating emitters'
 // ends played out) and nothing more is drawn, neither KH2's nor the game's model.
 // `<animation> none`: while the model plays it nothing is drawn, neither KH2's nor the game's model (a Days effect
 // another's KH2 effect already shows); a file of such lines alone needs no `pax`.
 // `alpha_restart`: the effect starts again when the game raises the model's alpha while it is still drawn
 // (NNS_G3dMdlSetMdlAlphaAll: the wind, started again at full strength by the next air slide while it fades).
+// `hidden_below <k>`: the model drawn with its smallest axis under k of the world's units counts as not drawn (its
+// effect ends, a new one starts when it grows back): Xemnas's blades, drawn at 0.01 while hidden (xe_h_L, xe_h_R), thinned first.
 // `follow`: once the game's model is gone, its effects play out moving with the character that stood at the model's
 // place (within half a unit across), not left where the model was.
 // `world`: unbound elements drawn on KH2's world axes at the model's place (as KH2 starts them), not facing the
@@ -77,6 +87,8 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // carrying the game's node <node>, running while any copy is drawn; no such character near, the game's own; no
 // `after` lines. `body <element> <node> [<pax>]`: that element alone bound so to the character near the model (within
 // 4 units), at KH2's size; none near, placed as it would be until one is (looked for again as it is drawn).
+// `hands <bone> <bone>`: the model drawn once a weapon, each copy that of the nearest KH2 bone on a `weapon` model; an
+// element its record binds to one of those bones plays on that copy alone, a line's `hand` on the copy's own bone.
 // `#` at a line's start or after a space starts a comment. Problems go into `problems`, each saying how to write it.
 // `weapon game`: the trail on the game's own weapon (one with no mod model drawn for the other `weapon` lines, or
 // none): its points the game's weapon model's blade, from where it is held to the far end of its box
@@ -93,6 +105,8 @@ struct Weapon final {
     std::array<float, 3> colour{};
     bool pointed = false;
     std::array<float, 2> points{};
+    bool boned = false; // `bones <a> <b>`: its two points' KH2 bones in place of its record's (BonePos)
+    std::array<std::uint16_t, 2> bones{};
 };
 // What an animation's line puts in place of its element's record: `size <k>` (or `size <x> <y> <z>`, each axis its
 // own: z an element's length) its scale, `turn <x> <y> <z>` its turn (KH2's radians), `place <x> <y> <z>` its place
@@ -132,8 +146,21 @@ struct ElementOptions final {
     std::string node;
     // `until <frame>`: its loop closed (its ends played out) once the game's animation reaches that frame
     float until = -1.0F;
+    // `spawn_until <frame>`: nothing more born from that frame of the game's animation (or once its model is gone),
+    // what lives played out (EffectInstance::stop_spawning)
+    float spawn_until = -1.0F;
+    // `hide <layer>` (repeatable): that layer of its emitter (in its order, from 0) never born (hide_layers)
+    std::vector<int> hidden;
     // the first element's frame when an animation's lines are all `at` (its earliest): nothing drawn until then
     float from = -1.0F;
+    // `hand`: bound to the bone of the settings' `hands` its model's copy is drawn at, in place of its record's
+    bool hand = false;
+    // `bone <n>`: bound to KH2's bone n in place of its record's (a trail's points too where they lay on it): one
+    // element on each of a weapon model's lances
+    int bone = -1;
+    // `fade <frames>`: at its end not played out: running on as it was, its alpha taken to 0 over that many of the
+    // game's frames, then removed with its children (Xemnas's reflect: KH2's loop end left out, the maintainer's)
+    int fade = 0;
 };
 inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
 {
@@ -145,6 +172,12 @@ inline void apply_options(kh2::EffectElement &e, const ElementOptions &o)
         e.rotate = o.turn;
     if (o.placed)
         e.translate = o.place;
+    if (o.bone >= 0) {
+        for (auto &b : e.point_bone)
+            if (b == e.bone)
+                b = static_cast<std::uint16_t>(o.bone);
+        e.bone = static_cast<std::uint16_t>(o.bone);
+    }
 }
 
 struct Settings final {
@@ -153,11 +186,16 @@ struct Settings final {
     std::map<std::string, int> elements;           // animation -> element
     std::map<std::string, std::string> paxes;      // animation -> its own PAX (`<animation> <element> <pax>`)
     std::map<std::string, ElementOptions> options; // animation -> its element's (`size`, `turn`, `place`)
-    std::map<std::string, std::string> continues;  // `<animation> continues <animation>`: the first's effect runs on
+    // `<animation> continues <animation>...`: the effect of any of those runs on
+    std::map<std::string, std::vector<std::string>> continues;
     std::map<std::string, std::string> ends;       // `<animation> ends <animation>`: the first's effect closes
     std::set<std::string> hidden; // `<animation> none`: that animation's model left out, no effect drawn (needs no pax)
-    int trail = -1;                                // `trail`: the element of the swing trail, -1 none
-    float trail_opacity = 1.0F;                    // `trail <element> opacity <k>`: its alpha times k
+    int trail = -1;               // `trail`: the element of the swing trail, -1 none
+    float trail_opacity = 1.0F;   // `trail <element> opacity <k>`: its alpha times k
+    // `trail <element> loop [<from> <to>]`: its emitter made to repeat (loop_emitter) while its shape shows, then
+    // played out (Axel's record 2, KH2's one 8-step swing; the maintainer's)
+    bool trail_loop = false;
+    float trail_loop_from = -1.0F, trail_loop_to = -1.0F;
     // `with <element> [<pax>]`: elements played on the trail's weapon while its trail shows, closed with it (KH2's
     // loop end); bound by their records to the weapon's points (0x4003-0x4008: its top, `top`, or the game's blade)
     struct With final {
@@ -185,6 +223,8 @@ struct Settings final {
     bool world = false; // `world`: unbound elements on KH2's world axes at the model's place, not facing the camera
     bool alpha_restart = false; // `alpha_restart`: started again when the game raises the model's alpha
     bool follow = false;        // `follow`: played out on the character at the model's place once the model is gone
+    // `hidden_below <k>`: the model drawn with its smallest axis under k of the world's units counts as not drawn
+    float hidden_below = 0.0F;
     bool coloured = false; // `colour <rrggbb>`: every effect of the file (its trail too) grey, times the colour / 128
     std::array<float, 3> colour{};
     // `lift <element> <cm> [<pax>]`: that element raised by KH2's centimetres (KH2's up); `scale <element> <k> [<pax>]`
@@ -195,6 +235,9 @@ struct Settings final {
     std::set<std::string> unscaled; // `unscaled <animation>`: its effect at KH2's size, the game's scale taken out
     // `body <element> <node> [<pax>]`: that element on the character's joint carrying the node (element_setting)
     std::map<std::pair<int, std::string>, std::string> bodies;
+    // `hands <bone> <bone>`: the model drawn once at each of the `weapon` models' KH2 bones (a copy per chakram), each
+    // copy the nearest's; an element its record binds to one of them plays on that copy alone (kh2_effects.cpp hand_of)
+    std::vector<std::uint16_t> hands;
 };
 
 // A `lift`, `scale` or `body <element>` line's value for an element of the PAX `pax`: the line naming that PAX, else
@@ -249,9 +292,9 @@ inline void grey_texels(std::vector<std::uint8_t> &rgba)
 // A settings line's first word that is not an animation's.
 inline bool keyword(const std::string &w)
 {
-    static const std::set<std::string> words{"pax",  "switch", "trail",         "scale", "weapon",   "otherwise",
-                                             "lift", "body",   "unless",        "world", "unscaled", "colour",
-                                             "with", "top",    "alpha_restart", "follow"};
+    static const std::set<std::string> words{"pax",  "switch", "trail",         "scale",  "weapon",   "otherwise",
+                                             "lift", "body",   "unless",        "world",  "unscaled", "colour",
+                                             "with", "top",    "alpha_restart", "follow", "hands",    "hidden_below"};
     return words.count(w) != 0;
 }
 
@@ -297,20 +340,55 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
             s.alpha_restart = true;
         } else if (word.size() == 1 && a == "follow") {
             s.follow = true;
+        } else if (a == "hidden_below") {
+            char *end = nullptr;
+            const float k = word.size() == 2 ? std::strtof(b.c_str(), &end) : 0.0F;
+            if (word.size() != 2 || end == b.c_str() || *end != '\0' || !(k > 0.0F) || !std::isfinite(k))
+                problems.push_back(at + "write `hidden_below <k>`, k over 0 (the world's units: the model drawn with "
+                                        "its smallest axis under it counts as not drawn)");
+            else
+                s.hidden_below = k;
         } else if (a == "colour") {
             if (word.size() != 2 || !effect_colour(b, s.colour))
                 problems.push_back(at + "write `colour <rrggbb>`, six hexadecimal digits (KH2's: 80 a channel unchanged)");
             else
                 s.coloured = true;
-        } else if (a == "trail" && word.size() == 4 && word[2] == "opacity") {
-            char *end = nullptr;
-            const float k = std::strtof(word[3].c_str(), &end);
-            if (whole_number(b) >= 0 && end != word[3].c_str() && *end == '\0' && k >= 0.0F && k <= 1.0F) {
+        } else if (a == "trail" && word.size() > 2) {
+            // trail <element> [opacity <k>] [loop [<from> <to>]]
+            const auto real = [&](std::size_t i, float &out) {
+                char *end = nullptr;
+                out = i < word.size() ? std::strtof(word[i].c_str(), &end) : 0.0F;
+                return end != nullptr && end != word[i].c_str() && *end == '\0' && std::isfinite(out);
+            };
+            bool ok = whole_number(b) >= 0;
+            float opacity = 1.0F, from = -1.0F, to = -1.0F;
+            bool loop = false;
+            for (std::size_t i = 2; ok && i < word.size();) {
+                float k = 0.0F;
+                if (word[i] == "opacity" && real(i + 1, k) && k >= 0.0F && k <= 1.0F) {
+                    opacity = k;
+                    i += 2;
+                } else if (word[i] == "loop" && !loop) {
+                    loop = true;
+                    ++i;
+                    if (real(i, k)) { // its range: two numbers, KH2's steps
+                        from = k;
+                        ok = real(i + 1, to) && from >= 0.0F && to > from;
+                        i += 2;
+                    }
+                } else {
+                    ok = false;
+                }
+            }
+            if (ok) {
                 s.trail = static_cast<int>(whole_number(b));
-                s.trail_opacity = k;
+                s.trail_opacity = opacity;
+                s.trail_loop = loop;
+                s.trail_loop_from = from;
+                s.trail_loop_to = to;
             } else
-                problems.push_back(at + "write `trail <element> opacity <k>`, the element a number from 0 and k from 0 "
-                                        "to 1 (times its alpha)");
+                problems.push_back(at + "write `trail <element> [opacity <k>] [loop [<from> <to>]]`, the element a "
+                                        "number from 0, k from 0 to 1 (times its alpha), the loop's range KH2's steps");
         } else if (a == "with") {
             // with <element> [<pax>] [colour <rrggbb>]
             Settings::With w;
@@ -329,6 +407,20 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
             } else
                 problems.push_back(at + "write `with <element> [<pax>] [colour <rrggbb>]`, the element a number from 0 "
                                         "(the PAX's), the colour six hexadecimal digits");
+        } else if (a == "hands") {
+            // hands <bone> <bone> ...
+            bool ok = word.size() >= 3;
+            std::vector<std::uint16_t> bones;
+            for (std::size_t i = 1; ok && i < word.size(); ++i) {
+                const long bone = whole_number(word[i]);
+                ok = bone >= 0 && bone < 65536;
+                bones.push_back(static_cast<std::uint16_t>(bone));
+            }
+            if (ok)
+                s.hands = bones;
+            else
+                problems.push_back(at + "write `hands <bone> <bone>`, two or more KH2 bones of the `weapon` model "
+                                        "(numbers from 0), one each copy of the model is drawn at");
         } else if (a == "top") {
             char *end = nullptr;
             const float cm = word.size() == 3 ? std::strtof(word[2].c_str(), &end) : 0.0F;
@@ -372,8 +464,8 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                                         "game's node (Bip01_Pelvis)");
         } else if (word.size() == 2 && a == "unscaled") {
             s.unscaled.insert(b);
-        } else if (word.size() == 3 && b == "continues" && !keyword(a)) {
-            s.continues[a] = word[2];
+        } else if (word.size() >= 3 && b == "continues" && !keyword(a)) {
+            s.continues[a].assign(word.begin() + 2, word.end());
         } else if (word.size() == 3 && b == "ends" && !keyword(a)) {
             s.ends[a] = word[2];
         } else if (word.size() == 2 && b == "none" && !keyword(a)) {
@@ -401,7 +493,7 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
             Weapon w;
             w.model = b;
             std::size_t n = 2; // its own words, up to its shape; then its trail's options
-            while (n < word.size() && n < 5 && word[n] != "colour" && word[n] != "points")
+            while (n < word.size() && n < 5 && word[n] != "colour" && word[n] != "points" && word[n] != "bones")
                 ++n;
             w.pax = n > 2 ? word[2] : std::string();
             if (n > 3) {
@@ -420,6 +512,12 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                 out = std::strtof(v.c_str(), &end);
                 return end != v.c_str() && *end == '\0' && std::isfinite(out);
             };
+            const auto bone = [](const std::string &v, std::uint16_t &out) {
+                char *end = nullptr;
+                const long number = std::strtol(v.c_str(), &end, 10);
+                out = static_cast<std::uint16_t>(number);
+                return end != v.c_str() && *end == '\0' && number >= 0 && number < 65536;
+            };
             for (std::size_t i = n; i < word.size();) {
                 if (word[i] == "colour" && i + 1 < word.size() && effect_colour(word[i + 1], w.colour)) {
                     w.coloured = true;
@@ -428,10 +526,14 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                            ratio(word[i + 2], w.points[1])) {
                     w.pointed = true;
                     i += 3;
+                } else if (word[i] == "bones" && i + 2 < word.size() && bone(word[i + 1], w.bones[0]) &&
+                           bone(word[i + 2], w.bones[1])) {
+                    w.boned = true;
+                    i += 3;
                 } else {
                     problems.push_back(at + "after a `weapon` line's shape write `colour <rrggbb>` (six hexadecimal "
-                                            "digits) or `points <a> <b>` (its trail's two points along their bones, "
-                                            "as its record's ratios)");
+                                            "digits), `points <a> <b>` (its trail's two points along their bones, "
+                                            "as its record's ratios) or `bones <a> <b>` (the KH2 bones they lie on)");
                     break;
                 }
             }
@@ -482,6 +584,21 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
     if (s.trail >= 0 && s.weapons.empty())
         problems.push_back("a `trail` with no `weapon <model>` line: name the game's weapon model whose mod model "
                            "the trail follows (<file>/mdl/<model>)");
+    if (s.hands.empty()) {
+        bool hand = false;
+        for (const auto &[animation, o] : s.options)
+            hand = hand || o.hand;
+        for (const auto &[animation, more] : s.later)
+            for (const auto &l : more)
+                hand = hand || l.options.hand;
+        if (hand)
+            problems.push_back(
+                "a line's `hand` with no `hands <bone> <bone>` line: name the `weapon` model's KH2 bones "
+                "the model's copies are drawn at");
+    }
+    if (!s.hands.empty() && s.weapons.empty())
+        problems.push_back("a `hands` line with no `weapon <model>` line: name the game's weapon model whose mod model "
+                           "has those bones (<file>/mdl/<model>)");
     // an animation of `at` lines alone: its earliest is its first element, nothing drawn before that frame (begin)
     for (auto &[animation, more] : s.later) {
         if (s.elements.count(animation) != 0 || s.hidden.count(animation) != 0)
@@ -500,8 +617,9 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
         s.options[animation] = o;
         more.erase(first);
     }
-    // `<animation> continues <first>`: played as the first's line says, its effect not started again
-    for (const auto &[animation, first] : s.continues) {
+    // `<animation> continues <first>...`: played as the first's line says, its effect not started again
+    for (const auto &[animation, firsts] : s.continues) {
+        const std::string &first = firsts.front();
         const auto element = s.elements.find(first);
         if (element == s.elements.end() || s.elements.count(animation) != 0) {
             problems.push_back("`" + animation + " continues " + first + "`: give " + first +
@@ -535,8 +653,9 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
     const std::string &animation = word[0];
     const long element = whole_number(word[1]);
     static const std::set<std::string> option_words{
-        "after",   "at",   "size",    "turn",     "place",  "times", "along", "kill",  "once", "loop", "colour",
-        "opacity", "root", "upright", "unscaled", "facing", "skip",  "own",   "frame", "keep", "node", "until"};
+        "after", "at",     "size",    "turn",  "place",   "times",       "along",  "kill", "once",
+        "loop",  "colour", "opacity", "root",  "upright", "unscaled",    "facing", "skip", "own",
+        "frame", "keep",   "node",    "until", "hand",    "spawn_until", "hide",   "bone", "fade"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -627,9 +746,32 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
             o.frame = true;
         } else if (k == "keep") {
             o.keep = true;
+        } else if (k == "hand") {
+            o.hand = true;
+        } else if (k == "bone") {
+            float b = -1.0F;
+            if (!number(b) || b < 0.0F || b > 65535.0F || b != std::floor(b))
+                bad = "`<animation> <element> [<pax>] bone <n>`, n KH2's bone (a whole number from 0)";
+            else
+                o.bone = static_cast<int>(b);
+        } else if (k == "fade") {
+            const long frames = i < word.size() ? whole_number(word[i++]) : -1;
+            if (frames < 1)
+                bad = "`fade <frames>`, from 1 (the game's frames its alpha is taken to 0 over at its end)";
+            else
+                o.fade = static_cast<int>(frames);
         } else if (k == "until") {
             if (!number(o.until) || o.until < 0.0F)
                 bad = "`until <frame>`, the game's animation's frame from 0 its loop closes at";
+        } else if (k == "spawn_until") {
+            if (!number(o.spawn_until) || o.spawn_until < 0.0F)
+                bad = "`spawn_until <frame>`, the game's animation's frame from 0 nothing more is born from";
+        } else if (k == "hide") {
+            const long layer = i < word.size() ? whole_number(word[i++]) : -1;
+            if (layer < 0)
+                bad = "`hide <layer>`, a layer of its emitter from 0 (in its order) never drawn";
+            else
+                o.hidden.push_back(static_cast<int>(layer));
         } else if (k == "node") {
             o.node = i < word.size() ? word[i++] : std::string();
             if (o.node.empty())
@@ -656,7 +798,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
                 "`<animation> <element> [<pax>]` with any of `after <steps>`, `at <frame>`, `size <k>`, "
                 "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
                 "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`, "
-                "`skip <steps>`, `own`, `frame`, `keep`, `node <name>`, `until <frame>`";
+                "`skip <steps>`, `own`, `frame`, `keep`, `node <name>`, `until <frame>`, `hand`, "
+                "`spawn_until <frame>`, `hide <layer>`, `bone <n>`, `fade <frames>`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)
@@ -942,6 +1085,20 @@ inline bool loop_emitter(kh2::EffectEmitter &e, float from, float to)
                     c.keys.erase(first_late, c.keys.end());
             }
     return true;
+}
+
+// `hide <layer>`: those layers of the emitter never born, by the player's start nor as a child (a life of 0: gone
+// the tick it is born, before it is drawn). False: none of them is the emitter's.
+inline bool hide_layers(kh2::EffectEmitter &e, const std::vector<int> &layers)
+{
+    bool any = false;
+    for (const int n : layers)
+        if (n >= 0 && static_cast<std::size_t>(n) < e.layers.size()) {
+            e.layers[static_cast<std::size_t>(n)].start = 0x7fffffff;
+            e.layers[static_cast<std::size_t>(n)].life = 0;
+            any = true;
+        }
+    return any;
 }
 
 inline std::uint64_t recom_resident_view(std::uint64_t tex0,

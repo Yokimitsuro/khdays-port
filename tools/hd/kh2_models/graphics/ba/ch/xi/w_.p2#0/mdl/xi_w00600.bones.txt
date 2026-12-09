@@ -1,0 +1,13 @@
+# Xigbar's arrowgun (ba/ch/xi/w_.p2 entry 0's xi_w00600, in either hand) drawn as his KH2 model's own: B_EX140's two
+# guns (left: 236-240, meshes 17-24; right: 231-235, meshes 9-16), the rest of him hidden. KH2's size. Each gun's rod
+# (235, 240) rides on it as at rest, out in front, as Days's own barrel (node xi_w00600b) rests.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# Each hand draws its own gun, held as B_EX140 holds it (its idle and walk: the gun bone at 10.6 0 2.0 cm in the hand's
+# frame, turned -80 degrees about z) in Days's animations, where his KH2 motions put it in his (`follow`:
+# the left gun moves 9-18 cm in the hand in 00A, 20A and 22A). The body carries xig_h_L and xig_h_R by 118 and 191.
+held_by 118 kh2_237 rotate 0 0 -80 offset 10.6 0 2.0 follow 237
+held_by 191 kh2_232 rotate 0 0 -80 offset 10.6 0 2.0 follow 232
+
+hide_mesh 0 1 2 3 4 5 6 7 8 25 26

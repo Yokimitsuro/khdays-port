@@ -110,6 +110,38 @@ void settings()
     read_settings("pax p\ntrail 4\nweapon x p 4 s points 1\nweapon x p 4 s colour red\n", problems);
     expect(problems.size() == 2, "a trail's bad points and colour said");
     problems.clear();
+    // a trail's own bones (Axel's right chakram: the record's trail on bone 235 in place of its 148)
+    const Settings axel =
+        read_settings("pax p\ntrail 2\nweapon x p 2 tra_b\nweapon x p 2 tra_a bones 235 235\n", problems);
+    expect(problems.empty() && axel.weapons.size() == 2 && !axel.weapons[0].boned && axel.weapons[1].boned &&
+               axel.weapons[1].shape == "tra_a" && axel.weapons[1].bones[0] == 235 && axel.weapons[1].bones[1] == 235,
+           "a trail's own bones");
+    read_settings("pax p\ntrail 2\nweapon x p 2 s bones 235\nweapon x p 2 s bones -1 2\n", problems);
+    expect(problems.size() == 2, "a trail's bad bones said");
+    problems.clear();
+    // a trail looped while its shape shows, with and without a range and opacity
+    const Settings looped = read_settings("pax p\ntrail 2 loop\nweapon x\n", problems);
+    const Settings ranged = read_settings("pax p\ntrail 2 opacity 0.5 loop 0 8\nweapon x\n", problems);
+    expect(problems.empty() && looped.trail == 2 && looped.trail_loop && looped.trail_loop_to < 0.0F &&
+               ranged.trail_loop && ranged.trail_loop_from == 0.0F && ranged.trail_loop_to == 8.0F &&
+               ranged.trail_opacity == 0.5F && !axel.trail_loop,
+           "a trail's loop");
+    read_settings("pax p\ntrail 2 loop 8 0\ntrail 2 loop loop\ntrail 2 spin\nweapon x\n", problems);
+    expect(problems.size() == 3, "a trail's bad loop said");
+    problems.clear();
+    // a model drawn once a weapon (Axel's Limit1): each copy its bone's elements, `hand` on the copy's own
+    const Settings hands = read_settings("pax x\nweapon w\nhands 148 235\nL_01 49\nL_01 50 after 0\nL_03 53 hand\n"
+                                         "L_04 53 after 0 hand\n",
+                                         problems);
+    expect(problems.empty() && hands.hands.size() == 2 && hands.hands[0] == 148 && hands.hands[1] == 235 &&
+               hands.options.at("L_03").hand && hands.options.count("L_01") == 0 &&
+               hands.later.at("L_04")[0].options.hand,
+           "a model's hands");
+    static_cast<void>(read_settings("pax x\nweapon w\nhands 148\n", problems));
+    static_cast<void>(read_settings("pax x\nL_03 53 hand\n", problems));
+    static_cast<void>(read_settings("pax x\nhands 148 235\n", problems));
+    expect(problems.size() == 3, "bad hands said");
+    problems.clear();
     expect(dual.elements.at("ro_w14600_hit00") == 1 && dual.paxes.at("ro_w14600_hit00") == "kh2fx/W_EX010_20.a.us" &&
                dual.paxes.count("ro_w13600_hit00") == 0,
            "an animation's own PAX");
@@ -236,7 +268,7 @@ void settings()
                near(ice.later.at("ef_brzr_3")[0].options.size, 5.0F),
            "`times 2`: the element once more at the same place, with the line's options");
     expect(ice.elements.at("ef_brzg_1") == 0 && ice.paxes.at("ef_brzg_1") == "kh2fx/BLIZZARD_2.mag" &&
-               ice.continues.at("ef_brzg_1") == "ef_brzg_0",
+               ice.continues.at("ef_brzg_1") == std::vector<std::string>{"ef_brzg_0"},
            "an animation continuing another's effect takes its line");
     const auto &turned = ice.options.at("ef_brzg_2");
     expect(turned.turned && near(turned.turn[0], 1.57F) && turned.placed && near(turned.place[1], -50.0F) &&
@@ -255,6 +287,32 @@ void settings()
            "the options put in place of the record's");
     apply_options(e, ice.options.at("ef_brzr_3"));
     expect(near(e.scale[0], 5.0F) && near(e.scale[2], 5.0F), "`size` the scale itself");
+    problems.clear();
+    const Settings lances = read_settings("pax kh2fx/B_EX130.a.us\nweapon ba/ch/xa/w_.p2#80/mdl/xa_w00600b\n"
+                                          "b_xa_L000 7 keep\nb_xa_L001 continues b_xa_L000 b_xa_L002\n"
+                                          "b_xa_L002we_b 23 bone 311 loop 10 11 keep\n"
+                                          "b_xa_L002we_b 23 after 0 bone 309 loop 10 11\nb_x 1 bone -2\n",
+                                          problems);
+    expect(problems.size() == 1 && lances.continues.at("b_xa_L001").size() == 2 &&
+               lances.elements.at("b_xa_L001") == 7 && lances.options.at("b_xa_L001").keep &&
+               lances.options.at("b_xa_L002we_b").bone == 311 &&
+               lances.later.at("b_xa_L002we_b")[0].options.bone == 309,
+           "several animations continued, and `bone` read (a bad one said)");
+    khdays::assets::kh2::EffectElement lance;
+    lance.bone = 317;
+    lance.point_bone = {317, 316};
+    apply_options(lance, lances.options.at("b_xa_L002we_b"));
+    expect(lance.bone == 311 && lance.point_bone[0] == 311 && lance.point_bone[1] == 316,
+           "`bone` in place of the record's, and of a trail's points on it");
+    problems.clear();
+    const Settings blades = read_settings("pax kh2fx/B_EX170_LAST.a.us\nweapon ba/ch/xe/def.p.z/mdl/xemnas\n"
+                                          "hands 311 173\nhidden_below 0.03\n* 3\n* 4 after 0\n"
+                                          "xe_rifrect_00 11 fade 4\nxe_x 1 fade 0\nhidden_below 0\n",
+                                          problems);
+    expect(problems.size() == 2 && blades.elements.at("*") == 3 && blades.later.at("*")[0].element == 4 &&
+               blades.options.at("xe_rifrect_00").fade == 4 && blades.hidden_below > 0.029F &&
+               blades.hidden_below < 0.031F,
+           "`*` read as any animation's line, `fade` and `hidden_below` (bad ones said)");
     problems.clear();
     read_settings("pax kh2fx/BLIZZARD_1.mag\nef_brzd_0 1 after 2 at 3\nef_brzd_1 2 turn 1 2\n"
                   "ef_brzd_2 3 times 0\nef_x continues ef_y\n",
@@ -439,6 +497,25 @@ void settings()
         read_settings("pax recomfx/EF1500_transform.dpx\nB13E0010_01 0 until -1\n", problems);
         expect(!problems.empty(), "`until` below 0: said");
         problems.clear();
+        const Settings sealing = read_settings("pax kh2fx/N_HB040_BTL.a.us\nde_wa 4 spawn_until 15\n", problems);
+        expect(problems.empty() && sealing.options.at("de_wa").spawn_until == 15.0F,
+               "`spawn_until <frame>`: nothing more born from that frame");
+        read_settings("pax kh2fx/N_HB040_BTL.a.us\nde_wa 4 spawn_until\n", problems);
+        expect(!problems.empty(), "`spawn_until` without its frame: said");
+        problems.clear();
+        const Settings hiding =
+            read_settings("pax kh2fx/N_HB040_BTL.a.us\nde_wa 4 hide 10 hide 3 spawn_until 15\n", problems);
+        expect(problems.empty() && hiding.options.at("de_wa").hidden == std::vector<int>{10, 3},
+               "`hide <layer>`: those layers never drawn");
+        read_settings("pax kh2fx/N_HB040_BTL.a.us\nde_wa 4 hide\n", problems);
+        expect(!problems.empty(), "`hide` without its layer: said");
+        problems.clear();
+        kh2::EffectEmitter two;
+        two.layers.resize(2);
+        two.layers[1].life = 67 * 0x1000;
+        expect(hide_layers(two, {1, 5}) && two.layers[1].life == 0 && two.layers[1].start == 0x7fffffff &&
+                   two.layers[0].start == 0 && !hide_layers(two, {2}),
+               "hide_layers: the emitter's layers named never born");
     }
     {
         const Settings skipped = read_settings(

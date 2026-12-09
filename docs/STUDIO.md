@@ -56,7 +56,10 @@ for a model of `mi/ch` the motions of `mi/mo`, and for a character's of
 `ba/ch/<code>` its own in the files a room's mission review and game over share:
 `mrslt/data`'s `<code>_result00`-`06` (the thrones) and `gameover/data`'s
 `<code>_mission00` (these may move a node more than the model has, left out as
-the game leaves it: Sora's thrones' 25 for his 24).
+the game leaves it: Sora's thrones' 25 for his 24). Those of its own data are made
+for it however far they move it (Xigbar's bullet, `xi_w00600_bu`, plays its entry's
+`xi_w99990_bu00`/`01`, named for no weapon); another file's are when they keep
+its rest (`fits_skeleton`), else listed apart as another model's.
 
 `--export-model <model> <out.gltf> [animations]` writes a model as "Export this
 model..." does, its textures beside it (the dump's own glTF's pictures, else its

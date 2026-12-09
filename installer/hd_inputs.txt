@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools c9bcb98982b60f969daf444af9d2737421154f1881e73b7e77a1c4935f5b0b56
+# tools 2d80d8b91dbd99598664faffc1b381a563203b8d8e4709445706a13cebb16bb5
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -177,17 +177,21 @@ kh2_fifth magic/THUNDER_2.mag
 kh2_fifth magic/THUNDER_3.mag
 kh2_fifth map/al00.map
 kh2_fifth obj/B_EX100.a.us
+kh2_fifth obj/B_EX110_LV99.a.us
 kh2_fifth obj/B_EX110.mdlx
 kh2_fifth obj/B_EX110.mset
+kh2_fifth obj/B_EX120_HB.a.us
 kh2_fifth obj/B_EX120_HB.mdlx
 kh2_fifth obj/B_EX120_HB.mset
 kh2_fifth obj/B_EX130.a.us
 kh2_fifth obj/B_EX130.mdlx
 kh2_fifth obj/B_EX130.mset
+kh2_fifth obj/B_EX140.a.us
 kh2_fifth obj/B_EX140.mdlx
 kh2_fifth obj/B_EX140.mset
 kh2_fifth obj/B_EX150.mdlx
 kh2_fifth obj/B_EX150.mset
+kh2_fifth obj/B_EX150.a.us
 kh2_fifth obj/B_EX160.a.us
 kh2_fifth obj/F_HE010.a.us
 kh2_fifth obj/B_EX160.mdlx
@@ -196,9 +200,12 @@ kh2_fifth obj/B_EX160_2.mset
 kh2_fifth obj/B_EX170.mdlx
 kh2_fifth obj/B_EX170.mset
 kh2_fifth obj/B_EX170_LAST.mset
+kh2_fifth obj/B_EX170.a.us
+kh2_fifth obj/B_EX170_LAST.a.us
 kh2_fifth obj/B_EX170_LAST_LV99.a.us
 kh2_fifth obj/B_EX370.mdlx
 kh2_fifth obj/B_EX370.mset
+kh2_fifth obj/B_EX380.a.us
 kh2_fifth map/bb00.map
 kh2_fifth map/bb02.map
 kh2_fifth map/bb03.map
@@ -239,6 +246,7 @@ kh2_fifth map/tt18.map
 kh2_fifth obj/B_EX390.a.us
 kh2_fifth obj/B_EX390.mdlx
 kh2_fifth obj/B_EX390.mset
+kh2_fifth obj/B_EX400.a.us
 kh2_fifth obj/B_EX400.mdlx
 kh2_fifth obj/B_EX400.mset
 kh2_fifth obj/F_TT150.mdlx
@@ -249,8 +257,10 @@ kh2_fifth obj/M_EX020.a.us
 kh2_fifth obj/M_EX420.a.us
 kh2_fifth obj/M_EX910.a.us
 kh2_fifth obj/M_EX920.a.us
+kh2_fifth obj/N_CM000_BTL.a.us
 kh2_fifth obj/N_CM000_BTL.mdlx
 kh2_fifth obj/N_CM000_BTL.mset
+kh2_fifth obj/N_CM020_BTL.a.us
 kh2_fifth obj/N_CM020_BTL.mdlx
 kh2_fifth obj/N_CM020_BTL.mset
 kh2_fifth obj/N_CM040.mdlx
@@ -259,6 +269,7 @@ kh2_fifth obj/N_CM040_BTL.mset
 kh2_fifth obj/N_EX610_BTL2.a.us
 kh2_fifth obj/N_EX830.mdlx
 kh2_fifth obj/N_EX950.mdlx
+kh2_fifth obj/N_HB040_BTL.a.us
 kh2_first 00effect.bar
 kh2_first menu/fm/title.2ld
 kh2_first msg/us/fontimage.bar
@@ -318,6 +329,7 @@ kh2_sixth obj/W_EX020.mset
 kh2_sixth obj/W_EX020_B0.mdlx
 kh2_sixth obj/W_EX030.mdlx
 kh2_sixth obj/W_EX030.mset
+kh2_sixth obj/W_EX030_B0.a.us
 kh2_sixth obj/W_EX030_B0.mdlx
 kh2_sixth obj/W_EX200.a.us
 kh2_sixth obj/W_EX200.mdlx

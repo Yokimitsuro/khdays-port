@@ -337,13 +337,17 @@ void pose_given(Model &m, const Mat &base)
 
 // The models whose joints something follows (khdays_models_joint_point: KH2's effects on a weapon's bones): each
 // one's last draw's skin, its space to the world, the camera (world to view) and the view's projection then, and
-// the game's frame it was drawn in.
-struct WatchedJoints {
-    const Model *model = nullptr;
+// the game's frame it was drawn in. A `held_by` model keeps a draw per joints placed (Axel's chakram drawn once per
+// hand, each draw placing one chakram's joints), so a joint is answered from the last draw that placed it.
+struct WatchedDraw {
     std::vector<Mat> skin;
+    std::vector<char> placed; // the joints it placed (empty: all of them)
     Mat to_world = kIdentity, camera = kIdentity, projection = kIdentity;
     unsigned frame = 0;
-    bool drawn = false;
+};
+struct WatchedJoints {
+    const Model *model = nullptr;
+    std::vector<WatchedDraw> draws;
 };
 std::unordered_map<std::string, WatchedJoints> watched_joints;
 
@@ -684,18 +688,88 @@ void play_face(Model &m)
         block->shown = block->player->sprite();
 }
 
+// Whether joint `j` is `from` or under it
+bool joint_under(const Model &m, int j, int from)
+{
+    for (int up = j; up >= 0; up = m.joints[static_cast<std::size_t>(up)].parent)
+        if (up == from)
+            return true;
+    return false;
+}
+
+// Joint c's skin where joint `held` is drawn at `frame` (the model's scale on it): rigid with it at rest, or as
+// bones.txt's `pose` lays them out
+Mat carried_skin(const Model &m, const Mat &frame, int held, std::size_t c)
+{
+    const auto h = static_cast<std::size_t>(held);
+    if (m.posed.size() != m.joints.size())
+        return mul(frame, m.joints[h].inverse_bind);
+    return mul(frame, mul(inverse(m.posed[h]), mul(m.posed[c], m.joints[c].inverse_bind)));
+}
+
+// `held_by <bone> <joint> ... follow <b>`: KH2 bone b on the bone as each KH2 motion playing holds it (Xigbar's left gun
+// moves in his hand in his idle), mixed by their shares with the line's own turn at the game's animations' share
+Mat followed_turn(const Holder &holder, const Model::HeldBy &h, const Mat &turn)
+{
+    std::vector<Mat> frames{turn};
+    std::vector<float> shares{1.0F};
+    const auto on = static_cast<std::size_t>(h.bone), b = static_cast<std::size_t>(h.follow);
+    for (std::size_t p = 0; p < holder.kh2_poses.size() && p < holder.kh2_shares.size(); ++p) {
+        const std::vector<Mat> &bones = holder.kh2_poses[p];
+        if (std::max(on, b) >= bones.size())
+            continue;
+        frames.push_back(mul(inverse(bones[on]), bones[b]));
+        shares.push_back(holder.kh2_shares[p]);
+        shares[0] -= holder.kh2_shares[p];
+    }
+    shares[0] = std::max(shares[0], 0.0F);
+    return khdays::models::blend_frames(frames.data(), shares.data(), frames.size());
+}
+
 // `held <joint> rest`: a weapon made at rest where the bone holding it is at rest (B_EX390's baked keyblade bones and
 // W_EX010's bone 2), so it moves as that bone has moved from rest. `root` is the game's weapon frame, the `weapon`
 // line's turn on the bone; the joint, those above it and those under it not on a node of the game's are carried.
-void hold_on_bone(Model &m, const Mat &root, const HoldingBone &holding_bone)
+// The body's hold drawing it is the one whose frame is nearest `root` (one a hand); a `held_by` line of its bone
+// names the joint and its turn on the bone, the meshes of the other lines' joints not drawn.
+void hold_on_bone(Model &m, const Mat &root, const Holder *holder, const void *object)
 {
-    const auto held =
-        std::find_if(m.joints.begin(), m.joints.end(), [&](const Joint &j) { return j.name == m.held_name; });
-    if (held == m.joints.end())
+    static const HoldingBone none;
+    const HoldingBone *holding_bone = &none;
+    const auto fresh = [](const HoldingBone &b) { return khdays_events_vblank_count() - b.vblank < 60U; };
+    if (holder != nullptr)
+        for (const HoldingBone &b : holder->bones)
+            if (fresh(b) && (holding_bone == &none || distance(b.frame, root) < distance(holding_bone->frame, root)))
+                holding_bone = &b;
+    // `held_by`: on a node (the game draws it at the frame the body saved) that hand is this draw's; drawn off it,
+    // the hand it was last on, not the nearer one
+    if (!m.held_by.empty() && object != nullptr && holding_bone != &none) {
+        if (distance(holding_bone->frame, root) < 0.02F) {
+            m.held_node[object] = holding_bone->node;
+        } else if (const auto was = m.held_node.find(object); was != m.held_node.end()) {
+            for (const HoldingBone &b : holder->bones)
+                if (fresh(b) && b.node == was->second)
+                    holding_bone = &b;
+        }
+    }
+    int held = -1;
+    Mat turn = kIdentity;
+    for (const Model::HeldBy &h : m.held_by)
+        if (h.bone == holding_bone->bone) {
+            held = h.joint;
+            turn = h.turn;
+            if (h.follow >= 0 && holder != nullptr)
+                turn = followed_turn(*holder, h, turn);
+        }
+    const bool by_line = held >= 0;
+    for (std::size_t j = 0; held < 0 && j < m.joints.size(); ++j)
+        if (m.joints[j].name == m.held_name)
+            held = static_cast<int>(j);
+    if (held < 0)
         return;
-    if (!m.held_own_turn && !m.held_rest_checked) {
+    const Joint &joint = m.joints[static_cast<std::size_t>(held)];
+    if (!by_line && !m.held_own_turn && !m.held_rest_checked) {
         m.held_rest_checked = true;
-        const auto own = translation(inverse(held->inverse_bind)), bone = translation(holding_bone.rest);
+        const auto own = translation(inverse(joint.inverse_bind)), bone = translation(holding_bone->rest);
         const float off = length({own[0] - bone[0], own[1] - bone[1], own[2] - bone[2]});
         if (off > 0.01F)
             khdays_log(
@@ -703,20 +777,106 @@ void hold_on_bone(Model &m, const Mat &root, const HoldingBone &holding_bone)
                 "the hand; give it `held %s` with the body's `weapon_motions`, or a model made at that bone's rest",
                 m.name.c_str(), m.held_name.c_str(), static_cast<double>(off * 100.0F), m.held_name.c_str());
     }
+    if (!m.held_by.empty()) {
+        m.mesh_off.assign(m.meshes.size(), 0);
+        for (const Model::HeldBy &h : m.held_by)
+            for (std::size_t i = 0; h.joint != held && i < m.meshes.size() && i < m.mesh_joint.size(); ++i)
+                if (m.mesh_joint[i] >= 0 && joint_under(m, m.mesh_joint[i], h.joint))
+                    m.mesh_off[i] = 1;
+    }
     Mat by = kIdentity;
     by[0] = by[5] = by[10] = m.scale;
-    const Mat &from_game = m.held_own_turn ? m.held_from_game : holding_bone.from_game;
-    const Mat on_bone = mul(root, mul(from_game, mul(by, held->inverse_bind)));
+    const Mat &from_game = m.held_own_turn ? m.held_from_game : holding_bone->from_game;
+    const Mat frame = mul(root, mul(from_game, mul(turn, by)));
     std::vector<char> carried(m.joints.size(), 0);
-    for (int up = static_cast<int>(held - m.joints.begin()); up >= 0;
-         up = m.joints[static_cast<std::size_t>(up)].parent)
+    for (int up = held; up >= 0; up = m.joints[static_cast<std::size_t>(up)].parent)
         carried[static_cast<std::size_t>(up)] = 1;
     for (std::size_t j = 0; j < m.joints.size(); ++j) {
         const int parent = m.joints[j].parent;
         if (carried[j] || (m.joints[j].node < 0 && parent >= 0 && carried[static_cast<std::size_t>(parent)])) {
             carried[j] = 1;
-            skin[j] = on_bone;
+            skin[j] = carried_skin(m, frame, held, j);
         }
+    }
+    // what this draw places as the hand holds it: the held joint and those under it (every joint is carried, the rest
+    // at their rest from it: the other hand's chakram a body's width off)
+    if (by_line) {
+        m.held_carried.assign(m.joints.size(), 0);
+        for (std::size_t j = 0; j < m.joints.size(); ++j)
+            m.held_carried[j] = joint_under(m, static_cast<int>(j), held) ? 1 : 0;
+    }
+}
+
+// bones.txt's `lay`: each line's joint, and what hangs from it, on its game node as the game places the node now (a
+// later line's joint under an earlier's on its own)
+void lay_on_nodes(Model &m, const Holder *holder)
+{
+    Mat by = kIdentity;
+    by[0] = by[5] = by[10] = m.scale;
+    const auto frame_of = [&](const Model::Lay &l, Mat &frame) {
+        const auto g = static_cast<std::size_t>(l.node);
+        if (g >= node_move.size() || g >= m.node_rest_inverse.size())
+            return false;
+        frame = mul(node_move[g], mul(inverse(m.node_rest_inverse[g]), mul(l.turn, by)));
+        return true;
+    };
+    Mat frame;
+    for (const Model::Lay &l : m.lays)
+        if (frame_of(l, frame))
+            for (std::size_t j = 0; j < m.joints.size(); ++j)
+                if (joint_under(m, static_cast<int>(j), l.joint))
+                    skin[j] = carried_skin(m, frame, l.joint, j);
+    // `game_visibility nodes`: a mesh whose lay (the last line its joint hangs under) is on a node the game hid
+    if (!m.lay_lists.empty()) {
+        if (m.mesh_off.empty())
+            m.mesh_off.assign(m.meshes.size(), 0);
+        for (std::size_t i = 0; i < m.mesh_off.size() && i < m.mesh_joint.size(); ++i) {
+            const std::vector<std::uint32_t> *lists = nullptr;
+            for (std::size_t l = 0; l < m.lays.size() && l < m.lay_lists.size(); ++l)
+                if (m.mesh_joint[i] >= 0 && joint_under(m, m.mesh_joint[i], m.lays[l].joint))
+                    lists = &m.lay_lists[l];
+            if (lists != nullptr && !lists->empty() && std::none_of(lists->begin(), lists->end(), [](std::uint32_t at) {
+                    return std::find(drawn_lists.begin(), drawn_lists.end(), at) != drawn_lists.end();
+                }))
+                m.mesh_off[i] = 1;
+        }
+    }
+    // `pose ... body`: the first line's joint and those under it as the body's KH2 motions pose them on it, each
+    // motion's by its share, the game's animations' pose (the lines above) by the rest
+    if (!m.posed_by_body || holder == nullptr || holder->kh2_poses.empty() || m.lays.empty() ||
+        !frame_of(m.lays.front(), frame))
+        return;
+    const auto bone_of = [&](std::size_t j) {
+        const std::string &name = m.joints[j].name;
+        return name.rfind("kh2_", 0) == 0 ? std::atoi(name.c_str() + 4) : -1;
+    };
+    const int laid = m.lays.front().joint, top = bone_of(static_cast<std::size_t>(laid));
+    float kh2 = 0.0F;
+    for (std::size_t p = 0; p < holder->kh2_poses.size() && p < holder->kh2_shares.size(); ++p)
+        kh2 += holder->kh2_shares[p];
+    if (top < 0 || !(kh2 > 0.0F))
+        return;
+    std::vector<Mat> rels;
+    std::vector<float> shares;
+    for (std::size_t j = 0; j < m.joints.size(); ++j) {
+        const int b = bone_of(j);
+        if (b < 0 || !joint_under(m, static_cast<int>(j), laid))
+            continue;
+        rels.clear();
+        shares.clear();
+        for (std::size_t p = 0; p < holder->kh2_poses.size() && p < holder->kh2_shares.size(); ++p) {
+            const std::vector<Mat> &bones = holder->kh2_poses[p];
+            if (static_cast<std::size_t>(std::max(top, b)) >= bones.size())
+                continue;
+            rels.push_back(mul(inverse(bones[static_cast<std::size_t>(top)]), bones[static_cast<std::size_t>(b)]));
+            shares.push_back(holder->kh2_shares[p]);
+        }
+        if (rels.empty())
+            continue;
+        const Mat both[2] = {mul(skin[j], inverse(m.joints[j].inverse_bind)),
+                             mul(frame, khdays::models::blend_frames(rels.data(), shares.data(), rels.size()))};
+        const float weights[2] = {std::max(1.0F - kh2, 0.0F), kh2};
+        skin[j] = mul(khdays::models::blend_frames(both, weights, 2), m.joints[j].inverse_bind);
     }
 }
 
@@ -976,11 +1136,13 @@ void draw(Model &m)
     // bones.txt's `held`: a weapon's bones from its root to the weapon itself where the body holding it puts them
     // (its `weapon_motions` pose, from the frame the game draws the weapon at), the bones under them carried
     // (a chain, for the cloth); a body unseen for a second leaves the model as the game's nodes place it
-    const Holder *held_by = m.held_name.empty() ? nullptr : holder_for(m); // its body's hold
-    const bool on_bone = !m.held_name.empty() && m.held_rest && (m.held_own_turn || held_by != nullptr);
+    const Holder *held_by = m.held_name.empty() && m.held_by.empty() ? nullptr : holder_for(m); // its body's hold
+    const bool on_bone =
+        ((!m.held_name.empty() && m.held_rest) || !m.held_by.empty()) && (m.held_own_turn || held_by != nullptr);
+    m.mesh_off.clear();
+    m.held_carried.clear();
     if (on_bone) {
-        static const HoldingBone none;
-        hold_on_bone(m, root, held_by != nullptr ? held_by->bone : none);
+        hold_on_bone(m, root, held_by, drawn_object);
     } else if (held_by != nullptr && !m.held_rest && !held_by->weapon.pose.empty()) {
         const HeldWeapon &held_weapon = held_by->weapon;
         if (m.held_bone.size() != m.joints.size()) { // the held joint and those above it, by their KH2 bones
@@ -1009,6 +1171,8 @@ void draw(Model &m)
             }
         }
     }
+    if (!m.lays.empty())
+        lay_on_nodes(m, m.posed_by_body ? holder_for(m) : nullptr);
     // KH2 motions on the game's root node (its first: roxas_R, never animated), whatever bone 0 follows
     face_motion = {};
     kh2_game_share = 1.0F;
@@ -1017,6 +1181,8 @@ void draw(Model &m)
     kh2_played.clear();
     kh2_weapon_pose.clear();
     kh2_weapon_share = 1.0F;
+    kh2_placed.clear();
+    kh2_placed_share.clear();
     if (m.kh2_motions && !m.kh2_sections.empty())
         play_kh2(m, scaled_root);
     if (posed_now != nullptr)
@@ -1119,9 +1285,7 @@ void draw(Model &m)
     const float weapon_share = m.weapon_motions && !kh2_weapon_pose.empty() ? kh2_weapon_share : kh2_game_share;
     const auto hold = [&](std::size_t j, std::size_t g) {
         const Mat turn = g < m.kh2_weapon_turn.size() ? m.kh2_weapon_turn[g] : kIdentity;
-        Holder &holder = holder_of(m);
-        HeldWeapon &held_weapon = holder.weapon;
-        holder.bone = {inverse(turn), inverse(m.joints[j].inverse_bind), khdays_events_vblank_count()};
+        HeldWeapon &held_weapon = holder_of(m).weapon;
         if (!m.weapon_motions || static_cast<std::size_t>(m.weapon_blade) >= weapon_pose.size())
             return mul(joint_frame(j), turn);
         const auto b = static_cast<std::size_t>(m.weapon_blade);
@@ -1217,6 +1381,22 @@ void draw(Model &m)
         return khdays::models::let_go(at, game, mul(game_hand, m.kh2_weapon_thrown_grip[g]), apart(hand, game_hand),
                                       distance(hand, forearm));
     };
+    // each weapon node's hold this draw (Holder::bones): the bone, the turn from it to where the game draws the weapon,
+    // and that frame, for the `held ... rest` models drawn there
+    const auto record_hold = [&](std::size_t g, std::size_t j, const Mat &from_game, const Mat &at) {
+        Holder &holder = holder_of(m);
+        auto e = std::find_if(holder.bones.begin(), holder.bones.end(),
+                              [&](const HoldingBone &b) { return b.node == static_cast<int>(g); });
+        if (e == holder.bones.end())
+            e = holder.bones.insert(holder.bones.end(), HoldingBone{});
+        const std::string &bone = m.joints[j].name;
+        *e = {from_game,
+              inverse(m.joints[j].inverse_bind),
+              khdays_events_vblank_count(),
+              bone.rfind("kh2_", 0) == 0 ? std::atoi(bone.c_str() + 4) : -1,
+              at,
+              static_cast<int>(g)};
+    };
     const auto is_carried = [&](std::size_t g) {
         return g < m.kh2_weapon_hand.size() && m.kh2_weapon_hand[g] >= 0 &&
                static_cast<std::size_t>(m.joints[static_cast<std::size_t>(m.kh2_weapon_hand[g])].node) <
@@ -1243,6 +1423,16 @@ void draw(Model &m)
                 at[c] *= m.weapon_scale;
         return at;
     };
+    // what `held_by ... follow` reads of the body holding it: its KH2 motions' own poses (not the limbs reaching the
+    // game's nodes) and their shares
+    const bool holds = std::any_of(m.kh2_weapon.begin(), m.kh2_weapon.end(), [](int b) { return b >= 0; }) ||
+                       std::any_of(m.kh2_weapon_hand.begin(), m.kh2_weapon_hand.end(), [](int b) { return b >= 0; }) ||
+                       !m.weapon_models.empty();
+    if (holds) {
+        Holder &holder = holder_of(m);
+        holder.kh2_poses.swap(kh2_placed);
+        holder.kh2_shares.swap(kh2_placed_share);
+    }
     // what the game attaches to a node (its weapons) on the joint a `weapon` line names, as it is drawn, or (a mod's
     // character's paired skeleton) where the model's joint carries the node: its saved matrix (MtxFx43, the same space
     // as the nodes') written over
@@ -1268,6 +1458,14 @@ void draw(Model &m)
             for (int r = 0; r < 3; ++r)
                 fx[c * 3 + r] = static_cast<s32>(std::lround(at[static_cast<std::size_t>(c * 4 + r)] * 4096.0F));
         std::memcpy(saved, fx, sizeof(fx));
+        if (line) {
+            record_hold(node, j, inverse(node < m.kh2_weapon_turn.size() ? m.kh2_weapon_turn[node] : kIdentity), at);
+        } else if (hand_held) { // the KH2 hand, turned as the game's weapon node sits on the game's hand at rest
+            const auto hand = static_cast<std::size_t>(m.kh2_weapon_hand[node]);
+            const auto hand_node = static_cast<std::size_t>(m.joints[hand].node);
+            const Mat grip = mul(m.node_rest_inverse[hand_node], inverse(m.node_rest_inverse[node]));
+            record_hold(node, hand, inverse(mul(m.joints[hand].to_node, grip)), at);
+        }
     }
     // the session log's diagnosis, whole: each node's matrix sent and each joint's K, to
     // pose the mod's model again offline (columns 0-3 of the 3x4)
@@ -1322,10 +1520,14 @@ void draw(Model &m)
             skin[j] = mul(skin[j], by);
     if (const auto w = watched_joints.find(m.name); w != watched_joints.end()) {
         w->second.model = &m;
-        w->second.skin = skin;
-        draw_world(w->second.to_world, w->second.camera, w->second.projection);
-        w->second.frame = khdays_link_frame();
-        w->second.drawn = true;
+        auto &own = w->second.draws;
+        auto d =
+            std::find_if(own.begin(), own.end(), [&](const WatchedDraw &e) { return e.placed == m.held_carried; });
+        if (d == own.end())
+            d = own.insert(own.end(), WatchedDraw{{}, m.held_carried});
+        d->skin = skin;
+        draw_world(d->to_world, d->camera, d->projection);
+        d->frame = khdays_link_frame();
     }
     for (auto &[name, bodies] : body_nodes) {
         if (drawn_object == nullptr)
@@ -1401,6 +1603,8 @@ void draw(Model &m)
     for (const Mesh &mesh : m.meshes) {
         if (mesh.shadow_sprite && khdays_shadow_has_sprite())
             continue;
+        if (const auto i = static_cast<std::size_t>(&mesh - m.meshes.data()); i < m.mesh_off.size() && m.mesh_off[i])
+            continue; // a `held_by` line's joint the hand drawing it does not hold
         if (posed_now != nullptr && mesh.kh2_part >= 0 && (posed_hidden >> mesh.kh2_part & 1u) != 0)
             continue; // a part its script hides (1:109)
         if ((mesh.limit > 0 && !limit) || (mesh.limit < 0 && limit))
@@ -1880,6 +2084,7 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
     if (active != nullptr) {
         shapes = 0;
         limit_shape_drawn = false;
+        drawn_lists.clear();
         node_matrix.assign(active->node_rest_inverse.size(), kIdentity);
         node_sent.assign(active->node_rest_inverse.size(), 0);
         saved_joints.clear();
@@ -2212,6 +2417,8 @@ extern "C" int khdays_models_shape(const void *list, unsigned int size)
         active->limit_lists.count(static_cast<std::uint32_t>(static_cast<const unsigned char *>(list) - model_start)) !=
             0)
         limit_shape_drawn = true;
+    if (!active->lay_lists.empty() && model_start != nullptr && list != nullptr)
+        drawn_lists.push_back(static_cast<std::uint32_t>(static_cast<const unsigned char *>(list) - model_start));
     // a shape of a node the mod's model keeps: the game's own, sent
     if (!active->kept_lists.empty() && model_start != nullptr && list != nullptr &&
         active->kept_lists.count(static_cast<std::uint32_t>(static_cast<const unsigned char *>(list) - model_start)) !=
@@ -2234,17 +2441,25 @@ extern "C" int khdays_models_joint_point(const char *model, const char *joint, f
 {
     if (model == nullptr || joint == nullptr)
         return 0;
-    WatchedJoints &w = watched_joints[model]; // the first ask starts watching it
-    if (!w.drawn || w.model == nullptr)
+    const WatchedJoints &watched = watched_joints[model]; // the first ask starts watching it
+    if (watched.model == nullptr)
         return 0;
-    for (std::size_t j = 0; j < w.model->joints.size() && j < w.skin.size(); ++j) {
-        const Joint &jt = w.model->joints[j];
+    for (std::size_t j = 0; j < watched.model->joints.size(); ++j) {
+        const Joint &jt = watched.model->joints[j];
         if (jt.name != joint)
             continue;
+        const WatchedDraw *found = nullptr; // the last draw that placed it
+        for (const WatchedDraw &d : watched.draws)
+            if (j < d.skin.size() && (d.placed.empty() || (j < d.placed.size() && d.placed[j])) &&
+                (found == nullptr || d.frame > found->frame))
+                found = &d;
+        if (found == nullptr)
+            return 0;
+        const WatchedDraw &w = *found;
         // the joint's own frame at rest is the inverse of its inverse bind (the file's units, metres); the skin
         // places that rest where the model was drawn, at the model's scale; then into the world
         const Mat place = mul(w.to_world, mul(w.skin[j], inverse(jt.inverse_bind)));
-        const float own = w.model->scale != 0.0F ? jt.length / w.model->scale : jt.length;
+        const float own = watched.model->scale != 0.0F ? jt.length / watched.model->scale : jt.length;
         const auto p = point(place, {along * own + offset[0], offset[1], offset[2]});
         for (std::size_t c = 0; c < 3; ++c)
             at[c] = p[c];
@@ -2440,6 +2655,9 @@ bool khdays_models_offline_pose(const char *file, unsigned offset, const std::ve
         return false;
     active = m;
     shapes = 1;
+    drawn_lists.clear(); // (every node sent: `game_visibility nodes` hides none)
+    for (const auto &lists : m->lay_lists)
+        drawn_lists.insert(drawn_lists.end(), lists.begin(), lists.end());
     node_matrix.assign(nodes.begin(), nodes.end());
     node_sent.assign(nodes.size(), 1);
     saved_joints.clear();

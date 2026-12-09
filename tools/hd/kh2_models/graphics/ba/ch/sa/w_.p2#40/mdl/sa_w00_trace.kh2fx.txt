@@ -1,0 +1,9 @@
+# Saix's claymore swing trail (ba/ch/sa/w_.p2 entry 40, sa_w00_trace: one shape, tra; its animations sa_w00_trace000-
+# 011) as KH2's own, on his KH2 claymore (w_.p2#0 sa_w00600: B_EX160's, bone 379), while Settings, Enhancements, KH2
+# models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: the boss Saix's (Ms/53.p#32 K.kh2fx.txt),
+# B_EX160.a.us's record 19: of its trails (records 16-20 and 23-25, flag 0x10000, bone 379) the one that repeats
+# (steps 3-5) until it is closed.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+trail 19
+weapon ba/ch/sa/w_.p2#0/mdl/sa_w00600

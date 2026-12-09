@@ -1,0 +1,12 @@
+# Demyx's sitar's swing trail (de_w00_trace: one shape, tra, its animations de_w00_trace000-009) as KH2's own:
+# obj/B_EX120_HB.a.us's record 5 (directory number 5, block 3's emitter 1), on the KH2 sitar drawn for de_w00600 (bone
+# 264), shown while the game's trail shows, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md).
+# The file has three trails, all on bone 264, started by B_EX120_HB.mset's attacks (trigger id 1): 50A 5 (one hit),
+# 51A 4 (a five-hit combo), 61A 7 (one hit). None repeats. 4 and 5 share their points (-0.51 and 1.06 of the bone's
+# length; 7's 0 and 1.1) and their colour: full, then a 5-step fade, 4's after 100 steps, 5's after 10. A trail closed
+# while still before its fade plays on to it, so 4 would stay lit up to 3 s after Days's shape is gone; 5 looped over
+# its last full step (`loop 9 10`, the maintainer's: looping) holds while the shape shows, then fades at once.
+switch kh2_models
+pax kh2fx/B_EX120_HB.a.us
+trail 5 loop 9 10
+weapon ba/ch/de/w_.p2#0/mdl/de_w00600

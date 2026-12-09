@@ -1,0 +1,15 @@
+# Xigbar's reload (ba/ch/xi/w_.p2 entry 120, xi_w00600_re: 120 + the weapon row's +0x30 >> 12, Ov032_SceneSetup), as
+# KH2's own while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Two copies, one on
+# each hand (Ov032_EffectTick: xig_h_L, xig_h_R), play xi_w00600_re00 (36 frames) in the reload (modes 0x1b, 0x1c),
+# on the body's frame less 2. The maintainer's choice: B_EX140.a.us's pax IDs 41 and 42 (records 17 and 18, both
+# effect 16: block 1, emitter 2), KH2's bound to the right gun's bone 232 and the left's 237. Each gun is a model of
+# its own (entry 0 the left, 80 the right: Ov002_BindActorResources), so both are `weapon`s; each copy plays the
+# record of the gun bone nearest it (`hands`), on that bone as KH2 binds it. Days's picture shows from re00's frame 15
+# (its material alpha 0 before, 21 then 31 to frame 24, fading out by 30), so KH2's starts there (`at 15`).
+switch kh2_models
+pax kh2fx/B_EX140.a.us
+weapon ba/ch/xi/w_.p2#0/mdl/xi_w00600
+weapon ba/ch/xi/w_.p2#80/mdl/xi_w00600
+hands 232 237
+xi_w00600_re00 17 at 15
+xi_w00600_re00 18 after 0

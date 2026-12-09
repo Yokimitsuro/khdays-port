@@ -1,0 +1,16 @@
+# Xigbar's Limit's aim and muzzle (ba/ch/xi/li_e1.p.z, ef_xi_Limit3; its animations in li_ea1), as KH2's own while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov032_EffectBlockPlace draws it at
+# his place + (0.08, 5.04, 0.43), turned with his heading, its shapes along +z: ef_xi_Limit3_01 (12 frames) from the
+# Limit's 29th frame through his aiming and hovering (Ov032_HoverStep), again after each shot; _02 (18 frames) once
+# at a shot, _03 at a charged one (Ov032_EffectBlockStop). The maintainer's choice: B_EX140.a.us's pax ID 34 for _01
+# (record 10, effect 9: KH2's on the object 108 cm up, 21 ahead along its -z, rolled 22 degrees; repeating, a charge
+# sphere with streaks drawn in along -z), on the model's frame at its place, its -z turned onto +z (`turn 0 3.1416
+# -0.388`, the roll kept), started once for the aim (`once`); pax ID 80 (record 50, effect 45: KH2's on the rod,
+# 235, flash along its -y) and pax ID 35 (record 11, effect 10: KH2's on the object, its pillars along -y, turned 88
+# degrees about x), each on the model's frame (`frame`), its -y turned onto the model's +z, at its place, at the
+# record's size (0.496, 1.511) with the game's scale taken out.
+switch kh2_models
+pax kh2fx/B_EX140.a.us
+ef_xi_Limit3_01 10 frame turn 0 3.1416 -0.388 place 0 0 0 once unscaled
+ef_xi_Limit3_02 50 frame turn -1.5708 0 0 place 0 0 0 unscaled
+ef_xi_Limit3_03 11 frame turn -1.539 0 0 place 0 0 0 unscaled

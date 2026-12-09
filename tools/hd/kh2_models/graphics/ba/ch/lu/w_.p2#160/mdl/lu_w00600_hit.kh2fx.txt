@@ -1,0 +1,9 @@
+# Luxord's card hit (ba/ch/lu/w_.p2 entry 160, lu_w00600_hit: 160 + the weapon's byte; 15 frames each), as KH2's own
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): lu_w00600_hit00 a normal hit,
+# _hit01 a full one. The maintainer's choice: B_EX150.a.us's pax ID 8 (record 8, effect 8: block 3's emitter 0, 26
+# steps; unbound, camera-facing shapes and sprites centred on its place, 1.378 its size) for both, facing the camera
+# at the model's place. His Limit's effects stay Days's (the maintainer's: this is his one KH2 effect).
+switch kh2_models
+pax kh2fx/B_EX150.a.us
+lu_w00600_hit00 8
+lu_w00600_hit01 8

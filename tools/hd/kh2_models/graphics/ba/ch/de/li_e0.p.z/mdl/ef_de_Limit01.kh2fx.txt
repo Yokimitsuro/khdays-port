@@ -1,0 +1,12 @@
+# One of Demyx's Limit's effects (ef_de_Limit01, its one 21-frame animation of that name; opened by
+# Ov036_OpenSecondarySubObjects as channel 1's sub-object) as KH2's own, from obj/B_EX120_HB.a.us (Demyx's battle
+# file), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice:
+# record 8 (number 0: block 0's emitter 0, unbound). Days's column stands upright (its Plane01, 04 and 06 Y-axis
+# billboards, SBC BBY; Plane07 alone a full one), as KH2 draws its own (pppDrawMatrixWood, its two small shapes
+# pppDrawMatrixFront): on KH2's world axes at the model's place (`world`), not facing the camera, which tipped the
+# whole column with the camera's pitch. Its record's size (0.55) makes it Days's: 10.9 units high and 2.3 out, Days's
+# 10.4 and 2.2.
+switch kh2_models
+pax kh2fx/B_EX120_HB.a.us
+world
+ef_de_Limit01 8

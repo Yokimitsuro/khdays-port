@@ -1,0 +1,8 @@
+# Xaldin's lance hit (ba/ch/xa/w_.p2 entry 160, xa_w00600_hit: 160 + the weapon's byte), as KH2's own while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): xa_w00600_hit00 a normal hit, _hit01
+# a full one. The maintainer's choice: B_EX130.a.us's pax ID 35 (record 35, effect 16: block 1's emitter 13; unbound,
+# a burst of camera-facing sprites centred on its place) for both, facing the camera at the model's place.
+switch kh2_models
+pax kh2fx/B_EX130.a.us
+xa_w00600_hit00 35
+xa_w00600_hit01 35

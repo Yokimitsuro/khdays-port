@@ -1,0 +1,14 @@
+# Xigbar's shot (ba/ch/xi/w_.p2 entry 40, xi_w00600_sh: entry 40 + the weapon's wp.b.z byte, Ov032_SceneSetup), as
+# KH2's own while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The game plays its one
+# animation, xi_w00600_sh00 (6 frames), once per shot on the firing hand's matrix (Ov032_SpawnAttachEffects: xig_h_L
+# or xig_h_R by the attack's side), placed for Days's own barrel (its tip 0.96 out). The maintainer's choice:
+# B_EX140.a.us's pax ID 91 (record 60, effect 1: block 1, emitter 0). The guns drawn are KH2's, whose rod reaches
+# 57.5 cm along bone 235 (240 the left's), past Days's barrel, so the flash goes where KH2 binds it: 72 cm along the
+# rod of the gun nearest the copy (`hands`, `hand`: either gun a `weapon`, entry 0 the left, 80 the right), KH2's turn
+# and size.
+switch kh2_models
+pax kh2fx/B_EX140.a.us
+weapon ba/ch/xi/w_.p2#0/mdl/xi_w00600
+weapon ba/ch/xi/w_.p2#80/mdl/xi_w00600
+hands 235 240
+xi_w00600_sh00 60 hand
