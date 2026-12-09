@@ -9,6 +9,7 @@
 
 #include "kh2_corridors.h"
 #include "kh2_effects.h"
+#include "kh2_fx_play.h" // count_sent (KHDAYS_PROFILE)
 #include "../rooms/kh2_collision_cast.h"
 #include "../rooms/kh2_map.h"
 
@@ -1737,15 +1738,17 @@ void draw(Model &m)
                     .c_str());
         }
         // each triangle, but one wholly past a side of the view (its corners all past the same one): counted, not made
-        std::uint32_t past_view = 0;
+        std::uint32_t past_view = 0, sent = 0, past_count = 0;
         for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
             uint32_t tri_attr;
             if (!triangle_attr(mesh, t, attr, tri_attr))
                 continue;
             if ((clip_past[mesh.indices[t]] & clip_past[mesh.indices[t + 1]] & clip_past[mesh.indices[t + 2]]) != 0) {
                 ++past_view;
+                ++past_count;
                 continue;
             }
+            ++sent;
             if (past_view != 0) {
                 khdays_g3d_mod_skip(tri_attr, past_view);
                 past_view = 0;
@@ -1757,6 +1760,7 @@ void draw(Model &m)
         }
         if (past_view != 0)
             khdays_g3d_mod_skip(attr, past_view);
+        khdays::kh2_fx::count_sent("replacement models", sent, past_count);
     }
     khdays_g3d_mod_flash(0);
     if (watch_light && lit_count > 0)

@@ -144,6 +144,7 @@ EFFECTS = {
     "../magic/FIRE_3.mag": FIFTH,  # its element 0 on a burning character (ef_burns)
     "../map/al00.map": FIFTH,  # a room (a BAR holding one PAX): its element 5 for the hexagon (hexa)
     "../limit/us/riku.bar": FIFTH,  # Riku's Limit (a BAR holding one PAX): its record 4, the boss's sword
+    "../event/effect/eh_event_102.pax": FIFTH,  # an event's rain: record 18 for room 7's (eh_02rain)
 }
 # An effect file whose HD pages are not all its PAX's (a room's: its map's, sky's and radar's too): the PAX's, in its
 # order, renumbered from -0 (al00.map's -114 to -116, seen: its pictures' shapes, at 2x, and what they show).

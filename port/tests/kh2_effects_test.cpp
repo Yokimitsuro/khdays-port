@@ -314,6 +314,12 @@ void settings()
                blades.hidden_below < 0.031F,
            "`*` read as any animation's line, `fade` and `hidden_below` (bad ones said)");
     problems.clear();
+    const Settings overlay =
+        read_settings("switch kh2_models\nunless mi/wd/wd_eh#46/mdl/eh_02rain anywhere\nunless a b c\n", problems);
+    expect(problems.size() == 1 && overlay.unless_anywhere.size() == 1 && overlay.unless.empty() &&
+               overlay.unless_anywhere[0] == "mi/wd/wd_eh#46/mdl/eh_02rain",
+           "`unless <model> anywhere` read, needing no `pax` (a bad one said)");
+    problems.clear();
     read_settings("pax kh2fx/BLIZZARD_1.mag\nef_brzd_0 1 after 2 at 3\nef_brzd_1 2 turn 1 2\n"
                   "ef_brzd_2 3 times 0\nef_x continues ef_y\n",
                   problems);

@@ -5359,7 +5359,10 @@ struct EffectInstance::State {
                 d.depth_only = true;
         }
         const auto &vertices = own != nullptr ? *own : model.vertices;
-        std::vector<std::array<float, 4>> clip(model.vertices.size());
+        // (the clip places and order kept from draw to draw: a rain's hundreds of drops a tick allocate nothing)
+        thread_local std::vector<std::array<float, 4>> clip;
+        thread_local std::vector<std::pair<int, const EffectPrimitive*>> order;
+        clip.resize(model.vertices.size());
         for (std::size_t i = 0; i < clip.size(); ++i) {
             const auto &v = i < vertices.size() ? vertices[i] : model.vertices[i];
             clip[i] = transformed({v[0], v[1], v[2], 1}, m);
@@ -5369,8 +5372,7 @@ struct EffectInstance::State {
         // a model that writes the depth keeps its primitives' own order; one that does not (0x80) puts them in depth
         // buckets, far first, the model's order within a bucket
         const bool by_depth = (flags & 0x80) != 0;
-        std::vector<std::pair<int, const EffectPrimitive *>> order;
-        order.reserve(model.primitives.size());
+        order.clear();
         for (const auto &p : model.primitives) {
             const int bucket = by_depth ? depth_bucket(p, clip) : 0;
             if (bucket <= 0xff)
@@ -5380,11 +5382,15 @@ struct EffectInstance::State {
             std::stable_sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
         const bool one_sided = (model.flags & 2) == 0;
         std::uint64_t tex = ~0ull;
+        d.triangles.reserve(order.size() * 6);
+        d.triangle_keys.reserve(order.size() * 2);
         for (const auto &[z, p] : order) {
             if (p->tex0 != tex) {
-                if (!d.triangles.empty())
-                    out.push_back(d);
-                d.triangles.clear();
+                if (!d.triangles.empty()) {
+                    out.push_back(std::move(d));  // (its flags and alpha stay in `d` for the next page's)
+                    d.triangles.clear();
+                    d.triangles.reserve(order.size() * 6);
+                }
                 d.triangle_keys.clear();
                 d.tex0 = p->tex0;
                 tex = p->tex0;

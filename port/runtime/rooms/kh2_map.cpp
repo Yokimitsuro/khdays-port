@@ -3265,12 +3265,15 @@ struct Sender final {
         const std::uint32_t tex = p.replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) |
                                                            (p.repeat_t ? 1u << 17 : 0u) | (p.repeat_s ? 1u << 16 : 0u)
                                                      : 0u;
+        unsigned sent = 0, left_out = 0;
         for (const Triangle &t : p.triangles) {
             KhdaysG3dClipVertex v[3];
             if ((t.shots & shots) != 0 || place(p, t, 126.0F, v) != 0) {
                 ++pending;
+                ++left_out;
                 continue;
             }
+            ++sent;
             for (KhdaysG3dClipVertex &o : v)
                 o.a = 1.0F;
             flush_skips();
@@ -3279,17 +3282,21 @@ struct Sender final {
             khdays_g3d_mod_polygon(v, 3, a, tex, p.replacement, 0, sky);
         }
         khdays_g3d_mod_glow(0);
+        khdays::kh2_fx::count_sent(sky != 0 ? "kh2 map's sky" : "kh2 map", sent, left_out);
     }
 
     // The alpha pass's, after everything opaque in the order sent; a sky's tested at its distance against the sky's
     // opaque pass (KHDAYS_G3D_EFFECT_SKY). (An effect triangle's picture repeats, whatever the packet's wrap.)
     void send_alpha(const Packet &p) const
     {
+        unsigned sent = 0, left_out = 0;
         for (std::size_t i = 0; i < p.triangles.size(); ++i) {
             const Triangle &t = p.triangles[i];
             KhdaysG3dClipVertex v[3];
-            if ((t.shots & shots) != 0 || place(p, t, 126.0F, v) != 0)
+            if ((t.shots & shots) != 0 || place(p, t, 126.0F, v) != 0) {
+                ++left_out;
                 continue;
+            }
             // one side only as the port's polygons (g3d_geometry.c finish_mod_polygon): an effect's shows both
             const double det = static_cast<double>(v[0].x) *
                                    (static_cast<double>(v[1].y) * v[2].w - static_cast<double>(v[2].y) * v[1].w) -
@@ -3304,7 +3311,9 @@ struct Sender final {
             khdays_g3d_set_effect_key(key, p.first + static_cast<std::uint32_t>(i));
             khdays_g3d_effect_polygon(v, 3, p.replacement, p.gs_alpha,
                                       KHDAYS_G3D_EFFECT_WORLD | (sky != 0 ? KHDAYS_G3D_EFFECT_SKY : 0));
+            ++sent;
         }
+        khdays::kh2_fx::count_sent(sky != 0 ? "kh2 map's sky (alpha)" : "kh2 map (alpha)", sent, left_out);
     }
 };
 

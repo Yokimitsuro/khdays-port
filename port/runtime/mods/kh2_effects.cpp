@@ -133,9 +133,9 @@ const Model *model_of(const void *resource)
                 auto settings = khdays::kh2_effects::read_settings(std::string(bytes.begin(), bytes.end()), problems);
                 for (const auto &p : problems)
                     khdays_log("kh2 effects: %s: %s", path, p.c_str());
-                // (`<animation> none` lines alone: no pax, nothing to play)
+                // (`<animation> none` or `unless ... anywhere` lines alone: no pax, nothing to play)
                 if ((!settings.pax.empty() && (!settings.elements.empty() || settings.trail >= 0)) ||
-                    !settings.hidden.empty()) {
+                    !settings.hidden.empty() || !settings.unless_anywhere.empty()) {
                     m = std::make_unique<Model>();
                     m->name = name;
                     m->settings = std::move(settings);
@@ -444,6 +444,7 @@ void draw_framed(Running &r, const Matrix &frame, float metre, const Matrix &cam
     kh2::EffectCamera camera{};
     float units = 1.0F;
     place_bound(r.element, frame.data(), cam.data(), p.projection.data(), metre, 0.0F, camera, units, r.on_object);
+    r.clock.cull = r.on_world; // (KH2's world axes at a place: a room's rain, tiled, mostly out of view)
     fx::advance(r.fx, r.clock, camera, r.draws);
     if (r.fx.done())
         r.draws.clear();
@@ -891,9 +892,20 @@ kh2::EffectElement adjusted(const kh2::EffectElement &el, const Model *owner, in
 }
 
 // Whether a KH2 effect of one of `m`'s `unless` models plays (on, or played out where its model was) within 2 of the
-// game's units of the model being drawn now: the same character's (an item's use and the recovery glow it brings).
+// game's units of the model being drawn now: the same character's (an item's use and the recovery glow it brings);
+// of an `unless ... anywhere` one, wherever it plays.
 bool near_unless(const Model &m)
 {
+    const auto anywhere = [&](const Running &r) {
+        return std::find(m.settings.unless_anywhere.begin(), m.settings.unless_anywhere.end(), r.model) !=
+               m.settings.unless_anywhere.end();
+    };
+    for (const auto &[object, r] : live)
+        if (anywhere(*r))
+            return true;
+    for (const auto &r : ending)
+        if (anywhere(*r))
+            return true;
     float camera[16];
     if (!khdays_g3d_camera(camera))
         return false;
@@ -2445,7 +2457,7 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         }
     }
     // another model's KH2 effect playing here (`unless`): nothing drawn, its own effect dropped
-    if (!m->settings.unless.empty() && near_unless(*m)) {
+    if ((!m->settings.unless.empty() || !m->settings.unless_anywhere.empty()) && near_unless(*m)) {
         live.erase(render_obj != nullptr ? render_obj : resource);
         return 1;
     }

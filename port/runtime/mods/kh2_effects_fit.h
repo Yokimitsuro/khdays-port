@@ -82,7 +82,8 @@ inline constexpr float kDaysPerKh2 = 0.01F;
 // a PAX, that element of any of them; a line naming its PAX wins. `unscaled <animation>`: that animation's effect
 // drawn at KH2's size at the model's place, the scale the game draws the model at (G3D's base scale) taken out.
 // `unless <model>`: nothing drawn while a KH2 effect of that model (<file>/mdl/<model>) plays within 2 of the game's
-// units (the same character). `body <node>`: the model's copies near one character (its mod's model drawn) one
+// units (the same character); `unless <model> anywhere`: wherever it plays (Days's screen rain while KH2's falls; no
+// `pax` needed). `body <node>`: the model's copies near one character (its mod's model drawn) one
 // effect, bound as KH2 binds its record (flag 4: by its place alone, on KH2's world axes) to the joint of that model
 // carrying the game's node <node>, running while any copy is drawn; no such character near, the game's own; no
 // `after` lines. `body <element> <node> [<pax>]`: that element alone bound so to the character near the model (within
@@ -231,6 +232,7 @@ struct Settings final {
     // its record's scale times k. By element and PAX, "" any (element_setting)
     std::map<std::pair<int, std::string>, float> lift, sizes;
     std::vector<std::string> unless; // `unless <model>`: nothing drawn while a KH2 effect of that model plays near it
+    std::vector<std::string> unless_anywhere; // `unless <model> anywhere`: ... while one plays anywhere
     std::string body;               // `body <node>`: one effect per character, on its KH2 joint carrying that game node
     std::set<std::string> unscaled; // `unscaled <animation>`: its effect at KH2's size, the game's scale taken out
     // `body <element> <node> [<pax>]`: that element on the character's joint carrying the node (element_setting)
@@ -452,6 +454,8 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                                         "number over 0 (1 its own size)");
         } else if (word.size() == 2 && a == "unless") {
             s.unless.push_back(b);
+        } else if (word.size() == 3 && a == "unless" && word[2] == "anywhere") {
+            s.unless_anywhere.push_back(b);
         } else if (word.size() == 2 && a == "body") {
             s.body = b;
         } else if ((word.size() == 3 || word.size() == 4) && a == "body") {
@@ -579,7 +583,7 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                 problems.push_back(at + "write `<animation> <element>`, the element a number from 0 (the PAX's)");
         }
     }
-    if (s.pax.empty() && (s.hidden.empty() || !s.elements.empty() || s.trail >= 0))
+    if (s.pax.empty() && ((s.hidden.empty() && s.unless_anywhere.empty()) || !s.elements.empty() || s.trail >= 0))
         problems.push_back("no `pax <file>` line: name the KH2 file the effects are in (kh2fx/<file>)");
     if (s.trail >= 0 && s.weapons.empty())
         problems.push_back("a `trail` with no `weapon <model>` line: name the game's weapon model whose mod model "

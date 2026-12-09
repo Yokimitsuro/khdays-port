@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <string_view>
 
 #include "khdays/assets/dds.h"
 #include "khdays/assets/image.h"
@@ -17,6 +18,7 @@
 extern "C" {
 #include "../../gfx/g3d.h"
 #include "../core/rom.h"
+#include "../core/phases.h"
 #include "../core/session_log.h"
 #include "../core/window.h"
 #include "../scripts/game_link.h"
@@ -287,6 +289,100 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bo
     return id;
 }
 
+namespace {
+
+constexpr unsigned kRedrawn = 15; // a culled effect's steps between draws that keep its box current (half a second)
+
+// `m`'s inverse (Gauss-Jordan, partial pivots), false if it has none
+bool inverse(const Matrix &m, Matrix &out)
+{
+    double a[4][8];
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 8; ++c)
+            a[r][c] = c < 4 ? double(m[std::size_t(r * 4 + c)]) : (c - 4 == r ? 1.0 : 0.0);
+    for (int c = 0; c < 4; ++c) {
+        int pivot = c;
+        for (int r = c + 1; r < 4; ++r)
+            if (std::fabs(a[r][c]) > std::fabs(a[pivot][c]))
+                pivot = r;
+        if (std::fabs(a[pivot][c]) < 1e-30)
+            return false;
+        std::swap(a[c], a[pivot]);
+        const double d = a[c][c];
+        for (double &v : a[c])
+            v /= d;
+        for (int r = 0; r < 4; ++r)
+            if (r != c && a[r][c] != 0.0) {
+                const double f = a[r][c];
+                for (int k = 0; k < 8; ++k)
+                    a[r][k] -= f * a[c][k];
+            }
+    }
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            out[std::size_t(r * 4 + c)] = float(a[r][c + 4]);
+    return true;
+}
+
+// The box of `draws`' corners in the space `camera.world` places (their clip places through world, view and
+// projection taken back), grown a tenth of its size each way; false when there are none.
+bool draws_box(const kh2::EffectCamera &camera, const std::vector<kh2::EffectDraw> &draws, Clock &clock)
+{
+    Matrix back{};
+    if (!inverse(multiply(multiply(camera.world, camera.view), camera.projection), back))
+        return false;
+    std::array<float, 3> low{INFINITY, INFINITY, INFINITY}, high{-INFINITY, -INFINITY, -INFINITY};
+    bool any = false;
+    for (const kh2::EffectDraw &d : draws)
+        for (const kh2::EffectVertex &v : d.triangles) {
+            const float clip[4]{v.x, v.y, v.z, v.w};
+            float p[4]{};
+            for (std::size_t c = 0; c < 4; ++c)
+                for (std::size_t k = 0; k < 4; ++k)
+                    p[c] += clip[k] * back[k * 4 + c];
+            if (!(std::fabs(p[3]) > 1e-12F))
+                continue;
+            for (std::size_t c = 0; c < 3; ++c) {
+                low[c] = std::fmin(low[c], p[c] / p[3]);
+                high[c] = std::fmax(high[c], p[c] / p[3]);
+            }
+            any = true;
+        }
+    if (!any)
+        return false;
+    for (std::size_t c = 0; c < 3; ++c) {
+        const float grow = (high[c] - low[c]) * 0.1F;
+        clock.low[c] = low[c] - grow;
+        clock.high[c] = high[c] + grow;
+    }
+    return true;
+}
+
+// Whether the box may be seen: not wholly past one of the view's sides (as far out as the renderer keeps mod
+// polygons, khdays_g3d_mod_cull_sides; outside a model's draw as wide as a 32:9 screen's) nor behind the eye.
+bool box_seen(const kh2::EffectCamera &camera, const Clock &clock)
+{
+    float kx = 5.0F, ky = KHDAYS_G3D_CULL_MARGIN;
+    khdays_g3d_mod_cull_sides(&kx, &ky);
+    const Matrix m = multiply(multiply(camera.world, camera.view), camera.projection);
+    int right = 0, left = 0, up = 0, down = 0, behind = 0;
+    for (int i = 0; i < 8; ++i) {
+        const float p[3]{(i & 1) ? clock.high[0] : clock.low[0], (i & 2) ? clock.high[1] : clock.low[1],
+                         (i & 4) ? clock.high[2] : clock.low[2]};
+        float c[4]{};
+        for (std::size_t j = 0; j < 4; ++j)
+            c[j] = p[0] * m[j] + p[1] * m[4 + j] + p[2] * m[8 + j] + m[12 + j];
+        right += c[0] > kx * c[3];
+        left += c[0] < -kx * c[3];
+        up += c[1] > ky * c[3];
+        down += c[1] < -ky * c[3];
+        behind += c[3] <= 0.0F;
+    }
+    return right < 8 && left < 8 && up < 8 && down < 8 && behind < 8;
+}
+
+} // namespace
+
 void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
              std::vector<kh2::EffectDraw> &draws)
 {
@@ -299,11 +395,22 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
         ticks += clock.skip;
     clock.started = true;
     clock.frame = now;
+    if (ticks > 0 && clock.cull && clock.bounded && clock.undrawn + ticks < kRedrawn && !box_seen(camera, clock)) {
+        draws.clear();
+        for (unsigned i = 0; i < ticks; ++i)
+            fx.tick(camera, nullptr); // out of view: its steps without making its triangles
+        clock.undrawn += ticks;
+        return;
+    }
     for (unsigned i = 0; i < ticks; ++i) {
         const bool last = i + 1 == ticks;
         if (last)
             draws.clear();
         fx.tick(camera, last ? &draws : nullptr);
+    }
+    if (clock.cull && ticks > 0) {
+        clock.bounded = draws_box(camera, draws, clock);
+        clock.undrawn = 0;
     }
 }
 
@@ -311,6 +418,11 @@ void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDr
             const std::array<float, 3> *colour, float opacity)
 {
     const bool hd = khdays_textures_hd() != 0;
+    // a triangle wholly past one side of the view (as far out as the renderer keeps mod polygons, as a replacement
+    // model's are left out) or behind the eye is not sent: a rain's drops out of view cost the 3D list nothing
+    float kx = 5.0F, ky = KHDAYS_G3D_CULL_MARGIN;
+    khdays_g3d_mod_cull_sides(&kx, &ky);
+    unsigned sent = 0, left_out = 0;
     for (const kh2::EffectDraw &d : draws) {
         // the screen behind as its picture (the 3D drawn the frame before: KHDAYS_G3D_EFFECT_SCREEN), else its page
         const int id = d.tex0 != 0 && !d.screen ? effects.page(block, d.tex0, hd, trace, colour != nullptr) : -1;
@@ -338,12 +450,54 @@ void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDr
                 o.s = e.u * 16384.0F;  // the page as a mod model's 1024 x 1024 texture (or the screen, 0..1)
                 o.t = e.v * 16384.0F;
             }
+            const auto past = [&](auto side) { return side(tri[0]) && side(tri[1]) && side(tri[2]); };
+            if (past([&](const KhdaysG3dClipVertex &v) { return v.x > kx * v.w; }) ||
+                past([&](const KhdaysG3dClipVertex &v) { return v.x < -kx * v.w; }) ||
+                past([&](const KhdaysG3dClipVertex &v) { return v.y > ky * v.w; }) ||
+                past([&](const KhdaysG3dClipVertex &v) { return v.y < -ky * v.w; }) ||
+                past([&](const KhdaysG3dClipVertex &v) { return v.w <= 0.0F; })) {
+                ++left_out;
+                continue;
+            }
+            ++sent;
             // its identity from tick to tick: the pictures between two game frames place it between
             const std::size_t n = t / 3;
             khdays_g3d_set_effect_key(d.key, std::uint32_t(n < d.triangle_keys.size() ? d.triangle_keys[n] : n));
             khdays_g3d_effect_polygon(tri, 3, id, d.alpha, flags);
         }
     }
+    count_sent(effects.relative().c_str(), sent, left_out);
+}
+
+void count_sent(const char *who, unsigned sent, unsigned left_out)
+{
+    if (!khdays_phases_on() || (sent == 0 && left_out == 0))
+        return;
+    static std::map<std::string, std::pair<unsigned long long, unsigned long long>, std::less<>> counts;
+    static unsigned since = 0;
+    const unsigned now = khdays_link_frame();
+    if (counts.empty())
+        since = now;
+    auto it = counts.find(std::string_view(who));
+    if (it == counts.end())
+        it = counts.emplace(who, std::pair<unsigned long long, unsigned long long>{}).first;
+    it->second.first += sent;
+    it->second.second += left_out;
+    if (now - since < 60U)
+        return;
+    std::vector<std::pair<std::string, std::pair<unsigned long long, unsigned long long>>> all(counts.begin(),
+                                                                                               counts.end());
+    std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.second.first > b.second.first; });
+    std::string line;
+    const double frames = double(now - since);
+    for (std::size_t i = 0; i < all.size() && i < 8; ++i) {
+        char part[200];
+        std::snprintf(part, sizeof(part), "%s%s %.0f (%.0f off the view)", i ? ", " : "", all[i].first.c_str(),
+                      double(all[i].second.first) / frames, double(all[i].second.second) / frames);
+        line += part;
+    }
+    khdays_log("profile: triangles sent to the 3D list a game frame over the last %u: %s", now - since, line.c_str());
+    counts.clear();
 }
 
 void on_list_closing(void (*hook)())

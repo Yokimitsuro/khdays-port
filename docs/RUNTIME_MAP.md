@@ -741,7 +741,9 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
   took (`video:`, section 9), and how many times the sound's output ran dry, how much it
   held, how long the game's thread spent catching the sound driver up and
   how long the driver itself took, its channels' runs not counted
-  (`sound:`).
+  (`sound:`). The session log gets, each 60 game frames, the triangles a game frame each source sends the 3D
+  list and leaves out off the view (`profile: triangles sent`: each KH2 effect file, the KH2 map's passes and sky,
+  the replacement models; `kh2_fx::count_sent`).
 - `KHDAYS_GPU_DEBUG=1` -- the graphics card's device made with its debug
   layer and validation (when the system has them installed).
 - `KHDAYS_GPU_LOW_POWER=1` -- the low-power card asked for (a PC's integrated

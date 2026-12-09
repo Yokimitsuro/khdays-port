@@ -92,6 +92,11 @@ struct Clock final {
     bool started = false;
     double owed = 0.0; // a part step carried
     unsigned skip = 0; // steps run undrawn at the first advance (`skip`)
+    // `cull`: out of view (its last drawn tick's box, `low` to `high` in the camera's world space, off the view's
+    // sides or behind the eye) it runs undrawn, drawn again each kRedrawn steps to keep the box current
+    bool cull = false, bounded = false;
+    std::array<float, 3> low{}, high{};
+    unsigned undrawn = 0; // steps run undrawn since it was last drawn
 };
 void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
              std::vector<kh2::EffectDraw> &draws);
@@ -102,6 +107,10 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
 // `opacity` times each vertex's alpha.
 void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDraw> &draws, float units, bool trace,
             const std::array<float, 3> *colour = nullptr, float opacity = 1.0F);
+
+// KHDAYS_PROFILE: `sent` triangles handed to the 3D list by `who` (a PAX, a KH2 map's pass) and `left_out` off the
+// view; each 60 game frames the log says them a frame, the most first
+void count_sent(const char *who, unsigned sent, unsigned left_out);
 
 // `hook` runs as each 3D list closes (khdays_g3d_add_swap_hook), after those added before it.
 void on_list_closing(void (*hook)());

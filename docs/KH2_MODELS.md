@@ -1525,6 +1525,7 @@ lift 2 -51 kh2fx/CURE_2.mag     # `lift` or `scale` for that PAX's element alone
 unscaled ef_carl_0         # that animation's effect at KH2's size: the scale the game draws the model at taken out
 body 4 Bip01_Pelvis kh2fx/CURE_2.mag   # that element on the near character's joint carrying the node, as bound
 unless ba/ef/i.p.z/mdl/ef_item   # nothing drawn while that model's KH2 effect plays within 2 units (one character)
+unless mi/wd/wd_eh#46/mdl/eh_02rain anywhere  # ... while it plays anywhere (no `pax` needed)
 body Bip01_Pelvis          # one effect per character, on the joint of its mod's model carrying that game node
 hands 148 235              # the model drawn once a weapon: each copy that of the `weapon` model's nearest KH2 bone
 ef_ax_Limit1_03 53 hand    # bound to the copy's own bone of those (its record's other: another copy's, not played)
@@ -2154,6 +2155,21 @@ size (`unscaled`, Days's 3.0 left out); `016_ref` (74, slot 10, `Ov259_OnHit`) t
 wide along its node's -z, no animation, that `Ov259_HelperLatchEntry` puts on the claymore's `tag00_1` when his slam
 lands (`Ov259_SlamTick` at 0xc38: `Ov259_ReleaseRig`, `Ov259_Helper_Grab`, the claymore's move 3, driven down while
 latched); how long it stays (`Ov107_CreateNodeBodyTask` kind 1) is not traced.
+
+**The rain in The World That Never Was.** Room 7 (`eh_02`, drawn as KH2's eh02) has a flat plane of splashes on its
+street, `mi/wd/wd_eh#46` `eh_02rain` (y 0.08 and 0.15, x -42.19 to 21.45, z -80.97 to 72.02, drawn with the room), and
+Days draws falling rain over the screen with `mo/mo#117` `eh_rain` (streaks in the camera's plane; not one of the room's
+places, so where else it shows is not known). KH2's rain is an event's, `event/effect/eh_event_102.pax` (kh2_fifth):
+records 0 and 18 are the same rain at the same place and size (block 0's emitters 0 and 1: drops falling 25 m with
+splashes on their floor, 380 and 60 when full, in a field 7000 cm square in its own space, its record 0.531 0.438 0.55)
+but for how fast it fills in, 18 by about step 130 and 0 by about 200. The maintainer's choice: record 18 in place of
+the plane, on KH2's world axes (`world`), its floor on the plane (the record's -1098: 3 cm up), tiled over it in 2 x 4
+tiles of 31.82 x 38.25 m (`size 0.4546 0.438 0.5464`, each tile's centre its `place`, KH2's x Days's -x), each started
+full (`skip 150`); the screen rain is left out while it plays (`unless mi/wd/wd_eh#46/mdl/eh_02rain anywhere`) and drawn
+as the game draws it elsewhere. The plane is `wd_eh`'s entry 46; entry 45 is empty and starts at the same sector, so
+the port's names skip empty entries (it went unnamed before). Its eight tiles make 16,000 triangles a step: an
+element on KH2's world axes whose last drawn box (its triangles taken back into its own space) is wholly off the
+view runs undrawn (`fx::advance`, `Clock::cull`), drawn again every 15 steps to keep the box current.
 
 **The light walls.** A scripted fight closes its gates with `lightwall`, one model in each world's archive
 (`mi/wd/wd_al` entry 31, `wd_aw` 27, `wd_bb` 49, `wd_eh` 40, `wd_he` 16, `wd_nm` 22, `wd_pp` 15, `wd_tt` 46, `wd_tw`
