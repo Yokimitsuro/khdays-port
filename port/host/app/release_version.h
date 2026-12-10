@@ -10,9 +10,18 @@
 int khdays_version_valid(const char *s);
 
 /* Below zero when version `a` is older than `b`, zero when they are the same, above zero when it
- * is newer. Missing parts count 0; at equal numbers a pre-release is the older. A text that is no
- * version counts older than any version. */
+ * is newer. Missing parts count 0; at equal numbers a pre-release is the older, and two pre-releases
+ * go by their parts between dots (numbers as numbers: "beta.10" is newer than "beta.9"); build
+ * metadata ("+abc") counts for nothing. A text that is no version counts older than any version. */
 int khdays_version_compare(const char *a, const char *b);
+
+/* Whether `s` is a version with a pre-release ("0.1.6-beta.193": a beta). */
+int khdays_version_prerelease(const char *s);
+
+/* The newest release in GitHub's list of releases (an array of release objects), drafts left out: its
+ * object's text [*start, *stop), to read with khdays_release_tag and khdays_release_installer. An answer
+ * that is one release (an object) is that one. 1, or 0 when it holds no release whose tag is a version. */
+int khdays_release_newest(const char *json, const char **start, const char **stop);
 
 /* The latest release's tag in GitHub's JSON answer (its "tag_name") into `tag`, at most `size`
  * bytes with its NUL: 1, or 0 when the answer has none, or none that is a version. */

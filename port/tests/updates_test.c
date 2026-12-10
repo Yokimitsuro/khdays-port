@@ -35,6 +35,49 @@ static void test_versions(void)
     CHECK(khdays_version_compare("v0.1.0+abc", "0.1.0") == 0);
     CHECK(khdays_version_compare("nightly", "0.1.0") < 0); /* no version: older than any */
     CHECK(khdays_version_compare("0.1.0", "nightly") > 0);
+
+    /* betas: after the stable release before them, before the stable one of their number, by their count */
+    CHECK(khdays_version_compare("v0.1.6-beta.193", "0.1.5") > 0);
+    CHECK(khdays_version_compare("v0.1.6", "0.1.6-beta.193") > 0);
+    CHECK(khdays_version_compare("v0.1.6-beta.10", "0.1.6-beta.9") > 0); /* numbers as numbers */
+    CHECK(khdays_version_compare("v0.1.6-beta.9", "0.1.6-beta.10") < 0);
+    CHECK(khdays_version_compare("v0.1.6-beta.193", "0.1.6-beta.193") == 0);
+    CHECK(khdays_version_compare("v0.1.6-beta.2", "0.1.6-beta") > 0); /* more parts, the rest equal: newer */
+    CHECK(khdays_version_compare("v0.1.6-rc.1", "0.1.6-beta.9") > 0); /* words by their letters */
+    CHECK(khdays_version_compare("v0.1.6-beta", "0.1.6-1") > 0);      /* a number is below a word */
+    CHECK(khdays_version_compare("v0.1.6-beta.5+abc", "0.1.6-beta.5") == 0);
+    CHECK(khdays_version_prerelease("0.1.6-beta.193") && khdays_version_prerelease("v1.0.0-rc1+abc"));
+    CHECK(!khdays_version_prerelease("0.1.5") && !khdays_version_prerelease("0.1.5+abc"));
+    CHECK(!khdays_version_prerelease("latest") && !khdays_version_prerelease(NULL));
+    CHECK(!khdays_version_valid("1.2.3-beta..1") && !khdays_version_valid("1.2.3-beta.") &&
+          !khdays_version_valid("1.2.3-a b"));
+}
+
+static void test_newest(void)
+{
+    const char *start, *stop;
+    char tag[64];
+    /* GitHub's list, shortened, newest made first: a draft, the beta, the stable releases */
+    static const char list[] =
+        "[{\"tag_name\":\"v0.1.7-beta.3\",\"draft\":true,\"prerelease\":true},"
+        "{\"tag_name\":\"v0.1.6-beta.193\",\"draft\":false,\"prerelease\":true,\"assets\":[]},"
+        "{\"tag_name\":\"v0.1.5\",\"draft\":false,\"author\":{\"tag_name\":\"v9.9.9\"},\"assets\":[]},"
+        "{\"tag_name\":\"v0.1.4\",\"draft\":false}]";
+    char one[sizeof(list)];
+    CHECK(khdays_release_newest(list, &start, &stop));
+    memcpy(one, start, (size_t)(stop - start));
+    one[stop - start] = '\0';
+    CHECK(khdays_release_tag(one, tag, sizeof(tag)) && strcmp(tag, "v0.1.6-beta.193") == 0);
+
+    /* a stable release newer than the beta comes first; an answer of one release is that one */
+    CHECK(khdays_release_newest("[{\"tag_name\":\"v0.1.6-beta.193\"},{\"tag_name\":\"v0.1.6\"}]", &start, &stop));
+    CHECK(strncmp(start, "{\"tag_name\":\"v0.1.6\"}", (size_t)(stop - start)) == 0);
+    CHECK(khdays_release_newest(" {\"tag_name\":\"v0.1.5\",\"assets\":[]} ", &start, &stop) && *start == '{');
+
+    /* none: only drafts, no versions, nothing */
+    CHECK(!khdays_release_newest("[{\"tag_name\":\"v1.0.0\",\"draft\":true}]", &start, &stop));
+    CHECK(!khdays_release_newest("[{\"tag_name\":\"nightly\"}]", &start, &stop));
+    CHECK(!khdays_release_newest("[]", &start, &stop) && !khdays_release_newest(NULL, &start, &stop));
 }
 
 static void test_answer(void)
@@ -102,6 +145,7 @@ static void test_installer(void)
 int main(void)
 {
     test_versions();
+    test_newest();
     test_answer();
     test_installer();
     if (failures != 0) {

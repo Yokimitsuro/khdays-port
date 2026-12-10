@@ -1,0 +1,119 @@
+name: Beta
+
+# A beta of development, at most one a day: the installer and the studio built on Windows and published as a GitHub
+# pre-release, never marked as the latest release, so the stable versions' update check (GitHub's "latest", which is
+# never a pre-release) never offers it; a beta's own looks at every release and offers the next beta or a newer
+# stable one (port/host/app/updates.c). Its version follows the latest stable release's with the commits since it
+# ("v0.1.5" and 193 commits: 0.1.6-beta.193); the beta before it is taken away, its tag too.
+#
+# A push to development makes one unless one was made in the last 20 hours; the schedule and the manual run
+# (which GitHub starts only from the default branch, main, once this file is there) make one unless development
+# has not changed since the last.
+
+on:
+  push:
+    branches:
+      - development
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
+jobs:
+  beta:
+    name: Beta (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out development
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          fetch-depth: 0 # the tags: the latest stable release and the betas
+          submodules: recursive
+
+      - name: Decide the version
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          head=$(git rev-parse HEAD)
+          stable=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -v -- '-' | head -n 1)
+          if [ -z "$stable" ]; then echo "no stable release tag"; exit 1; fi
+          IFS=. read -r major minor patch <<< "${stable#v}"
+          version="$major.$minor.$((patch + 1))-beta.$(git rev-list --count "$stable..HEAD")"
+          betas='[.[] | select(.isPrerelease and (.tagName | test("-beta\\.")))] | sort_by(.createdAt) | last'
+          last_tag=$(gh release list --limit 100 --json tagName,isPrerelease,createdAt --jq "$betas | .tagName // \"\"")
+          last_made=$(gh release list --limit 100 --json tagName,isPrerelease,createdAt --jq "$betas | .createdAt // \"\"")
+          make=yes
+          if [ -n "$last_tag" ] && [ "$(git rev-list -n 1 "$last_tag" 2>/dev/null)" = "$head" ]; then
+            make=no; echo "development has not changed since $last_tag"
+          elif [ "$EVENT" = push ] && [ -n "$last_made" ] &&
+               [ $(( $(date -u +%s) - $(date -u -d "$last_made" +%s) )) -lt $(( 20 * 3600 )) ]; then
+            make=no; echo "$last_tag was made less than 20 hours ago"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+          echo "last=$last_tag" >> "$GITHUB_OUTPUT"
+          echo "make=$make" >> "$GITHUB_OUTPUT"
+          echo "beta $version from $head (latest stable $stable, last beta ${last_tag:-none}): $make"
+
+      - name: Set up Python
+        if: steps.decide.outputs.make == 'yes'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the build's tools
+        if: steps.decide.outputs.make == 'yes'
+        shell: pwsh
+        run: |
+          python -m pip install "pycparser>=3"
+          choco install innosetup --no-progress -y
+
+      - name: Build the installer and the studio
+        if: steps.decide.outputs.make == 'yes'
+        shell: pwsh
+        run: python installer/build_installer.py --version "${{ steps.decide.outputs.version }}" --fetch --studio-zip
+
+      - name: Publish the beta
+        if: steps.decide.outputs.make == 'yes'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.decide.outputs.version }}
+          STABLE: ${{ steps.decide.outputs.stable }}
+          LAST: ${{ steps.decide.outputs.last }}
+        run: |
+          since=${LAST:-$STABLE}
+          {
+            echo "A beta of the port's next version, built from \`development\` ($(git rev-parse --short HEAD)). It is"
+            echo "not tested as a release is. The stable versions never offer it as an update; this beta offers the"
+            echo "next beta, or a newer stable version, when one comes out."
+            echo
+            echo "Install it over your game's folder as any version: the saves, the settings and the mods are kept."
+            echo
+            echo "### Changes since $since"
+            echo
+            git log --no-merges --format='- %s' "$since..HEAD" | head -n 300
+          } > notes.md
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --prerelease --latest=false \
+            --title "Beta $VERSION" --notes-file notes.md \
+            "build/installer/KH358-2-Days-Port-Setup-$VERSION.exe" "build/installer/KH-Studio-$VERSION.zip"
+          # only this beta stays: the ones before it go, their tags with them
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease and (.tagName | test("-beta\\."))) | .tagName' |
+          while read -r tag; do
+            if [ "$tag" != "v$VERSION" ]; then
+              gh release delete "$tag" --cleanup-tag --yes
+            fi
+          done

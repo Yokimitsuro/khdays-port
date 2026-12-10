@@ -17,7 +17,10 @@
 #endif
 
 #define REPOSITORY "Yokimitsuro/khdays-port"
+/* A stable release asks for the latest stable one (GitHub's "latest" is never a pre-release), so a beta is never
+ * offered to it; a beta (a pre-release, "0.1.6-beta.193") for the newest of all, a beta or a stable one. */
 #define LATEST "https://api.github.com/repos/" REPOSITORY "/releases/latest"
+#define RELEASES "https://api.github.com/repos/" REPOSITORY "/releases?per_page=30"
 #define DOWNLOADS "https://github.com/" REPOSITORY "/releases/download/"
 #define STATE "saves/updates.txt"
 
@@ -139,21 +142,28 @@ static void write_state(void)
 
 static int SDLCALL ask(void *unused)
 {
-    const char *source = test_source();
+    const char *source = test_source(), *start, *stop;
+    const int beta = khdays_version_prerelease(KHDAYS_VERSION);
     char agent[TAG + 16], tag[TAG];
     KhdaysReleaseFile found_installer = {0};
-    char *json;
+    char *json, *release = NULL;
     int found, has_installer;
     (void)unused;
     khdays_update_install_clean(); /* the installer an earlier update ran */
     SDL_snprintf(agent, sizeof(agent), "khdays-port/%s", KHDAYS_VERSION);
-    json = khdays_https_get(source != NULL ? source : LATEST, agent, 8000);
+    json = khdays_https_get(source != NULL ? source : beta ? RELEASES : LATEST, agent, 8000);
     if (json == NULL) {
         khdays_log("updates: no answer about the latest release (asked again at the next start)");
         return 0;
     }
-    found = khdays_release_tag(json, tag, sizeof(tag));
-    has_installer = found && khdays_release_installer(json, &found_installer) && trusted(found_installer.url);
+    if (khdays_release_newest(json, &start, &stop)) {
+        release = SDL_strndup(start, (size_t)(stop - start));
+    }
+    /* (a stable release takes no pre-release, whatever the answer) */
+    found =
+        release != NULL && khdays_release_tag(release, tag, sizeof(tag)) && (beta || !khdays_version_prerelease(tag));
+    has_installer = found && khdays_release_installer(release, &found_installer) && trusted(found_installer.url);
+    SDL_free(release);
     free(json);
     SDL_LockMutex(lock);
     asked = (long long)time(NULL);
@@ -168,8 +178,8 @@ static int SDLCALL ask(void *unused)
     write_state();
     SDL_UnlockMutex(lock);
     if (found) {
-        khdays_log("updates: the latest release is %s (%s); this is %s", tag,
-                   has_installer ? found_installer.name : "no installer listed", KHDAYS_VERSION);
+        khdays_log("updates: the latest %s is %s (%s); this is %s", beta ? "release, betas too," : "stable release",
+                   tag, has_installer ? found_installer.name : "no installer listed", KHDAYS_VERSION);
     } else {
         khdays_log("updates: the answer named no release");
     }

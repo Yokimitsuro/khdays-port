@@ -13,6 +13,12 @@ endif()
 # compares it with the latest release's (host/app/updates.c).
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" KHDAYS_VERSION LIMIT_COUNT 1)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
+# a beta's version in its place (port/build.py --version, .github/workflows/beta.yml: "0.1.6-beta.193"), whose
+# update check then looks at the betas too
+set(KHDAYS_VERSION_OVERRIDE "" CACHE STRING "The version built in place of the VERSION file's (a beta's)")
+if(KHDAYS_VERSION_OVERRIDE)
+    set(KHDAYS_VERSION "${KHDAYS_VERSION_OVERRIDE}")
+endif()
 # only the files that tell it (the update check, the settings menu's corner): a new version rebuilds them alone
 set_source_files_properties(host/app/updates.c host/settings/settings_menu.cpp runtime/plugins/plugins.c
                             PROPERTIES COMPILE_DEFINITIONS "KHDAYS_VERSION=\"${KHDAYS_VERSION}\"")
