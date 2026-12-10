@@ -72,9 +72,17 @@ static const SDL_GPUTextureFormat formats[TARGETS] = {
     SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R32_FLOAT};
 /* the targets each output needs written */
 static const int target_output[TARGETS] = {0, OUT_FIRST, OUT_FOG, OUT_IDS, 0, OUT_DEPTH};
-#define TARGET_USAGE (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE)
-
 static SDL_GPUDevice *device;
+
+static SDL_GPUTextureUsageFlags target_usage(void)
+{
+    SDL_GPUTextureUsageFlags flags = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
+    /* The pack shader reads the color targets through storage bindings. */
+    if (SDL_strcmp(SDL_GetGPUDeviceDriver(device), "metal") == 0)
+        flags |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_READ;
+    return flags;
+}
+
 static SDL_GPUShader *polygon_vs, *polygon_ps, *polygon_ps_z, *rear_vs, *rear_ps;
 static SDL_GPUComputePipeline *pack;
 static SDL_GPUGraphicsPipeline *pipelines[KEYS], *rears[OUTPUTS], *clear_masks, *clear_translucent;
@@ -477,7 +485,7 @@ static int make_targets(int w, int h)
     }
     drop_targets();
     for (int i = 0; i < TARGETS; ++i) {
-        target[i] = make_texture(formats[i], TARGET_USAGE, w, h);
+        target[i] = make_texture(formats[i], target_usage(), w, h);
         if (target[i] == NULL) {
             drop_targets();
             return 0;
@@ -580,7 +588,7 @@ int khdays_native3d_open(SDL_GPUDevice *d)
                        ? SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT
                        : SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
     for (int i = 0; i < TARGETS; ++i) {
-        if (!SDL_GPUTextureSupportsFormat(device, formats[i], SDL_GPU_TEXTURETYPE_2D, TARGET_USAGE)) {
+        if (!SDL_GPUTextureSupportsFormat(device, formats[i], SDL_GPU_TEXTURETYPE_2D, target_usage())) {
             khdays_native3d_close();
             return SDL_SetError("the card cannot draw into and read target %d's format", i);
         }
