@@ -544,6 +544,12 @@ runpy.run_path(tool, run_name="__main__")
 """
 
 
+def tool_environment(**extra: str) -> dict[str, str]:
+    """The environment a tool runs in: its output in UTF-8, as it is read back, whatever the system's code
+    page (a tool printing a path in a folder named "358∕2", a character code page 1252 lacks, stopped)."""
+    return {**os.environ, "PYTHONIOENCODING": "utf-8", **extra}
+
+
 def run_hd_tools(
     runs: list[tuple[str, list[str]]],
     line_of: Callable[[str, list[str]], list[str]],
@@ -564,7 +570,9 @@ def run_hd_tools(
         progress(i, len(runs), words("hd-making", language, what=tool))
         line = line_of(tool, template)
         before = files_in(watch) if watch else {}
-        done = subprocess.run(line, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        done = subprocess.run(
+            line, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=tool_environment()
+        )
         if done.returncode != 0:
             said = done.stderr.strip()
             last = said.splitlines()[-1] if said else f"exit status {done.returncode}"
@@ -713,7 +721,7 @@ def trace_inputs(args: argparse.Namespace) -> dict[str, Any]:
                     command_line += ["--data", str(data_folder(root))]
                 if tool == "heart_points.py":
                     command_line += ["--native", str(args.native.resolve())]
-                subprocess.run(command_line, cwd=root, check=True, env={**os.environ, "KHDAYS_TRACE_LOG": str(log)})
+                subprocess.run(command_line, cwd=root, check=True, env=tool_environment(KHDAYS_TRACE_LOG=str(log)))
             for piece, log in logs.items():
                 for line in log.read_text(encoding="utf-8").splitlines() if log.is_file() else []:
                     kind, _, raw = line.partition("\t")
@@ -1454,7 +1462,15 @@ def build_mods(args: argparse.Namespace) -> dict[str, Any]:
             progress(i, len(wanted), words("mod-making", args.language, what=folder))
             line = [sys.executable, str(work / "tools" / "mods" / template[0])]
             line += [places[a[1:-1]] if a.startswith("{") else a for a in template[1:]] + ["--mod", folder]
-            done = subprocess.run(line, cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            done = subprocess.run(
+                line,
+                cwd=work,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=tool_environment(),
+            )
             if done.returncode != 0:
                 # its whole output kept for a report (only its last line was, and that did not say where)
                 said = done.stderr.strip()
@@ -1512,7 +1528,7 @@ def trace_mod_inputs(args: argparse.Namespace) -> dict[str, Any]:
                 "--mod",
                 str(Path(temp) / folder),
             ]
-            subprocess.run(line, check=True, env={**os.environ, "KHDAYS_TRACE_LOG": str(log)})
+            subprocess.run(line, check=True, env=tool_environment(KHDAYS_TRACE_LOG=str(log)))
         opened = {
             Path(raw).resolve() for kind, _, raw in (ln.partition("\t") for ln in log.read_text("utf-8").splitlines())
         }

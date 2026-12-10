@@ -184,6 +184,21 @@ class HdTools(unittest.TestCase):
             s.run_hd_tools([("good.py", [])], line_of, folder, log, "en")
             self.assertFalse(log.exists())
 
+    def test_a_folder_named_outside_the_code_page(self):
+        # A player's install folder "358∕2" (U+2215): a tool printing a path in it, on a system whose code page
+        # (1252 here) lacks the character, failed with UnicodeEncodeError.
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "Kingdom Hearts 358∕2 Days"
+            folder.mkdir()
+            (folder / "prints.py").write_text("from pathlib import Path\nprint(Path.cwd() / 'atlas.png')\n", "utf-8")
+
+            def line_of(tool, template):
+                return [sys.executable, str(folder / tool), *template]
+
+            with mock.patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+                pieces = s.run_hd_tools([("prints.py", [])], line_of, folder, folder / "log", "en")
+            self.assertEqual(pieces, [{"tool": "prints.py", "made": True}])
+
     def test_each_tool_with_the_files_it_wrote(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
@@ -396,7 +411,8 @@ class PortModsInTheHdPack(unittest.TestCase):
         (tools / "decompress_data.py").write_text("")
         ran, extracted = [], []
 
-        def tool(line, cwd, **_):  # kh2_prizes.py, stubbed: its effect and its switch
+        def tool(line, cwd, env, **_):  # kh2_prizes.py, stubbed: its effect and its switch
+            self.assertEqual(env["PYTHONIOENCODING"], "utf-8")  # its output read as it writes it
             ran.append(line)
             mod = Path(cwd) / "mods" / line[line.index("--mod") + 1]
             for rel in ("graphics/mo/prize.pak.z/fx/prize_01.txt", "days-mods/kh2-prizes.txt"):
