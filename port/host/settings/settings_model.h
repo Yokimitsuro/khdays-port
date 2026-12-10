@@ -64,6 +64,7 @@ enum KhdaysCommand {
 enum KhdaysSettingId {
     KHDAYS_SET_NONE,
     KHDAYS_SET_GAMEPAD_NAME,
+    KHDAYS_SET_BUTTON_ICONS,
     KHDAYS_SET_PRESET,
     KHDAYS_SET_PRESET_DS,
     KHDAYS_SET_PRESET_KH2,
@@ -197,15 +198,6 @@ typedef struct KhdaysRow {
                           * NULL */
     int safe;
 } KhdaysRow;
-
-/* The gamepad's family (from SDL_GetGamepadType): which picture and icons the
- * Controls section shows. */
-enum KhdaysPadFamily {
-    KHDAYS_PAD_GENERIC, /* none connected, or one SDL does not name: shown as an Xbox pad */
-    KHDAYS_PAD_XBOX,
-    KHDAYS_PAD_PLAYSTATION,
-    KHDAYS_PAD_NINTENDO /* its face buttons are lettered the other way round from Xbox's */
-};
 
 /* What the rows depend on besides the profile. */
 typedef struct KhdaysModelContext {

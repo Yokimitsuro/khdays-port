@@ -50,6 +50,7 @@
 #include "../../runtime/core/runtime.h"
 #include "../../runtime/core/session_log.h"
 #include "../../ui/situation.h"
+#include "../../ui/button_icons.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -876,6 +877,7 @@ static int host_thread(void *unused)
     }
     khdays_devices_init(&profile, publish);
     khdays_settings_set_graphics_card(khdays_present_gpu());
+    khdays_settings_set_collection_icons(khdays_collection_icon); /* the Controls section shows the collection's */
     tell_game();
     khdays_updates_start(profile.network.check_updates); /* in the background; told of on the title */
     SDL_SetAtomicInt(&started, 1);

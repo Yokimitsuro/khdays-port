@@ -423,6 +423,10 @@ enum {
     /* the same in the settings' enhancements (settings_model.c) */
     TXT_ENH_CHASE_FREE,
     TXT_ENH_CHASE_FREE_NOTE,
+    /* the Controls section's button icons (settings_model.c) */
+    TXT_BUTTON_ICONS,
+    TXT_BUTTON_ICONS_GENERIC,
+    TXT_BUTTON_ICONS_NOTE,
     TXT_COUNT
 };
 

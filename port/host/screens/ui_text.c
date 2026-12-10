@@ -1296,6 +1296,20 @@ static const char *const texts[TXT_COUNT][5] = {
          "Con la cámara del campamento en manual, al caminar se mantiene la inclinación que "
          "pongas en vez de volver a la suya. En una pantalla, la página del campamento la "
          "muestra como un tercer valor, Libre."},
+    [TXT_BUTTON_ICONS] = {"Button icons", "Icônes des boutons", "Tastensymbole", "Icone dei pulsanti",
+                          "Iconos de botones"},
+    [TXT_BUTTON_ICONS_GENERIC] = {"Generic", "Générique", "Allgemein", "Generica", "Genérico"},
+    [TXT_BUTTON_ICONS_NOTE] =
+        {"The buttons the game, its texts and this menu show for a gamepad. Automatic follows the gamepad "
+         "played; Generic lights the button to press among the four.",
+         "Les boutons que le jeu, ses textes et ce menu montrent pour une manette. Automatique suit la "
+         "manette utilisée ; Générique allume le bouton à presser parmi les quatre.",
+         "Die Tasten, die das Spiel, seine Texte und dieses Menü für einen Controller zeigen. Automatisch "
+         "folgt dem benutzten Controller; Allgemein hebt die zu drückende der vier Tasten hervor.",
+         "I pulsanti che il gioco, i suoi testi e questo menu mostrano per un controller. Automatica segue "
+         "il controller usato; Generica illumina il pulsante da premere fra i quattro.",
+         "Los botones que el juego, sus textos y este menú muestran para un mando. Automático sigue al "
+         "mando que usas; Genérico ilumina, de los cuatro, el botón que hay que pulsar."},
 };
 
 static int current = KHDAYS_LANGUAGE_ENGLISH;

@@ -336,6 +336,55 @@ int khdays_devices_pad_in_use(void)
     return pad_in_use && khdays_devices_gamepad() != NULL;
 }
 
+int khdays_pad_family_for(int button_icons, SDL_Gamepad *pad)
+{
+    switch (button_icons) {
+    case KHDAYS_ICONS_GENERIC: return KHDAYS_PAD_GENERIC;
+    case KHDAYS_ICONS_XBOX: return KHDAYS_PAD_XBOX;
+    case KHDAYS_ICONS_PLAYSTATION: return KHDAYS_PAD_PLAYSTATION;
+    case KHDAYS_ICONS_SWITCH: return KHDAYS_PAD_NINTENDO;
+    default: break;
+    }
+    switch (pad != NULL ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN) {
+    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOXONE: return KHDAYS_PAD_XBOX;
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5: return KHDAYS_PAD_PLAYSTATION;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+    case SDL_GAMEPAD_TYPE_GAMECUBE: return KHDAYS_PAD_NINTENDO;
+    default: return KHDAYS_PAD_GENERIC;
+    }
+}
+
+int khdays_devices_icon_family(void)
+{
+    return khdays_pad_family_for(profile.button_icons, khdays_devices_gamepad());
+}
+
+const char *khdays_pad_family_icons(int family)
+{
+    static const char *const words[] = {"pad", "xbox", "playstation", "switch"};
+    return family >= KHDAYS_PAD_GENERIC && family <= KHDAYS_PAD_NINTENDO ? words[family] : words[KHDAYS_PAD_GENERIC];
+}
+
+int khdays_pad_collection_icons(int family, int input, char names[2][KHDAYS_ICON_NAME])
+{
+    const char *input_name = khdays_pad_input_name(input);
+    int n = 0;
+    if (input_name == NULL || family == KHDAYS_PAD_NINTENDO) {
+        return 0;
+    }
+    SDL_snprintf(names[n++], KHDAYS_ICON_NAME, "%s:%s", khdays_pad_family_icons(family), input_name);
+    if (family == KHDAYS_PAD_GENERIC) {
+        SDL_snprintf(names[n++], KHDAYS_ICON_NAME, "xbox:%s", input_name);
+    }
+    return n;
+}
+
 static void pad_button(SDL_JoystickID id, SDL_GamepadButton button, int down)
 {
     const int i = find_pad(id);

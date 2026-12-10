@@ -47,6 +47,22 @@ SDL_Gamepad *khdays_devices_gamepad(void);
  * mouse last were (for the prompts the picture shows). */
 int khdays_devices_pad_in_use(void);
 
+/* The family a gamepad's icons and picture are shown in (KhdaysPadFamily) with `button_icons` (KhdaysButtonIcons):
+ * the one chosen, or automatically `pad`'s own (none, or one SDL does not name: the generic one). */
+int khdays_pad_family_for(int button_icons, SDL_Gamepad *pad);
+
+/* That family with the settings in use and the active gamepad: every place that shows a gamepad's buttons. */
+int khdays_devices_icon_family(void);
+
+/* A family's word in the icons' names: "pad" (the generic one's), "xbox", "playstation" or "switch". */
+const char *khdays_pad_family_icons(int family);
+
+/* The names the collection's icons of gamepad input `input` (KHDAYS_PAD_*) go by in `family` (the HD PACK's layouts:
+ * "playstation:east"), the one to show first: the generic pad's, then the Xbox pad's for what it lacks (the D-pad,
+ * Start, Back); none for Switch's, which the collection does not have (Kenney's are shown). How many: 0 to 2. */
+enum { KHDAYS_ICON_NAME = 48 };
+int khdays_pad_collection_icons(int family, int input, char names[2][KHDAYS_ICON_NAME]);
+
 /* The SDL button behind one of our positional inputs, or
  * SDL_GAMEPAD_BUTTON_INVALID (the triggers are axes). */
 SDL_GamepadButton khdays_devices_sdl_button(int input);

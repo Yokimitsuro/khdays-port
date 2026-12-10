@@ -1273,6 +1273,9 @@ static void read_gameplay(Reader *r, const char *key, const char *value, const c
     }
 }
 
+/* button_icons' words in the settings file, by KhdaysButtonIcons */
+static const char *const button_icon_names[KHDAYS_ICONS_COUNT] = {"auto", "generic", "xbox", "playstation", "switch"};
+
 static void read_top(Reader *r, const char *key, const char *value, const char *line)
 {
     if (SDL_strcasecmp(key, "version") == 0) {
@@ -1301,6 +1304,15 @@ static void read_top(Reader *r, const char *key, const char *value, const char *
                 say(r->notice, "settings: preset \"%s\" is not known; ds is used", value);
             }
         }
+    } else if (SDL_strcasecmp(key, "button_icons") == 0) {
+        r->profile->button_icons = KHDAYS_ICONS_AUTO;
+        for (int i = 0; i < KHDAYS_ICONS_COUNT; ++i) {
+            if (SDL_strcasecmp(value, button_icon_names[i]) == 0) {
+                r->profile->button_icons = i;
+                return;
+            }
+        }
+        say(r->notice, "settings: button_icons \"%s\" is not known; auto is used", value);
     } else {
         say(r->notice, "settings: \"%s\" is not understood by this version; kept as it is", key);
         keep_unknown("", line);
@@ -1519,9 +1531,11 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
         "language = %s\n"
         "# log: on writes the session log to saves/logs (F12 marks a moment in it)\n"
         "log = %s\n"
-        "preset = %s\n",
-        khdays_language_code(p->language), p->session_log ? "on" : "off",
-        p->preset == KHDAYS_PRESET_KH2 ? "kh2" : "ds");
+        "preset = %s\n"
+        "# button_icons: auto (the gamepad's own), generic, xbox, playstation or switch\n"
+        "button_icons = %s\n",
+        khdays_language_code(p->language), p->session_log ? "on" : "off", p->preset == KHDAYS_PRESET_KH2 ? "kh2" : "ds",
+        button_icon_names[p->button_icons >= 0 && p->button_icons < KHDAYS_ICONS_COUNT ? p->button_icons : 0]);
     add_unknown(&t, "");
     add_bindings(&t, p, KHDAYS_DEVICE_KEYBOARD, KHDAYS_LAYER_BASE, "keyboard");
     for (int i = 0; i < KHDAYS_ACT_COUNT; ++i) {

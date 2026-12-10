@@ -21,6 +21,7 @@ _Static_assert(KHDAYS_AVAILABLE_ENHANCEMENTS == (KHDAYS_ENH_ANALOG_CAMERA | KHDA
 
 /* The words of the choices, in the menu's language (khdays_model_refresh). */
 static const char *stick_roles[3];
+static const char *button_icon_choices[KHDAYS_ICONS_COUNT];
 static const char *normal_inverted[2];
 static const char *languages[KHDAYS_LANGUAGE_LAST + 1];
 /* The internal resolutions: the window's size (the default), then 2x to 16x. 1x, the DS's
@@ -116,6 +117,11 @@ void khdays_model_refresh(const KhdaysProfile *work)
     stick_roles[0] = khdays_text(TXT_NOTHING);
     stick_roles[1] = khdays_text(TXT_DPAD_MOVE);
     stick_roles[2] = khdays_text(TXT_CAMERA);
+    button_icon_choices[KHDAYS_ICONS_AUTO] = khdays_text(TXT_VIDEO_BACKEND_AUTO);
+    button_icon_choices[KHDAYS_ICONS_GENERIC] = khdays_text(TXT_BUTTON_ICONS_GENERIC);
+    button_icon_choices[KHDAYS_ICONS_XBOX] = "Xbox";
+    button_icon_choices[KHDAYS_ICONS_PLAYSTATION] = "PlayStation";
+    button_icon_choices[KHDAYS_ICONS_SWITCH] = "Nintendo Switch";
     normal_inverted[0] = khdays_text(TXT_NORMAL);
     normal_inverted[1] = khdays_text(TXT_INVERTED);
     for (int l = 0; l <= KHDAYS_LANGUAGE_LAST; ++l) {
@@ -296,6 +302,8 @@ static void build_controls(Builder *b, KhdaysProfile *w)
     };
     const char *pad = b->context->gamepad;
     add(b, KHDAYS_ROW_LINE, KHDAYS_SET_GAMEPAD_NAME, pad != NULL ? pad : khdays_text(TXT_NO_GAMEPAD));
+    add_choice(b, KHDAYS_SET_BUTTON_ICONS, TXT_BUTTON_ICONS, &w->button_icons, button_icon_choices, KHDAYS_ICONS_COUNT)
+        ->note = khdays_text(TXT_BUTTON_ICONS_NOTE);
     SDL_snprintf(preset_line, sizeof(preset_line), "%s: %s%s", khdays_text(TXT_GAMEPAD_PRESET),
                  w->preset == KHDAYS_PRESET_KH2 ? "Kingdom Hearts II" : "DS",
                  khdays_profile_matches_preset(w, KHDAYS_AVAILABLE_ENHANCEMENTS) ? "" : khdays_text(TXT_MODIFIED));
@@ -1022,7 +1030,8 @@ unsigned khdays_model_changes(const KhdaysProfile *a, const KhdaysProfile *b)
 {
     unsigned changes = 0;
     if (memcmp(a->input, b->input, sizeof(a->input)) != 0 || a->preset != b->preset ||
-        memcmp(a->stick, b->stick, sizeof(a->stick)) != 0 || memcmp(&a->enh, &b->enh, sizeof(a->enh)) != 0) {
+        a->button_icons != b->button_icons || memcmp(a->stick, b->stick, sizeof(a->stick)) != 0 ||
+        memcmp(&a->enh, &b->enh, sizeof(a->enh)) != 0) {
         changes |= KHDAYS_CHANGE_CONTROLS;
     }
     if (memcmp(&a->video, &b->video, sizeof(a->video)) != 0) {

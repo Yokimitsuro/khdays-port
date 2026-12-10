@@ -444,31 +444,31 @@ static void trace_title(const KhdaysFramePackage *p, const KhdaysSituation *s)
                menu, count, row, lit ? " lit" : "", master[0], master[1], p->situation.title_passing);
 }
 
-/* The settings' prompt (ui/composition.h `prompt open_settings`): while a gamepad is played, its
- * inputs for the settings, named by its family as the pictures' icons are (an Xbox pad's, a
- * PlayStation's, any other's); none with the keyboard, whose settings key is Esc. */
+/* The settings' prompt (ui/composition.h `prompt open_settings`): while a gamepad is played, its inputs for the
+ * settings, named as the collection's icons in the family shown are (khdays_pad_collection_icons; for Switch's,
+ * which the collection lacks, the generic pad's, the button lit in its place); none with the keyboard, whose
+ * settings key is Esc. The first name the pictures have is drawn. */
 static void settings_prompt(void)
 {
-    char names[KHDAYS_INPUTS_PER_ACTION][48];
-    const char *list[KHDAYS_INPUTS_PER_ACTION];
+    enum { MOST = KHDAYS_INPUTS_PER_ACTION * 2 };
+    char names[MOST][KHDAYS_ICON_NAME];
+    const char *list[MOST];
     SDL_Gamepad *pad = khdays_devices_gamepad();
     int n = 0;
     if (pad != NULL && khdays_devices_pad_in_use()) {
         const KhdaysProfile *profile = khdays_devices_profile();
-        const SDL_GamepadType type = SDL_GetGamepadType(pad);
-        const char *family =
-            type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE ? "xbox"
-            : type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5
-                ? "playstation"
-                : "pad";
+        const int family = khdays_devices_icon_family();
         for (int s = 0; s < KHDAYS_INPUTS_PER_ACTION; ++s) {
             const int input = profile->input[KHDAYS_DEVICE_GAMEPAD][KHDAYS_LAYER_BASE][KHDAYS_ACT_OPEN_SETTINGS][s];
-            const char *name = input != KHDAYS_NO_INPUT ? khdays_pad_input_name(input) : NULL;
-            if (name != NULL) {
-                SDL_snprintf(names[n], sizeof(names[n]), "%s:%s", family, name);
-                list[n] = names[n];
-                ++n;
+            if (input == KHDAYS_NO_INPUT) {
+                continue;
             }
+            const int got = khdays_pad_collection_icons(family == KHDAYS_PAD_NINTENDO ? KHDAYS_PAD_GENERIC : family,
+                                                        input, names + n);
+            for (int i = 0; i < got; ++i) {
+                list[n + i] = names[n + i];
+            }
+            n += got;
         }
     }
     khdays_composition_set_prompt("open_settings", list, n);

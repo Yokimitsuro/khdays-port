@@ -129,23 +129,45 @@ int first_cell(const KhdaysRow &r, int from, int dir)
     return -1;
 }
 
-// The connected gamepad's family (from SDL_GetGamepadType): which picture and icons to show.
+// The button icons chosen (KhdaysButtonIcons): the menu's own while it is open (its Controls section shows a
+// change at once), else those in use.
+int button_icons()
+{
+    const KhdaysProfile *in_use = khdays_devices_profile();
+    return m.open ? m.work.button_icons : in_use != nullptr ? in_use->button_icons : KHDAYS_ICONS_AUTO;
+}
+
+// The family the gamepad is shown in (khdays_pad_family_for): which picture and icons to show.
 int pad_family()
 {
-    SDL_Gamepad *pad = khdays_devices_gamepad();
-    switch (pad != nullptr ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN) {
-    case SDL_GAMEPAD_TYPE_XBOX360:
-    case SDL_GAMEPAD_TYPE_XBOXONE: return KHDAYS_PAD_XBOX;
-    case SDL_GAMEPAD_TYPE_PS3:
-    case SDL_GAMEPAD_TYPE_PS4:
-    case SDL_GAMEPAD_TYPE_PS5: return KHDAYS_PAD_PLAYSTATION;
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
-    case SDL_GAMEPAD_TYPE_GAMECUBE: return KHDAYS_PAD_NINTENDO;
-    default: return KHDAYS_PAD_GENERIC;
+    return khdays_pad_family_for(button_icons(), khdays_devices_gamepad());
+}
+
+// What face button `input` (south to north) is called in the family shown: what the gamepad prints on it when the
+// icons follow the gamepad, else the chosen family's at that place (none for the generic pad, said by its place).
+SDL_GamepadButtonLabel face_label(int input)
+{
+    using L = SDL_GamepadButtonLabel;
+    static const L chosen[][4] = {
+        // south, east, west, north
+        {SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN, SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN, SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN,
+         SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN},
+        {SDL_GAMEPAD_BUTTON_LABEL_A, SDL_GAMEPAD_BUTTON_LABEL_B, SDL_GAMEPAD_BUTTON_LABEL_X,
+         SDL_GAMEPAD_BUTTON_LABEL_Y},
+        {SDL_GAMEPAD_BUTTON_LABEL_CROSS, SDL_GAMEPAD_BUTTON_LABEL_CIRCLE, SDL_GAMEPAD_BUTTON_LABEL_SQUARE,
+         SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE},
+        {SDL_GAMEPAD_BUTTON_LABEL_B, SDL_GAMEPAD_BUTTON_LABEL_A, SDL_GAMEPAD_BUTTON_LABEL_Y,
+         SDL_GAMEPAD_BUTTON_LABEL_X},
+    };
+    if (input < KHDAYS_PAD_SOUTH || input > KHDAYS_PAD_NORTH) {
+        return SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
     }
+    if (button_icons() == KHDAYS_ICONS_AUTO) {
+        SDL_Gamepad *pad = khdays_devices_gamepad();
+        return pad != nullptr ? SDL_GetGamepadButtonLabel(pad, khdays_devices_sdl_button(input))
+                              : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
+    }
+    return chosen[pad_family()][input - KHDAYS_PAD_SOUTH];
 }
 
 // Rebuilds the rows of the section shown from the working profile, and keeps
@@ -235,11 +257,9 @@ void pad_input_label(int input, char *text, size_t size)
         TXT_PAD_TOUCHPAD,
     };
     static const int positions[] = {TXT_POS_BOTTOM, TXT_POS_RIGHT, TXT_POS_LEFT, TXT_POS_TOP}; // south .. north
-    SDL_Gamepad *pad = khdays_devices_gamepad();
-    const SDL_GamepadButton button = khdays_devices_sdl_button(input);
-    if (pad != nullptr && button != SDL_GAMEPAD_BUTTON_INVALID && input <= KHDAYS_PAD_NORTH) {
-        // a face button: what this controller prints on it, and where it is
-        const SDL_GamepadButtonLabel label = SDL_GetGamepadButtonLabel(pad, button);
+    if (input >= KHDAYS_PAD_SOUTH && input <= KHDAYS_PAD_NORTH) {
+        // a face button: what the family shown prints on it (face_label), and where it is
+        const SDL_GamepadButtonLabel label = face_label(input);
         static const char *const letters[] = {"", "A", "B", "X", "Y"};
         if (label >= SDL_GAMEPAD_BUTTON_LABEL_A && label <= SDL_GAMEPAD_BUTTON_LABEL_Y) {
             SDL_snprintf(text, size, "%s (%s)", letters[label], khdays_text(positions[input]));
@@ -270,7 +290,7 @@ void pad_input_label(int input, char *text, size_t size)
             {KHDAYS_PAD_BACK, {nullptr, "View", "Create / Share", "-"}},
             {KHDAYS_PAD_GUIDE, {nullptr, "Xbox", "PS", "Home"}},
         };
-        const int family = pad != nullptr ? pad_family() : KHDAYS_PAD_GENERIC;
+        const int family = pad_family(); // (automatic with none connected: the generic pad's, the common names)
         for (const FamilyName &f : family_names) {
             if (f.input == input && f.names[family] != nullptr) {
                 SDL_strlcpy(text, f.names[family], size);
@@ -1121,20 +1141,21 @@ std::string value_text(const KhdaysRow &r)
 
 const char *icon_name(int input);
 SDL_Texture *icon(const char *name);
+SDL_Texture *input_icon(int input);
 
 // The icon of a gamepad cell's input (NULL if none), and the width it takes.
-const char *cell_icon(const KhdaysRow &r, int cell)
+SDL_Texture *cell_icon(const KhdaysRow &r, int cell)
 {
     if (!(r.cells & (1u << cell)) || KHDAYS_CELL_DEVICE(cell) != KHDAYS_DEVICE_GAMEPAD) {
         return nullptr;
     }
     const int input = m.work.input[KHDAYS_DEVICE_GAMEPAD][r.layer][r.action][KHDAYS_CELL_SLOT(cell)];
-    return input != KHDAYS_NO_INPUT ? icon_name(input) : nullptr;
+    return input != KHDAYS_NO_INPUT ? input_icon(input) : nullptr;
 }
 
 float cell_icon_room(const KhdaysRow &r, int cell)
 {
-    return icon(cell_icon(r, cell)) != nullptr ? ImGui::GetFontSize() * 1.3f : 0.0f;
+    return cell_icon(r, cell) != nullptr ? ImGui::GetFontSize() * 1.3f : 0.0f;
 }
 
 std::string cell_text(const KhdaysRow &r, int cell)
@@ -1298,6 +1319,47 @@ SDL_Texture *icon(const char *name)
     return texture;
 }
 
+// The game's way to the collection's icons (khdays_settings_set_collection_icons), or NULL (the tests).
+KhdaysCollectionIcon collection_icon_of;
+
+// The collection's icon named `name` ("pad:east") as a texture, kept as Kenney's are; NULL when it has none.
+SDL_Texture *collection_icon(const char *name)
+{
+    if (collection_icon_of == nullptr || m.bound == nullptr) {
+        return nullptr;
+    }
+    const std::string key = std::string("collection ") + name;
+    const auto found = icon_textures.find(key);
+    if (found != icon_textures.end()) {
+        return found->second;
+    }
+    int w = 0, h = 0;
+    const unsigned char *rgba = collection_icon_of(name, &w, &h);
+    SDL_Texture *texture =
+        rgba != nullptr ? SDL_CreateTexture(m.bound, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h) : nullptr;
+    if (texture != nullptr) {
+        SDL_UpdateTexture(texture, nullptr, rgba, w * 4);
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+    }
+    icon_textures[key] = texture;
+    return texture;
+}
+
+// The icon of gamepad input `input` in the family shown: the collection's, as the game's own screens show it (the
+// generic pad's, its D-pad, Start and Back the Xbox pad's), else Kenney's (icon_name).
+SDL_Texture *input_icon(int input)
+{
+    char names[2][KHDAYS_ICON_NAME];
+    const int n = khdays_pad_collection_icons(pad_family(), input, names);
+    for (int i = 0; i < n; ++i) {
+        if (SDL_Texture *texture = collection_icon(names[i])) {
+            return texture;
+        }
+    }
+    return icon(icon_name(input));
+}
+
 void forget_icons()
 {
     for (auto &entry : icon_textures) {
@@ -1355,18 +1417,14 @@ const char *icon_name(int input)
     const SDL_GamepadType type = pad_type();
     const int family = pad_family();
     if (input >= KHDAYS_PAD_SOUTH && input <= KHDAYS_PAD_NORTH) {
-        // what is printed on it, as SDL knows it; else the Xbox letter in that place
+        // what the family shown prints on it (face_label); else the Xbox letter in that place
         static const char *const xbox[] = {"xbox_button_color_a", "xbox_button_color_b", "xbox_button_color_x",
                                            "xbox_button_color_y"};
         static const char *const letters[][2] = {{"xbox_button_color_a", "switch_button_a"},
                                                  {"xbox_button_color_b", "switch_button_b"},
                                                  {"xbox_button_color_x", "switch_button_x"},
                                                  {"xbox_button_color_y", "switch_button_y"}};
-        SDL_Gamepad *pad = khdays_devices_gamepad();
-        const SDL_GamepadButtonLabel label = pad != nullptr
-                                                 ? SDL_GetGamepadButtonLabel(pad, khdays_devices_sdl_button(input))
-                                                 : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
-        switch (label) {
+        switch (face_label(input)) {
         case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "playstation_button_color_cross";
         case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "playstation_button_color_circle";
         case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return "playstation_button_color_square";
@@ -1375,7 +1433,7 @@ const char *icon_name(int input)
         case SDL_GAMEPAD_BUTTON_LABEL_B:
         case SDL_GAMEPAD_BUTTON_LABEL_X:
         case SDL_GAMEPAD_BUTTON_LABEL_Y:
-            return letters[label - SDL_GAMEPAD_BUTTON_LABEL_A][family == KHDAYS_PAD_NINTENDO];
+            return letters[face_label(input) - SDL_GAMEPAD_BUTTON_LABEL_A][family == KHDAYS_PAD_NINTENDO];
         default: return xbox[input];
         }
     }
@@ -1504,11 +1562,12 @@ void draw_pad(ImVec2 p, float w, float h)
     const float icon_size = line * 0.95f, space = font * 0.4f;
     const ImU32 lit = IM_COL32(255, 214, 100, 255);
     // the gamepad's picture, as tall as the columns; in the HD menu's pieces its own picture of
-    // the family (a PlayStation, an Xbox, another), as wide as its shape
+    // the family (a PlayStation, an Xbox, another: the generic pad's, and Switch's, which it lacks),
+    // as wide as its shape
     const ImVec2 centre(p.x + w / 2, p.y + h / 2);
     const char *hd_pad = pad_family() == KHDAYS_PAD_PLAYSTATION ? "pad_playstation"
-                         : pad_family() == KHDAYS_PAD_NINTENDO  ? "pad_other"
-                                                                : "pad_xbox";
+                         : pad_family() == KHDAYS_PAD_XBOX      ? "pad_xbox"
+                                                                : "pad_other";
     float hd_w = 0, hd_h = 0;
     const bool hd = m.skin && khdays_skin_size(hd_pad, &hd_w, &hd_h);
     const float tall = std::min(h - font, 256.0f);
@@ -1549,7 +1608,7 @@ void draw_pad(ImVec2 p, float w, float h)
             std::vector<Piece> pieces;
             auto add_input = [&](int input) {
                 const std::string does = pad_actions(input);
-                SDL_Texture *texture = icon(icon_name(input));
+                SDL_Texture *texture = input_icon(input);
                 char name[96];
                 pad_input_label(input, name, sizeof(name));
                 pieces.push_back({texture, texture != nullptr
@@ -1764,7 +1823,7 @@ void draw_rows(float row_h, float pad)
                     // a gamepad input, with its icon first
                     const float room = cell_icon_room(r, c);
                     if (room > 0) {
-                        draw_icon(dl, icon(cell_icon(r, c)), ImVec2(cp.x + gap / 4 + room * 0.45f, (cp.y + cq.y) / 2),
+                        draw_icon(dl, cell_icon(r, c), ImVec2(cp.x + gap / 4 + room * 0.45f, (cp.y + cq.y) / 2),
                                   room * 0.9f);
                     }
                     text_clipped(ImVec2(cp.x + gap / 4 + room, ty), colour, cell_text(r, c).c_str(), cq.x);
@@ -2644,6 +2703,12 @@ const unsigned char *khdays_pad_icon_png(const char *name, unsigned *size)
 const char *khdays_pad_icon_name(int input)
 {
     return icon_name(input);
+}
+
+void khdays_settings_set_collection_icons(KhdaysCollectionIcon get)
+{
+    collection_icon_of = get;
+    forget_icons(); // (any of the collection's not found before is looked for again)
 }
 
 int khdays_settings_row_info(int row, int *id, int *action)
