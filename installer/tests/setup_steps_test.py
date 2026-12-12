@@ -425,6 +425,7 @@ class PortModsInTheHdPack(unittest.TestCase):
                 s, "tool_folders", return_value={"rom": tools, "hd": tools / "hd", "mods": tools / "mods"}
             ),
             mock.patch.object(s, "data_folder", return_value=self.install / "data"),
+            mock.patch.object(s, "lacking_entries", return_value=[]),
             mock.patch.object(collection_archive, "load_table"),
             mock.patch.object(collection_archive, "Cipher"),
             mock.patch.object(collection_archive, "Archive"),
@@ -463,6 +464,22 @@ class PortModsInTheHdPack(unittest.TestCase):
         self.assertEqual(self.files(self.hd), merged)
         self.assertEqual(s.load_state(self.install), state)
 
+        # the overhaul alone, the HD menus' record without what it is made from (an older installer's): kept too
+        with mock.patch.object(collection_archive, "load_table", side_effect=unread):
+            self.assertEqual(self.build_mods(menu_overhaul=True)["kept"], s.HD_MOD)
+        self.assertEqual(self.files(self.hd), merged)
+
+    def test_a_collection_that_lost_files_leaves_the_mods_as_they_were_made(self):
+        import collection_archive
+
+        s.merge_port_mods(self.install, [self.overhaul, self.walk], {"mods": ["menu-overhaul", "walk"]})
+        merged, state = self.files(self.hd), s.load_state(self.install)
+        with mock.patch.object(collection_archive, "load_table"), self.assertRaises(s.Refusal) as refused:
+            self.build_mods(walk=True, kh2_prizes=True)  # its executable there, its archives not
+        self.assertEqual(refused.exception.key, "hd-missing")
+        self.assertEqual(self.files(self.hd), merged)
+        self.assertEqual(s.load_state(self.install), state)
+
     def test_kh2_enemies_left_out_for_the_xbox_apps_copy(self):
         """Its tool reads the executable's file, which only the game reads there: the others are made."""
         import subprocess
@@ -486,6 +503,7 @@ class PortModsInTheHdPack(unittest.TestCase):
                 s, "tool_folders", return_value={"rom": tools, "hd": tools / "hd", "mods": tools / "mods"}
             ),
             mock.patch.object(s, "data_folder", return_value=self.install / "data"),
+            mock.patch.object(s, "lacking_entries", return_value=[]),
             mock.patch.object(collection_archive, "load_table"),
             mock.patch.object(collection_archive, "Cipher"),
             mock.patch.object(collection_archive, "Archive"),
@@ -581,6 +599,37 @@ class HdMenusAndKh2Models(unittest.TestCase):
             tools = s.load_state(install)["steps"]["hd-menus"]["tools"]
             self.assertEqual(tools["kh2_models.py"], old["kh2_models.py"])  # its old record: tried again next time
             self.assertNotEqual(tools["kh2_fonts.py"]["by"], "an older tool")
+
+    def test_the_xbox_apps_copy_with_kh2_closed_leaves_the_pieces_as_they_were_made(self):
+        """An update that changed an HD tool, run by the game itself: kept when there are any, else refused."""
+        with tempfile.TemporaryDirectory() as d:
+            install = Path(d)
+            mod = install / "mods" / s.HD_MOD
+            (mod / "fonts").mkdir(parents=True)
+            (mod / "fonts" / "kh2.txt").write_text("font")
+            inputs = {"1.5+2.5": "a", "2.8": "b"}
+            tools = {"kh2_fonts.py": {"by": "an older tool", "files": ["fonts/kh2.txt"]}}
+            state = {"steps": {"hd-menus": {"complete": False, "inputs": inputs, "tools": tools}}}
+            s.save_state(install, state)
+            args = self.args(install, menus=True, videos=True, c28=Path("b"))
+            with (
+                mock.patch.object(s, "menu_tools_to_make", return_value=["kh2_fonts.py"]),
+                mock.patch.object(s, "check_folder", side_effect=lambda kind, *_: lacks[kind]),
+            ):
+                lacks = {"1.5+2.5": [s.KH2_NOT_RUNNING], "2.8": ["Image/kh3d_first.hed/.pkg"]}
+                with self.assertRaises(s.Refusal) as refused:  # more than the game to start: said
+                    s.build_hd(args)
+                self.assertEqual(refused.exception.key, "hd-missing")
+                lacks["2.8"] = []
+                result = s.build_hd(args)
+                self.assertEqual(result["kept"], s.HD_MOD)
+                self.assertEqual(result["missing"].split(", "), ["kh2_fonts.py", *(t for t, _ in s.HD_VIDEO_TOOLS)])
+                self.assertEqual((mod / "fonts" / "kh2.txt").read_text(), "font")
+                self.assertEqual(s.load_state(install), state)
+                (mod / "fonts" / "kh2.txt").unlink()  # nothing made before is there: the DS's look
+                with self.assertRaises(s.Refusal) as refused:
+                    s.build_hd(args)
+                self.assertEqual(refused.exception.key, "hd-start-kh2")
 
     def test_the_mods_made_with_no_hd_menus(self):
         with tempfile.TemporaryDirectory() as d:

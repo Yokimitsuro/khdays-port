@@ -429,17 +429,35 @@ begin
   end;
 end;
 
+{ Run by the game itself to update this copy (host/app/update_install_win.c: /SILENT /AUTOUPDATE
+  /DIR=...): Steam's entry is left as it is (changing it would close Steam, which may be running the
+  game's shortcut), and the game is opened again at the end. }
+function AutoUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/AUTOUPDATE') = 0 then
+      Result := True;
+end;
+
 function CheckHd: Boolean;
 var
   Pieces: String;
 begin
   Result := True;
+  { a silent setup goes through the pages too and stops at one that refuses: an update the game runs itself
+    must install whatever the collections are like now (the Xbox app's copy: KH2 is closed). build-hd checks
+    them when it has pieces to make }
+  if AutoUpdate then
+    Exit;
   HdStatus.Caption := CustomMessage('HdChecking');
   WizardForm.Refresh;
   { each collection checked for what the chosen pieces read of it: the videos alone ask the 1.5+2.5 only
-    for the theater's archive and the movies }
+    for the theater's archive and the movies; KH2's models what the menus ask of it, as build-hd does }
   Pieces := '';
-  if HdMenus.Checked then Pieces := 'menus';
+  if HdMenus.Checked or HdKh2.Checked then Pieces := 'menus';
   if HdVideos.Checked then begin
     if Pieces <> '' then Pieces := Pieces + ',';
     Pieces := Pieces + 'videos';
@@ -670,19 +688,6 @@ begin
   Result := DataOk;
 end;
 
-{ Run by the game itself to update this copy (host/app/update_install_win.c: /SILENT /AUTOUPDATE
-  /DIR=...): Steam's entry is left as it is (changing it would close Steam, which may be running the
-  game's shortcut), and the game is opened again at the end. }
-function AutoUpdate: Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  for I := 1 to ParamCount do
-    if CompareText(ParamStr(I), '/AUTOUPDATE') = 0 then
-      Result := True;
-end;
-
 { Program Files (an administrator install) needs the folder made writable for the player; a
   per-user install (/PRIVILEGESREQUIRED=lowest) is already writable, so the grant is skipped. }
 function NeedsWriteGrant: Boolean;
@@ -713,10 +718,14 @@ begin
       if HdVideos.Checked then Args := Args + ' --videos';
       if HdFolder(0) <> '' then Args := Args + ' --1525 "' + HdFolder(0) + '"';
       if HdMenus.Checked and (HdFolder(1) <> '') then Args := Args + ' --28 "' + HdFolder(1) + '"';
-      if RunHelperIn(ExpandConstant('{app}'), Args, Json) <> 0 then
-        SuppressibleMsgBox(CustomMessage('HdFailed') + #13#10#13#10 + JsonValue(Json, 'message'), mbError, MB_OK, IDOK)
-      else if JsonValue(Json, 'missing') <> '' then
-        { made but for some screens (a tool that failed): said, with where its error was kept }
+      { the Xbox app's copy with KH2 closed: an update the game runs itself says nothing of it (it finds KH2
+        closed every time), whether the pieces made before were kept or there were none }
+      if RunHelperIn(ExpandConstant('{app}'), Args, Json) <> 0 then begin
+        if not (AutoUpdate and (JsonValue(Json, 'refused') = 'hd-start-kh2')) then
+          SuppressibleMsgBox(CustomMessage('HdFailed') + #13#10#13#10 + JsonValue(Json, 'message'), mbError, MB_OK,
+            IDOK);
+      end else if (JsonValue(Json, 'missing') <> '') and not (AutoUpdate and (JsonValue(Json, 'kept') <> '')) then
+        { made but for some screens (a tool that failed): said, with where its error was kept; or left as they were }
         SuppressibleMsgBox(JsonValue(Json, 'message'), mbInformation, MB_OK, IDOK);
     end;
     { the port's own mods put inside the HD PACK after the HD pieces: the Menu Overhaul (made from the HD menus'

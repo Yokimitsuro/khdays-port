@@ -297,6 +297,18 @@ def menu_tools_to_make(state: dict[str, Any], folders: dict[str, str], made: Pat
         again |= sharing
 
 
+def menu_pieces_there(state: dict[str, Any], made: Path) -> bool:
+    """Whether the HD PACK still holds pieces an earlier run made: all the files of one of its tools (a record
+    from before each tool was kept: any file)."""
+    record = state.get("steps", {}).get("hd-menus")
+    if not record:
+        return False
+    tools = record.get("tools")
+    if tools is None:
+        return any(p.is_file() for p in made.rglob("*"))
+    return any(t["files"] and all((made / f).is_file() for f in t["files"]) for t in tools.values())
+
+
 # ---- The commands ------------------------------------------------------------------------------
 
 Command = Callable[[argparse.Namespace], dict[str, Any]]
@@ -852,6 +864,22 @@ MESSAGES.update(
             "it": "Rilevata la versione del Microsoft Store (app Xbox). Per creare i pezzi HD, avvia KINGDOM HEARTS II "
             "FINAL MIX, lascialo aperto fino alla fine dell'installazione, poi riprova.",
         },
+        "hd-kept-start-kh2": {
+            "en": "The HD pieces were left as they are: the Microsoft Store (Xbox app) version is read only while "
+            "KINGDOM HEARTS II FINAL MIX runs. To make them again, start it and run this installer again.",
+            "es": "Las piezas HD se han dejado como están: la versión de Microsoft Store (aplicación Xbox) solo se "
+            "lee mientras KINGDOM HEARTS II FINAL MIX está abierto. Para hacerlas de nuevo, inícialo y vuelve a "
+            "ejecutar este instalador.",
+            "fr": "Les éléments HD ont été laissés tels quels : la version du Microsoft Store (application Xbox) "
+            "n'est lue que pendant que KINGDOM HEARTS II FINAL MIX est lancé. Pour les refaire, lancez-le et "
+            "relancez cet installateur.",
+            "de": "Die HD-Teile bleiben unverändert: Die Microsoft-Store-Version (Xbox-App) lässt sich nur lesen, "
+            "während KINGDOM HEARTS II FINAL MIX läuft. Um sie neu zu erstellen, starte es und führe dieses "
+            "Installationsprogramm erneut aus.",
+            "it": "I pezzi HD sono stati lasciati come sono: la versione del Microsoft Store (app Xbox) si legge solo "
+            "mentre KINGDOM HEARTS II FINAL MIX è in esecuzione. Per rifarli, avvialo ed esegui di nuovo questo "
+            "programma di installazione.",
+        },
         "hd-needs-both": {
             "en": "The HD menus and HUD need both collections.",
             "es": "Los menús y el HUD HD necesitan las dos colecciones.",
@@ -918,6 +946,28 @@ def hd_inputs(pieces: tuple[str, ...] = PIECES) -> dict[str, list[str]]:
     return out
 
 
+def lacking_entries(folder: Path, kind: str, inputs: dict[str, list[str]]) -> list[str]:
+    """What collection `kind` in `folder` lacks of `inputs` (archive -> its entries read): whole archives, entries."""
+    import collection_archive
+
+    missing = []
+    for archive, rel in COLLECTION_ARCHIVES[kind].items():
+        if archive not in inputs:
+            continue  # nothing asked of it
+        base = archive_base(folder, kind, archive)
+        if not (base.with_name(base.name + ".hed").is_file() and base.with_name(base.name + ".pkg").is_file()):
+            missing.append(rel + ".hed/.pkg")
+            continue
+        index = collection_archive.Archive(base, None)
+        try:
+            absent = [p for p in inputs[archive] if not index.has(p)]
+        finally:
+            index.close()
+        if absent:
+            missing.append(f"{rel}: {len(absent)} entries ({absent[0]}...)")
+    return missing
+
+
 def check_folder(
     kind: str, folder: Path, pieces: tuple[str, ...] = PIECES, found: dict[str, bytes] | None = None
 ) -> list[str]:
@@ -932,21 +982,7 @@ def check_folder(
     if "menus" in pieces:
         for archive, paths in mod_inputs().items():
             inputs.setdefault(archive, []).extend(paths)
-    missing = []
-    for archive, rel in COLLECTION_ARCHIVES[kind].items():
-        if archive not in inputs:
-            continue  # none of the chosen pieces reads it
-        base = archive_base(folder, kind, archive)
-        if not (base.with_name(base.name + ".hed").is_file() and base.with_name(base.name + ".pkg").is_file()):
-            missing.append(rel + ".hed/.pkg")
-            continue
-        index = collection_archive.Archive(base, None)
-        try:
-            absent = [p for p in inputs.get(archive, []) if not index.has(p)]
-        finally:
-            index.close()
-        if absent:
-            missing.append(f"{rel}: {len(absent)} entries ({absent[0]}...)")
+    missing = lacking_entries(folder, kind, inputs)
     if kind == "1.5+2.5" and inputs.get("movies"):
         movies = movies_folder(folder)
         absent = [m for m in inputs["movies"] if not (movies / m).is_file()]
@@ -1098,10 +1134,20 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
     # each collection checked for what the pieces made now read of it (2.8: the menus' alone)
     chosen = tuple(p for p, wanted in (("menus", bool(menus)), ("videos", videos)) if wanted)
     found: dict[str, bytes] = {}  # KH2's table as the check read it (the Xbox app's copy: one scan of the game)
+    missing: list[str] = []
     for kind, folder in (("1.5+2.5", args.c1525), ("2.8", args.c28)):
         pieces_here = chosen if kind == "1.5+2.5" else tuple(p for p in chosen if p == "menus")
         if folder is not None and pieces_here:
-            refuse_missing(check_folder(kind, folder, pieces_here, found))
+            missing += check_folder(kind, folder, pieces_here, found)
+    if missing == [KH2_NOT_RUNNING] and menu_pieces_there(made_before, mod):
+        # (an update the game runs itself comes here with KH2 closed: no piece touched yet)
+        return {
+            "pieces": [],
+            "kept": HD_MOD,
+            "missing": ", ".join(menus + ([tool for tool, _ in HD_VIDEO_TOOLS] if videos else [])),
+            "message": words("hd-kept-start-kh2", args.language),
+        }
+    refuse_missing(missing)
     if menus:
         unmerge_port_mods(install)  # the menus kept are copied as their tools made them (build-mods puts them in again)
     data = data_folder(install)
@@ -1485,6 +1531,23 @@ def build_mods(args: argparse.Namespace) -> dict[str, Any]:
         raise Refusal("mod-needs-1525")
     if "menu-overhaul" in wanted and args.c1525 is None:
         raise Refusal("mod-needs-hd")
+    # the collection's table before anything is touched: when only the running game gives it (the Xbox app's
+    # copy) and it does not run, the mods in the HD PACK stay as they were made (an update the game runs itself
+    # comes here with KH2 closed), one that would be left out below too
+    table, unread = None, None
+    if set(COLLECTION_MODS) & set(wanted):
+        try:
+            table = collection_archive.load_table(args.c1525 / KH2_EXE)
+        except collection_archive.UnreadExecutable:
+            return {
+                "mods": load_state(install).get("steps", {}).get("port-mods", {}).get("mods", []),
+                "into": HD_MOD,
+                "kept": HD_MOD,
+                "missing": ", ".join(PORT_MODS[m][0] for m in wanted if m in COLLECTION_MODS),
+                "message": words("mod-kept-start-kh2", args.language),
+            }
+        except (OSError, collection_archive.ArchiveError) as error:
+            unread = error  # raised below when a mod still to be made reads the collection
     left_out: list[tuple[str, str]] = []  # each mod chosen and not made: its folder, and why for the player
     if "menu-overhaul" in wanted:
         hd_tools = load_state(install).get("steps", {}).get("hd-menus", {}).get("tools", {})
@@ -1498,21 +1561,13 @@ def build_mods(args: argparse.Namespace) -> dict[str, Any]:
         # (its tool reads the executable's file, which only the game itself reads in the Xbox app's copy)
         wanted.remove("kh2-enemies")
         left_out.append((PORT_MODS["kh2-enemies"][0], words("mod-enemies-skipped", args.language)))
-    # the collection's table before anything is touched: when only the running game gives it (the Xbox app's
-    # copy) and it does not run, the mods in the HD PACK stay as they were made (an update the game runs itself
-    # comes here with KH2 closed)
+    # and what the tools read of it: a collection that lost files since leaves the mods made before too
     cipher = None
     if set(COLLECTION_MODS) & set(wanted):
-        try:
-            cipher = collection_archive.Cipher(collection_archive.load_table(args.c1525 / KH2_EXE))
-        except collection_archive.UnreadExecutable:
-            return {
-                "mods": load_state(install).get("steps", {}).get("port-mods", {}).get("mods", []),
-                "into": HD_MOD,
-                "kept": HD_MOD,
-                "missing": ", ".join(PORT_MODS[m][0] for m in wanted if m in COLLECTION_MODS),
-                "message": words("mod-kept-start-kh2", args.language),
-            }
+        if unread is not None:
+            raise unread
+        refuse_missing(lacking_entries(args.c1525, "1.5+2.5", mod_inputs()))
+        cipher = collection_archive.Cipher(table)
     # made again from the HD tools' own pieces, then put in the HD PACK again (only those chosen now)
     unmerge_port_mods(install)
     for folder, _ in PORT_MODS.values():
