@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 9a0f1c11fc7dc8d44b9fc053a791b5484cf8f187c8ee73909c2b3c22e4536c88
+# tools 017ba26ed1cf6d7e6ac870c5b02ac88f9dad317f3cc5309cec929508579ecd7f
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2

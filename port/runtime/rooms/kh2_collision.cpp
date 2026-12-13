@@ -2,6 +2,7 @@
 #include "kh2_collision.h"
 #include "kh2_collision_cast.h"
 #include "kh2_map_parts.h"
+#include "kh2_placements.h"
 
 #include <algorithm>
 #include <bit>
@@ -199,7 +200,7 @@ struct Settings final {
 
 // The game's faces each `keep` asks for (before the fit moves them: the box is in the room's own units); `keep walls`
 // its walls naming nothing (a wall the map opens: room 11's under Days's shutters), `keep grounds` and `keep ceilings`
-// its grounds and ceilings so. A shifted line's faces are shifted, and its name's own copy (a gate's) not kept.
+// its grounds (but for surface tags) and ceilings so. A shifted line's faces are shifted, and its name's own copy (a gate's) not kept.
 void keep_faces(const days::RoomCollision &c, const std::vector<Keep> &keeps, days::CollisionRules &rules)
 {
     std::set<std::pair<int, std::size_t>> &out = rules.keep_faces;
@@ -216,10 +217,17 @@ void keep_faces(const days::RoomCollision &c, const std::vector<Keep> &keeps, da
             const auto &faces = c.faces[static_cast<std::size_t>(l)];
             for (std::size_t i = 0; i < faces.size(); ++i) {
                 const days::RoomFace &f = faces[i];
+                // (a ground's surface tag names no gate: Olympus Coliseum's platform tops are part `nocatch`, which
+                // were left out and fallen through)
                 bool names = false;
-                for (std::size_t p = 0; p < 4; ++p)
-                    names = names || (days::slot_names(l, p) && f.slots[p] < c.named.size() &&
-                                      (plain || c.named[f.slots[p]].text() == k.name));
+                for (std::size_t p = 0; p < 4; ++p) {
+                    const std::string name = days::slot_names(l, p) && f.slots[p] < c.named.size()
+                                                 ? c.named[f.slots[p]].text()
+                                                 : std::string();
+                    const bool tag = l == 0 && std::find(days::kSurfaceTags.begin(), days::kSurfaceTags.end(),
+                                                         name) != days::kSurfaceTags.end();
+                    names = names || (!name.empty() && (plain ? !tag : name == k.name));
+                }
                 if (plain)
                     names = !names;
                 bool inside = names && f.corners > 0;
@@ -740,9 +748,14 @@ Room make_room(const std::string &name, const std::vector<unsigned char> &blob, 
                 key = static_cast<std::uint16_t>(key | (t < source.keys.size() ? source.keys[t] : kAlways));
             const std::size_t i = r.keys[l].size();
             if (l == 0 && triangles.empty() && i < made.faces[0].size()) {
+                // (a surface tag is no gate: Olympus Coliseum's platform tops half `nocatch`, which fell through)
                 bool names = false;
-                for (std::size_t p = 0; p < 4; ++p)
-                    names = names || (days::slot_names(0, p) && made.faces[0][i].slots[p] < made.named.size());
+                for (std::size_t p = 0; p < 4; ++p) {
+                    const std::size_t slot = made.faces[0][i].slots[p];
+                    names = names || (days::slot_names(0, p) && slot < made.named.size() &&
+                                      std::find(days::kSurfaceTags.begin(), days::kSurfaceTags.end(),
+                                                made.named[slot].text()) == days::kSurfaceTags.end());
+                }
                 if (!names)
                     key = static_cast<std::uint16_t>(key | kKeptGround | kFloorKind);
             }
@@ -939,8 +952,18 @@ std::map<std::size_t, std::shared_ptr<const days::RoomMove>> fits(const std::str
 std::optional<days::MapFrame> map_frame(const std::string &map)
 {
     std::lock_guard<std::mutex> hold(lock);
-    // the room the game took up last on it first: rooms sharing a map need not share its frame (Olympus Coliseum's room
-    // 0 and its battle rooms, the same room model on he00 at two heights)
+    // a cutscene's stage's own first (kh2_placements.cpp stage_member: the collision member the event stands on), then
+    // the room the game took up last on it: rooms sharing a map need not share its frame (Olympus Coliseum's room 0
+    // and its battle rooms, the same room model on he00 at two heights; a cutscene in room 0 drawn at a battle room's
+    // height stood its actors 0.24 into he00's sand)
+    const int stage = khdays_kh2_cutscene() != 0 ? khdays_kh2_stage_member() : -1;
+    if (stage >= 0) {
+        const std::string suffix = " #" + std::to_string(stage);
+        for (const auto &[name, room] : rooms)
+            if (room.map == map && name.size() > suffix.size() &&
+                name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
+                return room.frame;
+    }
     for (auto h = held.rbegin(); h != held.rend(); ++h)
         if (h->room != nullptr && h->room->map == map)
             return h->room->frame;

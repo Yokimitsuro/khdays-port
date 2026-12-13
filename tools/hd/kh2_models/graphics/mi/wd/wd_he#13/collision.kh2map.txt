@@ -16,10 +16,13 @@ stretch z -9.63 -0.219
 stretch z 9.63 0.219
 stretch z -2.55 -5.735
 stretch z 2.55 5.735
+# Days's ring stands 0.436 over its sand, he00's 0.2: the ring's top and the top of its sides (the stretched ring, x
+# +-16.53, z +-14.935, nothing else between heights 0.1 and 0.3 there) raised 0.236, the side band drawn out with it.
+stretch_rise z x -16.6 16.6 0 -15.05 0 -15.0 0.236 15.0 0.236 15.05 0 y 0.1 0.3
 # The columns' faces (+-9 to +-11, up to 20) cross the lines at 9.63: moved whole with the columns' pieces.
 stretch_whole 8.95 -0.1 8.95 11.05 20.1 11.05
 stretch_whole -11.05 -0.1 8.95 -8.95 20.1 11.05
 stretch_whole 8.95 -0.1 -11.05 11.05 20.1 -8.95
 stretch_whole -11.05 -0.1 -11.05 -8.95 20.1 -8.95
-# Days's ground here is at 0 throughout: he00's ring top (0.2) put on it.
-map_frame 1 1 1 90 0 0 1.8 -0.2 0.15
+# he00's sand put on Days's (-0.436, the same in every room of the arena), its ring raised to Days's at 0.
+map_frame 1 1 1 90 0 0 1.8 -0.436 0.15

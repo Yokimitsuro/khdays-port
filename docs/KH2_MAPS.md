@@ -115,7 +115,8 @@ stretch_warp z x 25.97 27 0 -2.6 -2.6 -2.07 0.77 8.28 8.28 y -1 13.01   # after 
 stretch_rise z x 16 26.5 5.5 13.1 0 16 -0.45 21 0 y -5.2 -3.35   # with the warps: each corner's height moved by what
                       # the knots (a place along z, how far up there) give, where its x is 16..26.5, fading to none 5.5
                       # beyond, and (`y <lo> <hi>`) its height within that: a floor's slope put on Days's, the walls drawn
-                      # down to it (the same line in the collision's; floors cut at the knots in both: room 5's passage)
+                      # down to it (the same line in the collision's; floors cut at the knots in both: room 5's passage;
+                      # laid parts follow it, their pictures drawn out: Olympus Coliseum's ring)
 stretch_lay x -23.5 0 30.19 -9.5 17.1 30.66 -23.5 -16.5 -16.5 -13.1 -13.1 -16.5 -16.5 -9.5 tex 1 3 4 12 14 17   # what
                       # is in the box along x (cut to it) laid anew, not drawn out, between where the stretches take the
                       # first range's start and the last one's end: ranges of the map's own places (from to ...) end to
@@ -737,11 +738,16 @@ line's length suits them all and nothing is drawn out where a joint would show:
   plinth keeps a box and point per half;
 - the three slots in each end wall move whole to Days's middle ones (`move_part`), the columns' pieces with the lines,
   their collision whole with them (`stretch_whole`, since the lines at 9.63 cross their bases).
-Heights: in rooms 3 to 11 Days's ground is 0 throughout, so he00's ring top (0.2) is put on it (`fit ... 0.2`). Room 0
-draws its sand at -0.44 and its ring at 0 (0.44 high, he00's 0.2): its sand is put on Days's (`fit ... 0.44`), the ring
-0.24 under Days's. Rooms 0, 5 and 11 share he_00, so the frame a cutscene draws a map by is now the frame of the room
-the game took up last on that map (`kh2_collision::map_frame`), else the first's; room 0's 72 shots frame the same
-things on both.
+Heights: Days draws its sand at -0.436 and its ring's top at 0 in every room of the arena (0 and 3 to 11, each room
+model's `moyou2` and `moyou1`), and rooms 3 to 11 collide flat at 0 inside walls on the ring. Every room puts he00's
+sand on Days's (`map_frame ... -0.436 ...`) and raises the ring (0.2 high in he00) to Days's 0.436 with
+`stretch_rise z x -16.6 16.6 0 -15.05 0 -15.0 0.236 15.0 0.236 15.05 0 y 0.1 0.3`, in the model's and the collision's
+settings: nothing but the ring's top and its sides' top corners lies between 0.1 and 0.3 there, so the columns, stands
+and walls stay; the side band (texture 17) is drawn out with it, as Days's own side band is one row of scrolls 0.436
+high. A rise moves laid parts too (kh2_map.cpp `stretch_background`): the ring's top and band are laid. Until
+2026-12-10 rooms 3 to 11 put the ring's top on 0 and room 0 the sand, so a cutscene drawn by one room's frame in the
+other's stood actors in the sand or over the ring; the frame a cutscene takes is still its stage's
+(`kh2_collision::map_frame`, kh2_placements.cpp `stage_member`), then the room the game took up last on that map.
 
 Room 0's exit 3 (`gate03`, a face 1.2 wide) stood 2.1 before the back of he00's doorway in the arena's wall (x 28.30,
 its back 28.67), with the arena's floor about it, so the player could walk round it. It is moved to 0.05 before the
@@ -768,9 +774,10 @@ those columns), the whole picture every `up` upwards. Here 474 texels every 3.7 
 level, a row's top at each level's, the texels square (a swirl every 0.49 rows; KH1's own screen shows one every
 0.43). KH1 draws them in the picture's own colour, so the tint brings Days's side colours to 1.
 Their collision is Days's (`keep grounds` and `keep walls` in x -9.2 to 13.2, z -11.2 to 11.2). Days's casts meet
-the kept walls, but only the body's pass lands a mover (see "The body"), so the kept grounds that name nothing are also
-floors of kind FLOOR for it (`kKeptGround`, kh2_collision.cpp `make_room`): until 2026-12-05 the player fell through
-the platforms' tops while enemies, placed by Days's own ground, stood on them.
+the kept walls, but only the body's pass lands a mover (see "The body"), so the kept grounds that name nothing but
+surface tags are also floors of kind FLOOR for it (`kKeptGround`, kh2_collision.cpp `make_room`): until 2026-12-05 the
+player fell through the platforms' tops while enemies, placed by Days's own ground, stood on them, and until
+2026-12-10 through the half of the 3- and 4-high platforms' tops Days tags `nocatch` (a tag was taken for a gate's name).
 Placements stand on them too: the room's move puts a place over the map's ground nearest its height
 (`RoomMove::apply_standing`), and the kept grounds (`keep_faces` with their `keep_shifts`, by the fit) are added to
 the map's for it (kh2_collision.cpp `kept_grounds`). Until 2026-12-05 only the map's were, so a place over a platform

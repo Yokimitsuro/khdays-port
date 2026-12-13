@@ -2428,7 +2428,9 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
             const int listed = listed_ways(map, p), ways = carried_on(map, p);
             const bool tiles_s = (ways & 1) != 0, tiles_t = (ways & 2) != 0;
             for (Triangle &t : p.triangles) {
-                if (t.held)
+                // (a rise moves laid and whole parts too, their pictures drawn out: a place's height, not a remap
+                // their own laying would undo; Olympus Coliseum's ring raised to Days's, its laid top and side band)
+                if (t.held && !wp.rise)
                     continue;
                 const Triangle before = t;
                 bool moved[3]{};
@@ -2445,7 +2447,7 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
                 const Corner &a = before.corners[0], &b = before.corners[1], &c = before.corners[2];
                 const float e1[3] = {b.x - a.x, b.y - a.y, b.z - a.z}, e2[3] = {c.x - a.x, c.y - a.y, c.z - a.z};
                 const float d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), det = d11 * d22 - d12 * d12;
-                if (!(tiles_s || tiles_t) || std::fabs(det) < 1e-12F)
+                if (!(tiles_s || tiles_t) || before.held || std::fabs(det) < 1e-12F)
                     continue;
                 for (int k = 0; k < 3; ++k) {
                     if (!moved[k])

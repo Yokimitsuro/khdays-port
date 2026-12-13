@@ -19,6 +19,9 @@ stretch z -9.63 -0.219
 stretch z 9.63 0.219
 stretch z -2.55 -5.735
 stretch z 2.55 5.735
+# Days's ring stands 0.436 over its sand, he00's 0.2: the ring's top and the top of its sides (the stretched ring, x
+# +-16.53, z +-14.935, nothing else between heights 0.1 and 0.3 there) raised 0.236, the side band drawn out with it.
+stretch_rise z x -16.6 16.6 0 -15.05 0 -15.0 0.236 15.0 0.236 15.05 0 y 0.1 0.3
 # The ring's top (texture 16, one slab a picture, 6 across) laid anew as five slabs on each axis, its middle slab
 # twice more, so no slab is drawn out; its sides' band (17) so along each side.
 stretch_lay x -9.25 0.15 -9.25 9.25 0.25 9.25 -9.2 -3 -3 3 -3 3 -3 3 3 9.2 across -9.2 -3 -3 3 -3 3 -3 3 3 9.2 light tex 16
