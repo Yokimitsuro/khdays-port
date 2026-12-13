@@ -187,14 +187,16 @@ static void dump_memory(void)
 }
 
 /* KHDAYS_STALL_SAMPLES=N: before the stall report, N samples of the game thread's stack a millisecond
- * apart, and the functions found on them most often. */
+ * apart, and the functions found on them most often; KHDAYS_STALL_FOCUS=NAME: the functions called by the first
+ * named with NAME in it on each, by the samples each was on. */
 static void sample_stacks(int samples)
 {
     enum { MAX_FUNCTIONS = 512 };
-    static DWORD64 function[MAX_FUNCTIONS];
-    static int hits[MAX_FUNCTIONS];
-    int count = 0;
+    static DWORD64 function[MAX_FUNCTIONS], callee[MAX_FUNCTIONS];
+    static int hits[MAX_FUNCTIONS], callee_hits[MAX_FUNCTIONS];
+    int count = 0, callees = 0;
     HANDLE process = GetCurrentProcess();
+    const char *focus = getenv("KHDAYS_STALL_FOCUS");
     for (int s = 0; s < samples; ++s) {
         CONTEXT context;
         STACKFRAME64 frame = {0};
@@ -240,6 +242,35 @@ static void sample_stacks(int samples)
             }
         }
         ResumeThread(game_thread);
+        for (int k = 1; focus != NULL && k < depth; ++k) {
+            char buffer[sizeof(SYMBOL_INFO) + 256];
+            SYMBOL_INFO *symbol = (SYMBOL_INFO *)buffer;
+            DWORD64 displacement;
+            symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+            symbol->MaxNameLen = 255;
+            if (SymFromAddr(process, seen[k], &displacement, symbol) && strstr(symbol->Name, focus) != NULL) {
+                int i;
+                for (i = 0; i < callees && callee[i] != seen[k - 1]; ++i) {
+                }
+                if (i == callees && callees < MAX_FUNCTIONS) {
+                    callee[callees] = seen[k - 1];
+                    callee_hits[callees++] = 0;
+                }
+                if (i < callees) {
+                    ++callee_hits[i];
+                }
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < callees; ++i) {
+        char buffer[sizeof(SYMBOL_INFO) + 256];
+        SYMBOL_INFO *symbol = (SYMBOL_INFO *)buffer;
+        DWORD64 displacement;
+        symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+        symbol->MaxNameLen = 255;
+        fprintf(stderr, "  %s calls %s on %d samples\n", focus,
+                SymFromAddr(process, callee[i], &displacement, symbol) ? symbol->Name : "?", callee_hits[i]);
     }
     fprintf(stderr, "khdays-native: functions on the game thread's stack in %d samples:\n", samples);
     for (int shown = 0; shown < 60; ++shown) {
@@ -638,6 +669,30 @@ void khdays_check_update(int fn, int next)
     check_update((intptr_t)native, (intptr_t)native_next);
 }
 
+/* The session log: ov106's state changes (the field's both-screen scenes, Sora's memories): Ov106_MainState sets
+ * frame-rate mode 2 each frame it runs, the state after it none (half speed traced 2026-12-10). */
+extern void Ov106_WaitPendingText(void);
+extern void Ov106_LoadFontAndCaption(void);
+extern void Ov106_MainState(void);
+extern void Ov106_ApplySlotFlags(void);
+
+static const char *ov106_name(intptr_t fn)
+{
+    return fn == (intptr_t)Ov106_WaitPendingText      ? "Ov106_WaitPendingText"
+           : fn == (intptr_t)Ov106_LoadFontAndCaption ? "Ov106_LoadFontAndCaption"
+           : fn == (intptr_t)Ov106_MainState          ? "Ov106_MainState"
+           : fn == (intptr_t)Ov106_ApplySlotFlags     ? "Ov106_ApplySlotFlags"
+                                                      : NULL;
+}
+
+static void ov106_state(intptr_t fn, intptr_t next)
+{
+    const char *from = ov106_name(fn), *to = next == 0 || next == fn ? NULL : ov106_name(next);
+    if (from != NULL && to != NULL) {
+        khdays_log("ov106: %s -> %s", from, to);
+    }
+}
+
 static void check_update(intptr_t fn, intptr_t next)
 {
     extern char __ImageBase;
@@ -653,6 +708,7 @@ static void check_update(intptr_t fn, intptr_t next)
     khdays_shop_update_ran((khdays_uptr)fn);
     khdays_field_wipe_update_ran((uintptr_t)fn);
     khdays_situation_update_ran((uintptr_t)fn);
+    ov106_state(fn, next);
     if (trace < 0) {
         const char *setting = getenv("KHDAYS_TRACE_UPDATES");
         trace = setting == NULL ? 0 : strcmp(setting, "all") == 0 ? 2 : 1;

@@ -286,6 +286,69 @@ const KhdaysTextureReplacement *khdays_textures_replacement(int id)
     return id >= 0 && id < (int)InterlockedCompareExchange(&nreplacements, 0, 0) ? &entry(id)->texture : NULL;
 }
 
+/* The names no mod replaces, so a texture whose bank keeps changing asks the disk once (each khdays_mods_find is a
+ * file system query on the game's thread): open addressing, doubled before half full. */
+static char **missing;
+static unsigned missing_size, missing_count;
+static SRWLOCK missing_lock = SRWLOCK_INIT;
+
+static unsigned name_hash(const char *name)
+{
+    unsigned h = 2166136261u;
+    while (*name != '\0')
+        h = (h ^ (unsigned char)*name++) * 16777619u;
+    return h;
+}
+
+static int is_missing(const char *name)
+{
+    int found = 0;
+    AcquireSRWLockShared(&missing_lock);
+    for (unsigned i = missing_size ? name_hash(name) & (missing_size - 1) : 0; missing_size && missing[i] != NULL;
+         i = (i + 1) & (missing_size - 1)) {
+        if (strcmp(missing[i], name) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&missing_lock);
+    return found;
+}
+
+static void put_missing(char **names, unsigned size, char *name)
+{
+    unsigned i = name_hash(name) & (size - 1);
+    while (names[i] != NULL)
+        i = (i + 1) & (size - 1);
+    names[i] = name;
+}
+
+static void add_missing(const char *name)
+{
+    char *copy = _strdup(name);
+    if (copy == NULL)
+        return;
+    AcquireSRWLockExclusive(&missing_lock);
+    if (2u * (missing_count + 1u) > missing_size) {
+        const unsigned size = missing_size ? missing_size * 2u : 256u;
+        char **grown = (char **)calloc(size, sizeof(char *));
+        if (grown == NULL) {
+            ReleaseSRWLockExclusive(&missing_lock);
+            free(copy);
+            return;
+        }
+        for (unsigned i = 0; i < missing_size; ++i)
+            if (missing[i] != NULL)
+                put_missing(grown, size, missing[i]);
+        free(missing);
+        missing = grown;
+        missing_size = size;
+    }
+    put_missing(missing, missing_size, copy);
+    ++missing_count;
+    ReleaseSRWLockExclusive(&missing_lock);
+}
+
 /* The replacement a mod has for `name` (mods/<Mod>/graphics/<name>.png),
  * read once. -1 if there is none, or it cannot be read. */
 static int replacement_for(const char *name, u32 param)
@@ -298,15 +361,19 @@ static int replacement_for(const char *name, u32 param)
     const int known = find_entry(name, n);
     if (known >= 0)
         return known;
+    if (is_missing(name))
+        return -1;
     snprintf(relative, sizeof(relative), "graphics/%s.png", name);
     if (!khdays_mods_find(relative, path, sizeof(path))) {
         /* one for the texture whatever its palette: <file>/tex/<texture>.png */
         const char *at = strrchr(name, '@');
         if (at == NULL || strstr(name, "/tex/") == NULL) {
+            add_missing(name);
             return -1;
         }
         snprintf(relative, sizeof(relative), "graphics/%.*s.png", (int)(at - name), name);
         if (!khdays_mods_find(relative, path, sizeof(path))) {
+            add_missing(name);
             return -1;
         }
     }

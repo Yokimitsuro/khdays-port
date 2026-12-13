@@ -21,6 +21,7 @@
 #include "../plugins/plugins.h"
 #include "../scripts/scripts.h"
 #include "../core/runtime.h"
+#include "../core/frame_trace.h"
 #include "../core/events.h"
 #include "sequencers.h"
 #include "../core/window.h"
@@ -592,6 +593,7 @@ void khdays_input_pad_sample(void)
     latched = (u16)khdays_plugins_buttons(latched);  /* the native plugins read them, and may hide some */
     latched_unread = 1;
     ++pad_samples;
+    khdays_frame_trace_frame(pad_samples);
     khdays_host_latency_sampled(last_frame);
     /* Pad_Sample reads X and Y from here right after: the same moment as the
      * other buttons. */

@@ -111,6 +111,8 @@ static int tracing_scenes(void)
 /* Ov002_ConstructGameplayScene's record (prepare.py HOOKS): its argument, else data_0204c240; the
  * mission at +2, the event script at +4. KHDAYS_TEST_EVENT=<mission>/<script> puts that script in
  * place of the first field's; KHDAYS_TEST_DAY=<day> sets the story's day there. */
+static int test_mission = -1, test_script; /* KHDAYS_TEST_EVENT's, once read */
+
 void khdays_scene_field_record(void *record, int from_argument)
 {
     static int test = -1, mission, script;
@@ -119,6 +121,10 @@ void khdays_scene_field_record(void *record, int from_argument)
     if (test < 0) {
         const char *v = getenv("KHDAYS_TEST_EVENT");
         test = v != NULL && sscanf(v, "%d/%d", &mission, &script) == 2;
+        if (test) {
+            test_mission = mission;
+            test_script = script;
+        }
     }
     if (tracing_scenes()) {
         fprintf(stderr, "scene: f%u field record (%s):", khdays_events_vblank_count(),
@@ -412,8 +418,68 @@ static void state_at_close(uint32_t frame)
 
 static void trace_frame(uint32_t frame);
 
+/* What the stages' hub script would have done before the test's script (mission 304's 99 does both):
+ * KHDAYS_TEST_SOLO=1 the party down to the player (Ov002_ArmPartyReset: data_02042a1d 1, data_02042a1c 0),
+ * KHDAYS_TEST_STATE="<field>:<bits>=<value> ..." the game's state fields (Game_ActionAssign's mode 4). */
+static void test_event_hub(uint32_t frame)
+{
+    const char *solo = getenv("KHDAYS_TEST_SOLO"), *list = getenv("KHDAYS_TEST_STATE");
+    if (solo != NULL && atoi(solo) != 0) {
+        *(volatile uint8_t *)KHDAYS_W(0x02042a1du) = 1u;
+        *(volatile uint8_t *)KHDAYS_W(0x02042a1cu) = 0u;
+        fprintf(stderr, "scene: f%u KHDAYS_TEST_SOLO: the party is the player alone\n", frame);
+    }
+    while (list != NULL && *list != '\0') {
+        char *end;
+        const long field = strtol(list, &end, 0);
+        long bits = 0, value = 0;
+        if (end == list || *end != ':') {
+            break;
+        }
+        bits = strtol(end + 1, &end, 0);
+        if (*end != '=') {
+            break;
+        }
+        value = strtol(end + 1, &end, 0);
+        GameState_SetField((int)field, (int)bits, (int)value);
+        fprintf(stderr, "scene: f%u KHDAYS_TEST_STATE: field 0x%lx (%ld bits) = %ld\n", frame, field, bits, value);
+        list = end;
+        while (*list == ' ') {
+            ++list;
+        }
+    }
+}
+
+/* KHDAYS_TEST_EVENT=<mission>/<script> in a mission whose first script names the next itself (a field opens
+ * every mission at its script 0, whose last step, Ov002_ScriptPostLinkMessage -> Ov002_UpdateHudRecord, writes
+ * the next script's number at the field's +0x8baa: mission 304's 0 gives 11): that number is replaced by the
+ * test's once, before the field loads it (Ov002_EnterDialogSceneIfAllowed, a later frame). */
+static void test_event_frame(uint32_t frame)
+{
+    static int was = -1, replaced = -1;
+    if (test_mission < 0 || test_script <= 0 || !khdays_overlay_loaded(2)) {
+        return;
+    }
+    const uint32_t field = u32_at(FIELD_ROOT);
+    if (!khdays_game_ram(field) || u16_at(field + FIELD_MISSION) != (uint16_t)test_mission) {
+        return;
+    }
+    const int now = (int16_t)u16_at(field + FIELD_SCRIPT);
+    if (replaced < 0 && was == 0 && now > 0 && now != test_script) {
+        replaced = now;
+        fprintf(stderr, "scene: f%u KHDAYS_TEST_EVENT: mission %d's script 0 continues to %d in place of %d\n", frame,
+                test_mission, test_script, now);
+        test_event_hub(frame);
+    }
+    if (replaced > 0 && now == replaced) { /* the script's step writes it again each frame it waits */
+        *(volatile uint16_t *)KHDAYS_W(field + FIELD_SCRIPT) = (uint16_t)test_script;
+    }
+    was = now;
+}
+
 void khdays_scene_trace_frame(uint32_t frame)
 {
+    test_event_frame(frame);
     test_scene_frame(frame);
     state_at_close(frame);
     if (khdays_movie_hd_scene_paused()) {

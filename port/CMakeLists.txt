@@ -588,6 +588,7 @@ add_executable(khdays-native
     runtime/display/display.c
     runtime/display/field_wipe.c      # the field's room change being drawn (the window covers widescreen beside it)
     runtime/core/events.c
+    runtime/core/frame_trace.c
     runtime/input/input.c
     runtime/core/language.c           # the game's language changed while it runs
     runtime/menus/newgame.c            # the new game's dialogs and the port's subtitles question

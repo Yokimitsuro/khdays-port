@@ -39,6 +39,7 @@
 #include "../screens/ui_font.h"
 #include "../screens/ui_text.h"
 #include "../../runtime/core/clock.h"
+#include "../../runtime/core/frame_trace.h"
 #include "../../runtime/display/display.h"
 #include "../../runtime/display/frame_package.h"
 #include "../../runtime/core/language.h"
@@ -74,15 +75,18 @@ static Uint64 last_redraw;          /* SDL_GetTicks of the last redraw */
 #define MOVIE_REDRAW_MS 8           /* an HD video drawn at least this often (ms) */
 #define MOVIE_REDRAW_LATE_MS 25     /* ... and, while events keep coming, at most this late (ms) */
 
-/* The frame packages. There are three, so neither thread ever waits for the
- * other: the game thread fills one, the newest finished one waits in
- * `mailbox`, and the window shows the third. `mailbox` holds the waiting
- * package's index, with FRESH set until the window takes it. Only the window
- * clears FRESH, so a swap never loses a package either thread holds. */
+/* The frame packages. Neither thread ever waits for the other: the game
+ * thread fills one, the newest finished one waits in `mailbox`, and the
+ * window shows a third. `mailbox` holds the waiting package's index, with
+ * FRESH set until the window takes it. Only the window clears FRESH, so a swap
+ * never loses a package either thread holds. The window takes each into its
+ * spare, the fourth, so it can pass over one and keep showing its own
+ * (khdays_present_passes_over). */
 enum { FRESH = 4 };
-static KhdaysFramePackage *packages[3];
+static KhdaysFramePackage *packages[4];
 static int game_slot;         /* the game thread's */
 static int host_slot = 1;     /* the host thread's */
+static int spare_slot = 3;    /* the host thread's too, free */
 static SDL_AtomicInt mailbox; /* = 2 at the start */
 /* What the window asks the game thread to put in each package. */
 static SDL_AtomicInt wants;   /* KHDAYS_WANT_* */
@@ -1044,7 +1048,21 @@ static int host_thread(void *unused)
             /* clear this first, so a frame published from now on sends its own event */
             SDL_SetAtomicInt(&frame_pending, 0);
             if (SDL_GetAtomicInt(&mailbox) & FRESH) {
-                host_slot = SDL_SetAtomicInt(&mailbox, host_slot) & 3;
+                /* (two passed over at most in a row: the screens change each game frame, two VBlanks; a longer
+                 * run of the other screen's goes to the presenting, so its situation still follows the game) */
+                static int passed;
+                const int taken = SDL_SetAtomicInt(&mailbox, spare_slot) & 3;
+                if (passed < 2 && khdays_present_passes_over(packages[taken])) {
+                    ++passed;
+                    spare_slot = taken; /* the other screen's 3D: the shown package kept, smoothed between */
+                    khdays_present_passed_over();
+                    tell_game();
+                    redraw(window, renderer);
+                    continue;
+                }
+                passed = 0;
+                spare_slot = host_slot;
+                host_slot = taken;
                 khdays_present_package(packages[host_slot]);
                 latency_shown = packages[host_slot]->frame;
             } else if (SDL_SetAtomicInt(&frame_new, 0)) {
@@ -1124,6 +1142,7 @@ static int host_thread(void *unused)
             khdays_log_mark();     /* F12 marks the session log: "the player saw something here" */
             khdays_display_mark(); /* and saves what the DS shows then (runtime/display/display.c) */
             khdays_kh2_mark();     /* the camera and a cutscene's stage (runtime/rooms/kh2_placements.h) */
+            khdays_frame_trace_mark(); /* KHDAYS_PROFILE: the last 30 s of frames (runtime/core/frame_trace.h) */
         }
         if (khdays_room_screen_event(&event)) {
             /* a field of the list of rooms takes what is typed (Escape there is its own); the
@@ -1206,7 +1225,7 @@ int khdays_host_start(void)
         return 1;
     }
     if (packages[0] == NULL) {
-        for (int n = 0; n < 3; ++n) {
+        for (int n = 0; n < 4; ++n) {
             packages[n] = (KhdaysFramePackage *)SDL_calloc(1, sizeof(KhdaysFramePackage));
             if (packages[n] == NULL) {
                 return 0;

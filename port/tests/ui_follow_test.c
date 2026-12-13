@@ -20,6 +20,12 @@ int khdays_host_frame_scale(void)
 {
     return 1;
 }
+const char *khdays_ui_part_name(int part)
+{
+    (void)part;
+    return "part";
+}
+
 int khdays_ui_mode(int part)
 {
     (void)part;

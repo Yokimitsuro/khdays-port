@@ -431,10 +431,28 @@ card in the mission and camp walks; with the most lowered to 40 MB, Roxas's mode
 let go in the field and drawn white (the 2D's pictures, which stay, filled the
 rest), the walk's scenes the same.
 
-With the 3D on both screens the game moves engine A to the other screen at
-every VBlank (POWCNT1 bit 15), drawing each screen's view in turn while the
-display capture keeps the other's; the one-screen picture is the upper
-screen's, so it is made on the VBlanks engine A shows the upper screen.
+With the 3D on both screens the game moves engine A to the other screen once
+a game frame (POWCNT1 bit 15). In Olympus Coliseum's Sora's memories (ov106) the game runs a frame each VBlank
+(frame-rate mode 2, set each frame by `Ov106_MainState`; main.c paces only the other modes), so each screen's
+view is drawn 30 times a second, a VBlank late for the port is a frame lost (the world moves only on the upper
+screen's frames), and the frame and the VBlank's work on the game's thread must fit 16.7 ms. It draws each
+screen's view in turn while the display capture keeps the other's (the mission review, ov003, at every VBlank);
+the one-screen picture is the upper screen's, so it is
+made on the VBlanks engine A shows the upper screen. On the others the window
+takes the package into a spare (window.c, four packages) and keeps the one it
+shows, drawn again (`khdays_present_passes_over`, two in a row at most); with
+`picture_pace = smooth` smoothed between the upper screen's own lists, at the
+DS's pace (`ds`) held, as the DS holds it. Until 2026-12-10 every package went
+to the presenting and the screens' change cut the smoothing.
+
+The display capture itself (display.c, the DS-size copy engine B and the one-screen picture show) is taken on a
+thread of its own in this mode: at the VBlank the game's thread copies what it reads (VRAM, the registers,
+palettes, OAM, the DS's own polygons of the list shown), the thread draws it (the software 3D and engine A's 2D)
+while the game runs its frame, and at the next VBlank the result is written into its bank where VRAMCNT has it
+then (the game moves the banks in between), before anything reads it. The same bytes as on the game's thread
+(1,920 captures compared); about 1.8 ms a VBlank off the game's thread (4 ms on a capture's VBlank in the user's
+profile). `KHDAYS_CAPTURE_SERIAL=1` takes it on the game's thread; recordings, checks and the software 3D's
+other uses keep it there too.
 
 The screen blends (a cut between an event's camera shots) capture engine A's
 picture blended with a VRAM bank back into it while engine A shows the bank.

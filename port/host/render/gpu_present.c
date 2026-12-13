@@ -1249,15 +1249,33 @@ static const KhdaysG3dList *picture_list(const KhdaysFramePackage *p, double *al
 
 static void present(const KhdaysFramePackage *p, int first);
 
-/* Video: Show FPS -- counts the pictures shown (khdays_present_draw), over half a second at a time. */
+/* Video: Show FPS -- counts the new pictures shown, over half a second at a time: a draw counts when
+ * present_now made a picture unlike the last (a game frame's 3D, a picture smoothed between two, or
+ * without 3D a new package), not the window drawing one again (fps_new). */
 static unsigned fps_pictures;
 static int fps_shown;
 static Uint64 fps_since;
+static int fps_new;
+
+/* Whether present_now's picture differs from the last one it made. */
+static void fps_picture(const KhdaysFramePackage *p, const KhdaysG3dList *smoothed, double alpha)
+{
+    static uint32_t last_key = UINT32_MAX;
+    static double last_alpha = -1.0;
+    const uint32_t key = (p->wants & KHDAYS_WANT_3D) ? p->list3d_serial : p->frame;
+    const double now_alpha = smoothed != NULL ? alpha : -1.0;
+    if (key != last_key || now_alpha != last_alpha) {
+        fps_new = 1;
+    }
+    last_key = key;
+    last_alpha = now_alpha;
+}
 
 static void fps_count(void)
 {
     const Uint64 now = SDL_GetTicksNS();
-    ++fps_pictures;
+    fps_pictures += (unsigned)fps_new;
+    fps_new = 0;
     if (fps_since == 0) {
         fps_since = now;
     } else if (now - fps_since >= 500000000u) {
@@ -1374,6 +1392,18 @@ void khdays_present_shot_soon(void)
     if (shot_dir != NULL) {
         SDL_AddAtomicInt(&shots_asked, 1);
     }
+}
+
+int khdays_present_passes_over(const KhdaysFramePackage *p)
+{
+    /* as present_now keeps the previous picture for it (the 3D on both screens, this VBlank the other screen's) */
+    return video.one_screen && latest != NULL && one_made &&
+           (one_kind == KHDAYS_SCREENS_UPPER || one_kind == KHDAYS_SCREENS_LOWER) && !khdays_onescreen_makes_picture(p);
+}
+
+void khdays_present_passed_over(void)
+{
+    present(latest, 0); /* the shown package's 3D between its lists, at this VBlank */
 }
 
 void khdays_present_package(const KhdaysFramePackage *p)
@@ -1573,6 +1603,9 @@ static void present_now(const KhdaysFramePackage *p, int first)
                              list != NULL && logic_pair >= 0 ? program_rows[logic_programs[logic_pair + 1]] : NULL);
     latest_drawn_by_card = 0;
     port2d_drawn = 0;
+    if (!(port2d_ready && (p->wants & KHDAYS_WANT_2D) && video.one_screen)) {
+        fps_picture(p, list, alpha); /* (on one screen once its picture is known to be this package's) */
+    }
     if (port2d_ready && (p->wants & KHDAYS_WANT_2D)) {
         /* Engine A's 3D is drawn at N x (also at 1x: the software 3D is off
          * while the window draws it), then composed with the 2D. With
@@ -1628,6 +1661,7 @@ static void present_now(const KhdaysFramePackage *p, int first)
                 khdays_raster3d_use_list(NULL, NULL);
                 return;
             }
+            fps_picture(p, list, alpha);
         }
         /* a mod's tiles are drawn at full resolution even without 3D, or they would come out blurred */
         const int hd_tiles = has_hd_tiles(p);

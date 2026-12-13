@@ -661,6 +661,7 @@ static int heard(void)
 
 void khdays_scripts_frame(void)
 {
+    khdays_link_log_pace();
     if (tracing < 0) {
         tracing = getenv("KHDAYS_TRACE_MODS") != NULL;
     }

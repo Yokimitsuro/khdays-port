@@ -466,6 +466,20 @@ The native build prints these to stderr when the variable is set:
 - `KHDAYS_TEST_DAY=<day>` -- the story's day set at the first field's construction (game-state
   field 0): a new game's first field runs that day's script of mission 10000 (section 21).
 - `KHDAYS_TEST_EVENT=<mission>/<script>` -- the first field built from that mission and script.
+  In a mission whose script 0 names the next script itself (Ov002_ScriptPostLinkMessage -> Ov002_UpdateHudRecord
+  writes it at the field's +0x8baa; mission 304's 0 gives 11), that number is replaced by the test's each frame the
+  script writes it, so script 0's own setup runs first. `KHDAYS_TEST_SOLO=1` and
+  `KHDAYS_TEST_STATE="<field>:<bits>=<value> ..."` do at that jump what the stages' hub script would have done
+  (mission 304's 99): the party down to the player (`Ov002_ArmPartyReset`) and the game's state fields
+  (`Game_ActionAssign`'s mode 4). Mission 304's memories, as the game reaches them:
+  `KHDAYS_TEST_EVENT=304/71 KHDAYS_TEST_SOLO=1 KHDAYS_TEST_STATE="0x228a:3=6 0x20dc:1=1 0x20e3:1=1"`; without the
+  solo the partner's player overlay takes ov029's slot 3 (`Ov029_AcquireOverlaySlot`), Sora's then ov074 over
+  ov106, and `Ov106_SelectScreenLayers` reads ov074's bytes as its own.
+- `KHDAYS_TEST_MEMORIES=1` -- the next battle scene the field loads opens with ov106 (Sora's memories on the lower
+  screen, the 3D on both screens) and frame-rate mode 2 held at main's pacing, as mission 304's second boss has them
+  (`Ov022_FillSceneVTable` reads 0x2a from `data_0204bda4`; `Ov106_MainState` sets mode 2): a test of the port's
+  speed there without playing to it. With `KHDAYS_TEST_EVENT=2/0` it holds; mission 304's first field crashes in its
+  partner's targeting (`Ov022_DrivePartnerTarget`), the scene without its boss.
 - `KHDAYS_TEST_SKIP_AT=<frames>` -- that many frames after a scene's stretch begins, the port asks
   the game's own skip, as the event pause's Skip does (section 21).
 - `KHDAYS_TEST_SCENE=<slot>:<entry>` -- the event's first scene path (`4:3` on day 8) written over
@@ -707,6 +721,14 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
   refused, each prize taken (its kind, tier and picture) and the player's HP
   and munny each time they change (section 33).
 
+- `KHDAYS_MARKS=FRAME FRAME ...` -- F12 pressed at those VBlanks (up to 16):
+  the marks' session-log lines (camera, actors' places, rooms) and pictures,
+  for runs without a window.
+- `KHDAYS_PLACE_PLAYER="FRAME X Y Z"` -- at that VBlank the player is moved to
+  (X, Y, Z) (field units, as an F12 mark's `player:` line gives them) for ten
+  frames: every copy of its position in the game's memory (the actor's at
+  +0x48c through `*(0x020b2e7c)` +4, +0x20, and up to 32 more found by value)
+  written, so a scripted run reaches a marked spot (`runtime.c place_player`).
 - `KHDAYS_SHOTS=FRAME FRAME ...` -- both screens of those VBlanks as the 2D
   and 3D engines drew them, 256x192 each, as `KHDAYS_SHOT_DIR/frame_NNNNN.bmp`
   (default directory `shots`). Headless, only those frames (and the two
@@ -734,8 +756,13 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
   the 2D (engine A's share, with its composition records, apart) and the 3D
   (`display:`), and the host's: how many frames the game showed that the
   window never drew, and how long preparing the 3D at a higher internal
-  resolution took (`host:`); once a second, how long the game ran between its
-  waits and the longest it ran without one (`wait:`), the game's ROM reads the
+  resolution took (`host:`), and each HUD part's elements collected and their layout (`display: HUD
+  collection`); once a second, how long the game ran between its
+  waits and the longest it ran without one, the VBlanks' own work on its
+  thread (the display's package: counted as waiting) with its longest, and the
+  VBlanks the game missed, its interrupt still untaken (`wait:`; with the 3D on both screens two more `wait:`
+  lines, one for each screen engine A drew a run's frame for: the runs, their time and the VBlanks' work in the
+  wait after each, the longest, and how many took 1, 2, or 3 or more VBlanks), the game's ROM reads the
   port answered and the commands the emulated card still got (`files:`,
   section 8), the movie frames decoded and the time their decode and blit
   took (`video:`, section 9), and how many times the sound's output ran dry, how much it
@@ -744,6 +771,11 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
   (`sound:`). The session log gets, each 60 game frames, the triangles a game frame each source sends the 3D
   list and leaves out off the view (`profile: triangles sent`: each KH2 effect file, the KH2 map's passes and sky,
   the replacement models; `kh2_fx::count_sent`).
+  With it the port also keeps a frame trace (`runtime/core/frame_trace.c`): each game frame's start (engine A's
+  screen, the frame-rate mode, the phases' totals), each wait, wake and VBlank, and about 1 kHz stack samples of
+  the game's and the window's threads; F12 (or `KHDAYS_MARKS`), or 12 s of mode 2 under 55 frames a second, writes
+  the last 30 s to `frametrace-<n>.txt` in the working folder. `py port/tools/frame_trace.py <trace> --mode 2`
+  groups the frames by screen and VBlanks taken and lists the functions slow frames spend more time in.
 - `KHDAYS_GPU_DEBUG=1` -- the graphics card's device made with its debug
   layer and validation (when the system has them installed).
 - `KHDAYS_GPU_LOW_POWER=1` -- the low-power card asked for (a PC's integrated

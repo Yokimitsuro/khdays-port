@@ -191,6 +191,10 @@ int khdays_link_attacker(unsigned *actor)
     return fake_attacker_kind;
 }
 
+void khdays_link_log_pace(void)
+{
+}
+
 int khdays_link_game_over(void)
 {
     return fake_game_over;

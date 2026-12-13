@@ -371,8 +371,9 @@ once:
   picture a steady game frame and a half or so behind -- or as on the DS, a
   new picture each game frame. Camera cuts and scene changes are not smoothed across. The 2D
   (HUD, menus, text) and the movies change when the game changes them.
-- **Show FPS**: a counter in the window's corner -- the pictures drawn a
-  second.
+- **Show FPS**: a counter in the window's corner -- the new pictures shown a
+  second (a picture drawn again does not count: at the DS's pace 30 in the
+  field, 15 while both screens show 3D, the game drawing each in turn).
 - **Graphics API**: what draws the picture -- automatic (Direct3D 12 on
   Windows, Vulkan on a Steam Deck or under Proton), Direct3D 12 or Vulkan,
   changed at once. If

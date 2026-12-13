@@ -7,6 +7,7 @@
 #include "instance.h"
 #include "../screens/ui_text.h"
 
+#include <SDL3/SDL_atomic.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_keyboard.h>
@@ -529,13 +530,24 @@ void khdays_host_user_path(const char *name, char *path, int size)
     SDL_snprintf(path, (size_t)size, "%s/%s", khdays_host_user_folder(), name);
 }
 
+/* The settings saved since the language was read last (khdays_profile_save): the HUD asks for the language each
+   frame, and reading the settings file each time cost the game's thread a file system query a frame. */
+static SDL_AtomicInt settings_saves;
+
 int khdays_settings_game_language(void)
 {
-    KhdaysProfile profile;
-    char path[512];
-    khdays_settings_path(path, sizeof(path));
-    khdays_profile_load(&profile, path, NULL);
-    return khdays_language_choose(profile.language);
+    static SDL_AtomicInt read_at = {-1};
+    static SDL_AtomicInt language;
+    const int saves = SDL_GetAtomicInt(&settings_saves);
+    if (SDL_GetAtomicInt(&read_at) != saves) {
+        KhdaysProfile profile;
+        char path[512];
+        khdays_settings_path(path, sizeof(path));
+        khdays_profile_load(&profile, path, NULL);
+        SDL_SetAtomicInt(&language, khdays_language_choose(profile.language));
+        SDL_SetAtomicInt(&read_at, saves);
+    }
+    return SDL_GetAtomicInt(&language);
 }
 
 void khdays_settings_nickname(char *nickname, int size)
@@ -1516,6 +1528,7 @@ static void add_bindings(Text *t, const KhdaysProfile *p, int device, int layer,
 int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice notice)
 {
     static const char *const roles[] = {"none", "dpad", "camera"};
+    SDL_AddAtomicInt(&settings_saves, 1); /* khdays_settings_game_language reads the file again */
     const KhdaysEnhancements *e = &p->enh;
     Text t = {0};
     char tmp[512], dir[512];
