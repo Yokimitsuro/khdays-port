@@ -20,6 +20,7 @@ extern "C" {
 }
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cctype>
 #include <cstring>
@@ -43,6 +44,9 @@ KhdaysSequenceImage radar_program{};
 std::vector<unsigned> mask_pixels;
 int mask_atlas = -1, terrain_image = -1, terrain_scale = 0, radar_output = -1, radar_resolution = 0;
 unsigned terrain_hash = 0;
+// KH2's radar loaded (its mask made) and where it goes, for the picture's other thread (khdays_minimap_radar_place)
+std::atomic<int> radar_ready{0};
+std::atomic<float> radar_place[4];
 const char *radar_status = "";
 bool terrain_unavailable(const char *reason)
 {
@@ -176,8 +180,14 @@ void load()
                 std::memcpy(mask_pixels.data(), mask.rgba.data(), mask.rgba.size());
                 mask_atlas = khdays_textures_add_info("minimap:radar_mask", mask.width, mask.height, mask_pixels.data(),
                                                       KHDAYS_REPLACEMENT_NO_MIPS);
-                if (mask_atlas >= 0)
+                if (mask_atlas >= 0) {
                     khdays_log("minimap radar: KH2 presentation enabled, mask %s", config.map_texture.c_str());
+                    radar_place[0].store(config.map_scale);
+                    radar_place[1].store(config.map_offset_x);
+                    radar_place[2].store(config.map_offset_y);
+                    radar_place[3].store(config.map_opacity);
+                    radar_ready.store(1, std::memory_order_release);
+                }
             } catch (const std::exception &e) {
                 khdays_log("minimap: %s; retaining existing map presentation", e.what());
             }
@@ -448,6 +458,17 @@ void radar(int resolution)
     khdays::render::kh2::encode_sequence_quads(p, quads);
 }
 } // namespace
+extern "C" int khdays_minimap_radar_place(float *scale, float *offset_x, float *offset_y, float *opacity)
+{
+    if (!radar_ready.load(std::memory_order_acquire) || !khdays_hud_setting(KHDAYS_OPT_MINIMAP) ||
+        !khdays_textures_hd())
+        return 0;
+    *scale = radar_place[0].load();
+    *offset_x = radar_place[1].load();
+    *offset_y = radar_place[2].load();
+    *opacity = radar_place[3].load();
+    return 1;
+}
 extern "C" void khdays_minimap_begin(void)
 {
     recording = ready();

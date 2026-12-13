@@ -395,9 +395,11 @@ int khdays_profile_repair(KhdaysProfile *p)
     changed += clamp(&p->enh.mouse_speed, 10, 300);
     changed += clamp(&p->enh.run_threshold, 50, 95);
     changed += clamp(&p->enh.walk_speed, 20, 90);
-    for (int i = 0; i < KHDAYS_OPT_COUNT; ++i)
-        changed +=
-            clamp(&p->enh.hud[i], i >= KHDAYS_OPT_MISSION_ANCHOR ? 1 : 0, i >= KHDAYS_OPT_MISSION_ANCHOR ? 9 : 1);
+    for (int i = 0; i < KHDAYS_OPT_COUNT; ++i) {
+        int low, high;
+        khdays_hud_setting_range(i, &low, &high);
+        changed += clamp(&p->enh.hud[i], low, high);
+    }
     if (p->preset != KHDAYS_PRESET_DS && p->preset != KHDAYS_PRESET_KH2) {
         p->preset = KHDAYS_PRESET_DS;
         ++changed;
@@ -874,11 +876,12 @@ static void read_enhancement(Reader *r, const char *key, const char *value, cons
     KhdaysEnhancements *e = &r->profile->enh;
     for (int i = 0; i < KHDAYS_OPT_COUNT; ++i)
         if (SDL_strcasecmp(key, khdays_hud_setting_keys[i]) == 0) {
+            int low, high;
+            khdays_hud_setting_range(i, &low, &high);
             if (i < KHDAYS_OPT_MISSION_VISIBILITY)
                 read_switch(r, key, value, &e->hud[i]);
             else
-                read_number(r, key, value, i >= KHDAYS_OPT_MISSION_ANCHOR ? 1 : 0,
-                            i >= KHDAYS_OPT_MISSION_ANCHOR ? 9 : 1, &e->hud[i]);
+                read_number(r, key, value, low, high, &e->hud[i]);
             return;
         }
     if (SDL_strcasecmp(key, "kh2_scaled_maps") == 0)

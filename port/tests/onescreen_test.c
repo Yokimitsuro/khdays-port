@@ -275,8 +275,8 @@ static void test_real_file(void)
         }
         {
             /* Sora's memories: in an event the lower screen alone in the picture's place; in a battle the
-             * two screens as one, joined in the middle -- the upper's world enlarged to the picture's
-             * width as its screen, the lower's right half last (under the HUD's shapes) on the right */
+             * two screens as one, joined in the middle -- the upper as shown alone (its 3D not enlarged: the
+             * camera stays), the lower's right half last (under the HUD's shapes) on the right */
             static const int widths[] = {256, 308, 342, 512};
             const uint32_t shown = 1u << KHDAYS_ST_LOWER_SHOWN;
             KhdaysSituation event = {KHDAYS_SIT_FIELD_3D_BOTH, shown};
@@ -288,20 +288,72 @@ static void test_real_file(void)
                 const float c = (float)widths[w], k = c < 342.0f ? c / 256.0f : 342.0f / 256.0f;
                 const float top = (192.0f - 192.0f * k) / 2.0f;
                 khdays_composition_for(&battle, widths[w], &comp);
-                CHECK(comp.screens == KHDAYS_SCREENS_UPPER && comp.brightness == (int)KOB_HALVES);
-                CHECK(comp.shape_count >= 2 && comp.shape3d_count >= 1);
-                if (comp.shape_count >= 2 && comp.shape3d_count >= 1) {
+                CHECK(comp.screens == KHDAYS_SCREENS_UPPER && comp.brightness == (int)KOB_SHAPES);
+                CHECK(comp.shape_count >= 2);
+                for (int s = 0; s < comp.shape3d_count; ++s)
+                    CHECK(comp.shapes3d[s].group != KHDAYS_SHAPE3D_ALL || comp.shapes3d[s].scale == 1.0f);
+                if (comp.shape_count >= 2) {
                     const uint32_t *last = comp.shapes[comp.shape_count - 1].words;
-                    const KhdaysShape3d *moved = &comp.shapes3d[comp.shape3d_count - 1];
                     CHECK(fabsf(word_float(last, KO_DST_X1) - c / 2.0f) < 0.01f);
                     CHECK(fabsf(word_float(last, KO_DST_X2) - (c / 2.0f + 128.0f * k)) < 0.01f);
                     CHECK(fabsf(word_float(last, KO_DST_Y1) - top) < 0.01f);
                     CHECK(word_float(last, KO_SRC_X) == 128.0f && word_float(last, KO_SRC_W) == 128.0f);
-                    CHECK(moved->world && moved->whole && fabsf(moved->scale - k) < 0.001f);
-                    CHECK(moved->src_x == 0.0f && fabsf(moved->x - (c - 256.0f * k) / 2.0f) < 0.01f &&
-                          fabsf(moved->y - top) < 0.01f);
                 }
             }
+        }
+        {
+            /* the settings' Sora's memories as Minimap: the lower screen last (under the enemy's health) in the map's
+             * place at the top right -- whole in Days's box, or its middle square as KH2's radar, at its opacity --
+             * no halves; Off: no lower shape in a battle; both faded in by the presence */
+            const uint32_t shown = (1u << KHDAYS_ST_LOWER_SHOWN) | (1u << KHDAYS_ST_MEMORIES_MINIMAP);
+            KhdaysSituation battle = {KHDAYS_SIT_FIELD_3D_BOTH, shown | hud};
+            KhdaysComposition comp;
+            khdays_composition_set_memories_presence(0.5f);
+            for (int kh2 = 0; kh2 < 2; ++kh2) {
+                khdays_composition_set_radar(kh2, 0.5f, 0.0f, 0.0f, 0.75f);
+                khdays_composition_for(&battle, 342, &comp);
+                CHECK(comp.screens == KHDAYS_SCREENS_UPPER && comp.brightness == (int)KOB_SHAPES);
+                CHECK(comp.shape_count >= 2);
+                if (comp.shape_count >= 2) {
+                    const uint32_t *last = comp.shapes[comp.shape_count - 1].words;
+                    const float f = khdays_composition_hud_factor();
+                    const float side = 96.0f * 0.5f * 0.766667f * f;
+                    const float w = kh2 ? side : 62.4f * f, h = kh2 ? side : 38.4f * f;
+                    const float src_w = kh2 ? 192.0f : 256.0f, scale = h / 192.0f;
+                    CHECK((last[KO_FLAGS] & KOF_LOWER) && (last[KO_FLAGS] & KOF_WEIGHT) &&
+                          word_float(last, KO_SRC_X) == (kh2 ? 32.0f : 0.0f) && word_float(last, KO_SRC_W) == src_w &&
+                          word_float(last, KO_SRC_H) == 192.0f);
+                    CHECK(fabsf(word_float(last, KO_SCALE_X) - scale) < 0.001f);
+                    CHECK(fabsf(word_float(last, KO_DST_X2) - (342.0f - 5.0f * f - (w - src_w * scale) / 2.0f)) <
+                          0.01f);
+                    CHECK(fabsf(word_float(last, KO_DST_Y1) - 5.0f * f) < 0.01f);
+                    CHECK(fabsf(word_float(last, KO_OPACITY) - (kh2 ? 0.375f : 0.5f)) < 0.001f);
+                    /* the enemy's health over it */
+                    int health = -1;
+                    for (int s = 0; s < comp.shape_count; ++s)
+                        if (!(comp.shapes[s].words[KO_FLAGS] & KOF_LOWER) &&
+                            word_float(comp.shapes[s].words, KO_SRC_X) == 163.0f &&
+                            word_float(comp.shapes[s].words, KO_SRC_Y) == 0.0f)
+                            health = s;
+                    CHECK(health >= 0 && health < comp.shape_count - 1);
+                }
+            }
+            {
+                KhdaysSituation off = {KHDAYS_SIT_FIELD_3D_BOTH,
+                                       (1u << KHDAYS_ST_LOWER_SHOWN) | (1u << KHDAYS_ST_MEMORIES_OFF) | hud};
+                khdays_composition_for(&off, 342, &comp);
+                for (int s = 0; s < comp.shape_count; ++s)
+                    CHECK(!(comp.shapes[s].words[KO_FLAGS] & KOF_LOWER));
+                off.states &= ~(uint32_t)hud; /* an event: the lower screen alone still */
+                khdays_composition_for(&off, 342, &comp);
+                CHECK(comp.screens == KHDAYS_SCREENS_LOWER);
+                KhdaysSituation split = {KHDAYS_SIT_FIELD_3D_BOTH, (1u << KHDAYS_ST_LOWER_SHOWN) | hud};
+                khdays_composition_for(&split, 342, &comp);
+                CHECK(comp.shape_count >= 1 &&
+                      fabsf(word_float(comp.shapes[comp.shape_count - 1].words, KO_OPACITY) - 0.5f) < 0.001f);
+            }
+            khdays_composition_set_memories_presence(1.0f);
+            khdays_composition_set_radar(0, 0.0f, 0.0f, 0.0f, 1.0f);
         }
         for (int pass = 0; pass < 2; ++pass) {
             KhdaysSituation field = {KHDAYS_SIT_FIELD, pass == 0 ? hud | info : hud};

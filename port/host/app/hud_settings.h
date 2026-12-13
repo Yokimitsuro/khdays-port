@@ -26,9 +26,14 @@ enum {
     KHDAYS_OPT_MISSION_VISIBILITY,
     KHDAYS_OPT_MISSION_ANCHOR,
     KHDAYS_OPT_MISSION_PAUSE_ANCHOR,
+    KHDAYS_OPT_SORA_MEMORIES, /* Sora's memories on one screen: KHDAYS_MEMORIES_* (host/render/onescreen.c) */
     KHDAYS_OPT_COUNT
 };
+/* KHDAYS_OPT_SORA_MEMORIES's values: both screens joined in a battle, the lower screen where the map is, none */
+enum { KHDAYS_MEMORIES_SPLIT, KHDAYS_MEMORIES_MINIMAP, KHDAYS_MEMORIES_OFF };
 extern const char *const khdays_hud_setting_keys[KHDAYS_OPT_COUNT];
+/* The values `setting` may take, `low` to `high` (an on/off switch: 0 to 1) */
+void khdays_hud_setting_range(int setting, int *low, int *high);
 void khdays_hud_settings_default(int values[KHDAYS_OPT_COUNT]);
 void khdays_hud_settings_publish(const int values[KHDAYS_OPT_COUNT]);
 int khdays_hud_setting(int setting);

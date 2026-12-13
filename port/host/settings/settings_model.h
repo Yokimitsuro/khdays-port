@@ -164,6 +164,7 @@ enum KhdaysSettingId {
     KHDAYS_SET_HUD_MISSION_VISIBILITY,
     KHDAYS_SET_HUD_MISSION_ANCHOR,
     KHDAYS_SET_HUD_MISSION_PAUSE_ANCHOR,
+    KHDAYS_SET_HUD_SORA_MEMORIES, /* KHDAYS_SET_HUD_FONT + KHDAYS_OPT_SORA_MEMORIES, as the others */
     /* its native code: the switch, then each plugin (`layer` its place among them) */
     KHDAYS_SET_NATIVE_CODE,
     KHDAYS_SET_PLUGIN_HEADING,

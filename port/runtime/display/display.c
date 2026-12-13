@@ -289,7 +289,8 @@ static void mod_cover(const KhdaysG3dList *list, uint32_t rows[24])
     }
     for (int i = 0; i < list->npolys; ++i) {
         const KhdaysG3dPolygon *p = &list->polys[i];
-        if ((p->flags & (KHDAYS_G3D_MOD | KHDAYS_G3D_HUD)) != KHDAYS_G3D_MOD || p->count < 3) {
+        /* a KH2 effect's not: a large one (the air slide's) over a dark screen read as the memories shown */
+        if ((p->flags & (KHDAYS_G3D_MOD | KHDAYS_G3D_HUD | KHDAYS_G3D_EFFECT)) != KHDAYS_G3D_MOD || p->count < 3) {
             continue;
         }
         const KhdaysG3dVertex *v = &list->verts[p->first];

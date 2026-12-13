@@ -34,7 +34,7 @@ static const char *resolutions[RESOLUTION_CHOICES], *aspects[KHDAYS_ASPECT_COUNT
     *backends[KHDAYS_BACKEND_COUNT], *displays[KHDAYS_DISPLAY_COUNT], *antialiasings[2];
 static const int antialiasing_values[2] = {1, 2};
 static const char *autosaves[3], *save_files[2];
-static const char *hud_anchors[9], *mission_visibility[2];
+static const char *hud_anchors[9], *mission_visibility[2], *memories_choices[3];
 static const int hud_anchor_values[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
 /* the choices' order on screen: file 99 (the default) first */
 static const int autosave_values[3] = {KHDAYS_AUTOSAVE_FILE99, KHDAYS_AUTOSAVE_PLAYED, KHDAYS_AUTOSAVE_OFF};
@@ -114,6 +114,9 @@ void khdays_model_refresh(const KhdaysProfile *work)
         hud_anchors[i] = khdays_text(TXT_HUD_ANCHOR_0 + i);
     mission_visibility[0] = khdays_text(TXT_HUD_ALWAYS);
     mission_visibility[1] = khdays_text(TXT_HUD_PAUSE_ONLY);
+    memories_choices[KHDAYS_MEMORIES_SPLIT] = khdays_text(TXT_MEMORIES_SPLIT);
+    memories_choices[KHDAYS_MEMORIES_MINIMAP] = khdays_text(TXT_MEMORIES_MINIMAP);
+    memories_choices[KHDAYS_MEMORIES_OFF] = khdays_text(TXT_OFF);
     stick_roles[0] = khdays_text(TXT_NOTHING);
     stick_roles[1] = khdays_text(TXT_DPAD_MOVE);
     stick_roles[2] = khdays_text(TXT_CAMERA);
@@ -388,6 +391,9 @@ static void build_enhancements(Builder *b, KhdaysProfile *w)
                khdays_text(TXT_ENH_CHASE_FREE_NOTE));
     add_switch(b, KHDAYS_SET_CHARACTER_SHADOWS, TXT_CHARACTER_SHADOWS, &e->character_shadows, 1,
                khdays_text(TXT_CHARACTER_SHADOWS_NOTE));
+    add_choice(b, KHDAYS_SET_HUD_SORA_MEMORIES, TXT_ENH_SORA_MEMORIES, &e->hud[KHDAYS_OPT_SORA_MEMORIES],
+               memories_choices, 3)
+        ->note = khdays_text(TXT_ENH_SORA_MEMORIES_NOTE);
     add(b, KHDAYS_ROW_HEADING, KHDAYS_SET_NONE, khdays_text(TXT_HUD_REPLACEMENTS));
     add_switch(b, KHDAYS_SET_HUD_FONT, TXT_HUD_FONT, &e->hud[KHDAYS_OPT_FONT], 1,
                khdays_text(TXT_HUD_REPLACEMENT_NOTE));

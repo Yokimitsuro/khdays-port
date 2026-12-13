@@ -51,6 +51,8 @@ enum {
                               * memories under the game's noise (host/render/onescreen.c) */
     KHDAYS_ST_MISSION_PANEL_MOD,
     KHDAYS_ST_INFORMATION_MOD, /* a sequence replaces the native information crops */
+    KHDAYS_ST_MEMORIES_MINIMAP, /* with lower-shown, the settings' Sora's memories as Minimap (host/render/onescreen.c) */
+    KHDAYS_ST_MEMORIES_OFF,     /* with lower-shown, the settings' Sora's memories Off: not in a battle */
     KHDAYS_STATES
 };
 

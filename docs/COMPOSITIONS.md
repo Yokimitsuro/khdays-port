@@ -16,12 +16,13 @@ order while their conditions hold. Their lines:
 | Line | What it does |
 |---|---|
 | `screens <upper\|lower\|stacked\|side-by-side>` | the picture's ground (the first section that says it) |
-| `brightness <default\|upper\|lower\|halves\|own>` | whose master brightness the picture takes |
+| `brightness <default\|upper\|lower\|halves\|own\|shapes>` | whose master brightness the picture takes (`own`: each shape its screen's, the 3D none; `shapes`: the upper's, the lower's shapes the lower's) |
 | `shape <upper\|lower> [<x> <y> <w> <h>] at <corner> [margin <l> <t> <r> <b>] [scale <s> [<sy>] [at-most <m>] \| scale cover] [effects]` | a piece of a screen (all of it without a rectangle), scaled (a DS dot becomes `s` picture dots, never more than `m`), at a corner of the picture (`centre`, `top-left`, `top`, ..., `left`), moved by its margins; the first shape that gives a texel shows it (the effects: `composition.c` `read_shape`) |
 | `shape3d <hud\|all> [<x> <y>] [<w> <h>] at <corner> [margin ...] [scale <s>]` | the HUD's screen-space 3D (or all the 3D) in a rectangle, moved |
 | `hide3d <hud\|all>` | not drawn |
 | `menu` | the common rule: the screens that show something, whole, as large as the picture allows (a situation no section names takes it too) |
-| `halves` | the two screens as one, joined in the middle: the upper's left half and the lower's right half where the DS has them, the DS's 256 columns enlarged to the picture's width (top and bottom cut when wider than 4:3); the upper's world's 3D enlarged with it (the HUD's left to its shapes), the lower's half under the section's shapes (Sora's memories in a battle) |
+| `halves` | the two screens as one, joined in the middle: the upper as it is shown alone (its 3D neither enlarged nor moved: the camera stays, and the effects the card places stay on it) and the lower's right half over the picture's right half, its 128 columns enlarged to it (top and bottom cut), at most as much as at 16:9; the lower's half under the section's shapes (Sora's memories in a battle); `halves` and `memories-map` fade in and out with the memories (`khdays_composition_set_memories_presence`, 8 frames each way) |
+| `memories-map` | the lower screen where the field's map shows, its edges fading out: as KH2's radar when the minimap is KH2's (its middle 192 x 192 in the radar's square, 96 dots at minimap.json's `map_scale` times the gauge's 0.766667, moved by its offsets as `onescreen_images.c` places the radar, at its `map_opacity`, 8 dots in 96 fading at each edge: radar.tm2's own ramps, their product the mask's rounded corners), else whole as large as fits in Days's map's box (104 x 64 at 0.6, 5 from the top right corner); under the section's shapes, so the enemy's health shows over it (Sora's memories in a battle with the setting's Minimap) |
 | `stop` | no later section |
 | `backdrop <file> [at <corner>] [fit]` | a picture of the mod's `layouts/` folder (PNG) behind everything, covering the picture (with `fit`, inside it: all of it shows at any aspect ratio), its aspect kept, held at the corner |
 | `preload <file>` | a picture named as a backdrop's is (and an animated one's atlas) read ahead on a thread of its own while its section holds, so showing it later holds nothing up |
@@ -41,6 +42,10 @@ row goes up, no higher than the top left's margin, clear of those under it.
 
 A length is in the picture's DS dots at the HUD's scale (its factor, 1 at the
 default HUD size); `fixed(N)` is one that does not follow it, `A+fixed(B)` both.
+
+`lower-shown` holds while the lower screen shows Sora's memories with the 3D on both screens (a KH2 effect's polygons
+not counted as lit); `memories-minimap` or `memories-off` with it while the settings' Sora's memories is Minimap or Off
+(Off leaves them out of a battle only; `host/render/onescreen.c`).
 
 `information-mod` holds while a valid KH2 information replacement is enabled,
 including gaps between messages. The port's native banner crops require

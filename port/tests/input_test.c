@@ -2379,7 +2379,10 @@ static void test_hud_settings(void)
     CHECK(p.enh.hud[KHDAYS_OPT_UI_PADDING] == 0);
     CHECK(memcmp(p.enh.hud, q.enh.hud, sizeof(p.enh.hud)) == 0);
     for (int i = 0; i < KHDAYS_OPT_COUNT; ++i)
-        p.enh.hud[i] = i < KHDAYS_OPT_MISSION_VISIBILITY ? (i & 1) : i == KHDAYS_OPT_MISSION_VISIBILITY ? 1 : 9;
+        p.enh.hud[i] = i < KHDAYS_OPT_MISSION_VISIBILITY    ? (i & 1)
+                       : i == KHDAYS_OPT_MISSION_VISIBILITY ? 1
+                       : i == KHDAYS_OPT_SORA_MEMORIES      ? KHDAYS_MEMORIES_MINIMAP
+                                                            : 9;
     path_of("hud.ini", path, sizeof(path));
     CHECK(khdays_profile_save(&p, path, count_notice) == 0);
     notices = 0;
@@ -2397,7 +2400,7 @@ static void test_hud_settings(void)
     const int count = khdays_model_rows(KHDAYS_SECTION_ENHANCEMENTS, &q, &context, rows);
     int found = 0;
     for (int i = 0; i < count; ++i)
-        if (rows[i].id >= KHDAYS_SET_HUD_FONT && rows[i].id <= KHDAYS_SET_HUD_MISSION_PAUSE_ANCHOR) {
+        if (rows[i].id >= KHDAYS_SET_HUD_FONT && rows[i].id <= KHDAYS_SET_HUD_SORA_MEMORIES) {
             const int option = rows[i].id - KHDAYS_SET_HUD_FONT;
             ++found;
             CHECK(rows[i].value == &q.enh.hud[option] && rows[i].available);

@@ -1275,6 +1275,22 @@ static const char *const texts[TXT_COUNT][5] = {
          "Weiche animierte Silhouetten direkt unter Charakteren, auch mit Ersatzmodellen.",
          "Sagome animate e sfumate sotto i personaggi, inclusi i modelli sostitutivi.",
          "Siluetas animadas y suaves bajo los personajes, incluidos los modelos de reemplazo."},
+    [TXT_ENH_SORA_MEMORIES] = {"Sora's memories", "Souvenirs de Sora", "Soras Erinnerungen", "Ricordi di Sora",
+                               "Recuerdos de Sora"},
+    [TXT_ENH_SORA_MEMORIES_NOTE] =
+        {"On one screen, how Sora's memories show in a battle: beside Roxas's view, in place of the map, or not at "
+         "all. Events still show them.",
+         "Sur un écran, comment les souvenirs de Sora s'affichent en combat : à côté de la vue de Roxas, à la place "
+         "de la carte, ou pas du tout. Les scènes les montrent toujours.",
+         "Auf einem Bildschirm, wie Soras Erinnerungen im Kampf erscheinen: neben Roxas' Sicht, anstelle der Karte "
+         "oder gar nicht. Szenen zeigen sie weiterhin.",
+         "Su uno schermo, come appaiono i ricordi di Sora in battaglia: accanto alla visuale di Roxas, al posto "
+         "della mappa o per niente. Le scene li mostrano comunque.",
+         "En una pantalla, cómo se muestran los recuerdos de Sora en combate: junto a la vista de Roxas, en lugar "
+         "del mapa o nada. Las escenas los siguen mostrando."},
+    [TXT_MEMORIES_SPLIT] = {"Split screen", "Écran partagé", "Geteilter Bildschirm", "Schermo diviso",
+                            "Pantalla dividida"},
+    [TXT_MEMORIES_MINIMAP] = {"Minimap", "Mini-carte", "Minikarte", "Minimappa", "Minimapa"},
     [TXT_ENH_MOUSE] = {"Mouse camera", "Caméra à la souris", "Kamera mit der Maus", "Telecamera con il mouse",
                        "Cámara con el ratón"},
     [TXT_ENH_MOUSE_NOTE] = {"Moving the mouse turns the camera, up and down too. The window holds the mouse while "
