@@ -55,6 +55,7 @@ void Vec3ScaleAddQ27(s32 distance, KhdaysRef direction, KhdaysRef origin, Khdays
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -1105,6 +1106,8 @@ inline u32 drawn_animation; // the render object's joint animation (an NNSG3dAnm
 inline u32 next_animation;  // the one khdays_models_draw_animation gave, for the draw that follows
 inline std::vector<KhdaysG3dClipVertex> clip;
 inline std::vector<unsigned char> clip_past; // each of `clip`'s vertices: the view's sides it lies past (past_sides)
+inline std::vector<std::array<float, 3>> clip_view; // each of `clip`'s vertices before the projection
+inline std::vector<KhdaysG3dMeshTriangle> posed_triangles; // a mesh's triangles as one batch (khdays_g3d_posed_batch)
 inline std::vector<std::array<khdays::secondary::Vec3, 3>> clip_triangles; // `clip_world`'s volumes this draw
 
 // The game's joint animation `anm` (an NNSG3dAnmObj: its frame in 20.12 at +0, its NNSG3dResJntAnm at +8, whose

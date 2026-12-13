@@ -78,6 +78,11 @@ void khdays_raster3d_recent(char *out, size_t size);
  * *width x *height pixels as 0x00RRGGBB, to free with SDL_free. For the tests
  * and the HD screenshots. NULL on failure. */
 uint32_t *khdays_raster3d_read(int *width, int *height);
+/* The last drawing's 3D target words (raster3d.hlsl out_color, or with `attr` out_attr), as they are; NULL when
+ * nothing was drawn. */
+/* 1: a KH2 map's batches always finished on the CPU, not by the card (a comparison's) */
+void khdays_raster3d_set_expand(int on);
+uint32_t *khdays_raster3d_read_target(int attr, int *width, int *height);
 
 /* One screen: the HUD's polygons are not moved to the sides as in widescreen. */
 void khdays_raster3d_set_one_screen(int on);

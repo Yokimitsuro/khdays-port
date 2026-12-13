@@ -49,6 +49,9 @@ typedef struct KhdaysTextureReplacement {
 /* A still picture whose texels are followed by their smaller copies (gfx/mips.h), made as it was read: the
  * renderer copies them instead of making them as it uploads it. */
 #define KHDAYS_REPLACEMENT_SMALLER 0x40u
+/* A KINGDOM HEARTS II picture (a KH2 model's or map's): read smoothed whatever the setting, as KH2's HD build always
+ * filters its textures (RSXDeviceImpl::flushContext 0x69f578). */
+#define KHDAYS_REPLACEMENT_KH2 0x80u
 
 /* A texture from a file's data, as the port draws it, into `rgba` (width x
  * height x 4 bytes, the sizes of `param`): `param` its TEXIMAGE_PARAM (the

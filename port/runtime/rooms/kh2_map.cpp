@@ -29,6 +29,7 @@
 #include "khdays/assets/mesh.h"
 
 #include "../mods/kh2_effects_fit.h" // weapon_camera
+#include "../mods/kh2_fx_draw.h" // send_triangle
 #include "../mods/kh2_fx_play.h"
 #include "../mods/names.h" // khdays_names_model
 
@@ -358,6 +359,10 @@ struct Map final {
     std::vector<std::uint32_t> entry_triangles; // each draw entry's opaque ones, counted when it is left out
     std::vector<std::size_t> packet_entry;      // the draw entry listing each packet
     std::vector<int> alpha_packets;             // the alpha pass's packets, in KH2's order (by index)
+    // the background as a mesh the card keeps (g3d.h KhdaysG3dBatch), each packet's first triangle in it
+    std::uint32_t mesh = 0;
+    bool mesh_tried = false;
+    std::vector<std::uint32_t> mesh_first;
     std::vector<char> shown_entries;            // this frame's (kept: not made again each frame)
     std::array<bool, 64> linked_shown{};        // each `group` model's group as last shown (said when it changes)
     std::vector<std::vector<Packet>> skies;     // SK0, SK1: drawn around the camera
@@ -969,9 +974,9 @@ int register_picture(const std::string &key, const khdays::assets::DecodedTextur
         texels[i] = static_cast<std::uint8_t>(a);
     }
     // kept for as long as the port runs: the renderer reads it from any thread
-    const int id = khdays_textures_add_info(key.c_str(), picture.width, picture.height,
-                                            reinterpret_cast<const std::uint32_t *>(texels),
-                                            KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_SMALLER);
+    const int id = khdays_textures_add_info(
+        key.c_str(), picture.width, picture.height, reinterpret_cast<const std::uint32_t *>(texels),
+        KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_SMALLER | KHDAYS_REPLACEMENT_KH2);
     if (id < 0) {
         std::free(texels);
         return -1;
@@ -3190,7 +3195,8 @@ unsigned past_sides(float x, float y, float w, float kx, float ky)
 // A KH2 map reaches far past Days's far plane: the shaders give a pixel past z / w 0.999 its depth by its distance
 // while a map is drawn (shaders/g3d_polygon.hlsli polygon_depth), the skies' too, as KH2's HD build sorts them.
 // The alpha pass's triangles a little nearer than they are (8 of the Z buffer's 2^24): KH2 tests them GEQUAL (TEST
-// 0x5001d), so one on the opaque pass's surface shows; the port's effect triangles are tested less than.
+// 0x5001d), so one on the opaque pass's surface shows. Its own triangles' corners match the opaque pass's, but a
+// decal or a laid plane (`stretch_lay`, `like`) on another triangle's surface fought it without this (2026-12-10).
 constexpr float kAlphaNearer = 1.0F / 1048576.0F;
 
 // The packets' triangles sent through `m` (the room's units to the clip space): the opaque pass's as the port's
@@ -3260,6 +3266,84 @@ struct Sender final {
         return past;
     }
 
+    // The packet as a batch (g3d.h KhdaysG3dBatch: what send makes, its triangles finished by the card); false when
+    // it cannot be (then send it). `first` its first triangle in mesh `mesh`.
+    bool send_batch(std::uint32_t mesh, std::uint32_t first, const Packet &p)
+    {
+        if (mesh == 0 || p.triangles.empty() || !khdays_g3d_batches_on())
+            return false;
+        KhdaysG3dBatchFrame f{};
+        std::memcpy(f.m, m.data(), sizeof(f.m));
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 3; ++r)
+                f.view[c * 4 + r] = view[static_cast<std::size_t>(c * 4 + r)];
+        f.light[0] = light[0];
+        f.light[1] = light[1];
+        f.light[2] = light[2];
+        f.limit = 126.0F;
+        f.ds = static_cast<float>(std::fmod(p.scroll_s * ticks, static_cast<double>(kTexels)));
+        f.dt = static_cast<float>(std::fmod(p.scroll_t * ticks, static_cast<double>(kTexels)));
+        f.kx = kx;
+        f.ky = ky;
+        f.shots = shots;
+        f.cull = cull ? 1U : 0U;
+        f.specular = p.specular ? 1U : 0U;
+        if (checking_batches())
+            check_batch(f, p);
+        flush_skips();
+        const std::uint32_t tex = p.replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) |
+                                                           (p.repeat_t ? 1u << 17 : 0u) | (p.repeat_s ? 1u << 16 : 0u)
+                                                     : 0u;
+        if (khdays_g3d_mod_batch(mesh, first, static_cast<std::uint32_t>(p.triangles.size()), attr, tex, p.replacement,
+                                 p.glow, glow ? 1 : 0, &f) == 0)
+            return false;
+        khdays::kh2_fx::count_sent("kh2 map (batched)", static_cast<unsigned>(p.triangles.size()), 0);
+        return true;
+    }
+
+    // KHDAYS_CHECK_BATCHES: each triangle placed by khdays_g3d_batch_place as place() places it, said when not
+    static bool checking_batches()
+    {
+        static const bool on = std::getenv("KHDAYS_CHECK_BATCHES") != nullptr;
+        return on;
+    }
+    void check_batch(const KhdaysG3dBatchFrame &f, const Packet &p) const
+    {
+        static unsigned checked = 0, differ = 0;
+        float tint[3] = {1.0F, 1.0F, 1.0F};
+        const bool tinted = khdays_g3d_tint(tint) != 0;
+        KhdaysG3dBatchFrame g = f;
+        g.tinted = tinted ? 1U : 0U;
+        std::memcpy(g.tint, tint, sizeof(tint));
+        for (const Triangle &t : p.triangles) {
+            KhdaysG3dClipVertex want[3], got[3];
+            bool sent = (t.shots & shots) == 0 && place(p, t, 126.0F, want) == 0;
+            for (KhdaysG3dClipVertex &o : want) {
+                o.a = 1.0F;
+                if (tinted) { // (khdays_g3d_mod_polygon's, a KH2 map's most 126)
+                    o.r = o.r * tint[0] > 126.0F ? 126.0F : o.r * tint[0];
+                    o.g = o.g * tint[1] > 126.0F ? 126.0F : o.g * tint[1];
+                    o.b = o.b * tint[2] > 126.0F ? 126.0F : o.b * tint[2];
+                }
+            }
+            KhdaysG3dMeshTriangle mt{};
+            for (std::size_t c = 0; c < 3; ++c) {
+                const Corner &k = t.corners[c];
+                mt.corners[c] = {k.x, k.y, k.z, k.s, k.t, k.r, k.g, k.b, k.a, k.nx, k.ny, k.nz};
+            }
+            mt.shots = t.shots;
+            const bool made = khdays_g3d_batch_place(&g, &mt, got) != 0;
+            ++checked;
+            if (made != sent || (sent && std::memcmp(want, got, sizeof(want)) != 0)) {
+                if (differ++ < 20)
+                    khdays_log("kh2 map: a batch's triangle differs from the polygon sent (%s, %s)",
+                               made ? "made" : "left out", sent ? "sent" : "left out");
+            }
+            if (checked % 2000000U == 0U)
+                khdays_log("kh2 map: batches checked, %u triangles, %u differ", checked, differ);
+        }
+    }
+
     void send(const Packet &p) // the opaque pass's: solid, its picture cut as KH2's alpha test cuts it
     {
         const std::uint32_t tex = p.replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) |
@@ -3308,11 +3392,11 @@ struct Sender final {
                 continue;
             for (KhdaysG3dClipVertex &o : v)
                 o.z = sky != 0 ? o.z : o.z - kAlphaNearer * o.w;
-            khdays_g3d_set_effect_key(key, p.first + static_cast<std::uint32_t>(i));
-            khdays_g3d_effect_polygon(v, 3, p.replacement, p.gs_alpha,
-                                      KHDAYS_G3D_EFFECT_WORLD | (sky != 0 ? KHDAYS_G3D_EFFECT_SKY : 0));
+            khdays::kh2_fx::send_triangle(v, key, p.first + static_cast<std::uint32_t>(i), p.replacement, p.gs_alpha,
+                                          KHDAYS_G3D_EFFECT_WORLD | (sky != 0 ? KHDAYS_G3D_EFFECT_SKY : 0), 0.0F);
             ++sent;
         }
+        khdays::kh2_fx::send_flush();
         khdays::kh2_fx::count_sent(sky != 0 ? "kh2 map's sky (alpha)" : "kh2 map (alpha)", sent, left_out);
     }
 };
@@ -4144,6 +4228,26 @@ void end(const KhdaysG3dMaterial &material)
     // the background by its draw entries: an entry of a group shown and not wholly past a side of the view drawn,
     // as KH2's dk::OctDrawFile::drawTree draws them (its box in KH2's world axes: the model's (x, -y, -z)); its
     // opaque packets then, its alpha pass's after all of them in KH2's order
+    if (!map->mesh_tried && khdays_g3d_batches_on()) {
+        map->mesh_tried = true;
+        std::vector<KhdaysG3dMeshTriangle> mesh;
+        for (const Packet &p : map->background) {
+            map->mesh_first.push_back(static_cast<std::uint32_t>(mesh.size()));
+            for (const Triangle &t : p.triangles) {
+                KhdaysG3dMeshTriangle mt{};
+                for (std::size_t c = 0; c < 3; ++c) {
+                    const Corner &k = t.corners[c];
+                    mt.corners[c] = {k.x, k.y, k.z, k.s, k.t, k.r, k.g, k.b, k.a, k.nx, k.ny, k.nz};
+                }
+                mt.bits = (t.two_sided ? KHDAYS_G3D_MESH_TWO_SIDED : 0U) | (t.bright ? KHDAYS_G3D_MESH_BRIGHT : 0U);
+                mt.shots = t.shots;
+                mesh.push_back(mt);
+            }
+        }
+        map->mesh = khdays_g3d_mesh_add(mesh.data(), static_cast<std::int32_t>(mesh.size()));
+        if (map->mesh == 0)
+            map->mesh_first.clear();
+    }
     const auto &entries = map->octree.entries;
     std::vector<char> &shown_entries = map->shown_entries;
     shown_entries.assign(entries.size(), 0);
@@ -4169,7 +4273,9 @@ void end(const KhdaysG3dMaterial &material)
         shown_entries[e] = 1;
         for (int p : entry.packets)
             if (const Packet &packet = map->background[static_cast<std::size_t>(p)]; !packet.alpha)
-                sender.send(packet);
+                if (!sender.send_batch(
+                        map->mesh, map->mesh_first.empty() ? 0U : map->mesh_first[static_cast<std::size_t>(p)], packet))
+                    sender.send(packet);
     }
 
     // KH2's spot (dk::Octree::calcSpotSize, dk::OctDrawFile::drawOneObject, dk::SpotBlend): outside an event, a piece
@@ -4380,10 +4486,22 @@ void end(const KhdaysG3dMaterial &material)
                        map->file.c_str(), static_cast<double>(scale[0]), static_cast<double>(scale[1]),
                        static_cast<double>(scale[2]));
         }
-        camera.seen = [&](const std::array<float, 3> &at, float half_x, float half_y) {
-            return flare_seen(*map, camera.view, scale, at, half_x, half_y);
+        // KH2 tests a flare against its depth buffer: the card tests it against the frame's (gpu_raster3d.c
+        // test_flares), its answer a frame or more later, kept by the run and line; until it comes (or without the
+        // card), against the map's own opaque triangles here
+        std::uint32_t run = 0;
+        camera.seen = [&](std::uint32_t line, const std::array<float, 3> &at, float half_x, float half_y) {
+            const std::uint32_t key = 0x464c0000U | (run & 0xffU) << 8 | (line & 0xffU);
+            const fx::Matrix &p = camera.projection; // (row vectors: Days's clip space, effects' `units` 1 here)
+            float centre[4];
+            for (std::size_t j = 0; j < 4; ++j)
+                centre[j] = at[0] * p[j] + at[1] * p[4 + j] + at[2] * p[8 + j] + p[12 + j];
+            khdays_g3d_flare_test(key, centre, half_x * p[0], half_y * p[5]);
+            float seen = 0.0F;
+            return khdays_host_flare_seen(key, &seen) ? seen : flare_seen(*map, camera.view, scale, at, half_x, half_y);
         };
         for (MapEffect &e : map->effect_runs) {
+            run = static_cast<std::uint32_t>(&e - map->effect_runs.data());
             camera.world = e.world;
             for (std::size_t r = 0; r < 3; ++r)
                 for (std::size_t c = 0; c < 3; ++c)

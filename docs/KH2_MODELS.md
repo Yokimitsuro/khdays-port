@@ -45,8 +45,15 @@ is its parent's x T x Rz x Ry x Rx x S.
 **Attribute** (`kn::ModelSKLRAWAttribute`, LE bit order on the PC): bit 0 draw
 alpha phase, 1 translucent, 2 multi, 6-10 part, 11-15 mesh, 16-20 priority,
 21 alphaEx, 22-26 UV scroll, 27 additive, 28 subtractive, 29 specular, 30 no
-light. Translucent subparts are drawn blended, the others alpha-tested. An additive subpart (27: Demyx's water
-clones' bodies) is drawn blended with each texel's alpha its brightness times its own (the port draws no additive
+light. KH2 draws a model in two passes (`kn::ModelSKL::drawNormal` 0x121568, `kn::VU1Draw::getGsTEST` 0x117464):
+the opaque pass draws every subpart but one of the alpha phase (bit 0) in a subtype-1 model or with alphaEx (21),
+its texels above 239 of 255 (31 in subtype 1) and the rest not at all; the alpha pass, after every model's opaque
+one, draws the alpha phase's subparts again, every texel above 0, blended. The port makes a mesh per pass: the
+alpha pass's after all the others, named `<the mesh>_alpha`, so `hide_mesh` and `limit_*_mesh` keep their numbers
+and take the copy with the mesh. Bit 1 (translucent) changes nothing in either pass; a model whose parts' colour
+fades below 128 (all in the alpha pass in KH2) is faded by the game's material instead. An additive subpart (27:
+Demyx's water clones' bodies; added only in the alpha pass, `setALPHA` 0x48) is drawn there blended with each
+texel's alpha its brightness times its own (the port draws no additive
 blending: as the rooms' lights); a scrolling one (22-26: the texture's UVSC chunk of that index less one, 0 none; its
 speed a whole texture's fraction a game frame, 2^31 a whole) scrolls by it.
 

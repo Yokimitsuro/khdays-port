@@ -21,6 +21,9 @@ void khdays_shadow_sprite_begin(void);
 int khdays_shadow_sprite_active(void);
 int khdays_shadow_has_sprite(void);
 void khdays_shadow_record(const KhdaysG3dList *list);
+/* The list's last polygon, a batch's (g3d.h KhdaysG3dBatch), captured whole: its triangles made at the finish, those
+ * a shadow can fall on alone (khdays_shadow_finish) */
+void khdays_shadow_record_batch(const KhdaysG3dList *list);
 int khdays_shadow_finish(KhdaysG3dList *list);
 /* What a caster's replacement shadow came to in the last list that had one for it, for tracing why the game's own
  * shadow stayed: `outcome` one of KHDAYS_SHADOW_*, the band its receivers were sought in (world y, after any move to

@@ -82,6 +82,70 @@ int Pages::page(std::uint64_t tex0, bool hd)
     return id;
 }
 
+float draw_order(const kh2::EffectDraw &d, float units)
+{
+    // (KH2's keys are 1e6 - n and n beside view depths: these keep its order for every distance in front of the eye)
+    if (d.priority >= 1 && d.priority <= 12)
+        return (d.priority & 1) != 0 ? 1e30F * float(8 - (d.priority + 1) / 2) : -1e30F * float(8 - d.priority / 2);
+    return d.place_w * units;
+}
+
+namespace {
+
+struct Run final {
+    int id = -1;
+    std::uint32_t alpha = 0, flags = 0;
+    float order = 0.0F;
+    std::vector<KhdaysG3dMeshTriangle> triangles;
+    std::vector<std::pair<std::uint64_t, std::uint32_t>> keys;
+};
+Run run; // (main thread)
+
+} // namespace
+
+void send_flush()
+{
+    if (run.triangles.empty())
+        return;
+    khdays_g3d_set_effect_order(run.order);
+    if (khdays_g3d_effect_batch(run.triangles.data(), std::uint32_t(run.triangles.size()), run.id, run.alpha,
+                                run.flags) == 0) {
+        for (std::size_t i = 0; i < run.triangles.size(); ++i) {
+            KhdaysG3dClipVertex tri[3];
+            for (std::size_t k = 0; k < 3; ++k) {
+                const KhdaysG3dMeshCorner &c = run.triangles[i].corners[k];
+                tri[k] = {c.x, c.y, c.z, c.nx, c.r, c.g, c.b, c.s, c.t, c.a};
+            }
+            khdays_g3d_set_effect_key(run.keys[i].first, run.keys[i].second);
+            khdays_g3d_set_effect_order(run.order);
+            khdays_g3d_effect_polygon(tri, 3, run.id, run.alpha, run.flags);
+        }
+    }
+    run.triangles.clear();
+    run.keys.clear();
+}
+
+void send_triangle(const KhdaysG3dClipVertex tri[3], std::uint64_t key, std::uint32_t index, int id, std::uint32_t alpha,
+                   std::uint32_t flags, float order)
+{
+    if (!run.triangles.empty() && (id != run.id || alpha != run.alpha || flags != run.flags || order != run.order))
+        send_flush();
+    run.id = id;
+    run.alpha = alpha;
+    run.flags = flags;
+    run.order = order;
+    KhdaysG3dMeshTriangle t{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        const KhdaysG3dClipVertex &v = tri[k];
+        t.corners[k] = {v.x, v.y, v.z, v.s, v.t, v.r, v.g, v.b, v.a, v.w, 0.0F, 0.0F};
+    }
+    // its identity as record_pre keys an effect's polygon: the key folded, its index
+    t.shots = key != 0 ? std::uint32_t(key ^ (key >> 32)) : KHDAYS_G3D_NO_OLDER;
+    t.unused[1] = key != 0 ? index & ~KHDAYS_G3D_KEYED_EFFECT : KHDAYS_G3D_NO_OLDER;
+    run.triangles.push_back(t);
+    run.keys.emplace_back(key, index);
+}
+
 void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages)
 {
     const bool hd = khdays_textures_hd() != 0;
@@ -91,6 +155,7 @@ void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages
         const int id = d.tex0 != 0 ? pages.page(d.tex0, hd) : -1;
         if (d.tex0 != 0 && id < 0)
             continue; // its picture not made: not drawn as bare colour
+        const float order = draw_order(d, units);
         const uint32_t flags = (d.depth_write ? KHDAYS_G3D_EFFECT_DEPTH_WRITE : 0u) |
                                (d.depth_only ? KHDAYS_G3D_EFFECT_DEPTH_ONLY : 0u) |
                                (d.depth_test ? 0u : KHDAYS_G3D_EFFECT_NO_DEPTH_TEST);
@@ -112,10 +177,11 @@ void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages
             }
             // its identity from tick to tick: the pictures between two game frames place it between
             const std::size_t n = t / 3;
-            khdays_g3d_set_effect_key(d.key, std::uint32_t(n < d.triangle_keys.size() ? d.triangle_keys[n] : n));
-            khdays_g3d_effect_polygon(tri, 3, id, d.alpha, flags);
+            send_triangle(tri, d.key, std::uint32_t(n < d.triangle_keys.size() ? d.triangle_keys[n] : n), id, d.alpha,
+                          flags, order);
         }
     }
+    send_flush();
 }
 
 } // namespace khdays::kh2_fx

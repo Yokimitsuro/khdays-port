@@ -909,8 +909,9 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
             f.alpha = mode == AlphaMode::opaque ? 1 : mode == AlphaMode::mask ? 2 : 0;
             f.least = least;
             std::free(pixels);
-            f.replacement = khdays_textures_add_changing((name + "/" + key + tag + "@face").c_str(), texture.width,
-                                                         texture.height, 0);
+            f.replacement =
+                khdays_textures_add_changing((name + "/" + key + tag + "@face").c_str(), texture.width, texture.height,
+                                             loading.mdlx.empty() ? 0u : KHDAYS_REPLACEMENT_KH2);
             if (f.replacement < 0)
                 return nullptr;
             std::memcpy(khdays_textures_change_begin(f.replacement), f.picture.data(), bytes);
@@ -920,7 +921,8 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
         } else {
             m.replacement = khdays_textures_add_info((name + "/" + key + tag).c_str(), texture.width, texture.height,
                                                      reinterpret_cast<const std::uint32_t *>(pixels),
-                                                     KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_SMALLER);
+                                                     KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_SMALLER |
+                                                         (loading.mdlx.empty() ? 0u : KHDAYS_REPLACEMENT_KH2));
             mips_jobs.push_back({pixels, texture.width, texture.height});
         }
         m.w = texture.width;
@@ -976,6 +978,13 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
         triangles += out.indices.size() / 3;
         model->meshes.push_back(std::move(out));
     }
+    // a KH2 model's mesh drawn again in KH2's alpha pass (kh2_mdlx.cpp: `<its name>_alpha`, after all the others),
+    // hidden and limited with the mesh its number names
+    std::vector<int> alpha_copy(model->meshes.size(), -1);
+    for (std::size_t j = 0; j < mod.model.meshes.size() && j < alpha_copy.size(); ++j)
+        for (std::size_t i = 0; i < j; ++i)
+            if (mod.model.meshes[j].material_name == mod.model.meshes[i].material_name + "_alpha")
+                alpha_copy[i] = static_cast<int>(j);
     // `hide_mesh`: the file's meshes by number (still its own order here), their triangles dropped and their vertices
     // kept, as `hide` leaves them
     for (const int at : bones.hide_meshes) {
@@ -987,6 +996,8 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
         khdays_log("models: %s: hide_mesh %d: %zu triangles not drawn", name.c_str(), at,
                    model->meshes[static_cast<std::size_t>(at)].indices.size() / 3U);
         model->meshes[static_cast<std::size_t>(at)].indices.clear();
+        if (alpha_copy[static_cast<std::size_t>(at)] >= 0)
+            model->meshes[static_cast<std::size_t>(alpha_copy[static_cast<std::size_t>(at)])].indices.clear();
     }
     for (const auto &[list, mode, what] : {std::tuple{&bones.limit_show_meshes, 1, "limit_show_mesh"},
                                            std::tuple{&bones.limit_hide_meshes, -1, "limit_hide_mesh"}}) {
@@ -997,6 +1008,9 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
                 continue;
             }
             model->meshes[static_cast<std::size_t>(at)].limit = static_cast<signed char>(mode);
+            if (alpha_copy[static_cast<std::size_t>(at)] >= 0)
+                model->meshes[static_cast<std::size_t>(alpha_copy[static_cast<std::size_t>(at)])].limit =
+                    static_cast<signed char>(mode);
             model->limit_meshes = true;
             khdays_log("models: %s: %s %d: %zu triangles %s", name.c_str(), what, at,
                        model->meshes[static_cast<std::size_t>(at)].indices.size() / 3U,

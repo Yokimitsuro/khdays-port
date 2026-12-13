@@ -161,6 +161,17 @@ struct EffectDraw final {
     // their order.
     std::uint64_t key = 0;
     std::vector<std::uint32_t> triangle_keys;
+    // Its instance's place in KH2's draw order (ryj::EFFECT::SortEffect 0x2b1018: far to near): the instance's draw
+    // priority (pppRyjMngFlag's bDrawPriority: odd 1-11 first, even 2-12 last, pppIsDrawFirst / pppIsDrawLast) and
+    // the w of the place it is played at (pppPartMngGetPos) in the camera's clip space, its distance.
+    std::uint8_t priority = 0;
+    float place_w = 0;
+    // Its place in its instance's drawing (pppPartDraw 0x2aebf0): -1 sent at once, in the run's order; else its
+    // bucket in the instance's ordering table, drawn after the run in op_otz_init's chain (0-15 the "before"
+    // buckets, 16 + KH2's 256 far to near, 272-287 "after"), first in first out. `triangle_ot`: each triangle's
+    // (a model's primitives, setOT); empty: `ot` for all. EffectInstance::tick hands the draws over in that order.
+    std::int16_t ot = -1;
+    std::vector<std::int16_t> triangle_ot;
 };
 
 // A point the game gives an effect (KINGDOM HEARTS II's list at 0x140b60268, as many as at 0x140b60264): its place
@@ -184,9 +195,14 @@ struct EffectGameMatrix final {
 struct EffectCamera final {
     EffectMatrix world{}, view{}, projection{}; // the instance's place, the camera, the projection
     // How much of a lens flare's source is seen (0..1): a rectangle of half_x by half_y (view units) about `at`
-    // (the view's space) facing the view, tested against what is drawn (pppKeLnsLpTOtFunc). Empty: always seen.
-    std::function<float(const std::array<float, 3> &at, float half_x, float half_y)> seen;
+    // (the view's space) facing the view, tested against what is drawn (pppKeLnsLpTOtFunc); `line` the flare line's
+    // number (LS_50_KeLns_LpTCnt's, its +0x8c), the same each time it is tested. Empty: always seen.
+    std::function<float(std::uint32_t line, const std::array<float, 3> &at, float half_x, float half_y)> seen;
 };
+
+// `draws` emptied, their storage kept for the draws ticks make next on this thread: a rain's thousands of draws a
+// step made without allocating (the same draws as from an empty list)
+void recycle_draws(std::vector<EffectDraw> &draws);
 
 // One effect running. Not thread-safe; cheap to move.
 class EffectInstance final {
@@ -231,6 +247,8 @@ public:
     const EffectBlock &block() const;
 
 private:
+    // the draws from `from` on given the instance's place in KH2's draw order (EffectDraw::priority, place_w)
+    void stamp(const EffectCamera &camera, std::vector<EffectDraw> *draws, std::size_t from) const;
     struct State;
     std::unique_ptr<State> state;
 };

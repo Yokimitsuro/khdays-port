@@ -4,8 +4,11 @@
  * clip space is Days's field's: z = w - 0.2 (near plane at w 0.1, no far plane).
  *   ctest --test-dir build/port/obj-x64 -R khdays-mod-polygon --output-on-failure */
 #include "../gfx/g3d.h"
+#include "../gfx/g3d_interp.h"
 
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static int failures;
 
@@ -303,8 +306,210 @@ static void sky_layer_bits(void)
     CHECK(layer2 == 1 && layer8 == 1 && at_distance == 1);
 }
 
+/* KH2's effects not of the world drawn by their order key, largest first (ryj::EFFECT::SortEffect: far to near), those
+ * alike as sent, one without a key (0) as at the eye; a world's effect (a map's alpha pass) keeps its own place. */
+static void effects_ordered(void)
+{
+    const KhdaysG3dClipVertex v[3] = {at(-5, -5, 10), at(5, -5, 10), at(0, 5, 10)};
+    const uint32_t swap = 0, sent[5] = {0x88, 0x44, 0x48, 0x42, 0x46}, drawn[5] = {0x46, 0x48, 0x44, 0x42, 0x88};
+    const float keys[5] = {0.0f, 1.0f, 5.0f, 1.0f, 9.0f};
+    khdays_g3d_reset();
+    perspective();
+    for (int i = 0; i < 5; ++i) {
+        khdays_g3d_set_effect_order(keys[i]);
+        khdays_g3d_effect_polygon(v, 3, -1, sent[i], sent[i] == 0x46 ? KHDAYS_G3D_EFFECT_WORLD : 0);
+    }
+    khdays_g3d_command(0x50, &swap);
+    khdays_g3d_vblank();
+    const KhdaysG3dList *l = khdays_g3d_shown();
+    CHECK(l != NULL && l->npolys == 5);
+    for (int i = 0; l != NULL && i < l->npolys && i < 5; ++i) {
+        CHECK((l->polys[i].pltt & 0xffu) == drawn[i]);
+    }
+    khdays_g3d_reset();
+}
+
+/* One frame of a model's three triangles shifted by `shift`, as one posed batch or polygon by polygon as
+ * runtime/mods/models.cpp sends them: the third past the view's right side, tinted to beyond 63 */
+static void posed_frame(int batched, float shift, KhdaysG3dList *out)
+{
+    static const int resource = 0;
+    const float proj[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, -0.2f, 0}; /* z - 0.2, w z */
+    const float corners[3][3][3] = {{{-1, -1, 10}, {1, -1, 10}, {0, 1, 10}},
+                                    {{-2, 0, 12}, {-1, 2, 9}, {-3, 1, 11}},
+                                    {{50, 0, 10}, {52, 0, 10}, {51, 1, 10}}};
+    KhdaysG3dMeshTriangle tris[3];
+    memset(tris, 0, sizeof(tris));
+    khdays_g3d_reset();
+    perspective();
+    khdays_g3d_set_batches(batched);
+    khdays_g3d_set_tint(1.5f, 1.0f, 0.5f);
+    khdays_g3d_draw_begin(&resource);
+    for (int t = 0; t < 3; ++t) {
+        KhdaysG3dClipVertex v[3];
+        unsigned past = 0xfu;
+        for (int c = 0; c < 3; ++c) {
+            KhdaysG3dMeshCorner *k = &tris[t].corners[c];
+            k->x = corners[t][c][0] + shift;
+            k->y = corners[t][c][1];
+            k->z = corners[t][c][2];
+            k->s = 16.0f * (float)c;
+            k->t = 8.0f * (float)t;
+            k->r = 50, k->g = 30, k->b = 20, k->a = 1;
+            v[c].x = proj[0] * k->x + proj[4] * k->y + proj[8] * k->z + proj[12];
+            v[c].y = proj[1] * k->x + proj[5] * k->y + proj[9] * k->z + proj[13];
+            v[c].z = proj[2] * k->x + proj[6] * k->y + proj[10] * k->z + proj[14];
+            v[c].w = proj[3] * k->x + proj[7] * k->y + proj[11] * k->z + proj[15];
+            v[c].r = k->r, v[c].g = k->g, v[c].b = k->b, v[c].s = k->s, v[c].t = k->t, v[c].a = 1;
+            past &= (v[c].x > 1.2f * v[c].w ? 1u : 0u) | (v[c].x < -1.2f * v[c].w ? 2u : 0u) |
+                    (v[c].y > 1.2f * v[c].w ? 4u : 0u) | (v[c].y < -1.2f * v[c].w ? 8u : 0u);
+        }
+        if (!batched && past != 0)
+            khdays_g3d_mod_skip(BOTH_SIDES, 1);
+        else if (!batched)
+            khdays_g3d_mod_polygon(v, 3, BOTH_SIDES, 0x1234, 0, 0, 0);
+    }
+    if (batched) {
+        KhdaysG3dBatchFrame frame;
+        memset(&frame, 0, sizeof(frame));
+        memcpy(frame.m, proj, sizeof(proj));
+        frame.light[0] = frame.light[1] = frame.light[2] = 1;
+        frame.limit = 1e30f;
+        frame.kx = frame.ky = 1.2f;
+        frame.cull = 1;
+        CHECK(khdays_g3d_posed_batch(tris, 3, BOTH_SIDES, 0x1234, 0, &frame));
+    }
+    khdays_g3d_draw_end();
+    khdays_g3d_set_tint(1.0f, 1.0f, 1.0f);
+    const uint32_t swap = 0;
+    khdays_g3d_command(0x50, &swap);
+    khdays_g3d_vblank();
+    CHECK(khdays_g3d_list_copy(out, khdays_g3d_shown()));
+    khdays_g3d_set_batches(0);
+}
+
+/* A model's posed triangles as one batch (khdays_g3d_posed_batch) finish as the polygons they would make one by
+ * one, between two frames too (g3d_interp.c): the older frame's triangles kept beside the newer's */
+static void posed_batches(void)
+{
+    static KhdaysG3dList lists[2][2], between[2], expanded;
+    static KhdaysG3dInterp work[2];
+    for (int b = 0; b < 2; ++b) {
+        posed_frame(b, 0.0f, &lists[b][0]);
+        posed_frame(b, 0.5f, &lists[b][1]);
+        CHECK(khdays_g3d_interpolate(&work[b], &lists[b][0], &lists[b][1], 0.25f, &between[b]));
+    }
+    CHECK(lists[1][1].nbatches == 1 && lists[1][1].nposed == 3);
+    CHECK(between[1].nbatches == 1 && between[1].batches[0].has_older && between[1].nposed == 6);
+    const KhdaysG3dList *got = khdays_g3d_expanded(&between[1], &expanded), *want = &between[0];
+    CHECK(got != NULL && want->npolys == 2);
+    if (got == NULL || got->npolys != want->npolys || want->npolys != 2) {
+        fprintf(stderr, "posed: %d polygons from the batch, %d sent one by one\n", got != NULL ? got->npolys : -1,
+                want->npolys);
+        return;
+    }
+    for (int i = 0; i < want->npolys; ++i) {
+        const KhdaysG3dPolygon *p = &got->polys[i], *q = &want->polys[i];
+        CHECK(p->count == q->count && p->attr == q->attr && p->tex == q->tex && p->flags == q->flags &&
+              p->replacement == q->replacement);
+        for (int c = 0; c < q->count && p->count == q->count; ++c) {
+            const float *x = &got->verts[p->first + c].x, *y = &want->verts[q->first + c].x;
+            for (int w = 0; w < 10; ++w)
+                CHECK(fabsf(x[w] - y[w]) <= 1e-3f * (1.0f + fabsf(y[w])));
+        }
+    }
+    CHECK(want->verts[want->polys[0].first].r == 63.0f); /* 50 x 1.5 held to 63 */
+}
+
+/* One frame of a KH2 effect's three keyed triangles (the second gone in the newer frame), with an effect polygon of
+ * the same order key sent after them and one of a larger key: as one batch or as polygons (kh2_fx_draw.cpp) */
+static void effect_frame(int batched, int newer, KhdaysG3dList *out)
+{
+    const uint64_t key = 0x123456789abcull;
+    const float shift = newer ? 0.4f : 0.0f;
+    KhdaysG3dMeshTriangle tris[3];
+    KhdaysG3dClipVertex v[3][3];
+    uint32_t n = 0;
+    khdays_g3d_reset();
+    perspective();
+    khdays_g3d_set_batches(batched);
+    for (uint32_t t = 0; t < 3; ++t) {
+        if (newer && t == 1)
+            continue;
+        memset(&tris[n], 0, sizeof(tris[n]));
+        for (int c = 0; c < 3; ++c) {
+            KhdaysG3dClipVertex o = at((float)c - 1.0f + shift + (float)t, (float)(c == 2) * 2.0f - 1.0f, 8.0f);
+            o.r = 20.0f + (float)t;
+            o.a = 0.25f * (float)(c + 1);
+            o.s = 64.0f * (float)c;
+            v[n][c] = o;
+            tris[n].corners[c] = (KhdaysG3dMeshCorner){o.x, o.y, o.z, o.s, o.t, o.r, o.g, o.b, o.a, o.w, 0, 0};
+        }
+        tris[n].shots = (uint32_t)(key ^ (key >> 32));
+        tris[n].unused[1] = t;
+        ++n;
+    }
+    khdays_g3d_set_effect_order(5.0f);
+    if (batched) {
+        CHECK(khdays_g3d_effect_batch(tris, n, 3, 0x48, 0));
+    } else {
+        for (uint32_t i = 0; i < n; ++i) {
+            khdays_g3d_set_effect_key(key, tris[i].unused[1]);
+            khdays_g3d_set_effect_order(5.0f);
+            khdays_g3d_effect_polygon(v[i], 3, 3, 0x48, 0);
+        }
+    }
+    const KhdaysG3dClipVertex late[3] = {at(-3, -3, 6), at(-2, -3, 6), at(-3, -2, 6)};
+    khdays_g3d_set_effect_order(5.0f);
+    khdays_g3d_effect_polygon(late, 3, 4, 0x44, 0); /* the same key: after them */
+    khdays_g3d_set_effect_order(9.0f);
+    khdays_g3d_effect_polygon(late, 3, 5, 0x44, 0); /* a larger key: before them */
+    const uint32_t swap = 0;
+    khdays_g3d_command(0x50, &swap);
+    khdays_g3d_vblank();
+    CHECK(khdays_g3d_list_copy(out, khdays_g3d_shown()));
+    khdays_g3d_set_batches(0);
+}
+
+/* KH2 effect triangles as one batch (khdays_g3d_effect_batch) finish as their polygons: in KH2's order among the
+ * others, each corner's alpha, between two frames each triangle blended with the older of its identity */
+static void effect_batches(void)
+{
+    static KhdaysG3dList lists[2][2], between[2], expanded;
+    static KhdaysG3dInterp work[2];
+    for (int b = 0; b < 2; ++b) {
+        effect_frame(b, 0, &lists[b][0]);
+        effect_frame(b, 1, &lists[b][1]);
+        CHECK(khdays_g3d_interpolate(&work[b], &lists[b][0], &lists[b][1], 0.25f, &between[b]));
+    }
+    CHECK(lists[1][1].nbatches == 1 && lists[1][1].nposed == 2);
+    CHECK(between[1].nbatches == 1 && between[1].batches[0].has_older && between[1].nposed == 5);
+    const KhdaysG3dList *got = khdays_g3d_expanded(&between[1], &expanded), *want = &between[0];
+    CHECK(got != NULL && want->npolys == 4);
+    if (got == NULL || got->npolys != want->npolys || want->npolys != 4) {
+        fprintf(stderr, "effect batch: %d polygons from the batch, %d sent one by one%c", got != NULL ? got->npolys : -1,
+                want->npolys, 10);
+        return;
+    }
+    CHECK(want->polys[0].replacement == 5 && want->polys[3].replacement == 4); /* KH2's order */
+    for (int i = 0; i < want->npolys; ++i) {
+        const KhdaysG3dPolygon *p = &got->polys[i], *q = &want->polys[i];
+        CHECK(p->count == q->count && p->attr == q->attr && p->tex == q->tex && p->pltt == q->pltt &&
+              p->flags == q->flags && p->replacement == q->replacement && p->translucent == q->translucent &&
+              p->shadow == q->shadow);
+        for (int c = 0; c < q->count && p->count == q->count; ++c) {
+            const float *x = &got->verts[p->first + c].x, *y = &want->verts[q->first + c].x;
+            for (int w = 0; w < 10; ++w)
+                CHECK(fabsf(x[w] - y[w]) <= 1e-4f * (1.0f + fabsf(y[w])));
+        }
+    }
+}
+
 int main(void)
 {
+    effects_ordered();
+    posed_batches();
+    effect_batches();
     mod_flash();
     sky_layer_bits();
     khdays_g3d_reset();

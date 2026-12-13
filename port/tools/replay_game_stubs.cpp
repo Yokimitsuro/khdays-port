@@ -221,6 +221,14 @@ extern "C" int khdays_kh2_effects_shape(const void *)
 }
 extern "C" void khdays_kh2_effects_model_node(const void *, const void *, unsigned) {}
 extern "C" void khdays_kh2_effects_trace_draw(const void *, int) {}
+namespace khdays::kh2_fx {
+void count_sent(const char *, unsigned, unsigned) {} // (KHDAYS_PROFILE's counts: none offline)
+} // namespace khdays::kh2_fx
+// no KH2 map offline, so no actor in one (kh2_body.cpp)
+extern "C" int khdays_kh2_actor_in_map(unsigned int)
+{
+    return 0;
+}
 
 extern "C" int khdays_host_graphics_flags(void) // the default settings (host.h)
 {
@@ -390,6 +398,12 @@ int khdays_g3d_mod_cull_sides(float *, float *)
 }
 
 void khdays_g3d_mod_skip(uint32_t, uint32_t) {}
+
+int khdays_g3d_posed_batch(const KhdaysG3dMeshTriangle *, uint32_t, uint32_t, uint32_t, int32_t,
+                           const KhdaysG3dBatchFrame *)
+{
+    return 0; // (no batch offline: the polygons sent one by one)
+}
 
 void khdays_g3d_set_tint(float, float, float) {}
 

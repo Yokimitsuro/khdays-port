@@ -1244,14 +1244,24 @@ showed through the town's outer walls, 25 to 115 units away.
 The maps' suns carry a T lens flare (`pppKeLnsLpT`; tt07: Md 1, SmplW 4, SmplH 2, Mbk 0). KH2 draws every lens flare
 element (columns, flashes, streaks, around the source) with `op_shape_draw`'s flag 0x30, and `SHAPE_HEADER::send` sets
 TEST 0x3000d (the depth not tested) for flag 0x10 and puts the default back after: the elements are never hidden by
-what is in front, in KH2 as in the port. What hides them is the T line's own test (`pppKeLnsLpTOtFunc`): on its
-frames (the line's number, `LS_50_KeLns_LpTCnt`, and the frame alike modulo Mbk + 1; Mbk 2 at `pppKeLnsLpTCon`, the
-record's +0x10 on its key) a rectangle of 2 x 4 x SmplW by 2 x 2 x SmplH pixels about the source, drawn at its depth
-(TEST 0x7000d) and read back, the part seen kept (+0xac) and the brightness times it; other frames times the part kept.
-The port makes the test through the camera's `seen` (`kh2_map.cpp` `flare_seen`): an 8 x 4 grid of rays over that
-rectangle (at KH2's focal lengths, assumed 274.79 pixels across and 448 rows shown 4:3) against the opaque triangles of
-the map's entries drawn that frame (their corners in Days's units). Characters, pieces and the see-through pass are not
-in it; KH2's depth buffer has them. Until 2026-12-05 the elements were depth-tested and the source always seen.
+what is in front, in KH2 as in the port. What hides them is the T line's own test (`pppKeLnsLpTOtFunc`): a
+line whose number (`LS_50_KeLns_LpTCnt`) modulo Mbk + 1 is the time's (Mbk 2 at `pppKeLnsLpTCon`, the record's +0x10 on
+its key; the time is always 0, `pppKeLnsLpTDraw_0` 0x5accb8, so in the HD build only every (Mbk + 1)th line tests, every
+frame) draws a rectangle of 2 x 4 x SmplW by 2 x 2 x SmplH pixels about the source, drawn at its depth
+(TEST 0x7000d) and read back, the part seen kept (+0xac) and the brightness times it; another line times its part kept, 1 from `KeLnsLp_Init`.
+The port makes the test through the camera's `seen` (`kh2_map.cpp`), that rectangle at KH2's focal lengths (assumed
+274.79 pixels across and 448 rows shown 4:3). It is queued in the frame's 3D list (`khdays_g3d_flare_test`: the
+rectangle in DS pixels, the source's z / w and w, keyed by the effect run and the line's number) and tested on the
+card against the depth the world's 3D drew, characters and all, the HUD's not (`gpu_raster3d.c` `test_flares`,
+`flare3d.hlsl`: each pixel seen where the source's depth, as a vertex there would get it, is nearer, the DS's test;
+none on the picture, none seen). The counts are downloaded and read when the card is done
+(`khdays_host_flare_seen`), a frame or more later: KH2 tests every Mbk + 1 frames and keeps the part in between, so
+the answer is the one of the test before. A download's fence is released only at the collect after the one that read
+it: SDL cleans a finished command buffer at the next submission, after taking that submission's fence from its pool,
+so a fence released as soon as it passed was reset there, and its command buffer, with every buffer it used, was never
+let go (video memory filled to the card's limit in a few minutes, and the game slowed down: fixed 2026-12-10). Until the first answer, or when the card does not draw the 3D, an 8 x 4 grid
+of rays over the rectangle against the opaque triangles of the map's entries drawn that frame stands in
+(`flare_seen`). Until 2026-12-05 the elements were depth-tested and the source always seen.
 
 The map's effects take Days's model-view as their view, and its scale (the room model's; a `map_frame`'s 1.2 for
 tt07 in cutscenes) moved their places but not the size of what KH2 builds facing the screen from the source's place

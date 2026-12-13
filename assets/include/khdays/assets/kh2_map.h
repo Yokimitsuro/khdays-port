@@ -197,6 +197,8 @@ struct Bone final {
 
 struct Model final {
     int kind = 0;  // 2 map model (background, sky), 3 object model (piece)
+    // kn::ModelHeader::subtype (+4): 1 sets an object's solid groups' alpha test (kn::VU1Draw::getGsTEST, 0x117464)
+    int subtype = 0;
     std::vector<Group> groups;
     std::vector<Bone> bones;
 };

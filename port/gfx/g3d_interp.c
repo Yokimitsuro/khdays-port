@@ -160,6 +160,22 @@ static int by_distance(const void *a, const void *b)
     return da < db ? -1 : da > db;
 }
 
+/* Polygon `p`'s first corner in clip space: a batch's (no vertices of its own) its first triangle's; 0 none */
+static int drawing_place(const KhdaysG3dList *l, const KhdaysG3dPolygon *p, double c[4])
+{
+    if (p->count != 0)
+        return clip_place(&l->pre_verts[p->first], p->flags, c);
+    int32_t n = 0;
+    KhdaysG3dClipVertex v[3];
+    const KhdaysG3dBatch *b = p->first >= 0 && p->first < l->nbatches ? &l->batches[p->first] : NULL;
+    const KhdaysG3dMeshTriangle *mesh = b != NULL ? khdays_g3d_batch_mesh(l, b, &n) : NULL;
+    if (mesh == NULL || b->count == 0 || b->first >= (uint32_t)n ||
+        !khdays_g3d_batch_corners(b, &b->now, &mesh[b->first], v))
+        return 0;
+    c[0] = v[0].x, c[1] = v[0].y, c[2] = v[0].z, c[3] = v[0].w;
+    return c[3] > 0.0;
+}
+
 /* The drawing of `info` in the groups [from, to), else a new one at `*count`; -1 without the memory. */
 static int32_t group_for(KhdaysG3dInterp *work, int32_t *count, int32_t from, const KhdaysG3dPreInfo *info, int newer)
 {
@@ -224,8 +240,7 @@ static int32_t match_drawings(KhdaysG3dInterp *work, const KhdaysG3dList *older,
             if (list == 1) {
                 work->group_of[i] = g;
             }
-            if (clip_place(&l->pre_verts[l->pre[i].first], l->pre[i].flags, c) &&
-                near_view(c, l->pre[i].flags, info->widen)) {
+            if (drawing_place(l, &l->pre[i], c) && near_view(c, l->pre[i].flags, info->widen)) {
                 work->groups[g].x += c[0];
                 work->groups[g].y += c[1];
                 work->groups[g].w += c[3];
@@ -327,6 +342,117 @@ static void blend(KhdaysG3dInterp *work, const KhdaysG3dList *older, const Khday
     }
 }
 
+/* A KH2 effect batch's triangle's first corner on the view (x/w, y/w); 0 behind the eye */
+static int corner_place(const KhdaysG3dMeshTriangle *t, double *x, double *y)
+{
+    const double w = t->corners[0].nx; /* (KHDAYS_G3D_BATCH_CLIP: its w) */
+    if (!(w > 0.0))
+        return 0;
+    *x = t->corners[0].x / w;
+    *y = t->corners[0].y / w;
+    return 1;
+}
+
+/* A triangle's identity in an effect batch (khdays_g3d_effect_batch), hashed; whether it has one */
+static int triangle_key(const KhdaysG3dMeshTriangle *t, uint32_t *hash)
+{
+    *hash = t->shots * 2654435761u ^ t->unused[1] * 40503u;
+    return t->shots != KHDAYS_G3D_NO_OLDER || t->unused[1] != KHDAYS_G3D_NO_OLDER;
+}
+
+/* Effect batch `nb` of `out` given the older `ob`'s triangles: each newer triangle paired with the older of its
+ * identity, as a keyed effect triangle's polygon is found (interpolate_body), unless it moved far; 0 none */
+static int pair_triangles(KhdaysG3dInterp *work, const KhdaysG3dList *older, const KhdaysG3dBatch *ob,
+                          KhdaysG3dList *out, KhdaysG3dBatch *nb)
+{
+    int32_t size = 64;
+    while (size < (int32_t)ob->count * 2)
+        size *= 2;
+    if (size > work->pair_capacity) {
+        int32_t *grown = (int32_t *)realloc(work->pair_slots, sizeof(int32_t) * (size_t)size);
+        if (grown == NULL)
+            return 0;
+        work->pair_slots = grown;
+        work->pair_capacity = size;
+    }
+    const int32_t at = khdays_g3d_posed_add(out, &older->posed[ob->first], (int32_t)ob->count);
+    if (at < 0)
+        return 0;
+    memset(work->pair_slots, 0, sizeof(int32_t) * (size_t)size);
+    const KhdaysG3dMeshTriangle *was = &out->posed[at];
+    for (uint32_t j = 0; j < ob->count; ++j) {
+        uint32_t s;
+        if (!triangle_key(&was[j], &s))
+            continue;
+        s &= (uint32_t)(size - 1);
+        while (work->pair_slots[s] != 0)
+            s = (s + 1) & (uint32_t)(size - 1);
+        work->pair_slots[s] = (int32_t)j + 1;
+    }
+    int paired = 0;
+    for (uint32_t i = 0; i < nb->count; ++i) {
+        KhdaysG3dMeshTriangle *now = &out->posed[nb->first + i];
+        now->unused[0] = KHDAYS_G3D_NO_OLDER;
+        uint32_t s;
+        if (!triangle_key(now, &s))
+            continue;
+        s &= (uint32_t)(size - 1);
+        while (work->pair_slots[s] != 0) {
+            const int32_t j = work->pair_slots[s] - 1;
+            if (was[j].unused[1] == now->unused[1] && was[j].shots == now->shots) {
+                double ax, ay, bx, by;
+                if (!corner_place(&was[j], &ax, &ay) || !corner_place(now, &bx, &by) || apart(ax, ay, bx, by) <= FAR) {
+                    now->unused[0] = (uint32_t)(at + j);
+                    ++paired;
+                }
+                break;
+            }
+            s = (s + 1) & (uint32_t)(size - 1);
+        }
+    }
+    return paired;
+}
+
+/* Each batch of `out` (the newer's, g3d.h KhdaysG3dBatch) given its older frame, where its polygon was paired with
+ * the older's batch of the same triangles: blended as its polygons would be (khdays_g3d_batch_polygon) */
+static void link_batches(KhdaysG3dInterp *work, const KhdaysG3dList *older, const KhdaysG3dList *newer, double t,
+                         KhdaysG3dList *out)
+{
+    for (int32_t i = 0; i < newer->npre; ++i) {
+        const KhdaysG3dPolygon *p = &newer->pre[i];
+        const int32_t j = work->older_of[i];
+        if (p->count != 0 || !(p->flags & KHDAYS_G3D_MOD) || j < 0 || p->first < 0 || p->first >= out->nbatches)
+            continue;
+        const KhdaysG3dPolygon *q = &older->pre[j];
+        if (q->count != 0 || q->first < 0 || q->first >= older->nbatches)
+            continue;
+        const KhdaysG3dBatch *ob = &older->batches[q->first];
+        KhdaysG3dBatch *nb = &out->batches[p->first];
+        if ((nb->kind & KHDAYS_G3D_BATCH_PAIRED) && (ob->kind & KHDAYS_G3D_BATCH_PAIRED)) {
+            if (ob->mesh == KHDAYS_G3D_POSED && nb->mesh == KHDAYS_G3D_POSED &&
+                ob->first + ob->count <= (uint32_t)older->nposed && pair_triangles(work, older, ob, out, nb) > 0) {
+                nb->older = ob->now;
+                nb->has_older = 1;
+                nb->t = (float)t;
+            }
+        } else if (ob->mesh == KHDAYS_G3D_POSED && nb->mesh == KHDAYS_G3D_POSED && ob->count == nb->count &&
+                   ob->first + ob->count <= (uint32_t)older->nposed) {
+            /* a model's posed triangles: the older's beside the newer's in `out` */
+            const int32_t at = khdays_g3d_posed_add(out, &older->posed[ob->first], (int32_t)ob->count);
+            if (at < 0)
+                continue;
+            nb->older = ob->now;
+            nb->older_first = (uint32_t)at;
+            nb->has_older = 1;
+            nb->t = (float)t;
+        } else if (ob->mesh == nb->mesh && ob->first == nb->first && ob->count == nb->count) {
+            nb->older = ob->now;
+            nb->has_older = 1;
+            nb->t = (float)t;
+        }
+    }
+}
+
 static int interpolate_body(KhdaysG3dInterp *work, const KhdaysG3dList *older, const KhdaysG3dList *newer, float alpha,
                             KhdaysG3dList *out)
 {
@@ -357,7 +483,9 @@ static int interpolate_body(KhdaysG3dInterp *work, const KhdaysG3dList *older, c
         work->jumped_mod = work->cached_jumped_mod;
         work->effects = work->cached_effects;
         blend(work, older, newer, t);
-        return khdays_g3d_finish(newer, work->verts, out);
+        const int r = khdays_g3d_finish(newer, work->verts, out);
+        link_batches(work, older, newer, t, out);
+        return r;
     }
     work->cached = 0;
     memset(work->jumped_in, 0, sizeof(work->jumped_in));
@@ -417,7 +545,7 @@ static int interpolate_body(KhdaysG3dInterp *work, const KhdaysG3dList *older, c
         if (j < 0 || (q = &older->pre[j])->count != p->count) {
             continue;
         }
-        if (g < 0 && moved_far(&older->pre_verts[q->first], &newer->pre_verts[p->first], p->flags)) {
+        if (g < 0 && p->count > 0 && moved_far(&older->pre_verts[q->first], &newer->pre_verts[p->first], p->flags)) {
             ++work->jumped; /* outside a model (an effect's piece): another of its material's, or a cut */
             work->jumped_mod += (p->flags & KHDAYS_G3D_MOD) != 0;
             continue;
@@ -432,7 +560,9 @@ static int interpolate_body(KhdaysG3dInterp *work, const KhdaysG3dList *older, c
     work->cached_jumped_mod = work->jumped_mod;
     work->cached_effects = work->effects;
     blend(work, older, newer, t);
-    return khdays_g3d_finish(newer, work->verts, out);
+    const int r = khdays_g3d_finish(newer, work->verts, out);
+    link_batches(work, older, newer, t, out);
+    return r;
 }
 
 /* KHDAYS_PROFILE: timed with the finish it ends in (runtime/core/phases.h) */
@@ -458,6 +588,7 @@ void khdays_g3d_interp_pair(KhdaysG3dInterp *work, uint64_t older, uint64_t newe
 void khdays_g3d_interp_free(KhdaysG3dInterp *work)
 {
     free(work->older_of);
+    free(work->pair_slots);
     free(work->verts);
     free(work->slots);
     free(work->groups);

@@ -750,9 +750,13 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
   graphics beside its own card), to measure or look at the picture there; the
   session log's `graphics:` line names the card that plays.
 - `KHDAYS_PROFILE_GPU=1` -- every 300 pictures, the time from submitting the
-  3D's work (`raster3d:`) and the 2D's (`gfx:`: its uploads, composition,
+  3D's work (`raster3d:`, the world's and the HUD's passes apart when the list is
+  drawn in two) and the 2D's (`gfx:`: its uploads, composition,
   capture and shrinking) to the card being done with it, each waited for: the
   pictures are slower while it measures.
+- `KHDAYS_HIDE_3D=<hex>` -- polygons with any of those `KHDAYS_G3D_*` flags
+  (`gfx/g3d.h`) drawn by no one: `1000000` the KH2 effects, `800` a KH2 map, `4`
+  the mods' models; with `KHDAYS_PROFILE_GPU`, what a picture's time goes to.
 - `KHDAYS_TRACE_PXI=1` -- each message between the game and the ARM7's
   services counted by tag and kind, the first of each kind with the game's
   functions behind it, the counts every 3600 VBlanks (section 12).

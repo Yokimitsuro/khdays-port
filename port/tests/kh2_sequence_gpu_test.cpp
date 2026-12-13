@@ -8,8 +8,10 @@ extern "C" {
 #include "../host/render/kh2_sequence_gpu.h"
 #include "../host/render/gpu_hd.h"
 #include "../host/render/gpu_raster3d.h"
+#include "../host/app/host.h" // khdays_host_flare_seen
 #include "../runtime/display/frame_package.h"
 #include "../gfx/character_shadow.h"
+#include "../gfx/g3d_interp.h"
 #include "../runtime/mods/textures.h"
 #include "../gpu/gpu3d.h"
 #include "../ui/composition.h"
@@ -295,19 +297,34 @@ void character_shadows()
     p->list3d.widen = 1;
     require(khdays_raster3d_open(device));
     khdays_raster3d_set_fine(1);
-    for (int resolution : {1, 4}) {
-        require(khdays_raster3d_rasterize(p.get(), resolution, 0));
-        const auto got = scene_pixels(resolution);
-        const int side = 64 * resolution;
-        const int middle = int(got[std::size_t(side / 2 * side + side / 2)] & 255u);
-        if (middle < 118 || middle > 128)
-            throw std::runtime_error("shadow opacity or duplicate receiver blending");
-        if ((got[0] & 255u) < 250)
-            throw std::runtime_error("silhouette source leaked into scene");
-        for (const auto attr : scene_pixels(resolution, true))
-            if ((attr & 0xffffffu) != 8388096u)
-                throw std::runtime_error("shadow changed receiver depth");
-    }
+    // by raster3d.hlsl, then by the card's rasterizer (native3d.hlsl's receivers)
+    for (int native : {0, 1})
+        for (int resolution : {1, 4}) {
+            khdays_raster3d_set_native(native);
+            if (native && !khdays_raster3d_native())
+                continue;
+            // the depth without the receivers, which they must leave as it is (the DS's fog on, no polygon fogged: the
+            // card's rasterizer then keeps the depth)
+            p->disp3dcnt = 9 | 0x80;
+            p->list3d.npolys = 2;
+            require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+            const auto unshaded = scene_pixels(resolution, true);
+            p->list3d.npolys = 4;
+            require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+            const auto got = scene_pixels(resolution);
+            const int side = 64 * resolution;
+            const int middle = int(got[std::size_t(side / 2 * side + side / 2)] & 255u);
+            if (middle < 118 || middle > 128)
+                throw std::runtime_error("shadow opacity or duplicate receiver blending");
+            if ((got[0] & 255u) < 250)
+                throw std::runtime_error("silhouette source leaked into scene");
+            const auto attrs = scene_pixels(resolution, true);
+            for (std::size_t i = 0; i < attrs.size(); ++i)
+                if ((attrs[i] & 0xffffffu) != (unshaded[i] & 0xffffffu) || (attrs[i] & 0xffffffu) != 8388096u)
+                    throw std::runtime_error("shadow changed receiver depth: " + std::to_string(attrs[i] & 0xffffffu) +
+                                             " at " + std::to_string(resolution) + "x" + (native ? " (native)" : ""));
+            p->disp3dcnt = 9;
+        }
     // Both native and replacement alpha cutouts must reach the silhouette in a mask past the 32 there once were (the
     // masks grow to hold it).
     polygons[1].shadow = 40;
@@ -440,7 +457,7 @@ void clip_volume_under_effect()
     const unsigned clear = (31u << 10) | (31u << 16), clear_depth = 32767;
     std::memcpy(p->io3d + 0x50, &clear, 4);
     std::memcpy(p->io3d + 0x54, &clear_depth, 4);
-    p->disp3dcnt = 9;
+    p->disp3dcnt = 9 | 0x80; // (the DS's fog on, no polygon fogged: the card's rasterizer keeps the depth and IDs then)
     constexpr float near_z = -0.2F;
     struct Quad {
         float x0, x1, y0, y1, z, r, g, b;
@@ -490,39 +507,46 @@ void clip_volume_under_effect()
     p->list3d.verts = vertices;
     p->list3d.nverts = count * 4;
     p->list3d.widen = 1;
-    for (int resolution : {1, 4}) {
-        require(khdays_raster3d_rasterize(p.get(), resolution, 0));
-        const auto color = scene_pixels(resolution), attr = scene_pixels(resolution, true);
-        const auto at = [&](const std::vector<std::uint32_t> &from, int x, int y) {
-            return from[std::size_t(y - 24) * resolution * 64u * resolution + std::size_t(x - 16) * resolution];
-        };
-        const auto expect = [&](const char *what, int x, int y, int r, int g, int b) {
-            const auto c = at(color, x, y);
-            if (std::abs(int(c & 255) - r) > 2 || std::abs(int((c >> 8) & 255) - g) > 2 ||
-                std::abs(int((c >> 16) & 255) - b) > 2)
-                throw std::runtime_error(std::string("clip volume: ") + what + ": got " +
-                                         std::to_string(c & 0xffffffu));
-        };
-        constexpr int over_black = (255 * 17) / 32; // a = 16 of 31, as plot's blend, over 0
-        expect("the coat", 36, 70, 255, 0, 0);
-        expect("the inside", 60, 70, 0, 0, 0);
-        expect("the faded coat over the inside", 67, 70, 0, 0, over_black);
-        expect("the effect over the coat", 36, 44, 255, over_black, over_black);
-        expect("the effect over the inside", 60, 44, over_black, over_black, over_black);
-        expect("the room", 20, 84, 0, 255, 0);
-        expect("the effect over the room", 20, 40, over_black, 255, over_black);
-        // the inside, under what blends on it or not, is a surface at the volume's near depth; with the ID of a
-        // piece of the coat blended on it, the rear plane's without
-        const auto near_depth = int(std::floor(near_z * 8388608.0F)) + 8388096;
-        const auto inside = [&](int x, int y, unsigned id) {
-            const auto a = at(attr, x, y);
-            if (std::abs(int(a & 0xffffffu) - near_depth) > 16 || ((a >> 24) & 63u) != id)
-                throw std::runtime_error("clip volume: the inside's depth or ID: " + std::to_string(a));
-        };
-        inside(60, 70, 0);
-        inside(60, 44, 0);
-        inside(67, 70, 7);
-    }
+    // by raster3d.hlsl, then by the card's rasterizer (gpu_native3d.c: clip3d.hlsl, native3d_inside.hlsl)
+    for (int native : {0, 1})
+        for (int resolution : {1, 4}) {
+            khdays_raster3d_set_native(native);
+            if (native && !khdays_raster3d_native())
+                continue;
+            require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+            const auto color = scene_pixels(resolution), attr = scene_pixels(resolution, true);
+            const auto at = [&](const std::vector<std::uint32_t> &from, int x, int y) {
+                return from[std::size_t(y - 24) * resolution * 64u * resolution + std::size_t(x - 16) * resolution];
+            };
+            const auto expect = [&](const char *what, int x, int y, int r, int g, int b) {
+                const auto c = at(color, x, y);
+                if (std::abs(int(c & 255) - r) > 2 || std::abs(int((c >> 8) & 255) - g) > 2 ||
+                    std::abs(int((c >> 16) & 255) - b) > 2)
+                    throw std::runtime_error(std::string("clip volume") + (native ? " (native)" : "") + ": " + what +
+                                             " at " + std::to_string(resolution) + "x: got " +
+                                             std::to_string(c & 0xffffffu));
+            };
+            constexpr int over_black = (255 * 17) / 32; // a = 16 of 31, as plot's blend, over 0
+            expect("the coat", 36, 70, 255, 0, 0);
+            expect("the inside", 60, 70, 0, 0, 0);
+            expect("the faded coat over the inside", 67, 70, 0, 0, over_black);
+            expect("the effect over the coat", 36, 44, 255, over_black, over_black);
+            expect("the effect over the inside", 60, 44, over_black, over_black, over_black);
+            expect("the room", 20, 84, 0, 255, 0);
+            expect("the effect over the room", 20, 40, over_black, 255, over_black);
+            // the inside, under what blends on it or not, is a surface at the volume's near depth; with the ID of a
+            // piece of the coat blended on it, the rear plane's without
+            const auto near_depth = int(std::floor(near_z * 8388608.0F)) + 8388096;
+            const auto inside = [&](int x, int y, unsigned id) {
+                const auto a = at(attr, x, y);
+                if (std::abs(int(a & 0xffffffu) - near_depth) > 16 || ((a >> 24) & 63u) != id)
+                    throw std::runtime_error(std::string("clip volume") + (native ? " (native)" : "") +
+                                             ": the inside's depth or ID: " + std::to_string(a));
+            };
+            inside(60, 70, 0);
+            inside(60, 44, 0);
+            inside(67, 70, 7);
+        }
     khdays_raster3d_close();
     std::cout << "Clip volume under a translucent effect passed\n";
 }
@@ -1411,6 +1435,169 @@ void mod_flash_scene()
     std::cout << "Mod model flash (both rasterizers) passed\n";
 }
 
+// KH2's lens flare test (gfx/g3d.h KhdaysG3dFlare, flare3d.hlsl): a rectangle before an opaque polygon wholly seen,
+// one behind it not at all, one half over its edge half; by both rasterizers, the answers read after the card is done.
+void flare_tests()
+{
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    auto p = std::make_unique<KhdaysFramePackage>();
+    const unsigned clear = (31u << 16), clear_depth = 32767;
+    std::memcpy(p->io3d + 0x50, &clear, 4);
+    std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+    KhdaysG3dPolygon polygon{};
+    KhdaysG3dVertex vertices[4]{};
+    constexpr int corners[]{0, 1, 3, 2};
+    polygon.count = 4;
+    polygon.ymin = 24;
+    polygon.ymax = 88;
+    polygon.attr = 0xc0u | (31u << 16) | (1u << 24);
+    polygon.replacement = -1;
+    polygon.flags = KHDAYS_G3D_MOD;
+    for (int j = 0; j < 4; ++j) {
+        auto &v = vertices[j];
+        v.x = (corners[j] & 1) ? 80.0f : 16.0f;
+        v.y = (corners[j] & 2) ? 88.0f : 24.0f;
+        v.z = 0.0f;
+        v.w = 4096.0f;
+        v.r = v.g = v.b = 31.0f;
+        v.a = 1;
+    }
+    p->list3d.polys = &polygon;
+    p->list3d.npolys = 1;
+    p->list3d.verts = vertices;
+    p->list3d.nverts = 4;
+    p->list3d.widen = 1;
+    const KhdaysG3dFlare tests[3]{{0x101, 40, 40, 56, 56, -0.5f, 4096.0f},
+                                  {0x102, 40, 40, 56, 56, 0.5f, 4096.0f},
+                                  {0x103, 72, 40, 88, 56, 0.5f, 4096.0f}};
+    const float expected[3]{1.0f, 0.0f, 0.5f};
+    for (bool native : {false, true}) {
+        khdays_raster3d_set_native(native);
+        if (native && !khdays_raster3d_native())
+            continue;
+        p->disp3dcnt = native ? 1u | 0x80u : 1u;
+        p->list3d.nflares = 3;
+        std::memcpy(p->list3d.flares, tests, sizeof(tests));
+        require(khdays_raster3d_rasterize(p.get(), 2, 0));
+        SDL_WaitForGPUIdle(device);
+        p->list3d.nflares = 0; // (the next frame collects what the card answered)
+        require(khdays_raster3d_rasterize(p.get(), 2, 0));
+        for (int t = 0; t < 3; ++t) {
+            float seen = -1.0f;
+            if (!khdays_host_flare_seen(tests[t].key, &seen) || std::abs(seen - expected[t]) > 0.01f)
+                throw std::runtime_error("flare test " + std::to_string(t) + " (" +
+                                         std::string(native ? "native" : "compute") + "): seen " +
+                                         std::to_string(seen) + ", expected " + std::to_string(expected[t]));
+        }
+    }
+    khdays_raster3d_close();
+    std::cout << "Lens flare tests (both rasterizers) passed\n";
+}
+
+// A model's posed triangles as one batch (khdays_g3d_posed_batch) blended with its older frame, finished by the card
+// (native3d_finish.hlsl), draw the very pixels of the polygons khdays_g3d_expanded finishes on the CPU; unblended
+// they differ.
+void posed_batch_scene()
+{
+    static const int resource = 0;
+    KhdaysG3dList frames[2]{}, between{}, expanded{};
+    KhdaysG3dInterp work{};
+    for (int f = 0; f < 2; ++f) {
+        khdays_g3d_reset();
+        const std::uint32_t projection_mode = 0, position_mode = 2, swap = 0;
+        const std::uint32_t m[16]{0x1000, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0, 0x1000, 1, 0, 0, 0, 0x1000};
+        khdays_g3d_command(0x10, &projection_mode);
+        khdays_g3d_command(0x16, m);
+        khdays_g3d_command(0x10, &position_mode);
+        khdays_g3d_set_batches(1);
+        khdays_g3d_set_tint(1.5f, 1.0f, 0.5f);
+        khdays_g3d_draw_begin(&resource);
+        constexpr float corners[2][3][3]{{{-5, -5, 10}, {5, -5, 10}, {0, 5, 10}},
+                                         {{-6, 2, 12}, {-1, 6, 9}, {-4, -3, 11}}};
+        KhdaysG3dMeshTriangle tris[2]{};
+        for (int t = 0; t < 2; ++t)
+            for (int c = 0; c < 3; ++c) {
+                auto &k = tris[t].corners[c];
+                k.x = corners[t][c][0] + 1.5f * float(f);
+                k.y = corners[t][c][1];
+                k.z = corners[t][c][2];
+                k.r = 40.0f + 10.0f * float(c);
+                k.g = 30.0f;
+                k.b = 20.0f + 20.0f * float(f);
+                k.a = 1.0f;
+            }
+        KhdaysG3dBatchFrame frame{};
+        constexpr float proj[16]{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, -0.2f, 0}; // z - 0.2, w z
+        std::memcpy(frame.m, proj, sizeof(proj));
+        frame.light[0] = frame.light[1] = frame.light[2] = 1.0f;
+        frame.limit = 1e30f;
+        require(khdays_g3d_posed_batch(tris, 2, 0xc0u | (31u << 16), 0, -1, &frame) != 0);
+        khdays_g3d_draw_end();
+        // a KH2 effect's two drops over it, half seen, each corner in clip space (khdays_g3d_effect_batch)
+        KhdaysG3dMeshTriangle drops[2]{};
+        for (std::uint32_t t = 0; t < 2; ++t) {
+            for (int c = 0; c < 3; ++c) {
+                auto &k = drops[t].corners[c];
+                k.x = 2.0f * float(c - 1) + 1.5f * float(t) + 0.5f * float(f);
+                k.y = c == 2 ? 2.0f : -1.5f;
+                k.z = 4.0f;
+                k.nx = 8.0f; // its w
+                k.r = 50.0f;
+                k.g = 10.0f + 20.0f * float(c);
+                k.b = 40.0f;
+                k.a = 0.5f;
+            }
+            drops[t].shots = 0x77u;
+            drops[t].unused[1] = t;
+        }
+        khdays_g3d_set_effect_order(1.0f);
+        require(khdays_g3d_effect_batch(drops, 2, -1, 0x44, 0) != 0);
+        khdays_g3d_set_tint(1.0f, 1.0f, 1.0f);
+        khdays_g3d_command(0x50, &swap);
+        khdays_g3d_vblank();
+        require(khdays_g3d_list_copy(&frames[f], khdays_g3d_shown()) != 0);
+        khdays_g3d_set_batches(0);
+    }
+    require(khdays_g3d_interpolate(&work, &frames[0], &frames[1], 0.25f, &between) != 0);
+    require(between.nbatches == 2 && between.batches[0].has_older != 0 && between.batches[1].has_older != 0);
+    const KhdaysG3dList *cpu = khdays_g3d_expanded(&between, &expanded);
+    require(cpu != nullptr && cpu->npolys == 4);
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    khdays_raster3d_set_native(1);
+    if (khdays_raster3d_native()) {
+        auto p = std::make_unique<KhdaysFramePackage>();
+        const unsigned clear = (31u << 16), clear_depth = 32767;
+        std::memcpy(p->io3d + 0x50, &clear, 4);
+        std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+        p->disp3dcnt = 1u | 0x80u;
+        const auto pixels_of = [&](const KhdaysG3dList &l) {
+            p->list3d = l;
+            require(khdays_raster3d_rasterize(p.get(), 1, 0));
+            return scene_pixels(1, false, 0, 0, 192);
+        };
+        const auto card = pixels_of(between), polygons = pixels_of(*cpu), newer = pixels_of(frames[1]);
+        p->list3d = KhdaysG3dList{};
+        std::size_t drawn = 0, differ = 0;
+        for (std::size_t i = 0; i < card.size(); ++i) {
+            drawn += card[i] != card[0];
+            differ += card[i] != polygons[i];
+        }
+        if (drawn < 500 || differ != 0 || card == newer)
+            throw std::runtime_error("posed batch: " + std::to_string(drawn) + " pixels drawn, " +
+                                     std::to_string(differ) + " unlike its polygons'" +
+                                     (card == newer ? ", not blended" : ""));
+    }
+    khdays_raster3d_close();
+    for (auto &l : frames)
+        khdays_g3d_list_free(&l);
+    khdays_g3d_list_free(&between);
+    khdays_g3d_list_free(&expanded);
+    khdays_g3d_interp_free(&work);
+    std::cout << "Posed batch finished by the card passed\n";
+}
+
 int main(int argc, char **argv)
 {
     if (!SDL_Init(SDL_INIT_VIDEO))
@@ -1435,6 +1622,8 @@ int main(int argc, char **argv)
         clip_volume_under_effect();
         native_marker_depth();
         mod_flash_scene();
+        flare_tests();
+        posed_batch_scene();
         if (argc == 5 && std::string(argv[1]) == "--heart-compare")
             compare_heart_layouts(argv[2], argv[3], argv[4]);
         else if (argc == 3 && std::string(argv[1]) == "--heart-pickup-runtime")

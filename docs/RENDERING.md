@@ -284,7 +284,10 @@ wherever an effect had blended last). Its depth stays the rear plane's for the
 coat to draw on; if no polygon writes a depth there, the inside is the surface:
 the volume's nearest depth, with the last owner polygon's ID and fog (leaving out
 only what lay inside the volume showed whatever was behind it: the rear plane, or
-the room under a bed through the crack along its quad's diagonal). A volume's triangles cover a target
+the room under a bed through the crack along its quad's diagonal). The native 3D does the same in three steps:
+`clip3d.hlsl` counts each pixel's volumes and keeps their nearest depth, `native3d_inside.hlsl` lays the inside
+before the first polygon, and the fragment shader leaves out what is not an owner's behind two or more;
+`clip3d_surface.hlsl` gives the pixels whose surface is the inside its owner's ID and fog after the pack. A volume's triangles cover a target
 pixel more on each side than a drawn polygon does: two of them sharing an edge
 could leave a pixel to neither, and a pixel that misses the volume's front shows
 the room through it (a dashed line across the coat's inside); a pixel covered
@@ -508,8 +511,14 @@ old way at N x, every 300 frames); `KHDAYS_PROFILE` (frames never drawn, and
 the time preparing the 3D took; and once a second a `phases:` line, `runtime/core/phases.h`: the milliseconds
 and runs of a replacement model's load, posing, cloth and skinning, the HD pictures' decoding, the character
 shadows' capture and build, the 3D lists' finish, the interpolation (with its finish), and the renderer's
-preparation and its upload and submission); `KHDAYS_PROFILE_GPU` (every 300 pictures, the
-3D's and the composition's time on the card, each picture waited for);
+preparation and its upload and submission, its native 3D's preparation and its tiles' binning, the KH2 effects'
+steps and their triangles handed to the list, the game's 3D commands, and a VBlank's display work with its parts:
+where mods' models cover the lower screen, the HUD parts, the 2D, the display capture, the software 3D, the
+window's package, and the game's thread waiting for the capture's own thread; each tagged `game`, `other` or
+`both` by the thread it ran on); `KHDAYS_PROFILE_GPU` (every 300 pictures, the
+3D's and the composition's time on the card, each picture waited for, the world's and the HUD's passes apart when
+the list is drawn in two); `KHDAYS_HIDE_3D=<hex flags>` (polygons with any of those `KHDAYS_G3D_*` flags drawn by
+no one, to find what a picture's time on the card goes to);
 `KHDAYS_3D=compute` (the 3D by `raster3d.hlsl` alone).
 
 ### The native 3D
@@ -559,17 +568,108 @@ Roxas's coat (its clip volume comes first in the list), left out the whole room
 two targets, which `compose.hlsl`, the one-screen picture and the capture read
 as before. The native sequences (a mod's KH2-style HUD) blend with the scene in
 ways the card's blending cannot, so the list from the first of them on is drawn
-by `raster3d.hlsl`, starting from what the targets hold. The pictures are
+by `raster3d.hlsl`, starting from what the targets hold (one hidden or off the
+picture, as the world's pass moves the HUD's, stops nothing:
+`gpu_native3d.c drawn_sequence`). A HUD sequence before the world's polygons
+draws the list in two, as KH2's glow does (`gpu_raster3d.c glow_splits`): the
+world by the native 3D, then the HUD's polygons over it by `raster3d.hlsl`. Until
+2026-12-09 everything after it went to `raster3d.hlsl`: The World That Never
+Was's rain, 12,500 triangles at 8x, took 10.5 of the card's 13 ms a picture
+(now 3.3), and it was drawn over the HUD. The pictures are
 `gpu3d.c`'s but where the card's interpolation moves a texel or an edge by a
-pixel (the render test's limits, docs/BUILD.md).
+pixel (the render test's limits, docs/BUILD.md). Clip volumes and shadow
+receivers are drawn by the native 3D too ("Clip volumes"; a receiver through
+the stencil's bit 7, cleared before anything reads the masks).
+
+A run of polygons drawn alike draws its opaque pixels before its translucent
+ones; within each, the members that take the rasterizer's depth come first and
+those with the shader's (a corner past z / w 0.999 in a KH2 map's frame:
+`far_pixels`) after them, each in the list's order. Which depth a member takes
+does not split the run (it did until 2026-12-09: a run split wherever a
+polygon's depth changed, so the order of a see-through texel over a far one
+changed as the camera moved).
+
+### A KH2 map's batches
+
+A KH2 map's opaque background is not sent as polygons (docs/KH2_MAPS.md,
+"Drawing the background"). Each of its packets is a *batch* in the list
+(`KhdaysG3dBatch`, `gfx/g3d.h`): the mesh's triangles, registered once when the
+map loads (`khdays_g3d_mesh_add`: room-space corners, colours, normals, the
+two-sided and bright bits, the shots that hide them), and a frame: the
+placing matrix, the light, the colour limit and tint, the scroll, the cull
+margins, the specular view. In the list a batch is a placeholder polygon
+(count 0, `KHDAYS_G3D_MOD`, `first` its batch) at the place its triangles
+would take, its key's ordinal advanced by their count, so the order, the
+interpolation's matching (`g3d_interp.c link_batches`: the older frame's placing
+blended per corner), the runs and the shadows' captures (a batch's triangles
+near a shadow made into captures by `character_shadow.c materialize`, the
+mesh's 16-triangle blocks' bounds skipping the rest) are those of the polygons.
+
+With the native 3D drawing the whole list, the card finishes them:
+`native3d_finish.hlsl` places each triangle, blends it with the older frame,
+culls its back face, clips it on every side but the far one, and puts it
+through the viewport into a slot after the list's own polygons and vertices,
+as `khdays_g3d_batch_polygon` and `finish_mod_polygon` do, bit for bit: the
+CPU's float division and `sqrtf` rounded correctly and its doubles (the facing
+test, the blend) done exactly in integers (`soft_double.hlsli`). The card's
+own division is up to 2.5 ulp off, which moved edges by a pixel. The slots are
+drawn by `native3d_batch.hlsl` (six fan triangles a slot, a draw taking those
+with or without a far corner). Elsewhere (`raster3d.hlsl`, the CPU
+rasterizer, the two-screen sample, frame packages recorded, a one-screen
+layout's shape of group "all", whose `place_all` moves every polygon's
+vertices into a menu's frame) `khdays_g3d_expanded` makes them polygons on the
+CPU first. The HUD's own pass (drawn apart, or over the world after KH2's glow)
+holds no batch: none is the HUD's. Batches are off with
+`KHDAYS_NO_BATCHES` or `KHDAYS_RECORD_FRAMES`.
+
+A replacement model's opaque meshes are batches too (`khdays_g3d_posed_batch`,
+from `runtime/mods/models.cpp send_posed`): each frame the model is skinned on
+the CPU as before, and the triangles a mesh draws are copied into the list's
+own *posed* triangles (`KhdaysG3dList posed`, mesh id `KHDAYS_G3D_POSED`), their
+corners in view space, their colours already lit; the batch's frame is the
+projection, light 1 and no limit, the tint's most 63 (126 on a KH2 map, as
+`khdays_g3d_mod_polygon`), the cull margins those `models.cpp` uses, so the
+triangles past a side are left out where they were counted before. The card
+reads them from a buffer of their own (`posed`, uploaded each frame). Between
+two frames the older's posed triangles are copied beside the newer's
+(`older_first`). A sky, a blended mesh, a translucent picture, the HUD, an
+orthographic view and a KH2 spot's lit models are still sent as polygons. The
+`mod-polygon` test checks a posed batch finishes as its polygons did, blended
+too; `kh2-gpu` that the card draws a blended one pixel for pixel as its CPU
+polygons.
+
+A KH2 effect's triangles are batches as well (`khdays_g3d_effect_batch`, from
+`runtime/mods/kh2_fx_draw.cpp send_triangle` / `send_flush`, and a KH2 map's
+alpha pass): a run of triangles of one picture, blend and order key, their
+corners already in clip space (kind `KHDAYS_G3D_BATCH_CLIP`, w in `nx`), each
+corner's alpha drawn (`_ALPHA`), translucent (`_TRANSLUCENT`). Each triangle
+keeps its identity, the effect's key folded in `shots` and its index in
+`unused[1]`, and between two frames `g3d_interp.c pair_triangles` finds each
+one's older triangle of the same identity (`_PAIRED`: its index in
+`unused[0]`), as the polygons were matched one by one. The batch's placeholder
+is an effect polygon (its order key in `shadow`, its identity the picture,
+blend and flags hashed and counted), so the stable sort among effects
+(`sort_effects`) keeps KH2's order. The native 3D draws it as the effect
+polygons' draws: one draw for each run of triangles with a corner past z / w
+0.999 or without (`far_corners`: the shader's depth, else the rasterizer's), in
+order. A sky's, the screen's, the HUD's, a marker's, an orthographic view's and
+a KH2 spot's effects are still polygons. `mod-polygon` (`effect_batches`) and
+`kh2-gpu` check them against their polygons.
 
 ### KH2's effects
 
 A KH2 effect's triangles (`runtime/mods/kh2_corridors.cpp`, the Dark Corridor) are polygons of their own
 (`KHDAYS_G3D_EFFECT`, `khdays_g3d_effect_polygon`): drawn after the translucent polygons and before the selection
-markers (with `_WORLD`, a KH2 map's alpha pass, after the opaque polygons and the shadows' receivers and before the
-translucent polygons), in the order sent (KH2's: its layers', a model's primitives far to near), each with the PS2's blend its GS
-ALPHA byte names (`pltt`) and its depth rules: tested nearer unless `_NO_DEPTH_TEST`, written with `_DEPTH_WRITE`,
+markers (with `_WORLD`, a KH2 map's alpha pass, after the opaque polygons and before the shadows' receivers and the
+translucent polygons, as KH2's `kn::VU1Draw::flush` draws BG_ALPHA before its shadows; those in the order sent), in
+KH2's order of its effect instances (`ryj::EFFECT::SortEffect` 0x2b1018: largest key first, a quicksort; the port's
+sort keeps those alike as sent): an instance whose draw priority (`pppRyjMngFlag`'s `bDrawPriority`, the
+instance's +0xa8 on the PS3, +0xc0 on the PC; `pppIsDrawFirst` / `pppIsDrawLast`) is odd up to 11 before all, the
+lower first, one even up to 12 after all, the lower last, the others far to near by the view depth of the place they
+are played at (`pppPartMngGetPos`). Each draw carries its instance's priority and its place's clip-space w
+(`kh2::EffectDraw`), `kh2_fx::draw_order` makes the key (in Days's clip space, the w times the draw's `units`) and an
+effect polygon keeps it in its `shadow` word (`khdays_g3d_set_effect_order`; no effect casts or takes a shadow).
+Within an instance its draws keep KH2's run order (its layers', a model's primitives far to near). Each is drawn with the PS2's blend its GS ALPHA byte names (`pltt`) and its depth rules: tested nearer unless `_NO_DEPTH_TEST`, written with `_DEPTH_WRITE`,
 the depth alone with `_DEPTH_ONLY` (the corridor's mask, which hides its bowl outside its opening). The colour is the
 picture's times the vertex colour (x 2 at most, as the GS's 0x80 is 1); without a picture it is the vertex colour
 itself (0x80 half of full, as the GS draws with textures off). Its alpha is the source alpha of the blend.
@@ -609,6 +709,62 @@ before's while its own is kept. Only lists with a distortion copy (a compute pas
 costs while none plays; on the first list of one, and after a change of size, there is no copy of the list before
 (`smooth` bit 2 clear) and its distortions are left out that frame. KH2's Page 0 (its frame so far) is drawn from
 the list before too; the DS's 2D layers, composed after the 3D, are not distorted.
+
+### Against KH2's own draw
+
+The KH2 draws were checked against the PS3 debug build of KH2 (its HD translation layer: `Axa::GS::GSDevice::setTEST`
+0x59fb64 takes AREF as 2 AREF - 1 of 255, `GSCONTEXT::applyALPHA` 0x6e041c turns the GS's ALPHA into the RSX's blend;
+`setFBA` and `setPABE` do nothing). Matched in 2026-12:
+
+- Order (`kn::VU1Draw::flush` 0x11a518): skies, the map, its pieces and characters opaque, the map's alpha pass, the
+  shadows, then the characters' alpha groups; then the effects (task 60001) and the glow (65000). The shadows' receivers
+  come after the map's alpha pass (`into_drawing_order`), so a faded floor piece no longer covers a shadow.
+- A KH2 model's solid groups: KH2's opaque pass draws a texel above 239 of 255 (`getGsTEST` 0x117464: TEST 0x5078d),
+  above 31 for a model of `ModelHeader::subtype` 1 (0x5010d, Xigbar's); the rest not at all (`kh2_mdlx.cpp`).
+- A KH2 map's opaque pass tests the filtered alpha and draws what passes solid: smoothed, its texels (which hold the
+  test's answer, 0 or 255) are cut halfway instead of blended (`hd_texel`).
+- A lens flare's T line tests only when its number modulo Mbk + 1 is 0, every frame (docs/KH2_MAPS.md).
+- A ribbon's AlphaMode 3 (GS ALPHA 0x41) draws as 0x42 does, which `applyALPHA` gives it (`effect_blend`).
+- Checked and alike: the map's opaque and alpha passes' states (TEST 0x5010d / 0x5001d, ALPHA 0x2a / 0x44, 0x48, 0x42,
+  the alpha pass writing no depth), the skies' passes, UV scroll, the glow's blur, the fog's formula, the culled
+  strips (0x00 two-sided, 0x20 and 0x30 culled, 0x10 none), models unlit (no installed model has `drawNormal`'s
+  header attribute bit 0), the flare elements undepth-tested (`SHAPE_HEADER::send` 0x6e20f0).
+
+- Within one effect instance (`pppPartDraw` 0x2aebf0) KH2 sends some draws at once and puts the rest in a 256-bucket
+  ordering table it draws after the instance's run, bucket 0 up (far to near), first in first out within a bucket
+  (`op_ot_add` 0x5a5ea0, `op_ot_draw`); `ordering_table` in `kh2_effect.cpp` does the same (`EffectDraw::ot`,
+  `triangle_ot`). A bucket is a GS depth (-16769999 z / w + 16770000, `dword_802ae8`) over 0x300, at most 255.
+  - Shapes (`op_shape_draw` 0x5a8b58, OSHAPE_IN flag 0x80): those whose record's draw mode is 0 (`pppDrawDrawShape`,
+    `pppDrawDrawShapeX`, the six `pppKeShpTail` draws, `pppRyjDrawMegaBirth`'s `bDrawMode`; `shape_table`), at the
+    depth of the frame's last layer's last corner (z 0) through the shape's matrix, after a pppKeZCrct's depth
+    correction (`ApplyZMatrix` 0x5a6030). The lens flares (flag 0x30, `Flg` 0), the MegaBirth filters, prizes and
+    users' shapes are sent at once.
+  - Models (`op1_md_draw` 0x5d4a74): flag 4 at once; flag 0x80 each primitive in its own bucket (`setOT`,
+    `_calcOTZ` 0x6e4fe8: its corners' mean, 255 with a corner behind the eye, dropped with all); otherwise the whole
+    model at its matrix's origin (`op_md_all` 0x5d4dd8).
+  - Screen distortions: `pppKeMdlDttDraw_0` each triangle at its farthest corner's screen z x 16 over 12288 (taken
+    as the GS depth, not read); `pppKeShpDttDraw_0` with FEdg 2 in the "before" table's bucket 4 (`op_ot_add_before`,
+    drawn ahead of the 256), else at its GS depth stored as a float and read as an int over 12288, so bucket 255 in
+    front of the far plane; `pppSnoMdlDttNormDraw_0` at once.
+
+- KH2's pictures are smoothed whatever the texture smoothing setting, as KH2 HD always filters (`flushContext`
+  0x69f578): effects by `G3D_EFFECT`, a KH2 model's and map's pictures registered `KHDAYS_REPLACEMENT_KH2`
+  (`HD_KH2` in the entry's info, `hd_texel`); Days's own and other mods' follow the setting.
+- The map's alpha pass is drawn 8 steps of the depth's 2^24 nearer than it is (`kAlphaNearer`, kh2_map.cpp), for
+  KH2's GEQUAL (TEST 0x5001d). Its own triangles' corners are bit for bit the opaque pass's (`check_batch`), but a
+  decal or a laid plane on another triangle's surface z-fought without the nudge (removed 2026-12-09, restored
+  2026-12-10 after the Coliseum's rooms showed it).
+
+Still unlike KH2 (known, not changed):
+
+- A KH2 model's alpha pass is Days's translucent polygons (Y-sorted, after the map's alpha pass, 32 alpha levels,
+  depth written at level 31), drawn after its opaque pass as KH2 does (docs/KH2_MODELS.md, "Attribute"); KH2 keeps
+  its subparts' order within it. The vertex colour is capped at twice 0x80, as is the tint.
+- A lens flare's test reads the frame's whole depth on the card (docs/KH2_MAPS.md), after all of the world's 3D where
+  KH2's runs at the flare's draw, and its answer comes a frame or more after KH2's, which reads it back at once.
+- The specular layer (tt08's clock tower glass) is drawn as the PS2 drew it, by the user's choice; the PC build drops it.
+- Assumed, not read (the shaders are not in the database): which way the faces wind, the HD shader's alpha doubling
+  (`TexColorScale`), per-pixel fog, a sky card's depth when nearer than `far_ratio` takes it.
 
 ## Mods' graphics
 

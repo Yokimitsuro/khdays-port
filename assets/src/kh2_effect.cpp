@@ -17,6 +17,118 @@
 namespace khdays::assets::kh2 {
 namespace {
 
+// draws given back (recycle_draws), their vectors' storage kept: a new draw takes one, as a default-made one
+thread_local std::vector<EffectDraw> spare_draws;
+constexpr std::size_t kSpareDraws = 65536;
+
+EffectDraw fresh_draw()
+{
+    if (spare_draws.empty())
+        return EffectDraw{};
+    std::vector<EffectVertex> triangles = std::move(spare_draws.back().triangles);
+    std::vector<std::uint32_t> keys = std::move(spare_draws.back().triangle_keys);
+    std::vector<std::int16_t> ots = std::move(spare_draws.back().triangle_ot);
+    spare_draws.pop_back();
+    triangles.clear();
+    keys.clear();
+    ots.clear();
+    EffectDraw d;
+    d.triangles = std::move(triangles);
+    d.triangle_keys = std::move(keys);
+    d.triangle_ot = std::move(ots);
+    return d;
+}
+
+// KH2's ordering table (op_ot_add 0x5a5ea0, op_otz_init's chain): its first bucket of KH2's 256 in EffectDraw::ot
+constexpr int kTable = 16;
+
+// The GS depth of a clip-space point (dword_802ae8, dword_802aec: -16769999 z / w + 16770000)
+float gs_depth(const std::array<float, 4> &clip)
+{
+    return -16769999.0F * (clip[2] / clip[3]) + 16770000.0F;
+}
+
+// A shape's or a whole model's bucket (op_shape_draw 0x5a8b58, op_md_all 0x5d4dd8): the depth made a 64-bit
+// integer, then an unsigned word, over 0x300, at most 255 (op_ot_add); behind the far plane (negative) 255
+int table_bucket(float depth)
+{
+    if (!(depth >= 0.0F))
+        return kTable + 255;
+    const auto word = std::uint32_t(std::int64_t(std::min(depth, 9.0e18F)));
+    return kTable + int(std::min<std::uint32_t>(word / 0x300u, 255u));
+}
+
+// A screen distortion's bucket (pppKeMdlDttDraw_0 0x5adbe8, pppKeShpDttDraw_0 0x5af4c8): the depth x 16 a signed
+// integer over 12288, op_ot_add's 0 to 255
+int distortion_bucket(float depth)
+{
+    const float d16 = std::clamp(depth * 16.0F, -2.0e9F, 2.0e9F);
+    return kTable + std::clamp(int(d16) / 12288, 0, 255);
+}
+
+// pppPartDraw (0x2aebf0): an instance's draws from `from` on sent at once in their order, then its ordering
+// table's (op_ot_draw 0x5a5c50) bucket by bucket, first in first out; a draw whose triangles fall in several
+// buckets split, each piece its draw's key and its triangles' own (triangle_keys)
+void ordering_table(std::vector<EffectDraw> &draws, std::size_t from)
+{
+    bool any = false;
+    for (std::size_t i = from; i < draws.size() && !any; ++i)
+        any = draws[i].ot >= 0 || !draws[i].triangle_ot.empty();
+    if (!any)
+        return;
+    struct Piece {
+        int ot;
+        std::size_t draw, first, count; // its triangles
+    };
+    thread_local std::vector<Piece> pieces;
+    pieces.clear();
+    for (std::size_t i = from; i < draws.size(); ++i) {
+        const EffectDraw &d = draws[i];
+        const std::size_t n = d.triangles.size() / 3;
+        if (d.triangle_ot.size() != n || n == 0) {
+            pieces.push_back({d.ot, i, 0, n});
+            continue;
+        }
+        for (std::size_t t = 0, run; t < n; t = run) {
+            for (run = t + 1; run < n && d.triangle_ot[run] == d.triangle_ot[t];)
+                ++run;
+            pieces.push_back({d.triangle_ot[t], i, t, run - t});
+        }
+    }
+    std::stable_sort(pieces.begin(), pieces.end(), [](const Piece &a, const Piece &b) { return a.ot < b.ot; });
+    std::vector<EffectDraw> sorted;
+    sorted.reserve(pieces.size());
+    for (const Piece &p : pieces) {
+        EffectDraw &d = draws[p.draw];
+        const std::size_t n = d.triangles.size() / 3;
+        if (p.first == 0 && p.count == n) {
+            d.triangle_ot.clear();
+            d.ot = std::int16_t(p.ot);
+            sorted.push_back(std::move(d));
+            continue;
+        }
+        EffectDraw piece = fresh_draw();
+        piece.tex0 = d.tex0;
+        piece.alpha = d.alpha;
+        piece.depth_test = d.depth_test;
+        piece.depth_write = d.depth_write;
+        piece.depth_only = d.depth_only;
+        piece.screen = d.screen;
+        piece.key = d.key;
+        piece.priority = d.priority;
+        piece.place_w = d.place_w;
+        piece.ot = std::int16_t(p.ot);
+        piece.triangles.assign(d.triangles.begin() + std::ptrdiff_t(3 * p.first),
+                               d.triangles.begin() + std::ptrdiff_t(3 * (p.first + p.count)));
+        for (std::size_t t = p.first; t < p.first + p.count; ++t)
+            piece.triangle_keys.push_back(d.triangle_keys.size() == n ? d.triangle_keys[t] : std::uint32_t(t));
+        sorted.push_back(std::move(piece));
+    }
+    draws.resize(from);
+    for (auto &d : sorted)
+        draws.push_back(std::move(d));
+}
+
 constexpr std::int32_t kFrame = 0x1000;
 constexpr std::int32_t kNever = 0x70000000;
 
@@ -881,10 +993,11 @@ struct EffectInstance::State {
     M4 world = identity(), view = identity(), proj = identity(), wv = identity(), wvp = identity(), wood = identity(),
        upright = identity();
     std::array<float, 3> world_scale{1, 1, 1};
-    std::function<float(const std::array<float, 3> &, float, float)> seen; // the camera's test (EffectCamera::seen)
-    // the instance's bytes pppRyjMngFlag sets (+0xc0 its state for the game, +0xc1 frozen: no ageing, no keyed
-    // steps; +0xc2 its place follows the camera's: FUN_1404b1280 adds the eye, 0x142b0ed20)
-    std::uint8_t game_state = 0, frozen = 0, follow = 0;
+    std::function<float(std::uint32_t, const std::array<float, 3> &, float, float)> seen; // the camera's test (EffectCamera::seen)
+    // the instance's bytes pppRyjMngFlag sets (+0xc0 its draw priority, PS3 +0xa8 bDrawPriority: SortEffect's;
+    // +0xc1 frozen: no ageing, no keyed steps; +0xc2 its place follows the camera's: FUN_1404b1280 adds the eye,
+    // 0x142b0ed20)
+    std::uint8_t draw_priority = 0, frozen = 0, follow = 0;
     std::vector<EffectPoint> points; // the game's (set_points)
     std::vector<EffectGameMatrix> matrices; // the game's (set_matrices)
     std::array<float, 4> instance_colour{1, 1, 1, 1}; // set_colour (PS3 pppMngSt::parCol)
@@ -1038,8 +1151,8 @@ struct EffectInstance::State {
         case 0xed: zero(0, 0x3c); break;
         case 0x91: case 0xa0: case 0xee: zero(0, 12); break; // the strength, its rate, the rate's
         case 0xbc: zero(0, 8); break;
-        case 0xef: game_state = 3; break; // FUN_1404db5c0: the instance's state 3
-        case 0xf0: case 0xf2: game_state = 3; break; // FUN_1404db640 / FUN_1404db6c0 (and +0xc3 set, unused here)
+        case 0xef: draw_priority = 3; break; // FUN_1404db5c0 (PS3 pppRyjMegaBirthUserCtrlCon: drawn second first)
+        case 0xf0: case 0xf2: draw_priority = 3; break; // FUN_1404db640 / FUN_1404db6c0 (and +0xc3 set, unused here)
         case 0xbd: case 0xdd: // FUN_1404d6cb0 / FUN_1404d6ef0 / FUN_1404e2690: the line made anew (state 2)
             std::memset(o.at(c.slots[0], 0xb0), 0, 0xb0);
             for (int j = 0; j < 16; ++j)
@@ -1051,7 +1164,7 @@ struct EffectInstance::State {
                 *o.at(c.slots[0] + 0xc0, 1) = 0;
                 *o.at(c.slots[0] + 0xc1, 1) = 0;
             }
-            game_state = 2;
+            draw_priority = 2; // (the PC's: drawn last; the PS3's pppKeLnsLpCon sets none)
             break;
         case 0xbe: case 0xbf: case 0xc0: case 0xc1: case 0xdf: case 0xe0: case 0xe1: // not tied yet, no shape
             std::memset(o.at(c.slots[0], 0x10), 0, 0x10);
@@ -1415,7 +1528,7 @@ struct EffectInstance::State {
             if (hit(o, k)) {
                 follow = k.b(4);
                 frozen = k.b(5);
-                game_state = k.b(6);
+                draw_priority = k.b(6);
             }
             break;
         case 0xd2: { // pppMoveLoop (FUN_1404c0510): pppMove's [value, rate], the rate not added when fast-forwarding
@@ -2124,7 +2237,7 @@ struct EffectInstance::State {
                       draw_shape(shape, frame, mul(m, proj),
                                  {byte_of(colour[0]) / 128.0F, byte_of(colour[1]) / 128.0F,
                                   byte_of(colour[2]) / 128.0F, byte_of(colour[3]) / 128.0F},
-                                 *out, corrected ? &depth : nullptr, always);
+                                 *out, corrected ? &depth : nullptr, always, shape_table(c, k));
                   });
     }
 
@@ -2198,7 +2311,7 @@ struct EffectInstance::State {
                           draw_shape(shape, frame, mul(m, proj),
                                      {byte_of(colour[0]) / 128.0F, byte_of(colour[1]) / 128.0F,
                                       byte_of(colour[2]) / 128.0F, byte_of(colour[3]) / 128.0F},
-                                     *out, corrected ? &depth : nullptr, always);
+                                     *out, corrected ? &depth : nullptr, always, shape_table(c, k));
                       });
         }
         if (live(o))
@@ -2993,7 +3106,7 @@ struct EffectInstance::State {
         }
         std::array<std::uint8_t, 4> colour{};
         std::memcpy(colour.data(), o.at(c.slots[2] + 8, 4), 4);
-        EffectDraw d;
+        EffectDraw d = fresh_draw();
         if (k.s32(4) != 0xffff) { // the model's first packet's page
             const auto &model = block->models.at(std::size_t(k.s32(4)));
             if (!model.primitives.empty())
@@ -3251,7 +3364,7 @@ struct EffectInstance::State {
             const float w = clip[3] != 0 ? clip[3] : 1e-6F;
             return std::pair<float, float>{clip[0] / w * 0.5F + 0.5F, 0.5F - clip[1] / w * 0.5F};
         };
-        EffectDraw d;
+        EffectDraw d = fresh_draw();
         d.screen = true;
         d.alpha = 0x44;
         if (sprite) {
@@ -3273,6 +3386,11 @@ struct EffectInstance::State {
             for (int j = 0; j < 3; ++j)
                 moved[std::size_t(j)] = -strength * o.f(c.slots[2] + 0x10, j);
             d.depth_test = (edge & 4) == 0;
+            // pppKeShpDttDraw_0: FEdg 2 in the "before" table's bucket 4 (op_ot_add_before), else the middle's GS
+            // depth (a float, KeDttSpr_MkGifPk) read as an int over 12288: 255 when in front of the far plane
+            d.ot = std::int16_t((edge & 2) != 0                                ? 4
+                                : gs_depth(transformed(centre, proj)) > 0.0F ? kTable + 255
+                                                                              : kTable);
             const std::array<float, 4> tint{colour[0] / 128.0F, colour[1] / 128.0F, colour[2] / 128.0F,
                                             colour[3] / 128.0F};
             std::array<float, 4> rim_tint = tint;
@@ -3328,6 +3446,7 @@ struct EffectInstance::State {
             d.alpha = k.b(0x1c) != 0 ? k.b(0x1c) : 0x44;
         }
         const float scale = normals ? 1.0F / 128.0F : 1.0F / 255.0F;
+        float farthest = 3.0e38F; // (the farthest corner's GS depth: the smallest)
         const std::array<float, 4> tint{colour[0] * scale, colour[1] * scale, colour[2] * scale, colour[3] * scale};
         for (const auto &pr : model.primitives) {
             // KH2 draws the model's first run alone: lit triangles (kind 1) for 0xee, plain ones (kind 0) for 0x91
@@ -3355,7 +3474,13 @@ struct EffectInstance::State {
                 d.triangles.push_back(vertex(transformed(p, proj), u, vv,
                                              {cc[0] / 128.0F * tint[0], cc[1] / 128.0F * tint[1],
                                               cc[2] / 128.0F * tint[2], cc[3] / 128.0F * tint[3]}));
+                farthest = std::min(farthest, gs_depth(transformed(p, proj)));
             }
+            // pppKeMdlDttDraw_0 puts each triangle in the table at its farthest corner's screen z (assumed the GS
+            // depth, as the other draws') x 16 over 12288; pppSnoMdlDttNormDraw_0 draws at once
+            if (!normals)
+                d.triangle_ot.push_back(std::int16_t(distortion_bucket(farthest)));
+            farthest = 3.0e38F;
         }
         if (!d.triangles.empty())
             out->push_back(std::move(d));
@@ -3540,19 +3665,21 @@ struct EffectInstance::State {
         o.setf(f + 0x7c, 0, bright);
     }
 
-    // pppKeLnsLpTOtFunc (0x5ac258): on its frames (the line's number and the frame alike modulo +0x8d + 1) a
-    // rectangle about the source, half 8 x +0xc0 by 8 x +0xc1 sixteenths of a pixel, drawn at its depth and read
-    // back: the part seen kept (+0xac) and the brightness times it; other frames times the part kept. Its rectangle
+    // pppKeLnsLpTOtFunc (0x5ac258): a line whose number modulo +0x8d + 1 is the time's (always 0: pppKeLnsLpTDraw_0,
+    // 0x5accb8), every frame, draws a rectangle about the source, half 8 x +0xc0 by 8 x +0xc1 sixteenths of a pixel,
+    // at its depth and reads it back: the part seen kept (+0xac) and the brightness times it; another line times its
+    // part kept (1, never tested). Its rectangle
     // here at KH2's focal lengths (assumed: 274.79 pixels across, 448 rows shown 4:3 down) about the view's source
     float flare_seen(Obj &o, std::int32_t f, const std::array<float, 4> &at, float bright)
     {
         if (!seen)
             return bright;
         const int every = *o.at(f + 0x8d, 1) + 1;
-        if (bright != 0 && *o.at(f + 0x8c, 1) % every == o.age % every) {
+        if (bright != 0 && *o.at(f + 0x8c, 1) % every == 0) {
             constexpr float across = 274.79F, down = across * 448.0F / 384.0F;
             const float depth = std::abs(at[2]);
-            const float part = std::clamp(seen({at[0], at[1], at[2]}, float(*o.at(f + 0xc0, 1)) * 0.5F * depth / across,
+            const float part = std::clamp(seen(*o.at(f + 0x8c, 1), {at[0], at[1], at[2]},
+                                               float(*o.at(f + 0xc0, 1)) * 0.5F * depth / across,
                                                float(*o.at(f + 0xc1, 1)) * 0.5F * depth / down),
                                           0.0F, 1.0F);
             o.setf(f + 0xac, 0, part);
@@ -4300,7 +4427,7 @@ struct EffectInstance::State {
             const float l = std::sqrt(x * x + y * y);
             return l != 0 ? std::array<float, 2>{x * (1.0F / l), (1.0F / l) * y} : std::array<float, 2>{0, 0};
         };
-        EffectDraw d;
+        EffectDraw d = fresh_draw();
         d.alpha = alpha;
         const auto put = [&](const std::array<float, 4> &p, const std::array<float, 4> &c) {
             d.triangles.push_back(vertex(p, 0, 0, colour(c)));
@@ -5001,6 +5128,27 @@ struct EffectInstance::State {
         return k.b(at) == 1;
     }
 
+    // a shape draw whose record's draw mode is 0: in the instance's ordering table (OSHAPE_IN flag 0x80: PS3
+    // pppDrawDrawShape_0, the pppKeShpTail draws, pppRyjDrawMegaBirth_0; PDrawShape +0xc and the others just before
+    // their ztest, PRyjMegaBirth's bDrawMode +0xf). The flares, the filters, prizes and the users' shapes never are.
+    static bool shape_table(const EffectCommand &c, const Key &k)
+    {
+        std::size_t at = 0;
+        switch (c.code) {
+        case 0x8d: at = 0xc; break;  // pppDrawShape
+        case 0x8e: at = 0xf; break;  // pppDrawShapeX
+        case 0x98: at = 0x1f; break; // pppKeShpTail
+        case 0x99: at = 0x22; break; // pppKeShpTailX
+        case 0x9a: at = 0x24; break; // pppKeShpTail2
+        case 0x9b: at = 0x27; break; // pppKeShpTail2X
+        case 0x9c: at = 0x51; break; // pppKeShpTail3
+        case 0x9d: at = 0x54; break; // pppKeShpTail3X
+        case 0xc9: at = 0xf; break;  // pppRyjMegaBirth's bDrawMode
+        default: return false;
+        }
+        return k.b(at) == 0;
+    }
+
     // KH2's depth correction (PS3 ApplyZMatrix, 0x5a6030): a corner drawn through one matrix takes its depth from
     // another, z = that z x (the drawn w / that w), so its z / w is the other's; with that w 0 it is left as it was
     static void correct_depth(std::array<float, 4> &clip, const std::array<float, 4> &corner, const M4 &depth)
@@ -5349,7 +5497,7 @@ struct EffectInstance::State {
                          unsigned flags, std::uint8_t only, std::uint8_t always, std::uint16_t alpha, float su,
                          float sv, std::vector<EffectDraw> &out, const M4 *depth = nullptr)
     {
-        EffectDraw d;
+        EffectDraw d = fresh_draw();
         d.alpha = alpha != 0 ? std::uint8_t(alpha & 0xff) : model.alpha;
         d.depth_write = (flags & 8) != 0 && (flags & 0x80) == 0;
         if (flags & 4) {
@@ -5380,6 +5528,15 @@ struct EffectInstance::State {
         }
         if (by_depth)
             std::stable_sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+        // in the instance's ordering table (op1_md_draw 0x5d4a74) unless flag 4: by primitive with 0x80 (setOT),
+        // else whole at its matrix's place (op_md_all: OMD_IN.lwmat's, else the draw's, last row)
+        if ((flags & 4) == 0 && !by_depth)
+        {
+            auto origin = transformed({0, 0, 0, 1}, m);
+            if (depth != nullptr)
+                correct_depth(origin, {0, 0, 0, 1}, *depth);
+            d.ot = std::int16_t(table_bucket(gs_depth(origin)));
+        }
         const bool one_sided = (model.flags & 2) == 0;
         std::uint64_t tex = ~0ull;
         d.triangles.reserve(order.size() * 6);
@@ -5390,12 +5547,14 @@ struct EffectInstance::State {
                     out.push_back(std::move(d));  // (its flags and alpha stay in `d` for the next page's)
                     d.triangles.clear();
                     d.triangles.reserve(order.size() * 6);
+                    d.triangle_ot.clear();
                 }
                 d.triangle_keys.clear();
                 d.tex0 = p->tex0;
                 tex = p->tex0;
             }
             const auto primitive = std::uint32_t(p - model.primitives.data());
+            const auto bucket = std::int16_t(kTable + z);
             const float du = scroll_part(su, unsigned(p->tex0 >> 26) & 0xf),
                         dv = scroll_part(sv, unsigned(p->tex0 >> 30) & 0xf);
             const auto corner = [&](int q) {
@@ -5413,6 +5572,8 @@ struct EffectInstance::State {
                 for (const int q : {a, b, c})
                     d.triangles.push_back(corner(q));
                 d.triangle_keys.push_back(key); // its identity from tick to tick (submit's)
+                if (by_depth)
+                    d.triangle_ot.push_back(bucket);
             };
             triangle(0, 1, 2, primitive * 2);
             if (p->corners == 4)
@@ -5445,11 +5606,23 @@ struct EffectInstance::State {
     // a shape's frame through `m`, its corners' depth from `depth` when given (correct_depth); `always`: drawn
     // without the depth test (shape_always)
     void draw_shape(const EffectShape &shape, int frame, const M4 &m, const std::array<float, 4> &colour,
-                    std::vector<EffectDraw> &out, const M4 *depth = nullptr, bool always = false)
+                    std::vector<EffectDraw> &out, const M4 *depth = nullptr, bool always = false, bool table = false)
     {
         const auto &f = shape.frames.at(std::size_t(std::clamp(frame, 0, int(shape.frames.size()) - 1)));
+        // OSHAPE_IN flag 0x80 (shape_table): the shape in the ordering table, its bucket its last layer's last
+        // corner's depth (op_shape_draw: the frame's +2th entry's +0xc, or a square's x1 y1)
+        int ot = -1;
+        if (table) {
+            const auto &last = f.layers.back().corners[3];
+            const std::array<float, 4> corner{last[0], last[1], 0, 1};
+            auto p = transformed(corner, m);
+            if (depth != nullptr)
+                correct_depth(p, corner, *depth);
+            ot = table_bucket(gs_depth(p));
+        }
         for (const auto &l : f.layers) {
-            EffectDraw d;
+            EffectDraw d = fresh_draw();
+            d.ot = std::int16_t(ot);
             d.tex0 = f.tex0;
             d.depth_test = !always;
             d.alpha = l.alpha;
@@ -5499,7 +5672,7 @@ struct EffectInstance::State {
             const bool corrected = depth_matrix(o, c, k, depth);
             draw_shape(block->shapes.at(std::size_t(k.s32(4))), rd<std::uint16_t>(o.at(c.slots[0] + 4, 2)), o.draw,
                        {col[0] / 128.0F, col[1] / 128.0F, col[2] / 128.0F, col[3] / 128.0F}, *out,
-                       corrected ? &depth : nullptr, shape_always(c, k));
+                       corrected ? &depth : nullptr, shape_always(c, k), shape_table(c, k));
             break;
         }
         case 0xc9: { // FUN_1404bbdb0 + FUN_1404bc710: each particle a sprite in view space
@@ -5552,7 +5725,7 @@ struct EffectInstance::State {
                 // PS3 pppRyjDrawMegaBirth_0: (int)(alpha + jitter - fade), then 0..127
                 tint[3] = float(std::clamp(int(float(col[3] + p.jitter[3]) - p.fade), 0, 127)) / 128.0F;
                 draw_shape(shape, p.prev, mul(bill, proj), tint, *out, k.b(0xe) != 0 && !event_moved ? &depth : nullptr,
-                           shape_always(c, k));
+                           shape_always(c, k), shape_table(c, k));
                 for (std::size_t i = before; i < out->size(); ++i)
                     (*out)[i].key = at + 1; // its particle (EffectInstance::tick makes the whole key)
             }
@@ -5596,6 +5769,7 @@ struct EffectInstance::State {
     {
         const std::uint8_t was = frozen;
         frozen = 1;
+        const std::size_t first = draws != nullptr ? draws->size() : 0;
         for (const auto &po : objs)
             for (std::size_t ci = 0; !po->skip && ci < po->layer->commands.size(); ++ci)
                 if (const EffectCommand &c = po->layer->commands[ci]; matrix_step(c.code))
@@ -5604,6 +5778,8 @@ struct EffectInstance::State {
             for (std::size_t ci = 0; !po->skip && ci < po->layer->commands.size(); ++ci)
                 if (const EffectCommand &c = po->layer->commands[ci]; (words(c.code) & W3) != 0)
                     draw_keyed(*po, ci, key(*po, ci), draws);
+        if (draws != nullptr)
+            ordering_table(*draws, first);
         frozen = was;
     }
 
@@ -5653,7 +5829,8 @@ struct EffectInstance::State {
                     step(o, c, advance(o, ci));
             }
         }
-        // FUN_1404b09e0: the commands with a draw: their step, then the draw
+        // FUN_1404b09e0: the commands with a draw: their step, then the draw; the ordering table's after
+        const std::size_t first = draws != nullptr ? draws->size() : 0;
         for (const auto &po : snapshot) {
             Obj &o = *po;
             if (o.skip)
@@ -5668,6 +5845,8 @@ struct EffectInstance::State {
                 draw_keyed(o, ci, k, draws);
             }
         }
+        if (draws != nullptr)
+            ordering_table(*draws, first);
         for (const auto &po : objs) {
             if (po->skip)
                 po->skip = false;
@@ -5794,12 +5973,35 @@ EffectInstance::~EffectInstance() = default;
 EffectInstance::EffectInstance(EffectInstance &&) noexcept = default;
 EffectInstance &EffectInstance::operator=(EffectInstance &&) noexcept = default;
 
+void recycle_draws(std::vector<EffectDraw> &draws)
+{
+    for (EffectDraw &d : draws)
+        if (spare_draws.size() < kSpareDraws && d.triangles.capacity() != 0)
+            spare_draws.push_back(std::move(d));
+    draws.clear();
+}
+
 void EffectInstance::tick(const EffectCamera &camera, std::vector<EffectDraw> *draws)
 {
     if (state->finished)
         return;
     state->camera(camera);
+    const std::size_t made = draws != nullptr ? draws->size() : 0;
     state->run(draws);
+    stamp(camera, draws, made);
+}
+
+void EffectInstance::stamp(const EffectCamera &camera, std::vector<EffectDraw> *draws, std::size_t from) const
+{
+    if (draws == nullptr)
+        return;
+    // the place it is played at (the world's last row), not its emitter's own (SortEffect's EFFECT::pos)
+    const float w = transformed({camera.world[12], camera.world[13], camera.world[14], 1},
+                                mul(camera.view, camera.projection))[3];
+    for (std::size_t i = from; i < draws->size(); ++i) {
+        (*draws)[i].priority = state->draw_priority;
+        (*draws)[i].place_w = w;
+    }
 }
 
 void EffectInstance::hold(const EffectCamera &camera, std::vector<EffectDraw> *draws)
@@ -5807,7 +6009,9 @@ void EffectInstance::hold(const EffectCamera &camera, std::vector<EffectDraw> *d
     if (state->finished)
         return;
     state->camera(camera);
+    const std::size_t made = draws != nullptr ? draws->size() : 0;
     state->held(draws);
+    stamp(camera, draws, made);
 }
 
 void EffectInstance::stop()

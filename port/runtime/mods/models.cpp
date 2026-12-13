@@ -580,6 +580,53 @@ bool triangle_attr(const Mesh &mesh, std::size_t t, uint32_t attr, uint32_t &out
     return alpha > 0.0F;
 }
 
+// The triangles `mesh` draws (triangle_attr), posed (clip, clip_view), sent as one batch finished by the card:
+// what khdays_g3d_mod_polygon would make of them one by one, the batch leaving out those past the view's sides.
+// false when it cannot (sent as polygons). posed_sent and posed_past count them.
+static std::uint32_t posed_sent, posed_past;
+static bool send_posed(const Mesh &mesh, uint32_t attr, uint32_t tex, int32_t replacement, const Mat &proj, bool cull,
+                       float side_x, float side_y)
+{
+    posed_triangles.clear();
+    posed_sent = posed_past = 0;
+    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+        uint32_t tri_attr;
+        if (!triangle_attr(mesh, t, attr, tri_attr))
+            continue;
+        KhdaysG3dMeshTriangle one{};
+        unsigned past = 0xfu;
+        for (std::size_t c = 0; c < 3; ++c) {
+            const std::uint32_t at = mesh.indices[t + c];
+            const KhdaysG3dClipVertex &o = clip[at];
+            const auto &p = clip_view[at];
+            KhdaysG3dMeshCorner &k = one.corners[c];
+            k.x = p[0];
+            k.y = p[1];
+            k.z = p[2];
+            k.s = o.s;
+            k.t = o.t;
+            k.r = o.r;
+            k.g = o.g;
+            k.b = o.b;
+            k.a = 1.0F;
+            past &= clip_past[at];
+        }
+        (past != 0 ? posed_past : posed_sent) += 1;
+        posed_triangles.push_back(one);
+    }
+    if (posed_triangles.empty())
+        return true;
+    KhdaysG3dBatchFrame frame{};
+    std::copy(proj.begin(), proj.end(), frame.m);
+    frame.light[0] = frame.light[1] = frame.light[2] = 1.0F;
+    frame.limit = std::numeric_limits<float>::max();
+    frame.kx = side_x;
+    frame.ky = side_y;
+    frame.cull = cull ? 1U : 0U;
+    return khdays_g3d_posed_batch(posed_triangles.data(), static_cast<uint32_t>(posed_triangles.size()), attr, tex,
+                                  replacement, &frame) != 0;
+}
+
 // The view's sides a point in clip space lies past, a bit each: x past kx * w or -kx * w, y past ky * w or -ky * w
 // (khdays_g3d_mod_cull_sides). A piece or triangle whose corners all lie past one side is not seen.
 unsigned past_sides(float x, float y, float w, float kx, float ky)
@@ -1638,10 +1685,11 @@ void draw(Model &m)
         }
         clip.resize(mesh.vertices.size());
         clip_past.resize(mesh.vertices.size());
+        clip_view.resize(mesh.vertices.size());
         // no light on (the material's light bits clear: Days' own): every vertex the material's colour, so
         // its normal is not skinned (khdays_g3d_light reads it only for a light). On a KH2 map none either, as KH2
-        // draws its field objects: YS::OBJ gives its draw list no LightParam (dk::OctDrawFile::drawOneObject), so
-        // a model is its vertex colours times the map's colour under it (the tint, YS::OBJ::draw)
+        // draws its models: kn::ModelSKL::drawNormal (0x121568) takes a LightParam only for header attribute bit 0,
+        // which no model used has, so a model is its vertex colours times the map's colour under it (YS::OBJ::draw)
         const bool kh2_field = light_index_now >= 0;
         const bool lit = !kh2_field && (material.attr & 0xfu) != 0;
         float unlit_rgb[3] = {63.0F, 63.0F, 63.0F};
@@ -1679,6 +1727,7 @@ void draw(Model &m)
                     p[static_cast<std::size_t>(c)] /= total;
             }
             KhdaysG3dClipVertex &o = clip[i];
+            clip_view[i] = p;
             o.x = proj[0] * p[0] + proj[4] * p[1] + proj[8] * p[2] + proj[12];
             o.y = proj[1] * p[0] + proj[5] * p[1] + proj[9] * p[2] + proj[13];
             o.z = proj[2] * p[0] + proj[6] * p[1] + proj[10] * p[2] + proj[14];
@@ -1739,6 +1788,11 @@ void draw(Model &m)
         }
         // each triangle, but one wholly past a side of the view (its corners all past the same one): counted, not made
         std::uint32_t past_view = 0, sent = 0, past_count = 0;
+        const bool blended = picture.translucent || mesh.vertex_alpha == VertexAlpha::blended;
+        if (mesh.sky == 0 && !blended && send_posed(mesh, attr, tex, picture.replacement, proj, cull, side_x, side_y)) {
+            khdays::kh2_fx::count_sent("replacement models", posed_sent, posed_past);
+            continue;
+        }
         for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
             uint32_t tri_attr;
             if (!triangle_attr(mesh, t, attr, tri_attr))
@@ -1755,8 +1809,7 @@ void draw(Model &m)
             }
             const KhdaysG3dClipVertex tri[3] = {clip[mesh.indices[t]], clip[mesh.indices[t + 1]],
                                                 clip[mesh.indices[t + 2]]};
-            khdays_g3d_mod_polygon(tri, 3, tri_attr, tex, picture.replacement,
-                                   picture.translucent || mesh.vertex_alpha == VertexAlpha::blended, mesh.sky);
+            khdays_g3d_mod_polygon(tri, 3, tri_attr, tex, picture.replacement, blended, mesh.sky);
         }
         if (past_view != 0)
             khdays_g3d_mod_skip(attr, past_view);

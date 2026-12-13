@@ -3,6 +3,7 @@
 #include "../runtime/core/phases.h"
 #include "../host/app/hud_settings.h"
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,7 +14,12 @@ typedef struct Point {
 typedef struct Capture {
     uintptr_t owner;
     int pre, volume, sprite;
-    Point points[4];
+    int batch; /* a batch's (khdays_shadow_record_batch), its triangles not yet made: `inverse` the one it was taken by */
+    int sub;   /* made from a batch's: its triangle (each a polygon of 3 points), -1 none */
+    union {
+        Point points[4];
+        float inverse[16];
+    };
 } Capture;
 typedef struct Shadow {
     uintptr_t owner;
@@ -30,6 +36,11 @@ static KhdaysShadowOutcome *outcomes;
 static int outcome_count, outcome_capacity;
 static unsigned lists_finished;
 static int receives(const Capture *r, const KhdaysG3dPolygon *p);
+/* How many points capture `r` has */
+static int points_of(const KhdaysG3dList *list, const Capture *r)
+{
+    return r->sub >= 0 ? 3 : list->pre[r->pre].count;
+}
 
 unsigned khdays_shadow_lists_finished(void)
 {
@@ -81,10 +92,10 @@ static void tally_under(const KhdaysG3dList *list, uintptr_t owner, const float 
     for (int i = 0; i < count; ++i) {
         const Capture *r = &captures[i];
         const KhdaysG3dPolygon *p = &list->pre[r->pre];
-        if (r->volume != -1 || r->owner == owner)
+        if (r->volume != -1 || r->owner == owner || r->batch)
             continue;
         float plo[3] = {1e30f, 1e30f, 1e30f}, phi[3] = {-1e30f, -1e30f, -1e30f};
-        for (int v = 0; v < p->count; ++v)
+        for (int v = 0; v < points_of(list, r); ++v)
             for (int k = 0; k < 3; ++k) {
                 plo[k] = fminf(plo[k], r->points[v].world[k]);
                 phi[k] = fmaxf(phi[k], r->points[v].world[k]);
@@ -256,14 +267,26 @@ int khdays_shadow_has_sprite(void)
     return 0;
 }
 
-static void shadow_record_body(const KhdaysG3dList *list)
+/* A clip-space point into the world by `by` (the list's camera and projection undone); 0 when it has none */
+static int to_world(const float *by, const KhdaysG3dClipVertex *clip, float out[3])
 {
-    if (!enabled || list->npre == 0)
-        return;
-    const KhdaysG3dPolygon *p = &list->pre[list->npre - 1];
-    if (p->count < 3 || p->count > 4 ||
-        (p->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_SKY | KHDAYS_G3D_MARKER | KHDAYS_G3D_CLIP)))
-        return;
+    float q[4] = {clip->x, clip->y, clip->z, clip->w}, world[4] = {0};
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            world[r] += by[c * 4 + r] * q[c];
+    if (!isfinite(world[3]) || fabsf(world[3]) < 1e-8f)
+        return 0;
+    for (int k = 0; k < 3; ++k) {
+        out[k] = world[k] / world[3];
+        if (!isfinite(out[k]))
+            return 0;
+    }
+    return 1;
+}
+
+/* The camera's and projection's inverse ready (`inverse`); 0 when they have none */
+static int inverse_ready(void)
+{
     if (!inverse_valid) {
         float combined[16];
         for (int c = 0; c < 4; ++c)
@@ -274,22 +297,57 @@ static void shadow_record_body(const KhdaysG3dList *list)
                 combined[c * 4 + r] = sum;
             }
         inverse_valid = invert(combined, inverse);
-        if (!inverse_valid)
-            return;
     }
+    return inverse_valid;
+}
+
+/* Room for one more capture: 0 none */
+static int capture_room(void)
+{
     if (count == capacity) {
         int n = capacity ? capacity * 2 : 1024;
         Capture *grown = realloc(captures, (size_t)n * sizeof(*grown));
         if (!grown)
-            return;
+            return 0;
         captures = grown;
         capacity = n;
     }
+    return 1;
+}
+
+void khdays_shadow_record_batch(const KhdaysG3dList *list)
+{
+    if (!enabled || list->npre == 0 || !inverse_ready() || !capture_room())
+        return;
+    Capture *record = &captures[count++];
+    record->owner = caster;
+    record->pre = list->npre - 1;
+    record->volume = volume;
+    record->sprite = sprite;
+    record->batch = 1;
+    record->sub = -1;
+    memcpy(record->inverse, inverse, sizeof(record->inverse));
+}
+
+static void shadow_record_body(const KhdaysG3dList *list)
+{
+    if (!enabled || list->npre == 0)
+        return;
+    const KhdaysG3dPolygon *p = &list->pre[list->npre - 1];
+    /* (a KH2 effect's neither casts nor takes one: KH2 draws its effects after the shadows, kn::VU1Draw::flush
+     * 0x11a518 then task 60001; a rain's thousands of drops a frame) */
+    if (p->count < 3 || p->count > 4 ||
+        (p->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_SKY | KHDAYS_G3D_MARKER | KHDAYS_G3D_CLIP | KHDAYS_G3D_EFFECT)))
+        return;
+    if (!inverse_ready() || !capture_room())
+        return;
     Capture *record = &captures[count];
     record->owner = caster;
     record->pre = list->npre - 1;
     record->volume = volume;
     record->sprite = sprite;
+    record->batch = 0;
+    record->sub = -1;
     for (int i = 0; i < p->count; ++i) {
         const KhdaysG3dPreVertex *v = &list->pre_verts[p->first + i];
         KhdaysG3dClipVertex *clip = &record->points[i].clip;
@@ -304,17 +362,8 @@ static void shadow_record_body(const KhdaysG3dList *list)
             memcpy(clip, fields, sizeof(*clip));
             clip->a = 1;
         }
-        float q[4] = {clip->x, clip->y, clip->z, clip->w}, world[4] = {0};
-        for (int r = 0; r < 4; ++r)
-            for (int c = 0; c < 4; ++c)
-                world[r] += inverse[c * 4 + r] * q[c];
-        if (!isfinite(world[3]) || fabsf(world[3]) < 1e-8f)
+        if (!to_world(inverse, clip, record->points[i].world))
             return;
-        for (int k = 0; k < 3; ++k) {
-            record->points[i].world[k] = world[k] / world[3];
-            if (!isfinite(record->points[i].world[k]))
-                return;
-        }
     }
     ++count;
 }
@@ -370,19 +419,73 @@ static int receives(const Capture *r, const KhdaysG3dPolygon *p)
     return ny * ny >= 0.04f * (nx * nx + ny * ny + nz * nz);
 }
 
+/* Each capture's receives() and its bounds in the world, worked out once a finish (shadow_finish_body): a receiver
+ * wholly outside a shadow's box on an axis clips to nothing there (clip_plane keeps only points within) */
+typedef struct Bounds {
+    float lo[3], hi[3];
+    int receives;
+} Bounds;
+static Bounds *bounds;
+static int bounds_capacity;
+
+static int find_bounds(const KhdaysG3dList *list)
+{
+    if (count > bounds_capacity) {
+        Bounds *grown = realloc(bounds, (size_t)count * sizeof(*grown));
+        if (!grown)
+            return 0;
+        bounds = grown;
+        bounds_capacity = count;
+    }
+    for (int i = 0; i < count; ++i) {
+        const Capture *r = &captures[i];
+        Bounds *b = &bounds[i];
+        b->receives = receives(r, &list->pre[r->pre]);
+        if (!b->receives)
+            continue;
+        for (int k = 0; k < 3; ++k) {
+            b->lo[k] = b->hi[k] = r->points[0].world[k];
+            for (int v = 1; v < points_of(list, r); ++v) {
+                b->lo[k] = fminf(b->lo[k], r->points[v].world[k]);
+                b->hi[k] = fmaxf(b->hi[k], r->points[v].world[k]);
+            }
+        }
+    }
+    return 1;
+}
+
+/* Whether capture `i` receives and may reach into the box lo..hi: skipped only when clearly outside on an axis (a
+ * margin over clip_plane's rounding, its points interpolated on the axes before), so the rest clip as before */
+static int reaches(int i, const float lo[3], const float hi[3])
+{
+    const Bounds *b = &bounds[i];
+    if (!b->receives)
+        return 0;
+    for (int k = 0; k < 3; ++k) {
+        const float margin = 1e-3f * (fabsf(b->lo[k]) + fabsf(b->hi[k]) + fabsf(lo[k]) + fabsf(hi[k])) + 1e-6f;
+        if (b->hi[k] + margin < lo[k] || b->lo[k] - margin > hi[k])
+            return 0;
+    }
+    return 1;
+}
+
 /* Shadow `s`'s receiving polygons: every receiver's part inside the box lo..hi, appended; their count */
 static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const float hi[3],
                          const KhdaysG3dPolygon *shade, const float shade_rgb[3], int *failed)
 {
     int receivers = 0;
+    static int check = -1;
+    if (check < 0)
+        check = getenv("KHDAYS_CHECK_SHADOW_FINISH") != NULL;
     for (int i = 0; i < count; ++i) {
+        const int skipped = !reaches(i, lo, hi);
+        if (skipped && (!check || !bounds[i].receives))
+            continue;
         const Capture *r = &captures[i];
         KhdaysG3dPolygon p = list->pre[r->pre];
-        if (!receives(r, &p))
-            continue;
         Point work[2][16];
-        memcpy(work[0], r->points, (size_t)p.count * sizeof(Point));
-        int n = p.count, buffer = 0;
+        int n = points_of(list, r), buffer = 0;
+        memcpy(work[0], r->points, (size_t)n * sizeof(Point));
         for (int k = 0; k < 3 && n; ++k) {
             n = clip_plane(work[buffer], n, work[1 - buffer], k, lo[k], 1);
             buffer = 1 - buffer;
@@ -391,9 +494,15 @@ static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const fl
                 buffer = 1 - buffer;
             }
         }
+        if (skipped) { /* KHDAYS_CHECK_SHADOW_FINISH: what the bounds skip must clip to nothing */
+            if (n >= 3)
+                fprintf(stderr, "shadow: a receiver its bounds skipped reaches shadow %d's box (%d points)\n", s, n);
+            continue;
+        }
         if (n < 3)
             continue;
         KhdaysG3dPreInfo key = list->pre_info[r->pre];
+        const uint32_t ordinal = key.ordinal + (r->sub >= 0 ? (uint32_t)r->sub : 0u); /* (a batch's: its triangle's) */
         key.draw ^= (uint64_t)shadows[s].owner << 32;
         key.occurrence |= 0x80000000u | (((unsigned)s & 0x3ffu) << 20); /* the draw's owner tells shadows apart */
         p.pltt = (p.attr >> 24) & 63;
@@ -422,7 +531,7 @@ static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const fl
                 tri[v].b = shade_rgb[2];
                 tri[v].a = 1;
             }
-            key.ordinal = list->pre_info[r->pre].ordinal * 16u + (unsigned)t;
+            key.ordinal = ordinal * 16u + (unsigned)t;
             if (!khdays_g3d_shadow_polygon(tri, 3, &p, &key))
                 *failed = 1;
             ++receivers;
@@ -432,20 +541,13 @@ static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const fl
 }
 
 /* The highest receiver under the box lo..hi's ground plan, at most `reach` below its bottom (lo[1]); -1e30 none */
-static float floor_below(const KhdaysG3dList *list, const float lo[3], const float hi[3], float reach)
+static float floor_below(const float lo[3], const float hi[3], float reach)
 {
     float top = -1e30f;
     for (int i = 0; i < count; ++i) {
-        const Capture *r = &captures[i];
-        const KhdaysG3dPolygon *p = &list->pre[r->pre];
-        if (!receives(r, p))
+        if (!bounds[i].receives)
             continue;
-        float plo[3] = {1e30f, 1e30f, 1e30f}, phi[3] = {-1e30f, -1e30f, -1e30f};
-        for (int v = 0; v < p->count; ++v)
-            for (int k = 0; k < 3; ++k) {
-                plo[k] = fminf(plo[k], r->points[v].world[k]);
-                phi[k] = fmaxf(phi[k], r->points[v].world[k]);
-            }
+        const float *plo = bounds[i].lo, *phi = bounds[i].hi;
         if (phi[0] < lo[0] || plo[0] > hi[0] || phi[2] < lo[2] || plo[2] > hi[2])
             continue;
         if (plo[1] < lo[1] && phi[1] >= lo[1] - reach) /* its lowest under the box: the floor beneath, not a ledge */
@@ -454,11 +556,241 @@ static float floor_below(const KhdaysG3dList *list, const float lo[3], const flo
     return top;
 }
 
+/* The batches' triangles a shadow may fall on, as captures in their batches' places (`sub` each): the room's box
+ * (a superset of the boxes shadow_finish_body clips to, the floor below within 4 units too) of each shadow, its
+ * room-space hull through the batch's placing undone; every triangle when that placing is not affine */
+static Capture *spare;
+static int spare_capacity;
+
+typedef struct Box {
+    float lo[3], hi[3];
+} Box;
+
+/* Shadow s's box as shadow_finish_body finds it, widened to what floor_below can reach; 0 when it has none */
+static int reach_of(const KhdaysG3dList *list, int s, Box *box)
+{
+    float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}, flo = 1e30f, fhi = -1e30f, width = 0;
+    for (int i = 0; i < count; ++i) {
+        const Capture *r = &captures[i];
+        if (r->batch)
+            continue;
+        const KhdaysG3dPolygon *p = &list->pre[r->pre];
+        const int n = points_of(list, r);
+        if (r->volume == s) {
+            for (int v = 0; v < n; ++v) {
+                flo = fminf(flo, r->points[v].world[1]);
+                fhi = fmaxf(fhi, r->points[v].world[1]);
+                for (int w = 0; w < v; ++w) {
+                    width = fmaxf(width, fabsf(r->points[v].world[0] - r->points[w].world[0]));
+                    width = fmaxf(width, fabsf(r->points[v].world[2] - r->points[w].world[2]));
+                }
+            }
+        } else if (r->owner == shadows[s].owner && r->volume == -1 && ((p->attr >> 16) & 31)) {
+            for (int v = 0; v < n; ++v)
+                for (int k = 0; k < 3; ++k) {
+                    lo[k] = fminf(lo[k], r->points[v].world[k]);
+                    hi[k] = fmaxf(hi[k], r->points[v].world[k]);
+                }
+        }
+    }
+    if (hi[0] < lo[0] || fhi < flo)
+        return 0;
+    const float margin = fmaxf(.25f, width * .5f), pad = fmaxf(hi[0] - lo[0], hi[2] - lo[2]) * 0.04f + 0.002f;
+    const float band = fhi - flo + 2 * margin;
+    box->lo[0] = lo[0] - pad;
+    box->hi[0] = hi[0] + pad;
+    box->lo[2] = lo[2] - pad;
+    box->hi[2] = hi[2] + pad;
+    box->lo[1] = flo - margin - 4.0f - band;
+    box->hi[1] = fhi + margin + band;
+    for (int k = 0; k < 3; ++k) { /* (beyond rounding) */
+        const float e = 1e-3f * (fabsf(box->lo[k]) + fabsf(box->hi[k])) + 1e-3f;
+        box->lo[k] -= e;
+        box->hi[k] += e;
+    }
+    return 1;
+}
+
+/* m times the 4-vector p */
+static void times(const float *m, const float p[4], float out[4])
+{
+    for (int r = 0; r < 4; ++r)
+        out[r] = m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * p[3];
+}
+
+/* Capture `e` at the end of `spare` (grown as needed); 0 out of memory */
+static int add_spare(int *n, const Capture *e)
+{
+    if (*n == spare_capacity) {
+        const int room = spare_capacity ? spare_capacity * 2 : 4096;
+        Capture *grown = realloc(spare, (size_t)room * sizeof(*grown));
+        if (!grown)
+            return 0;
+        spare = grown;
+        spare_capacity = room;
+    }
+    spare[(*n)++] = *e;
+    return 1;
+}
+
+static int materialize(const KhdaysG3dList *list)
+{
+    Box boxes[64], room[64];
+    int nboxes = 0, all = 0, made = 0, everything = 0, n = 0, every = 1;
+    float placed_by[32]; /* the inverse and placing `room` was found for */
+    int found = 0;
+    static int check = -1;
+    if (check < 0)
+        check = getenv("KHDAYS_CHECK_SHADOW_FINISH") != NULL;
+    for (int s = 0; s < shadow_count; ++s) {
+        if (nboxes == 64) {
+            all = 1;
+            break;
+        }
+        nboxes += reach_of(list, s, &boxes[nboxes]);
+    }
+    for (int i = 0; i < count; ++i) {
+        const Capture *r = &captures[i];
+        if (!r->batch) {
+            if (!add_spare(&n, r))
+                return 0;
+            continue;
+        }
+        const KhdaysG3dPolygon *p = &list->pre[r->pre];
+        if (p->count != 0 || p->first < 0 || p->first >= list->nbatches)
+            continue;
+        const KhdaysG3dBatch *b = &list->batches[p->first];
+        int32_t triangles;
+        const KhdaysG3dMeshTriangle *mesh = khdays_g3d_batch_mesh(list, b, &triangles);
+        if (mesh == NULL || b->first + b->count > (uint32_t)triangles)
+            continue;
+        /* the shadows' boxes in the room (the world to the room: the batch's placing and the capture's inverse,
+         * undone) when that is affine; found again only for another placing */
+        if (!found || memcmp(placed_by, r->inverse, 64) != 0 || memcmp(placed_by + 16, b->now.m, 64) != 0) {
+            float to_world_m[16], back[16];
+            found = 1;
+            memcpy(placed_by, r->inverse, 64);
+            memcpy(placed_by + 16, b->now.m, 64);
+            for (int c = 0; c < 4; ++c)
+                times(r->inverse, &b->now.m[c * 4], &to_world_m[c * 4]);
+            const float w = to_world_m[15];
+            every = all ||
+                    !(fabsf(to_world_m[3]) <= 1e-6f * fabsf(w) && fabsf(to_world_m[7]) <= 1e-6f * fabsf(w) &&
+                      fabsf(to_world_m[11]) <= 1e-6f * fabsf(w) && w != 0) ||
+                    !invert(to_world_m, back);
+            for (int k = 0; k < nboxes && !every; ++k) {
+                for (int a = 0; a < 3; ++a) {
+                    room[k].lo[a] = 1e30f;
+                    room[k].hi[a] = -1e30f;
+                }
+                for (int c = 0; c < 8; ++c) {
+                    const float q[4] = {(c & 1) ? boxes[k].hi[0] : boxes[k].lo[0],
+                                        (c & 2) ? boxes[k].hi[1] : boxes[k].lo[1],
+                                        (c & 4) ? boxes[k].hi[2] : boxes[k].lo[2], 1};
+                    float o[4];
+                    times(back, q, o);
+                    for (int a = 0; a < 3; ++a) {
+                        room[k].lo[a] = fminf(room[k].lo[a], o[a] / o[3]);
+                        room[k].hi[a] = fmaxf(room[k].hi[a], o[a] / o[3]);
+                    }
+                }
+                for (int a = 0; a < 3; ++a) {
+                    const float e = 1e-3f * (fabsf(room[k].lo[a]) + fabsf(room[k].hi[a])) + 1e-3f;
+                    room[k].lo[a] -= e;
+                    room[k].hi[a] += e;
+                }
+            }
+        }
+        const int whole = every || r->volume != -1 || r->sprite;
+        const float *blocks = khdays_g3d_mesh_bounds(b->mesh);
+        everything += whole;
+        for (uint32_t t = 0; t < b->count; ++t) {
+            int near = whole;
+            if (!near && !check && blocks != NULL) { /* a block of triangles away from every box skipped whole */
+                const uint32_t at = b->first + t, block = at / KHDAYS_G3D_MESH_BLOCK;
+                const float *o = &blocks[block * 6];
+                int block_near = 0;
+                for (int k = 0; k < nboxes && !block_near; ++k)
+                    block_near = o[3] >= room[k].lo[0] && o[0] <= room[k].hi[0] && o[4] >= room[k].lo[1] &&
+                                 o[1] <= room[k].hi[1] && o[5] >= room[k].lo[2] && o[2] <= room[k].hi[2];
+                if (!block_near) {
+                    t = (block + 1) * KHDAYS_G3D_MESH_BLOCK - b->first - 1; /* (to the next block) */
+                    continue;
+                }
+            }
+            const KhdaysG3dMeshCorner *c = mesh[b->first + t].corners;
+            for (int k = 0; k < nboxes && !near; ++k) {
+                near = 1;
+                for (int a = 0; a < 3 && near; ++a) {
+                    const float v0 = (&c[0].x)[a], v1 = (&c[1].x)[a], v2 = (&c[2].x)[a];
+                    near = fmaxf(v0, fmaxf(v1, v2)) >= room[k].lo[a] && fminf(v0, fminf(v1, v2)) <= room[k].hi[a];
+                }
+            }
+            KhdaysG3dClipVertex v[3];
+            uint32_t attr;
+            int32_t flags;
+            if ((!near && !check) || !khdays_g3d_batch_polygon(list, b, t, v, &attr, &flags))
+                continue;
+            Capture e;
+            e.owner = r->owner;
+            e.pre = r->pre;
+            e.volume = r->volume;
+            e.sprite = r->sprite;
+            e.batch = 0;
+            e.sub = (int)t;
+            int ok = 1;
+            for (int k = 0; k < 3 && ok; ++k) {
+                e.points[k].clip = v[k];
+                ok = to_world(r->inverse, &v[k], e.points[k].world);
+            }
+            if (!ok)
+                continue;
+            if (!near) { /* KHDAYS_CHECK_SHADOW_FINISH: what the room's boxes skip must lie outside every reach */
+                for (int k = 0; k < nboxes; ++k) {
+                    int in = 1;
+                    for (int a = 0; a < 3 && in; ++a)
+                        in = fmaxf(e.points[0].world[a], fmaxf(e.points[1].world[a], e.points[2].world[a])) >=
+                                 boxes[k].lo[a] &&
+                             fminf(e.points[0].world[a], fminf(e.points[1].world[a], e.points[2].world[a])) <=
+                                 boxes[k].hi[a];
+                    if (in) {
+                        fprintf(stderr, "shadow: a batch's triangle its room box skipped reaches a shadow (%u)\n", t);
+                        break;
+                    }
+                }
+                continue;
+            }
+            if (!add_spare(&n, &e))
+                return 0;
+            ++made;
+        }
+    }
+    Capture *swap = captures;
+    const int swap_capacity = capacity;
+    captures = spare;
+    capacity = spare_capacity;
+    spare = swap;
+    spare_capacity = swap_capacity;
+    count = n;
+    static unsigned said;
+    if (check && said++ % 300u == 0u)
+        fprintf(stderr, "shadow: %d shadows' boxes, %d batches' triangles made (%d batches whole), %d captures\n",
+                nboxes, made, everything, count);
+    return 1;
+}
+
 static int shadow_finish_body(KhdaysG3dList *list)
 {
     int changed = 0;
     enabled = 0; /* appending projected geometry must not enter the capture */
     ++lists_finished;
+    int batched = 0;
+    for (int i = 0; i < count && !batched; ++i)
+        batched = captures[i].batch;
+    if (shadow_count && ((batched && !materialize(list)) || !find_bounds(list))) {
+        khdays_shadow_reset();
+        return 0;
+    }
     for (int s = 0; s < shadow_count; ++s) {
         KhdaysShadowOutcome *o = outcome_for(shadows[s].owner);
         memset(o, 0, sizeof(*o));
@@ -482,7 +814,7 @@ static int shadow_finish_body(KhdaysG3dList *list)
                     shade_rgb[1] = r->points[0].clip.g;
                     shade_rgb[2] = r->points[0].clip.b;
                 }
-                for (int v = 0; v < p->count; ++v) {
+                for (int v = 0; v < points_of(list, r); ++v) {
                     floor_lo = fminf(floor_lo, r->points[v].world[1]);
                     floor_hi = fmaxf(floor_hi, r->points[v].world[1]);
                     for (int w = 0; w < v; ++w) {
@@ -491,7 +823,7 @@ static int shadow_finish_body(KhdaysG3dList *list)
                     }
                 }
             } else if (r->owner == shadows[s].owner && r->volume == -1 && ((p->attr >> 16) & 31)) {
-                for (int v = 0; v < p->count; ++v)
+                for (int v = 0; v < points_of(list, r); ++v)
                     for (int k = 0; k < 3; ++k) {
                         lo[k] = fminf(lo[k], r->points[v].world[k]);
                         hi[k] = fmaxf(hi[k], r->points[v].world[k]);
@@ -528,7 +860,7 @@ static int shadow_finish_body(KhdaysG3dList *list)
          * plain floor (Ov107_AiState_ResolveContacts: a hit with a type byte, or none), the boss Saix in the air
          * among them. The floor beneath it, within 4 units, takes the shadow instead of the circle */
         if (!receivers && !failed && shadows[s].sprite) {
-            const float band = hi[1] - lo[1], top = floor_below(list, lo, hi, 4.0f);
+            const float band = hi[1] - lo[1], top = floor_below(lo, hi, 4.0f);
             if (top > -1e29f) {
                 lo[1] = top - band * .5f;
                 hi[1] = top + band * .5f;
@@ -550,7 +882,8 @@ static int shadow_finish_body(KhdaysG3dList *list)
             if (r->owner != shadows[s].owner || r->volume != -1 || !((p.attr >> 16) & 31))
                 continue;
             KhdaysG3dClipVertex v[4];
-            for (int k = 0; k < p.count; ++k) {
+            const int points = points_of(list, r);
+            for (int k = 0; k < points; ++k) {
                 v[k] = r->points[k].clip;
                 v[k].x = 2 * (r->points[k].world[0] - lo[0]) / (hi[0] - lo[0]) - 1;
                 v[k].y = 1 - 2 * (r->points[k].world[2] - lo[2]) / (hi[2] - lo[2]);
@@ -562,6 +895,7 @@ static int shadow_finish_body(KhdaysG3dList *list)
                 KHDAYS_G3D_MOD | KHDAYS_G3D_SHADOW_SOURCE | ((p.flags & KHDAYS_G3D_MOD) ? 0 : KHDAYS_G3D_SHADOW_NATIVE);
             p.shadow = s;
             KhdaysG3dPreInfo key = list->pre_info[r->pre];
+            key.ordinal += r->sub >= 0 ? (uint32_t)r->sub : 0u;
             key.draw ^= (uint64_t)shadows[s].owner << 32;
             key.occurrence |= 0x40000000u | (((unsigned)s & 0x3ffu) << 20);
             key.viewport[0] = 0;
@@ -569,7 +903,7 @@ static int shadow_finish_body(KhdaysG3dList *list)
             key.viewport[2] = KHDAYS_SHADOW_SIZE - 1;
             key.viewport[3] = 191;
             key.widen = 4096;
-            if (!khdays_g3d_shadow_polygon(v, p.count, &p, &key))
+            if (!khdays_g3d_shadow_polygon(v, points, &p, &key))
                 failed = 1;
         }
         if (failed) {

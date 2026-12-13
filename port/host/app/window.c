@@ -827,7 +827,10 @@ static SDL_Window *open_window(const KhdaysProfile *profile)
         w = 342 * (k > 1 ? k : 1);
         h = H * (k > 1 ? k : 1);
     }
-    return SDL_CreateWindow("Kingdom Hearts 358/2 Days (native)", w, h, SDL_WINDOW_RESIZABLE);
+    /* KHDAYS_WINDOW_HIDDEN: never shown, for the card's tests on a KHDAYS_INPUT script (gpu_present.c compare_3d) */
+    return SDL_CreateWindow("Kingdom Hearts 358/2 Days (native)", w, h,
+                            SDL_WINDOW_RESIZABLE |
+                                (SDL_getenv("KHDAYS_WINDOW_HIDDEN") != NULL ? SDL_WINDOW_HIDDEN : 0));
 }
 
 /* The window's thread: opens everything, then handles SDL's events until the

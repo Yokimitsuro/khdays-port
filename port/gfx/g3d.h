@@ -32,7 +32,8 @@ typedef struct KhdaysG3dPolygon {
     int32_t translucent;
     int32_t flags;       /* KHDAYS_G3D_HUD, KHDAYS_G3D_BEYOND_DS, KHDAYS_G3D_MOD */
     int32_t replacement; /* the texture drawn instead (runtime/mods/textures.h), or -1 (or a bank's, below) */
-    int32_t shadow;      /* a character shadow's caster or receiver: its mask (gfx/character_shadow.h) */
+    int32_t shadow;      /* a character shadow's caster or receiver: its mask (gfx/character_shadow.h); a KH2
+                          * effect's: its order key's float bits (khdays_g3d_set_effect_order) */
 } KhdaysG3dPolygon;
 
 /* A game polygon whose texture is in a texture bank past the DS's VRAM (runtime/display/texture_banks.h):
@@ -88,8 +89,8 @@ typedef struct KhdaysG3dPreInfo {
 #define KHDAYS_G3D_EFFECT_DEPTH_WRITE 0x2000000   /* writes its depth (the GS's ZBUF without ZMSK) */
 #define KHDAYS_G3D_EFFECT_DEPTH_ONLY 0x4000000    /* its depth alone, no colour (the GS's TEST 0x72001) */
 #define KHDAYS_G3D_EFFECT_NO_DEPTH_TEST 0x8000000 /* drawn whatever lies nearer (TEST 0x3000d) */
-/* The world's own (a KH2 map's alpha pass, runtime/rooms/kh2_map.cpp): after the opaque polygons and the shadows'
- * receivers, before the translucent polygons, in the order sent, as KH2 draws a map's alpha pass before its characters
+/* The world's own (a KH2 map's alpha pass, runtime/rooms/kh2_map.cpp): after the opaque polygons, before the shadows'
+ * receivers and the translucent polygons, in the order sent, as KH2 draws a map's alpha pass before its characters
  * and effects (after them, Days's translucent prizes, effects and enemies behind it were drawn over). An effect's
  * triangle alone: bit 23 is a shadow sprite's receiver ID's otherwise (character_shadow.h), which no effect is. */
 #define KHDAYS_G3D_EFFECT_WORLD 0x800000
@@ -140,6 +141,14 @@ typedef struct KhdaysG3dPreInfo {
 
 /* A list in drawing order: opaque, projected shadows, translucent (Y-sorted unless manual), then selection
  * markers in submission order. It holds its polygons and vertices in memory of its own. */
+/* A KH2 lens flare's test (pppKeLnsLpTOtFunc 0x5ac258, khdays_g3d_flare_test): the rectangle about its source in DS
+ * pixels (x as the polygons', past 0..255 where widened), the source's z / w and w as a vertex's, its answer's key */
+typedef struct KhdaysG3dFlare {
+    uint32_t key;
+    float x0, y0, x1, y1, z, w;
+} KhdaysG3dFlare;
+#define KHDAYS_G3D_FLARES 8
+
 typedef struct KhdaysG3dList {
     int32_t npolys, nverts;
     uint32_t swap_params; /* the SwapBuffers bits it is drawn with */
@@ -161,6 +170,15 @@ typedef struct KhdaysG3dList {
     KHDAYS_G3D_POINTER(KhdaysG3dPreInfo, pre_info);
     KHDAYS_G3D_POINTER(KhdaysG3dPreVertex, pre_verts);
     int32_t pre_capacity, pre_vert_capacity;
+    /* Its batches (KhdaysG3dBatch): each one polygon in `pre` and `polys`, `count` 0 and `first` its index here */
+    int32_t nbatches, batch_capacity;
+    KHDAYS_G3D_POINTER(struct KhdaysG3dBatch, batches);
+    /* Its posed triangles (khdays_g3d_posed_batch): a replacement model's, placed this frame, its batches' (mesh
+     * KHDAYS_G3D_POSED) */
+    int32_t nposed, posed_capacity;
+    KHDAYS_G3D_POINTER(struct KhdaysG3dMeshTriangle, posed);
+    int32_t nflares; /* its lens flares' tests, drawn against its depth (gpu_raster3d.c) */
+    KhdaysG3dFlare flares[KHDAYS_G3D_FLARES];
 } KhdaysG3dList;
 
 /* `to` becomes a copy of `from`, its memory grown as needed; 0 when there is
@@ -395,6 +413,126 @@ void khdays_g3d_mod_glow(int32_t flags);
  * steps pair polygons by it). */
 void khdays_g3d_mod_skip(uint32_t attr, uint32_t polygons);
 
+/* A mesh: a KH2 map's triangles in its room's units, kept for the session (a map is never unloaded) and in the
+ * card's memory once (docs/RENDERING.md, "Batches"). A corner as kh2_map.cpp's: place, picture place (0..16384),
+ * colour (KH2's / 128), alpha, a specular packet's normal. */
+typedef struct KhdaysG3dMeshCorner {
+    float x, y, z, s, t, r, g, b, a, nx, ny, nz;
+} KhdaysG3dMeshCorner;
+#define KHDAYS_G3D_MESH_TWO_SIDED 0x1u
+#define KHDAYS_G3D_MESH_BRIGHT 0x2u /* its glow the whole triangle's (KHDAYS_G3D_GLOW) */
+typedef struct KhdaysG3dMeshTriangle {
+    KhdaysG3dMeshCorner corners[3];
+    uint32_t bits;  /* KHDAYS_G3D_MESH_* */
+    uint32_t shots; /* the `hide_shot` lines that hold it, a bit each */
+    uint32_t unused[2];
+} KhdaysG3dMeshTriangle;
+
+/* A new mesh of `n` triangles (copied), its id; 0 when there is no memory or room (64 meshes) */
+uint32_t khdays_g3d_mesh_add(const KhdaysG3dMeshTriangle *triangles, int32_t n);
+/* Mesh `id`'s triangles and their count, NULL for none: any thread, kept for the session */
+const KhdaysG3dMeshTriangle *khdays_g3d_mesh(uint32_t id, int32_t *n);
+/* Mesh `id`'s bounds by blocks of KHDAYS_G3D_MESH_BLOCK triangles (block k: its triangles from k times that), each
+ * six floats, lowest x, y, z then highest; NULL for none */
+#define KHDAYS_G3D_MESH_BLOCK 16
+const float *khdays_g3d_mesh_bounds(uint32_t id);
+/* Triangle `k` of batch polygon `q` of list `in` finished on the CPU (khdays_g3d_expanded's): its polygon and
+ * vertices; 0 none (a check of the card's: gpu_native3d.c, KHDAYS_CHECK_BATCH_FINISH) */
+int khdays_g3d_batch_finished(const struct KhdaysG3dList *in, const KhdaysG3dPolygon *q, uint32_t k,
+                              KhdaysG3dPolygon *out, KhdaysG3dVertex verts[8]);
+/* How many meshes there are (their ids 1 to it) */
+uint32_t khdays_g3d_mesh_count(void);
+
+/* A run of a mesh's triangles drawn as the opaque pass of a KH2 map's packet: what kh2_map.cpp's Sender::send would
+ * send polygon by polygon (each triangle placed by khdays_g3d_batch_place), one polygon in the list instead, its
+ * triangles finished by the card (gpu_native3d.c) or by khdays_g3d_expand. Between two of the game's frames its
+ * older frame's (`older`) is blended in by `t` (g3d_interp.c), as the polygons it stands for would be. */
+typedef struct KhdaysG3dBatchFrame {
+    float m[16];    /* the room to the clip space (column-major, as kh2_map.cpp's Mat) */
+    float view[12]; /* the room to the view (a specular packet's normals), its 3 x 3 part in columns of 4 */
+    float light[3], limit;
+    float tint[3]; /* khdays_g3d_set_tint's, applied as khdays_g3d_mod_polygon applies it (`tinted`) */
+    float ds, dt;  /* its scroll now */
+    float kx, ky;  /* the sides a triangle wholly past is left out at (`cull`) */
+    uint32_t shots, cull, tinted, specular;
+    float most; /* the tinted colour's most (0: a KH2 map's, 126; a model's 63: khdays_g3d_mod_polygon) */
+} KhdaysG3dBatchFrame;
+typedef struct KhdaysG3dBatch {
+    uint32_t mesh, first, count; /* its triangles in the mesh */
+    uint32_t attr, tex, pltt;    /* each polygon's (attr without its sides, a triangle's own) */
+    int32_t replacement, flags;  /* its polygons' flags without the glow */
+    int32_t glow, glow_on;       /* the packet's glow flags; whether it glows (a bright triangle's then GLOW) */
+    int32_t has_older;           /* `older` and `t` blend: 1 */
+    float t;
+    KhdaysG3dBatchFrame now, older;
+    KhdaysG3dPreInfo info; /* its first triangle's key (each next triangle's ordinal one more), viewport, widen */
+    uint32_t older_first;  /* (has_older) the older frame's first triangle in the same mesh: `first`, or a posed
+                            * batch's older triangles (g3d_interp.c) */
+    uint32_t kind;         /* KHDAYS_G3D_BATCH_* */
+    int32_t shadow;        /* its polygons' (a KH2 effect's order key) */
+    uint32_t unused;
+} KhdaysG3dBatch;
+/* A batch's kind: its corners already in clip space (each corner's w in its nx; no matrix, light or specular), its
+ * corners' alpha drawn, each triangle's older one its own (its `unused[0]`, ~0 none: g3d_interp.c), its polygons
+ * translucent (a KH2 effect's: khdays_g3d_effect_batch) */
+#define KHDAYS_G3D_BATCH_CLIP 0x1u
+#define KHDAYS_G3D_BATCH_ALPHA 0x2u
+#define KHDAYS_G3D_BATCH_PAIRED 0x4u
+#define KHDAYS_G3D_BATCH_TRANSLUCENT 0x8u
+#define KHDAYS_G3D_BATCH_EFFECT 0xfu
+#define KHDAYS_G3D_NO_OLDER 0xffffffffu
+
+/* (read word by word by shaders/native3d_finish.hlsl) */
+#if defined(__cplusplus)
+static_assert(sizeof(KhdaysG3dBatch) == 440 && sizeof(KhdaysG3dMeshTriangle) == 160, "native3d_finish.hlsl's");
+#else
+_Static_assert(sizeof(KhdaysG3dBatch) == 440 && sizeof(KhdaysG3dMeshTriangle) == 160, "native3d_finish.hlsl's");
+#endif
+
+/* Whether batches are made (khdays_g3d_mod_batch): the native 3D draws them (gpu_native3d.c); 0 sends polygons */
+int khdays_g3d_batches_on(void);
+/* The tint now (khdays_g3d_set_tint) in `rgb`; whether polygons are tinted */
+int khdays_g3d_tint(float rgb[3]);
+void khdays_g3d_set_batches(int on);
+/* `count` triangles of mesh `mesh` from `first` into the list being built as one batch, the state now (fog, map,
+ * flash, tint, fade) taken as khdays_g3d_mod_polygon takes it; 0 when it cannot (then send them as polygons).
+ * `frame` its placing (its tint and visible set here); `glow` the packet's glow flags, `glow_on` whether it glows. */
+int khdays_g3d_mod_batch(uint32_t mesh, uint32_t first, uint32_t count, uint32_t attr, uint32_t tex,
+                         int32_t replacement, int32_t glow, int glow_on, const KhdaysG3dBatchFrame *frame);
+/* A batch's mesh id when its triangles are the list's posed ones (KhdaysG3dList posed), from `first` */
+#define KHDAYS_G3D_POSED 0xffffffffu
+/* `count` triangles a replacement model posed this frame (copied) as one batch, as khdays_g3d_mod_polygon would send
+ * them one by one (runtime/mods/models.cpp): `frame` places them (its matrix the projection, light 1, no scroll),
+ * the state now taken as khdays_g3d_mod_batch takes it, the mod's glow too. 0 when it cannot (send polygons). */
+int khdays_g3d_posed_batch(const KhdaysG3dMeshTriangle *triangles, uint32_t count, uint32_t attr, uint32_t tex,
+                           int32_t replacement, const KhdaysG3dBatchFrame *frame);
+/* KH2 effect triangles drawn alike (copied) as one batch, as khdays_g3d_effect_polygon would send them one by one
+ * with the order key now (khdays_g3d_set_effect_order): each corner's x, y, z and w (in nx) in clip space, s, t,
+ * colour and alpha; each triangle's identity its `shots` (its effect key folded, as record_pre's occurrence) and
+ * `unused[1]` (its index, below KHDAYS_G3D_KEYED_EFFECT), both ~0 for none. 0 when it cannot (send polygons). */
+int khdays_g3d_effect_batch(const KhdaysG3dMeshTriangle *triangles, uint32_t count, int32_t replacement,
+                            uint32_t gs_alpha, uint32_t effect_flags);
+/* `n` posed triangles added to `list` (an older frame's, g3d_interp.c): the first's place, -1 when there is no room */
+int32_t khdays_g3d_posed_add(struct KhdaysG3dList *list, const KhdaysG3dMeshTriangle *t, int32_t n);
+/* Triangle `t`'s corners as batch `b` places them by frame `f` (khdays_g3d_batch_place, or as they are for a
+ * KHDAYS_G3D_BATCH_CLIP batch), their alpha its kind's; 0 when left out */
+int khdays_g3d_batch_corners(const KhdaysG3dBatch *b, const KhdaysG3dBatchFrame *f, const KhdaysG3dMeshTriangle *t,
+                             KhdaysG3dClipVertex v[3]);
+/* Batch `b`'s mesh's triangles (the session's mesh or `list`'s posed ones) and their count; NULL for none */
+const KhdaysG3dMeshTriangle *khdays_g3d_batch_mesh(const struct KhdaysG3dList *list, const KhdaysG3dBatch *b,
+                                                   int32_t *n);
+/* Triangle `t` of a batch in its frame `f`: its corners in clip space as Sender::place makes them; 0 when it is left
+ * out (a `hide_shot` line, or wholly past a side) */
+int khdays_g3d_batch_place(const KhdaysG3dBatchFrame *f, const KhdaysG3dMeshTriangle *t, KhdaysG3dClipVertex v[3]);
+/* Batch `b`'s triangle `i` (of its count) as the list's polygon it stands for: its corners (blended with the older
+ * frame's as g3d_interp.c blends) and attributes; 0 when left out */
+int khdays_g3d_batch_polygon(const struct KhdaysG3dList *list, const KhdaysG3dBatch *b, uint32_t i,
+                             KhdaysG3dClipVertex v[3], uint32_t *attr,
+                             int32_t *flags);
+/* `in` with each batch's polygon replaced by the polygons it stands for, finished on the CPU in its place (what
+ * khdays_g3d_mod_polygon would have made), in `scratch`; `in` itself when it has none, NULL with no memory */
+const KhdaysG3dList *khdays_g3d_expanded(const KhdaysG3dList *in, KhdaysG3dList *scratch);
+
 /* A KH2 effect's triangle or quad (KHDAYS_G3D_EFFECT): `gs_alpha` the GS ALPHA byte it blends with, `effect_flags`
  * its KHDAYS_G3D_EFFECT_* depth rules, `replacement` its picture (runtime/mods/textures.h, -1 for none: its vertex
  * colours alone). Its vertices' colours are factors x 63 (the GS's 0x80, 1, is 63; up to twice that), their
@@ -406,6 +544,15 @@ void khdays_g3d_effect_polygon(const KhdaysG3dClipVertex *v, int n, int32_t repl
  * between, as a model's polygons; a triangle with none (key 0) is drawn where the newer list has it. */
 void khdays_g3d_set_effect_key(uint64_t key, uint32_t index);
 #define KHDAYS_G3D_KEYED_EFFECT 0x80000000u /* a KhdaysG3dPreInfo's ordinal: an effect triangle's with its identity */
+/* The next KH2 effect triangle's place in KH2's draw order (kept for that one triangle; 0 if none is set): the effects
+ * not of the world are drawn by it, largest first, those alike as sent (ryj::EFFECT::SortEffect: its instance's
+ * distance, far to near, its draw-first ones before and draw-last ones after; runtime/mods/kh2_fx_draw.h). */
+void khdays_g3d_set_effect_order(float key);
+
+/* A KH2 lens flare's test in the list being built: how much of a rectangle `half_x` by `half_y` (clip units) about
+ * `centre` (clip space, as khdays_g3d_effect_polygon's) lies nearer than what the list draws there; its answer comes
+ * back frames later by `key` (khdays_host_flare_seen). 0 when not queued: behind the eye, or the list's are full. */
+int khdays_g3d_flare_test(uint32_t key, const float centre[4], float half_x, float half_y);
 
 /* A triangle of a mod model's closed clip volume (runtime/mods/secondary model_link.h clip_volumes), both sides,
  * first in the drawing order: not drawn; a polygon not of such a model (not KHDAYS_G3D_CLIP_OWNER) is left out

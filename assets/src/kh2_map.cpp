@@ -844,6 +844,7 @@ Model read_model(const std::uint8_t* data, const std::size_t size, const std::si
     const std::size_t h = at + 0x90;  // after the 0x90 bytes the game keeps for itself
     Model model;
     model.kind = static_cast<int>(b.u32(h));
+    model.subtype = static_cast<int>(b.u32(h + 4));
     if (model.kind == 2) {
         read_map_model(b, h, model);
     } else if (model.kind == 3) {

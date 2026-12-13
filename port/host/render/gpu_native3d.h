@@ -30,10 +30,16 @@ typedef struct KhdaysNative3dFrame {
  * gpu_raster3d.h), or lets them go (0, the default). */
 void khdays_native3d_keep_two(int on);
 
-/* How many of `list`'s polygons it draws: those before the first it cannot, a native sequence, a mod's clip
- * volume or an enhanced shadow's receiver (raster3d.hlsl draws them and what follows). Polygons with one of
- * the `hidden` flags are drawn by no one and do not stop it. */
+/* How many of `list`'s polygons it draws: those before the first it cannot, a native sequence (raster3d.hlsl draws
+ * it and what follows), or none when the list has a sequence and a mod's clip volume (raster3d.hlsl could not leave
+ * out what the volume hides after it). Polygons with one of the `hidden` flags are drawn by no one. */
 int khdays_native3d_count(const struct KhdaysG3dList *list, int32_t hidden);
+/* A test's (gpu_present.c compare_3d): with `on`, khdays_native3d_count stops at the first clip volume or
+ * receiver too, raster3d.hlsl drawing them and what follows, as before the native renderer drew them. */
+void khdays_native3d_set_old_count(int on);
+/* How many slots the list's batches take (g3d.h KhdaysG3dBatch): the polygon buffer drawn needs that many more
+ * polygons after the list's, the vertex buffer eight times as many more vertices */
+uint32_t khdays_native3d_batch_slots(const struct KhdaysG3dList *list);
 
 /* Gets the first `count` polygons of `list` ready to draw for `frame`, those with a `hidden` flag left out:
  * the triangles' corners (their bytes in *corner_bytes, to upload with khdays_native3d_upload), the
@@ -47,10 +53,11 @@ const void *khdays_native3d_corners(void);
 /* Uploads the corners from `upload` at `offset`, in the caller's copy pass. */
 void khdays_native3d_upload(SDL_GPUCopyPass *copy, SDL_GPUTransferBuffer *upload, uint32_t offset, uint32_t bytes);
 
-/* Records the drawing of the prepared polygons into `cmd`, from the list's buffers (raster3d's), into
- * `color3d` and `attr3d`. */
+/* Records the drawing of the prepared polygons into `cmd`, from the list's buffers (raster3d's: its `nverts`
+ * vertices, the enhanced shadows' masks), into `color3d` and `attr3d`. */
 void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *frame, SDL_GPUBuffer *polys,
                           SDL_GPUBuffer *verts, SDL_GPUBuffer *vram, SDL_GPUBuffer *hd, SDL_GPUBuffer *previous3d,
-                          SDL_GPUTexture *color3d, SDL_GPUTexture *attr3d);
+                          SDL_GPUBuffer *shadow_masks, uint32_t nverts, SDL_GPUTexture *color3d,
+                          SDL_GPUTexture *attr3d);
 
 #endif

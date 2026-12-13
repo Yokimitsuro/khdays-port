@@ -9,9 +9,11 @@
 //   3 RGBA8     the opaque polygon ID / 255 (r) and the edge bit (g), where an opaque pixel is drawn (a)
 //   4 RGBA8     translucent (r), shown over the 2D (g), the alpha / 31 (a: the largest drawn)
 //   5 R32_UINT  the depth, 24 bits, where the depth buffer takes it
-// A picture writes 1, 2, 3 and 5 only when what finishes it reads them (gpu_native3d.c OUT_*). The stencil
+//   6 RGBA8     the last clip volume owner's polygon ID / 255 (r) and fog bit (g) drawn here (a), for the pack
+// A picture writes 1, 2, 3, 5 and 6 only when what finishes it reads them (gpu_native3d.c OUT_*). The stencil
 // holds the ID of the last polygon drawn (bits 0-5), whether it was translucent (6) and the shadow masks'
-// bit (7). The host draws the polygons in the list's order (gpu_native3d.c).
+// bit (7), which an enhanced shadow's receiver also sets where it is drawn (cleared after them). The host
+// draws the polygons in the list's order (gpu_native3d.c).
 
 #if defined(STAGE_VS)
 ByteAddressBuffer polys : register(t0, space0);
@@ -24,12 +26,19 @@ ByteAddressBuffer verts : register(t1, space2);
 ByteAddressBuffer vram : register(t2, space2); // the texture slots (512 KB), then the palette slots (96 KB)
 ByteAddressBuffer hd : register(t3, space2);   // the replacements (host/render/gpu_hd.h)
 ByteAddressBuffer previous3d : register(t4, space2); // the 3D drawn the frame before (gpu_raster3d.c)
+ByteAddressBuffer shadow_mask : register(t5, space2); // the enhanced shadows' masks (gpu_raster3d.c shadow_soft)
+ByteAddressBuffer clip3d : register(t6, space2);      // each pixel's clip volumes (clip3d.hlsl)
 #define G3D_SCREEN_PICTURE
 #endif
 
 #include "native3d_params.hlsli"
 #include "g3d_vram.hlsli"
 #include "g3d_polygon.hlsli"
+
+static const uint G3D_CLIP_OWNER = 0x40000000u; // KHDAYS_G3D_CLIP_OWNER: a clip volume's model's, drawn inside
+static const uint G3D_UNCLIPPED = 0x61u | G3D_CLIP_OWNER; // HUD, sequence, marker and owners: never left out
+static const uint G3D_SHADOW_RECEIVER = 0x10000u;      // gfx/character_shadow.h KHDAYS_G3D_SHADOW_RECEIVER
+static const uint G3D_SHADOW_SPRITE = 0x100u;          // ... KHDAYS_G3D_SHADOW_SPRITE (a receiver's alone)
 
 struct Corner {
     float4 position : SV_Position;
@@ -47,7 +56,7 @@ struct Corner {
 // opaque ones, 2 the translucent ones). The DS's coordinates are the target's at N x, from
 // column origin_x: the clip space's, w the DS's own, so the card interpolates colours and coordinates as
 // the DS does.
-Corner vs_main(uint2 c : TEXCOORD0)
+Corner corner_of(uint2 c)
 {
     const Vertex v = vertex_at((int)c.x);
     const Polygon p = polygon_at(c.y & 0x3fffffffu);
@@ -62,9 +71,17 @@ Corner vs_main(uint2 c : TEXCOORD0)
     o.z = v.z;
     o.polygon = c.y;
     o.art = smoothing && p.replacement < 0 && pixel_art(p) ? 1u : 0u;
-    o.texels = smoothing ? polygon_texels(p) : int4(0, 0, 0, 0);
+    // (a replacement's bounds whatever the setting: a KH2 picture is smoothed anyway, hd_texel)
+    o.texels = smoothing || (p.replacement >= 0 && ((p.tex >> 26) & 7u) != 0u) ? polygon_texels(p) : int4(0, 0, 0, 0);
     return o;
 }
+
+#if !defined(NATIVE3D_BATCH) // (native3d_batch.hlsl's own)
+Corner vs_main(uint2 c : TEXCOORD0)
+{
+    return corner_of(c);
+}
+#endif
 #endif
 
 // Whether the target's pixel at `at` (its centre) is on polygon p's edge as raster3d.hlsl's cover()
@@ -111,11 +128,13 @@ struct Targets {
     float4 opaque : SV_Target3;
     float4 flags : SV_Target4;
     float depth24 : SV_Target5; // a whole number of 24 bits, exact in a float (gpu_native3d.c formats)
+    float4 owner : SV_Target6;
 #if !defined(NATIVE3D_RASTER_DEPTH)
     float depth : SV_Depth;
 #endif
 };
 
+#if !defined(STAGE_VS)
 // One pixel of a polygon (raster3d.hlsl plot): its depth (the depth buffer's test is the DS's, the
 // stencil's its polygon ID and shadow rules), its colour and what it leaves in each target. The
 // blending is the targets' (gpu_raster3d.c polygon_pipeline).
@@ -130,6 +149,13 @@ Targets ps_main(Corner i)
     const bool edges = (disp3dcnt & 0x20u) != 0u || ((p.attr >> 16) & 31u) == 0u;
     const uint edge = edges ? edge_at(p, i.position.xy) : 0u;
     Targets o = (Targets)0;
+    if (clip_count != 0u && ((uint)p.flags & G3D_UNCLIPPED) == 0u) {
+        // inside a clip volume or behind it (its far wall, the coat's inside, covers it): raster3d.hlsl cs_main
+        const uint2 c = clip3d.Load2(((uint)i.position.y * width + (uint)i.position.x) * 8u);
+        if (c.y >= 2u && depth > c.x) {
+            discard;
+        }
+    }
     if (((uint)p.flags & G3D_EFFECT) != 0u) {
         // a KH2 effect's: its colour premultiplied into the colour target alone, the pipeline blending as its GS
         // byte says (gpu_native3d.c effect_blend); a depth-only one passes whatever its alpha (AFAIL ZB_ONLY)
@@ -146,6 +172,52 @@ Targets ps_main(Corner i)
                 discard; // ATST GREATER, AREF 0
             }
             o.colour = float4(kh2_fogged(p, c.rgb, i.w) * c.a, c.a);
+        }
+        return o;
+    }
+    if (((uint)p.flags & G3D_SHADOW_RECEIVER) != 0u) {
+        // an enhanced shadow's receiver (raster3d.hlsl plot): its mask's cover between the four nearest texels times
+        // its alpha, the colour there mixed towards its shade by that, as the card's blend does; where it may fall
+        // (its receiver's ID, no translucent pixel, no receiver there yet) is the stencil's (gpu_native3d.c)
+        const float2 uv = st - 0.5f;
+        const int2 q = (int2)floor(uv);
+        const float2 f = frac(uv);
+        const uint base = p.shadow * 128u * 128u;
+        float coverage = 0.0f;
+        for (int k = 0; k < 4; ++k) {
+            const int2 a = q + int2(k & 1, k >> 1);
+            if (any(a < 0) || any(a >= 128)) {
+                continue;
+            }
+            coverage += (float)shadow_mask.Load((base + (uint)a.y * 128u + (uint)a.x) * 4u) *
+                        ((k & 1) != 0 ? f.x : 1.0f - f.x) * ((k >> 1) != 0 ? f.y : 1.0f - f.y) / 255.0f;
+        }
+        {
+            float shadow_alpha = coverage * (float)((p.attr >> 16) & 31u) / 31.0f;
+            const float vscale = fine != 0u ? 255.0f / 63.0f : 1.0f;
+            float3 shade = i.shade.xyz * vscale;
+            if (((uint)p.flags & G3D_SHADOW_SPRITE) != 0u && ((p.tex >> 26) & 7u) != 0u) {
+                int4 tint;
+                if (p.replacement >= 0) {
+                    const uint4 e = hd.Load4((uint)p.replacement * 16u);
+                    tint = hd_at(e, (int)(e.y / 2u), (int)(e.z / 2u));
+                } else {
+                    const int ss = 8 << (int)((p.tex >> 20) & 7u), ts = 8 << (int)((p.tex >> 23) & 7u);
+                    const uint tex = texel(p.tex, p.pltt, ss / 2, ts / 2);
+                    tint = int4(channel5((int)(tex & 31u)), channel5((int)((tex >> 5) & 31u)),
+                                channel5((int)((tex >> 10) & 31u)), (int)((tex >> 16) & 31u));
+                }
+                shadow_alpha *= (float)tint.a / 31.0f;
+                shade = floor(((shade + 1.0f) * (float3(tint.rgb) + 1.0f) - 1.0f) / (fine != 0u ? 256.0f : 64.0f));
+            }
+            if (shadow_alpha <= 0.0f) {
+                discard;
+            }
+#if !defined(NATIVE3D_RASTER_DEPTH)
+            o.depth = (float)((p.attr & 0x4000u) != 0u ? max((int)depth - 0x200, 0) : (int)depth) / 16777216.0f;
+#endif
+            o.depth24 = (float)depth;
+            o.colour = float4(shade / (fine != 0u ? 255.0f : 63.0f) * shadow_alpha, shadow_alpha);
         }
         return o;
     }
@@ -182,6 +254,10 @@ Targets ps_main(Corner i)
         o.opaque = float4((float)id / 255.0f, (float)edge, 0.0f, opaque ? 1.0f : 0.0f);
         o.flags = float4(opaque ? 0.0f : 1.0f, (float)(((uint)p.flags >> 3) & 1u), (float)glow_at(p, st.x, st.y),
                          (float)c.w / 31.0f); // (b: KH2's glare marks it; replaced as drawn, the alpha alone MAX)
+        // a clip volume's owner drawn here: its ID and fog bit, which a volume's inside takes where nothing wrote a
+        // depth on it (native3d_pack.hlsl)
+        o.owner = float4((float)id / 255.0f, (float)fog, 0.0f, ((uint)p.flags & G3D_CLIP_OWNER) != 0u ? 1.0f : 0.0f);
     }
     return o;
 }
+#endif

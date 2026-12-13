@@ -166,6 +166,8 @@ int4 hd_at(uint4 e, int x, int y)
 // (host/render/gpu_hd.c SMALLER): level `level`'s first texel, width and height, with
 // the entry's info, as an entry.
 static const uint HD_SMALLER = 8u;
+// runtime/mods/textures.h KHDAYS_REPLACEMENT_KH2: a KH2 picture, read smoothed whatever the setting
+static const uint HD_KH2 = 0x80u;
 
 uint4 hd_level(uint4 e, int level)
 {
@@ -231,8 +233,8 @@ float4 hd_blend(Polygon p, uint4 l, float u, float v, float ss, float ts, int4 b
 
 // Polygon `p`'s replacement at (s, t), the original's texels: the same place of the original's
 // mapping at the replacement's resolution, nearest or smoothed; a smaller copy where a pixel spans more
-// than one texel (`footprint`). Colours in 8 bits when `fine`, else cut to the DS's 6. A KH2 effect's picture is
-// read smoothed whatever the setting: KH2 draws its effects so.
+// than one texel (`footprint`). Colours in 8 bits when `fine`, else cut to the DS's 6. A KH2 effect's, model's or
+// map's picture (HD_KH2) is read smoothed whatever the setting: KH2's HD build filters them all.
 int4 hd_texel(Polygon p, float s, float t, float footprint, int4 bounds)
 {
     const uint r4 = (uint)p.replacement * 4u;
@@ -244,7 +246,7 @@ int4 hd_texel(Polygon p, float s, float t, float footprint, int4 bounds)
     const int last = hd_levels(e);
     const float texels = footprint * max((float)e.y / ss, (float)e.z / ts);
     const float lod = last > 0 && texels > 1.0f ? min(log2(texels), (float)last) : 0.0f;
-    if ((smooth & 1u) == 0u && ((uint)p.flags & G3D_EFFECT) == 0u) {
+    if ((smooth & 1u) == 0u && ((uint)p.flags & G3D_EFFECT) == 0u && (e.w & HD_KH2) == 0u) {
         const uint4 l = hd_level(e, (int)round(lod));
         const float u = ws * (float)l.y / ss, v = wt * (float)l.z / ts;
         return hd_at(l, clamp((int)floor(u), 0, (int)l.y - 1), clamp((int)floor(v), 0, (int)l.z - 1));
@@ -260,10 +262,13 @@ int4 hd_texel(Polygon p, float s, float t, float footprint, int4 bounds)
             const float wa = c.w * (1.0f - f), wb = d.w * f;
             c = float4(wa + wb > 0.0f ? (c.xyz * wa + d.xyz * wb) / (wa + wb) : c.xyz, wa + wb);
         }
-        if (c.w <= 0.0f) {
+        // a KH2 map's opaque pass tests the filtered alpha and draws what passes solid (TEST 0x5010d, ALPHA 0x2a):
+        // its texels hold the test's answer (kh2_map.cpp texture), so the edge lies halfway between them
+        const bool tested = kh2_map_polygon(p) && ((uint)p.flags & G3D_EFFECT) == 0u;
+        if (tested ? c.w < 15.5f : c.w <= 0.0f) {
             return int4(0, 0, 0, 0);
         }
-        return int4((int3)min(round(c.xyz), fine != 0u ? 255.0f : 63.0f), (int)min(round(c.w), 31.0f));
+        return int4((int3)min(round(c.xyz), fine != 0u ? 255.0f : 63.0f), tested ? 31 : (int)min(round(c.w), 31.0f));
     }
 }
 

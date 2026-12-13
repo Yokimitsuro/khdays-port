@@ -504,11 +504,38 @@ void test_primitive_order()
         EffectInstance fx(block_of(made_block({L}, {m}, {}, 10, false)), 0, 1);
         std::vector<EffectDraw> draws;
         const auto v = first_corner(fx, draws);
-        expect(draws.size() == 1 && draws[0].triangles.size() == 6, "both triangles in one draw");
+        std::vector<std::uint32_t> keys;
+        for (const auto &d : draws)
+            keys.insert(keys.end(), d.triangle_keys.begin(), d.triangle_keys.end());
+        // by depth: each triangle in its own bucket of the instance's ordering table (setOT), a draw each
+        expect(by_depth ? draws.size() == 2 && draws[0].ot < draws[1].ot && draws[0].triangle_ot.empty()
+                        : draws.size() == 1 && draws[0].triangles.size() == 6,
+               by_depth ? "a draw a bucket, far first" : "both triangles in one draw");
         expect(near(v.z, by_depth ? 1.0F : 0.0F), by_depth ? "the far one first by depth" : "the model's own order");
-        expect(draws[0].triangle_keys == (by_depth ? std::vector<std::uint32_t>{2, 0} : std::vector<std::uint32_t>{0, 2}),
+        expect(keys == (by_depth ? std::vector<std::uint32_t>{2, 0} : std::vector<std::uint32_t>{0, 2}),
                "each triangle keyed by its primitive, whatever the order");
     }
+}
+
+// an instance's draws (pppPartDraw): the immediate ones (the model draw's key byte 8 bit 1: flag 4) in their order,
+// then the ordering table's (a model whole at its place's bucket) -- the first layer's table draw after the second's
+void test_ordering_table()
+{
+    MadeModel m;
+    m.vertices = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    m.primitives.resize(1);
+    for (int q = 0; q < 3; ++q)
+        m.primitives[0].vertex[q] = std::uint16_t(q);
+    m.flags = 7;
+    MadeLayer table, now;
+    table.commands = placed(0x57, 0, 0, 0, 0, 0);
+    now.commands = placed(0x57, 5, 0, 0, 0, 0);
+    put(now.commands.back().keys[0], 8, std::uint8_t(2));
+    EffectInstance fx(block_of(made_block({table, now}, {m}, {}, 10, false)), 0, 1);
+    std::vector<EffectDraw> draws;
+    const auto v = first_corner(fx, draws);
+    expect(draws.size() == 2 && near(v.x, 5) && draws[0].ot < 0 && draws[1].ot >= 0,
+           "the immediate draw first, the table's after");
 }
 
 } // namespace
@@ -734,6 +761,7 @@ int main()
         test_vt_mime();
         test_textured_triangle();
         test_primitive_order();
+        test_ordering_table();
         test_back_faces_culled();
         test_vertex_list_counted_from_one();
         test_uv_scroll();

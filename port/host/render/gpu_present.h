@@ -44,6 +44,12 @@ void khdays_present_resized(void);
 /* The newest frame: from a package, or (khdays_host_present) the upper and
  * the lower screen one after the other, 256x192 each. */
 void khdays_present_package(const KhdaysFramePackage *package);
+/* On one screen with the 3D on both screens: whether the package's 3D is the other screen's, so it makes no picture
+ * and the window keeps the one it shows (window.c takes it into its spare package), smoothing between the shown
+ * screen's own lists rather than holding each for two VBlanks. */
+int khdays_present_passes_over(const KhdaysFramePackage *package);
+/* ... and then, at that VBlank: the shown package drawn again, its 3D smoothed between its own lists. */
+void khdays_present_passed_over(void);
 
 /* The next package shown saved as a picture in KHDAYS_SHOTS_HD (khdays_host_shot_soon; any thread). */
 void khdays_present_shot_soon(void);

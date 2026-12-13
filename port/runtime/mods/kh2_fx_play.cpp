@@ -14,6 +14,7 @@
 #include "khdays/assets/image.h"
 #include "khdays/assets/kh2_bar.h"
 #include "kh2_effects_fit.h"
+#include "kh2_fx_draw.h"
 
 extern "C" {
 #include "../../gfx/g3d.h"
@@ -331,25 +332,29 @@ bool draws_box(const kh2::EffectCamera &camera, const std::vector<kh2::EffectDra
     Matrix back{};
     if (!inverse(multiply(multiply(camera.world, camera.view), camera.projection), back))
         return false;
-    std::array<float, 3> low{INFINITY, INFINITY, INFINITY}, high{-INFINITY, -INFINITY, -INFINITY};
+    // written out (each sum in the order of a row times the matrix): a rain's 50,000 corners a step
+    const float *const m = back.data();
+    float lx = INFINITY, ly = INFINITY, lz = INFINITY, hx = -INFINITY, hy = -INFINITY, hz = -INFINITY;
     bool any = false;
     for (const kh2::EffectDraw &d : draws)
         for (const kh2::EffectVertex &v : d.triangles) {
-            const float clip[4]{v.x, v.y, v.z, v.w};
-            float p[4]{};
-            for (std::size_t c = 0; c < 4; ++c)
-                for (std::size_t k = 0; k < 4; ++k)
-                    p[c] += clip[k] * back[k * 4 + c];
-            if (!(std::fabs(p[3]) > 1e-12F))
+            const float w = v.x * m[3] + v.y * m[7] + v.z * m[11] + v.w * m[15];
+            if (!(std::fabs(w) > 1e-12F))
                 continue;
-            for (std::size_t c = 0; c < 3; ++c) {
-                low[c] = std::fmin(low[c], p[c] / p[3]);
-                high[c] = std::fmax(high[c], p[c] / p[3]);
-            }
+            const float x = (v.x * m[0] + v.y * m[4] + v.z * m[8] + v.w * m[12]) / w;
+            const float y = (v.x * m[1] + v.y * m[5] + v.z * m[9] + v.w * m[13]) / w;
+            const float z = (v.x * m[2] + v.y * m[6] + v.z * m[10] + v.w * m[14]) / w;
+            lx = x < lx ? x : lx;
+            ly = y < ly ? y : ly;
+            lz = z < lz ? z : lz;
+            hx = x > hx ? x : hx;
+            hy = y > hy ? y : hy;
+            hz = z > hz ? z : hz;
             any = true;
         }
     if (!any)
         return false;
+    const std::array<float, 3> low{lx, ly, lz}, high{hx, hy, hz};
     for (std::size_t c = 0; c < 3; ++c) {
         const float grow = (high[c] - low[c]) * 0.1F;
         clock.low[c] = low[c] - grow;
@@ -386,6 +391,7 @@ bool box_seen(const kh2::EffectCamera &camera, const Clock &clock)
 void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
              std::vector<kh2::EffectDraw> &draws)
 {
+    const KhdaysPhaseScope phase(KHDAYS_PHASE_EFFECT_STEP);
     const unsigned now = khdays_link_frame();
     unsigned ticks = 1; // none this frame: the last step's draws again
     if (clock.started)
@@ -396,7 +402,7 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
     clock.started = true;
     clock.frame = now;
     if (ticks > 0 && clock.cull && clock.bounded && clock.undrawn + ticks < kRedrawn && !box_seen(camera, clock)) {
-        draws.clear();
+        kh2::recycle_draws(draws);
         for (unsigned i = 0; i < ticks; ++i)
             fx.tick(camera, nullptr); // out of view: its steps without making its triangles
         clock.undrawn += ticks;
@@ -405,7 +411,7 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
     for (unsigned i = 0; i < ticks; ++i) {
         const bool last = i + 1 == ticks;
         if (last)
-            draws.clear();
+            kh2::recycle_draws(draws);
         fx.tick(camera, last ? &draws : nullptr);
     }
     if (clock.cull && ticks > 0) {
@@ -417,17 +423,25 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
 void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDraw> &draws, float units, bool trace,
             const std::array<float, 3> *colour, float opacity)
 {
+    const KhdaysPhaseScope phase(KHDAYS_PHASE_EFFECT_SEND);
     const bool hd = khdays_textures_hd() != 0;
     // a triangle wholly past one side of the view (as far out as the renderer keeps mod polygons, as a replacement
     // model's are left out) or behind the eye is not sent: a rain's drops out of view cost the 3D list nothing
     float kx = 5.0F, ky = KHDAYS_G3D_CULL_MARGIN;
     khdays_g3d_mod_cull_sides(&kx, &ky);
     unsigned sent = 0, left_out = 0;
+    std::uint64_t last_tex0 = 0; // a rain's thousands of draws of one page: looked up once
+    int last_id = -1;
     for (const kh2::EffectDraw &d : draws) {
         // the screen behind as its picture (the 3D drawn the frame before: KHDAYS_G3D_EFFECT_SCREEN), else its page
-        const int id = d.tex0 != 0 && !d.screen ? effects.page(block, d.tex0, hd, trace, colour != nullptr) : -1;
+        if (d.tex0 != 0 && !d.screen && d.tex0 != last_tex0) {
+            last_id = effects.page(block, d.tex0, hd, trace, colour != nullptr);
+            last_tex0 = d.tex0;
+        }
+        const int id = d.tex0 != 0 && !d.screen ? last_id : -1;
         if (d.tex0 != 0 && id < 0)
             continue; // its picture not made: not drawn as bare colour
+        const float order = draw_order(d, units);
         const uint32_t flags =
             (d.depth_write ? KHDAYS_G3D_EFFECT_DEPTH_WRITE : 0u) | (d.depth_only ? KHDAYS_G3D_EFFECT_DEPTH_ONLY : 0u) |
             (d.depth_test ? 0u : KHDAYS_G3D_EFFECT_NO_DEPTH_TEST) | (d.screen ? KHDAYS_G3D_EFFECT_SCREEN : 0u);
@@ -462,10 +476,11 @@ void submit(Effects &effects, std::size_t block, const std::vector<kh2::EffectDr
             ++sent;
             // its identity from tick to tick: the pictures between two game frames place it between
             const std::size_t n = t / 3;
-            khdays_g3d_set_effect_key(d.key, std::uint32_t(n < d.triangle_keys.size() ? d.triangle_keys[n] : n));
-            khdays_g3d_effect_polygon(tri, 3, id, d.alpha, flags);
+            send_triangle(tri, d.key, std::uint32_t(n < d.triangle_keys.size() ? d.triangle_keys[n] : n), id, d.alpha,
+                          flags, order);
         }
     }
+    send_flush();
     count_sent(effects.relative().c_str(), sent, left_out);
 }
 

@@ -5,6 +5,9 @@
 #pragma once
 
 #include "khdays/assets/kh2_effect.h"
+extern "C" {
+#include "../../gfx/g3d.h" // KhdaysG3dClipVertex
+}
 
 #include <cstdint>
 #include <map>
@@ -54,5 +57,17 @@ private:
 // What an effect drew (its clip space divided by `units`, as KH2's camera for it makes it: multiplied back) as the
 // port's polygons, each draw's page from `pages`.
 void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages);
+
+// An effect triangle (clip space) to draw: one after another alike (picture `id`, the GS blend `alpha`, the
+// KHDAYS_G3D_EFFECT_* `flags`, the `order` key) sent as one batch finished by the card (g3d.h
+// khdays_g3d_effect_batch), else one by one with their identity (`key`, `index`). send_flush sends what is held.
+void send_triangle(const KhdaysG3dClipVertex tri[3], std::uint64_t key, std::uint32_t index, int id, std::uint32_t alpha,
+                   std::uint32_t flags, float order);
+void send_flush();
+
+// A draw's key in KH2's order of its effects (g3d.h khdays_g3d_set_effect_order; ryj::EFFECT::SortEffect 0x2b1018,
+// largest first): a draw-first instance's before all (pppIsDrawFirst 1-6, the first first), a draw-last one's after
+// all (pppIsDrawLast 6-1), others by their place's distance in Days's clip space (its w x `units`), far to near.
+float draw_order(const kh2::EffectDraw &d, float units);
 
 } // namespace khdays::kh2_fx
