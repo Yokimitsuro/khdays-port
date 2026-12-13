@@ -1551,6 +1551,12 @@ under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD
 copies the KH1 HD pictures maps' settings draw on Days's shapes (`KH1_PICTURES`) to `kh1map/<file>/-<page>.dds`
 (docs/KH2_MAPS.md, Olympus Coliseum's platforms).
 
+An effect lives while its model is drawn in each 3D list; a list that does not draw it ends it (played out where it
+was, under that list's camera). With the 3D on both screens (Sora's memories) the game builds the two screens' worlds
+on alternate frames (`Ov106_FrameTask` sets `data_0204be04`, the screen whose 3D runs), so `kh2_effects.cpp` keeps a
+set of effects per screen (`World`, swapped in by `follow_screen`): neither screen ends the other's effects nor plays
+them under its camera (verified only by reading the code: before, the effects restarted and drew in wrong places).
+
 How the Days model faces the camera decides how its effect is drawn. A model drawn as full billboards (its render
 program's BB, `NNSi_G3dFuncSbc_BB`) faces the camera whole, as an unbound element does by default; one whose main
 shapes are Y-axis billboards (BBY) or on its own matrices stands upright, and an effect facing the camera in its place

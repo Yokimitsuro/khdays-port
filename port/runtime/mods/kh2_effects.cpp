@@ -26,6 +26,7 @@ extern "C" {
 #include "../core/rom.h"
 #include "../core/session_log.h"
 #include "../core/window.h"
+#include "khdays_ds_symbols.h"
 #include "../scripts/game_link.h"
 }
 #include "kh2_effects_fit.h"
@@ -1423,6 +1424,49 @@ bool blade_camera(const kh2::EffectElement &e, const std::string &model, unsigne
 std::unordered_map<const void *, std::string> refused;
 std::unordered_map<const void *, float> refused_frame; // its animation's frame at its last draw
 
+// With the 3D on both screens (Sora's memories) the game builds each screen's world on every other frame
+// (Ov106_FrameTask: data_0204be04 the screen whose 3D runs), each with its own models and camera: the other screen's
+// effects wait here, so neither ends the other's as gone nor plays them out under its camera.
+struct World final {
+    std::unordered_map<const void *, std::unique_ptr<Running>> live;
+    std::vector<std::unique_ptr<Running>> ending;
+    unsigned generation = 1;
+    std::unordered_map<const void *, CharacterDraw> characters;
+    std::unordered_map<const void *, TrailModel> trail_models;
+    std::vector<Ending> endings;
+    std::map<std::uint64_t, AnimationTrail> animation_trails;
+    std::vector<WeaponDraw> weapons_drawn;
+    std::unordered_map<const void *, std::string> refused;
+    std::unordered_map<const void *, float> refused_frame;
+};
+World other_world;
+int world_screen = 0, drawn_screen = -1; // the world held here; the one the list being built draws, -1 not known
+
+int screen_now()
+{
+    return *static_cast<const volatile std::uint8_t *>(KHDAYS_W(KHDAYS_DS_data_0204be04)) != 0 ? 1 : 0;
+}
+
+// The world of `screen` held here (a draw's: the screen now; the list's close: its draws' screen)
+void follow_screen(int screen)
+{
+    if (screen == world_screen)
+        return;
+    world_screen = screen;
+    World &w = other_world;
+    std::swap(live, w.live);
+    std::swap(ending, w.ending);
+    std::swap(generation, w.generation);
+    std::swap(characters, w.characters);
+    std::swap(trail_models, w.trail_models);
+    std::swap(endings, w.endings);
+    std::swap(animation_trails, w.animation_trails);
+    std::swap(weapons_drawn, w.weapons_drawn);
+    std::swap(refused, w.refused);
+    std::swap(refused_frame, w.refused_frame);
+    trail_drawing = nullptr;
+}
+
 // How long a bound effect waits for its weapon to be drawn: the game starts the keyblade's appearing (ef_kba00) a few
 // frames before it draws the keyblade (seen: 3), while KH2's effect is bound to the weapon from its start.
 constexpr unsigned kWeaponWait = 15; // the game's frames
@@ -2191,6 +2235,8 @@ int trail_begin(const Model &m, const void *object, const void *resource)
 // The 3D list closes: the effects whose model it did not draw play out where it was, under the camera now.
 void list_closing()
 {
+    follow_screen(drawn_screen >= 0 ? drawn_screen : screen_now());
+    drawn_screen = -1;
     trails_closing();
     for (auto it = live.begin(); it != live.end();) {
         Running &r = *it->second;
@@ -2438,6 +2484,7 @@ bool chosen(const Model &m, const void *render_obj, std::string &animation, floa
 
 extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render_obj)
 {
+    follow_screen(drawn_screen = screen_now());
     trail_drawing = nullptr;
     if (resource == nullptr)
         return 0;
@@ -2812,6 +2859,7 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
 
 extern "C" int khdays_kh2_effects_shape(const void *list)
 {
+    follow_screen(drawn_screen = screen_now());
     if (trail_drawing == nullptr)
         return 1;
     const auto it = trail_models.find(trail_drawing);
@@ -2828,6 +2876,7 @@ extern "C" int khdays_kh2_effects_shape(const void *list)
 
 extern "C" void khdays_kh2_effects_model_node(const void *resource, const void *render_obj, unsigned node)
 {
+    follow_screen(drawn_screen = screen_now());
     if (resource == nullptr || render_obj == nullptr)
         return;
     const auto &names = character_nodes(resource);
@@ -2865,6 +2914,7 @@ extern "C" void khdays_kh2_effects_model_node(const void *resource, const void *
 
 extern "C" void khdays_kh2_effects_trace_draw(const void *resource, int depth)
 {
+    follow_screen(drawn_screen = screen_now());
     if (resource == nullptr)
         return;
     // a game's weapon drawn: where it is, for `weapon game` trails (weapon_blade)
