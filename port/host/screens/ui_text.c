@@ -620,6 +620,18 @@ static const char *const texts[TXT_COUNT][5] = {
                                      "scheda grafica. L'HUD, i menu e il testo restano nitidi.",
                                      "El FXAA suaviza los bordes del 3D una vez dibujado, con poco trabajo para la "
                                      "tarjeta gráfica. El HUD, los menús y el texto siguen nítidos."},
+    [TXT_VIDEO_ANISOTROPY] = {"Anisotropic filtering", "Filtrage anisotrope", "Anisotrope Filterung",
+                              "Filtro anisotropico", "Filtrado anisotrópico"},
+    [TXT_VIDEO_ANISOTROPY_NOTE] = {"Keeps KH2's maps sharp far away and at a slant. 6x is what KH2 uses; 16x "
+                                   "is sharper still. Lower it on a slow graphics card.",
+                                   "Garde les décors de KH2 nets au loin et en biais. KH2 utilise 6x ; 16x est "
+                                   "encore plus net. Baissez-le sur une carte graphique lente.",
+                                   "Hält die Karten von KH2 in der Ferne und schräg scharf. KH2 nutzt 6x; 16x ist "
+                                   "noch schärfer. Auf einer langsamen Grafikkarte niedriger stellen.",
+                                   "Mantiene nitide le mappe di KH2 in lontananza e di sbieco. KH2 usa 6x; 16x è "
+                                   "ancora più nitido. Abbassalo su una scheda grafica lenta.",
+                                   "Mantiene nítidos los mapas de KH2 a lo lejos y en ángulo. KH2 usa 6x; 16x es "
+                                   "aún más nítido. Bájalo en una tarjeta gráfica lenta."},
     [TXT_VIDEO_SCREENS] = {"Screens", "Écrans", "Bildschirme", "Schermi", "Pantallas"},
     [TXT_VIDEO_SCREENS_TWO] = {"Two (DS)", "Deux (DS)", "Zwei (DS)", "Due (DS)", "Dos (DS)"},
     [TXT_VIDEO_SCREENS_ONE] = {"One", "Un", "Einer", "Uno", "Una"},

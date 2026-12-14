@@ -1741,7 +1741,8 @@ void play_kh2(Model &m, const Mat &base)
                           enters && !starts ? " enters" : "");
             traced += part;
         }
-        const FaceMotion face{m.kh2_motions->attributes(piece), ticks, enters ? -1.0F : track.face_ticks};
+        const FaceMotion face{m.kh2_motions->attributes(piece), ticks, enters ? -1.0F : track.face_ticks,
+                              static_cast<int>(piece)};
         track.face_ticks = ticks;
         // `offset`, gliding to its `to` over the motion's length
         const float along = motion->length_ticks() > 0.0F ? std::fmin(1.0F, ticks / motion->length_ticks()) : 0.0F;
@@ -1850,7 +1851,7 @@ void play_kh2(Model &m, const Mat &base)
         if (const kh2::Motion *motion = evaluate(actor.tail_track, actor.tail.slot(), actor.tail.ticks())) {
             const int slot = actor.tail.slot();
             const FaceMotion face{m.kh2_motions->attributes(static_cast<std::size_t>(slot)), actor.tail_track.ticks,
-                                  actor.tail_track.face_ticks};
+                                  actor.tail_track.face_ticks, slot};
             actor.tail_track.face_ticks = actor.tail_track.ticks;
             poses.push_back({share * (1.0F - under) * whole,
                              &actor.tail_track.joints,

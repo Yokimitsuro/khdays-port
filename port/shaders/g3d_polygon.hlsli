@@ -140,6 +140,8 @@ bool pixel_art(Polygon p)
 
 // ---- Replacement textures (runtime/mods/textures.h): HD from mods ----
 
+#include "g3d_atlas.hlsli"
+
 // A coordinate wrapped as `wrap` wraps a texel's, kept fractional: in [0, size).
 float wrapf(float c, float size, uint repeat, uint flip)
 {
@@ -160,6 +162,17 @@ int4 hd_at(uint4 e, int x, int y)
     const uint cut = fine != 0u ? 0u : 2u;
     return int4((int)((c & 255u) >> cut), (int)(((c >> 8) & 255u) >> cut), (int)(((c >> 16) & 255u) >> cut),
                 (int)((c >> 24) >> 3));
+}
+
+// The same for any entry, an atlas page's too (its largest level's texel).
+int4 hd_nearest(uint4 e, int x, int y)
+{
+    if ((e.w & HD_ATLAS) != 0u) {
+        const int4 c = (int4)round(atlas_texel(e, x, y) * 255.0f);
+        const int cut = fine != 0u ? 0 : 2;
+        return int4(c.x >> cut, c.y >> cut, c.z >> cut, c.w >> 3);
+    }
+    return hd_at(e, x, y);
 }
 
 // A still picture's smaller copies follow its texels, each half the one before
@@ -231,14 +244,38 @@ float4 hd_blend(Polygon p, uint4 l, float u, float v, float ss, float ts, int4 b
     return float4(alpha > 0.0f ? color / alpha : float3(0.0f, 0.0f, 0.0f), alpha);
 }
 
+// An atlas page's polygon `p` reads at (s, t) (the original's texels; `grad` their change a pixel along x and y),
+// 0..1: the page's own texels and levels, read as KH2's card reads them (g3d_atlas.hlsli atlas_page) -- a KH2 map's
+// (its opaque pass or its alpha pass, KH2's BG shaders) anisotropically. No hold on the polygon's own texels: KH2 has
+// none.
+float4 atlas_read(Polygon p, uint4 e, float s, float t, float4 grad)
+{
+    const float ss = (float)(8u << ((p.tex >> 20) & 7u)), ts = (float)(8u << ((p.tex >> 23) & 7u));
+    const uint2 repeat = uint2((p.tex >> 16) & 1u, (p.tex >> 17) & 1u);
+    const uint2 flip = uint2((p.tex >> 18) & 1u, (p.tex >> 19) & 1u);
+    const float2 k = float2((float)e.y / ss, (float)e.z / ts);
+    return atlas_page(e, float2(s, t) * k, grad * float4(k, k), repeat, flip, kh2_map_polygon(p), (smooth >> 8) & 31u);
+}
+
 // Polygon `p`'s replacement at (s, t), the original's texels: the same place of the original's
 // mapping at the replacement's resolution, nearest or smoothed; a smaller copy where a pixel spans more
-// than one texel (`footprint`). Colours in 8 bits when `fine`, else cut to the DS's 6. A KH2 effect's, model's or
-// map's picture (HD_KH2) is read smoothed whatever the setting: KH2's HD build filters them all.
-int4 hd_texel(Polygon p, float s, float t, float footprint, int4 bounds)
+// than one texel (`grad`: the texels' change a pixel along x, then y). Colours in 8 bits when `fine`, else cut to the
+// DS's 6. A KH2 effect's, model's or map's picture (HD_KH2) is read smoothed whatever the setting: KH2's HD build
+// filters them all; an atlas page (KH2's on the card) by the card's filtering, a map's opaque pass tested as KH2's.
+int4 hd_texel(Polygon p, float s, float t, float4 grad, int4 bounds)
 {
     const uint r4 = (uint)p.replacement * 4u;
     const uint4 e = hd.Load4(r4 * 4u);
+    if ((e.w & HD_ATLAS) != 0u) {
+        const float4 c = atlas_read(p, e, s, t, grad);
+        const bool tested = kh2_map_polygon(p) && ((uint)p.flags & G3D_EFFECT) == 0u;
+        if (tested ? !atlas_passes(e, c.a) : c.a <= 0.0f) {
+            return int4(0, 0, 0, 0);
+        }
+        const int3 rgb = (int3)round(c.rgb * 255.0f) >> (fine != 0u ? 0 : 2);
+        return int4(rgb, tested ? 31 : (int)round(c.a * 31.0f));
+    }
+    const float footprint = max(length(grad.xy), length(grad.zw));
     const float ss = (float)(8 << ((p.tex >> 20) & 7u)), ts = (float)(8 << ((p.tex >> 23) & 7u));
     const uint rs = (p.tex >> 16) & 1u, rt = (p.tex >> 17) & 1u, fs = (p.tex >> 18) & 1u, ft = (p.tex >> 19) & 1u;
     const float ws = wrapf(s, ss, rs, fs), wt = wrapf(t, ts, rt, ft);
@@ -288,10 +325,10 @@ int polygon_alpha(Polygon p, float vertex_alpha, uint edge)
 }
 
 // The colour polygon `p` gives a pixel, before the alpha test (gpu3d.c plot): its vertex colour there
-// (`shade`, 0-63 a channel) and texel at (s, t) (texels) by the polygon's mode. `footprint`: the texels a
-// pixel spans (a replacement's smaller copies); `art`: pixel_art(p), `texels`: polygon_texels(p), needed
-// only with smoothing. RGB at the pass's precision, alpha 0-31.
-int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float footprint, bool art, int4 texels)
+// (`shade`, 0-63 a channel) and texel at (s, t) (texels) by the polygon's mode. `grad`: the texels' change a
+// pixel along x and y (a replacement's smaller copies, hd_texel); `art`: pixel_art(p), `texels`: polygon_texels(p),
+// needed only with smoothing. RGB at the pass's precision, alpha 0-31.
+int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float4 grad, bool art, int4 texels)
 {
     const uint mode = (p.attr >> 4) & 3u;
     // the vertex colour, 6 bits as the DS's (or scaled to 8 when fine)
@@ -315,7 +352,7 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
         const bool textured = format != 0u && (disp3dcnt & 1u) != 0u;
         if (textured) {
             if (p.replacement >= 0) {
-                const int4 c = hd_texel(p, s, t, footprint, texels);
+                const int4 c = hd_texel(p, s, t, grad, texels);
                 rt = c.x;
                 gt = c.y;
                 bt = c.z;
@@ -383,9 +420,12 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
 // 0..1. hd_texel weights the colours by their alpha and reads smaller copies far away, which a Days picture wants:
 // on an added effect that gave a halo its core's colour (Final Xemnas's lasers' red rims came out as their beige
 // cores)
-float4 effect_texel(Polygon p, float s, float t, int4 b)
+float4 effect_texel(Polygon p, float s, float t, float4 grad, int4 b)
 {
     const uint4 e = hd.Load4((uint)p.replacement * 16u);
+    if ((e.w & HD_ATLAS) != 0u) {
+        return atlas_read(p, e, s, t, grad); // (KH2's card's filtering)
+    }
     const float ss = (float)(8 << ((p.tex >> 20) & 7u)), ts = (float)(8 << ((p.tex >> 23) & 7u));
     const uint rs = (p.tex >> 16) & 1u, rt = (p.tex >> 17) & 1u, fs = (p.tex >> 18) & 1u, ft = (p.tex >> 19) & 1u;
     const float fu = wrapf(s, ss, rs, fs) * (float)e.y / ss - 0.5f, fv = wrapf(t, ts, rt, ft) * (float)e.z / ts - 0.5f;
@@ -431,6 +471,11 @@ uint glow_at(Polygon p, float s, float t)
     const uint rs = (p.tex >> 16) & 1u, rt = (p.tex >> 17) & 1u, fs = (p.tex >> 18) & 1u, ft = (p.tex >> 19) & 1u;
     const int x = clamp((int)floor(wrapf(s, ss, rs, fs) * (float)e.y / ss), 0, (int)e.y - 1);
     const int y = clamp((int)floor(wrapf(t, ts, rt, ft) * (float)e.z / ts), 0, (int)e.z - 1);
+    if ((e.w & HD_ATLAS) != 0u) {
+        // marked as kn::send_BG_KICK marks: the texel's alpha over 0x80, where the opaque pass draws it
+        const float a = atlas_texel(e, x, y).a;
+        return a * 255.0f > 128.5f && atlas_passes(e, a) ? 1u : 0u;
+    }
     return (hd.Load((e.x + (uint)y * e.y + (uint)x) * 4u) >> 24) == 255u ? 1u : 0u;
 }
 
@@ -438,12 +483,12 @@ uint glow_at(Polygon p, float s, float t)
 // the vertex colour as a factor (`shade`: 63 the GS's 0x80, 1, up to twice that), its alpha the texel's times the
 // vertex's. Without a picture (TME off) the vertex colour is the colour itself, 0x80 of 0xff: half the factor's.
 // Colour and alpha 0..1.
-float4 effect_color(Polygon p, float3 shade, float valpha, float s, float t, int4 texels)
+float4 effect_color(Polygon p, float3 shade, float valpha, float s, float t, float4 grad, int4 texels)
 {
     float3 rgb = float3(128.0f, 128.0f, 128.0f) / 255.0f;
     float a = 1.0f;
     if (((p.tex >> 26) & 7u) != 0u && p.replacement >= 0) {
-        const float4 c = effect_texel(p, s, t, texels);
+        const float4 c = effect_texel(p, s, t, grad, texels);
         rgb = c.rgb;
         a = c.a;
     }

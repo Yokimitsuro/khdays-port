@@ -35,7 +35,17 @@ keeps for itself.
 **Model** (`kn::ModelSKLRAW`, PS3 `model_sklWIN.cpp`): u32 kind (3: an object
 or character), u32 at +0xc the offset of a chained model (a shadow model; not
 read), u16 bone count +0x10, u16 texture count +0x12, u32 bone table +0x14,
-u32 +0x18, u32 subpart count +0x1c, then the subparts (0x20 bytes each,
+u32 +0x18 (the offset from the header of a block: a bounding box, min and max
+xyzw, at +0; four IK biases at +0x20, `kn::ModelSKL::getIKBias` 0xf419c; and at
++0x30 the part table, 0x38 s32, each `kn::PART_NAME`'s bone or -1, read by
+`kn::ModelSKL::partName2matrixNo` 0xf4264: HEAD 0-3, NECK 4-7, CHEST 8-11, HIP
+12-15, COLLAR 16-19, UPARM 20-23, FOARM 24-27, HAND 28-31, FEMUR 32-35, TIBIA
+36-39, FOOT 40-43 (LF 0x28, RF 0x29), TOES 44-47 (LF 0x2C, RF 0x2D), WEAPON_L_LINK
+0x30, WEAPON_L 0x31, WEAPON_R_LINK 0x32, WEAPON_R 0x33, SPECIAL0-3 0x34-0x37; a
+bone id with 0x8000 names a part, `YS::OBJ::get_bone_matrix` 0x45e240. Read as
+`MotionSkeleton::parts`: P_EX110 feet 11/26, toes 14/29; Sora's P_EX100 15/44,
+18/47; Axel and Larxene 9/18, 12/21), u32 subpart count +0x1c, then the
+subparts (0x20 bytes each,
 `kn::ModelSKLRAWGroup`): u32 attribute, u32 texture (GS info index), u32
 polygon count, u16 hasVB, u16 alt, u32 DMA chain offset, u32 matrix info
 offset, u32 packet size, u32 reserved. Bones are 0x40 bytes: u32 index, i32
@@ -1274,6 +1284,70 @@ the model's space, the joints' gmatrix as they are). `MotionRAW::calc` (0x1032e8
 fps / 60 + 0.5)` within its frames and copies its matrices to the model's joints (no IKAdjust); `getPosition`
 (0x103568) its root's, or none.
 
+## Steps
+
+A player's or party member's KH2 model plays a KH2 map's ground effect where its foot comes down, as KH2's
+`YS::OBJ::footprint` does (KH2_MAPS.md, "Steps": the ground, the element, the foot's floor and facing). When it
+plays (`model_steps.cpp`, each draw of a seat's model, the game's four seats only):
+
+- A KH2 motion that is the pose with the most weight: its trigger 0x13s passed since its last draw (KH2's window,
+  the face's triggers'), each its first parameter as the action; or, when the model's `steps.txt` has a line for
+  that slot, that line's steps in their place.
+- Otherwise the game's animation with the most weight, by the `steps.txt` line of its name, its frames passed
+  since the last draw. One entered after its first frame (a fall takes up the jump at frame 12; a KH2 motion hands
+  back to it) fires nothing until it moves on.
+- The feet and toes are the model's own part table's bones (the mdlx's +0x18 block, "The file"), on its joints
+  named `kh2_<bone>`, in the world as drawn. A model without them plays at its root (its z axis taken as its
+  facing: assumed).
+
+`<model>.steps.txt` beside the model's .mdlx: `#` comments, then lines `<name> <frame> <action> [<frame> <action>
+...]`. A number names a slot of the model's motions (its frames in KH2 ticks, 60 a second, as triggers count); any
+other name a game animation (its frames). An action is footprint's number (-32 to 31; 0-19 a foot's, even the left)
+or a word for a pair, played on the foot that is lower then: `walk` 0/1, `run` 2/3, `jump` 4/5, `land` 6/7, `idle`
+8/9, `battle` 12/13 (names from the Sora motions that use them). `<slot> none` gives a slot no steps where its
+mset has some. `stand <animations>` and `move <animations>` name the game's standing and moving animations (KH2's
+ground motions idle 0, walk 1, run 2): when the game asks for a standing one while the heaviest is a moving one, both
+feet play 8 and 9, and the other way 10 and 11, as `YS::ACTION_IDLE::control` (0x4cfa60) does on the frame Sora
+stops (still in walk or run, motion id at OBJ+0x154 1 or 2, `YS::MOTION::start_id` 0x45aab0 keeping it at MOTION
++0x14) or starts (in idle, 0). Its other conditions (OBJ+0x588 bit 0x80, MOTION+0x24 bit 0, `get_part_num` not 14)
+are not known and not checked. A bad line is said in the session log and left out.
+
+Roxas's (`ro/def_hb`'s `roxas_b_h.steps.txt`, copied to `ro/def` and, by `SAME_STEPS`, the hooded `ro/def_hho`) and
+r2's (`r2/def_h`'s `roxas_bf_h.steps.txt`, copied to `r2/def`) are measured, since P_EX110 and B_EX390 have no
+trigger 0x13: each step is the first frame its foot is planted (within 0.7 cm of its stance's lowest, or 1 cm of the
+planted ankle height, after rising 4 cm; Days's thresholds the same scaled to its 0.087-unit ankle), on the mset's
+own skeleton for the slots and on the Days model's `Bip01_L/R_Foot` for the animations. Checked against Sora's own
+trigger 0x13s, which fire on that frame to 2 ticks after it, never before (walk 25/64 against 25/65 measured), and
+Roxas's step sounds (trigger 2) fall on the frames measured. Lift-offs get none (most of Sora's have none). Each slot's
+pair is the one Sora's same slot uses (P_EX100 and P_EX110 share their slot layout; battle for his attacks, damage
+and readying), battle where his has none; Days's ground animations by kind (run; battle for attacks, damage,
+abilities and limits); a take-off and a landing put both feet down at once, as Sora's A003 and A005: these are the
+maintainer's choices, said in each file's header. Roxas's idles (slots 0 and 2) take Sora's own idle trigger 0x13s
+(9 at 56, 8 at 127; 9 at 56, 8 at 112), the same slots being the same length (300 and 180 ticks).
+
+Every other character's file is measured the same way (2026-12-14): Axel, Demyx, Larxene, Lexaeus, Luxord, Marluxia,
+Riku, Saix, Vexen, Xaldin, Xemnas, Xigbar, Zexion (`<code>/def_h`'s, copied to `def` by `SAME_SETTINGS`), Donald,
+Goofy and Mickey (`def`'s), and Xion and Sora (`xo/def`'s `xion.steps.txt`, `so/def`'s `sora.steps.txt`: Days lines
+only, read once a replacement model is at that path; one on P_EX100 plays its own trigger 0x13s for its slots).
+None of their msets has a trigger 0x13, not even P_EX020, P_EX030, P_EX200 and P_EH000. What differs from Roxas's:
+- Each foot is planted at its own lowest in the motion, unless that is more than a lift from the character's planted
+  height (its idle's lowest): stances are uneven (Axel's KH2 idle 14.7 and 15.9 cm).
+- A loop (idle, walk, run) is read across its seam, its frames twice: a foot landing on its first frame is seen.
+- Thresholds scale with the character's ankle (KH2: planted height / 15 cm, from 0.5 to 2; Days: / 0.087, from 0.7
+  to 1.6).
+- Vexen's N_CM040_BTL and Xaldin's B_EX130 float over their other motions, so each slot is planted at its own lowest;
+  Vexen's idle and walk never touch down. Xigbar's B_EX140 is turned over by his settings (`rotate_motions 0 0 180`),
+  so his feet are read with their heights the other way. Xemnas's Days run glides, and his slot 256 (B_EX170_LAST's
+  ability) floats: no steps.
+- Slots by the game animation they play (`motions.txt`): a `walk` line's slot the walk pair, A001's run, A002's and
+  A003's both feet at tick 2 (as Sora's take-off), A004's each foot's landing, A003@12 (the fall) and A009-A011
+  (ledges) none, the rest battle. B-layout msets play only the walk from KH2 (slot 1 or 2), Days's own run kept;
+  Donald's, Goofy's, Mickey's and Riku's follow Sora's layout (walk 4, run 8).
+- Idles (every character's, r2's too): their measured steps as idle, and a foot with none at Sora's slot 0 places in
+  the loop (9 at 56/300 of it, 8 at 127/300), the game's 39-frame idles too (frames 7 and 16), which ripple faster
+  than KH2's 300-tick one.
+- `stand` is the game's A000 (and Roxas's and Xion's e000), `move` A001 (and e002).
+
 ## Faces (texture animation)
 
 A character's eyes and mouth are sprites drawn over a rectangle of one of its
@@ -1356,8 +1430,9 @@ remaster's `remastered/obj/<name>.mdlx/` holds them: `-N.png` or `-N.dds` (the P
 `dds.h`: BC3 or plain 32-bit), read and decoded on up to 8 threads at once with the sprite sheets
 (`kh2_mdlx.cpp`; each file read in one call: read a byte at a time, Roxas's 12 MB of plain DDS took ~90 ms
 of his load, now ~13 ms for the whole import, replay, 2026-11-14). Each still
-picture's smaller copies are made as the model loads, on several threads, after its texels
-(`KHDAYS_REPLACEMENT_SMALLER`, `gfx/mips.h`), not by the renderer as it first uploads it, and the `.mdlx` is
+picture is on the card as one level filtered by the card, as KH2 draws a model's (no smaller copies, no
+anisotropy: docs/RENDERING.md, "KH2's pictures on the card"); a face's changing pictures stay in the buffer,
+and the `.mdlx` is
 read once for the model and its motions. The numbering is the rooms' (`TextureContainer`, `kh2_map.h`): each GS
 info in turn, each followed by one sprite sheet per TEXA drawn over it. N_EX830 (verified by the sizes
 against its GS infos and TEXAs, and by each sheet's alpha equal to the model's sprites'):

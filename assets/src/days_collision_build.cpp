@@ -1413,6 +1413,14 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
             r.warnings.push_back({RoomWarning::marker_in_wall, {m.name, at[0], at[1], at[2]}});
         }
     }
+    // +0x70: the ground kinds (0-14) its grounds use, as every Days room's (the footsteps Ov002_LoadPeerIntoSlot
+    // loads, data_ov002_0207e610; one not loaded is not heard)
+    std::uint32_t kinds = 0;
+    for (const auto& g : c.faces[kGround])
+        if (g.slots[3] <= 14)
+            kinds |= 1u << g.slots[3];
+    for (std::size_t b = 0; b < 2; ++b)
+        c.header[0x70 + b] = static_cast<std::uint8_t>(kinds >> (8 * b) | (b == 1 ? c.header[0x71] & 0x80 : 0));
     *out = std::move(c);
     if (report != nullptr)
         *report = std::move(r);

@@ -18,6 +18,20 @@ namespace khdays::assets::kh2 {
 using Mat4 = std::array<float, 16>;
 using Vec4 = std::array<float, 4>;
 
+// kn::PART_NAME (KH2's PS3 build): a body part a model's part table names a bone for
+constexpr std::size_t kPartNames = 0x38;
+constexpr int kPartLeftFoot = 0x28;   // PART_LF_FOOT
+constexpr int kPartRightFoot = 0x29;  // PART_RF_FOOT
+constexpr int kPartLeftToes = 0x2C;   // PART_LF_TOES
+constexpr int kPartRightToes = 0x2D;  // PART_RF_TOES
+constexpr std::array<int, kPartNames> filled_parts() {
+    std::array<int, kPartNames> a{};
+    for (int& v : a) {
+        v = -1;
+    }
+    return a;
+}
+
 // The model a motion moves: the mdlx's bones (kn::ModelHRC: scale with the
 // bone's length in w, rotation, translation, parent) and its feet for IKAdjust
 // (the collision list's type 10/11 elements: YS::MOTION::make_ik_adjust).
@@ -35,6 +49,9 @@ struct MotionSkeleton final {
     };
     std::vector<Joint> joints;
     std::vector<Foot> feet;
+    // Its bone of each kn::PART_NAME (-1 none): the model header's +0x18 names a block, the table 0x38 s32 at
+    // its +0x30 (kn::ModelSKL::partName2matrixNo 0xf4264), after its bounding box (+0) and IK biases (+0x20).
+    std::array<int, kPartNames> parts = filled_parts();
 };
 
 // The skeleton of an .mdlx's model (BAR entry 0x04, its collision 0x17).

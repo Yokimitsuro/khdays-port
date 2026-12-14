@@ -13,6 +13,7 @@ extern "C" {
 #include "../../gfx/g3d.h"
 #include "../core/rom.h"
 #include "../core/session_log.h"
+#include "texture_levels.h"
 #include "textures.h"
 }
 
@@ -52,13 +53,26 @@ int Pages::page(std::uint64_t tex0, bool hd)
         const bool dds = khdays_mods_find((h.relative + ".dds").c_str(), path, static_cast<int>(sizeof(path))) != 0;
         if (!dds && !khdays_mods_find((h.relative + ".png").c_str(), path, static_cast<int>(sizeof(path))))
             break;
+        // kept as its file holds it, on the card (texture_levels.h)
+        if (const KhdaysTextureBlocks *levels = dds ? khdays_texture_levels_dds(path, nullptr, 0) : nullptr) {
+            if (static_cast<long long>(levels->width) * height == static_cast<long long>(levels->height) * width)
+                id = khdays_textures_add_blocks(name, levels, 0, 0);
+            else
+                khdays_log("kh2 effects: %s is %d x %d, not the shape of its page's %d x %d view: the original drawn",
+                           path, levels->width, levels->height, width, height);
+            break;
+        }
         try {
             const std::filesystem::path file(std::u8string(reinterpret_cast<const char8_t *>(path)));
             auto t = dds ? khdays::assets::read_dds(file) : khdays::assets::read_image(file);
             // the same view, larger: its fractions name the same places
             if (static_cast<long long>(t.width) * height == static_cast<long long>(t.height) * width) {
-                texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(t.rgba)));
-                id = khdays_textures_add(name, t.width, t.height, texels_.back()->data());
+                if (const KhdaysTextureBlocks *one = khdays_texture_levels_rgba(t.rgba.data(), t.width, t.height)) {
+                    id = khdays_textures_add_blocks(name, one, 0, 0);
+                } else {
+                    texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(t.rgba)));
+                    id = khdays_textures_add(name, t.width, t.height, texels_.back()->data());
+                }
             } else
                 khdays_log("kh2 effects: %s is %d x %d, not the shape of its page's %d x %d view: the original drawn",
                            path, t.width, t.height, width, height);

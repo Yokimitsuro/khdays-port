@@ -257,6 +257,7 @@ void khdays_video_default(KhdaysVideo *v)
      * pixels to show */
     v->internal_resolution = KHDAYS_RESOLUTION_WINDOW;
     v->antialiasing = 1;            /* off */
+    v->anisotropy = 6;              /* KH2's (its HD build's BG pictures: RSXDeviceImpl::flushContext) */
     v->aspect = KHDAYS_ASPECT_16_9; /* for one screen; two screens use 4:3 */
     v->smooth_scaling = 0;
     v->texture_smoothing = 0;
@@ -969,6 +970,20 @@ static void read_video(Reader *r, const char *key, const char *value, const char
         }
         return;
     }
+    if (SDL_strcasecmp(key, "anisotropic_filtering") == 0) {
+        if (SDL_strcasecmp(value, "off") == 0) {
+            v->anisotropy = 1;
+        } else if (SDL_strcasecmp(value, "2x") == 0 || SDL_strcasecmp(value, "4x") == 0 ||
+                   SDL_strcasecmp(value, "6x") == 0) {
+            v->anisotropy = value[0] - '0';
+        } else if (SDL_strcasecmp(value, "16x") == 0) {
+            v->anisotropy = 16; /* (past KH2's 6x: the card's usual most) */
+        } else {
+            say_localized(r, TXT_VIDEO_BAD_VALUE, key, value, "6x");
+            v->anisotropy = defaults.anisotropy;
+        }
+        return;
+    }
     if (SDL_strcasecmp(key, "aspect") == 0) {
         for (int a = 0; a < KHDAYS_ASPECT_COUNT; ++a) {
             if (SDL_strcasecmp(value, aspects[a]) == 0) {
@@ -1619,6 +1634,9 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
             "# antialiasing: off or fxaa -- the 3D's edges smoothed once it is drawn (FXAA), the HUD\n"
             "# and the text left sharp\n"
             "antialiasing = %s\n"
+            "# anisotropic_filtering: off, 2x, 4x, 6x (KH2's) or 16x -- KH2's maps' pictures kept sharp far away\n"
+            "# and at a slant\n"
+            "anisotropic_filtering = %s\n"
             "# screens: two (the DS's) or one (one picture)\n"
             "screens = %s\n"
             "# two_screens: with two screens, stacked (the upper above the lower, as the DS has them)\n"
@@ -1648,9 +1666,14 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
             "#          direct3d12 or vulkan\n"
             "backend = %s\n",
             displays[v->display >= 0 && v->display < KHDAYS_DISPLAY_COUNT ? v->display : 0], screen, resolution,
-            v->antialiasing > 1 ? "fxaa" : "off", v->one_screen ? "one" : "two",
-            v->two_screens == KHDAYS_TWO_SIDE_BY_SIDE ? "side-by-side" : "stacked", v->hud_size,
-            aspects[v->aspect >= 0 && v->aspect < KHDAYS_ASPECT_COUNT ? v->aspect : 0],
+            v->antialiasing > 1 ? "fxaa" : "off",
+            v->anisotropy == 2    ? "2x"
+            : v->anisotropy == 4  ? "4x"
+            : v->anisotropy == 16 ? "16x"
+            : v->anisotropy <= 1  ? "off"
+                                  : "6x",
+            v->one_screen ? "one" : "two", v->two_screens == KHDAYS_TWO_SIDE_BY_SIDE ? "side-by-side" : "stacked",
+            v->hud_size, aspects[v->aspect >= 0 && v->aspect < KHDAYS_ASPECT_COUNT ? v->aspect : 0],
             v->smooth_scaling ? "smooth" : "sharp", v->texture_smoothing ? "on" : "off", v->hd_graphics ? "on" : "off",
             v->culling ? "on" : "off", v->dump_graphics ? "on" : "off",
             v->movies == KHDAYS_MOVIES_DS   ? "ds"

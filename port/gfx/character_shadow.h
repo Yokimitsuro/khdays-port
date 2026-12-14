@@ -3,8 +3,15 @@
 #define KHDAYS_CHARACTER_SHADOW_H
 #include "g3d.h"
 
-/* Each caster's mask: KHDAYS_SHADOW_SIZE squared, one per shadow a list has (a polygon's `shadow` names it) */
+/* The square its casters are drawn into (a viewport of KHDAYS_SHADOW_SIZE pixels) and each caster's mask: KH2's
+ * shadow texture of its size (kn::Light::getShadowWidth: 64 small, 128 middle, 256 large) in the first texels of a
+ * KHDAYS_SHADOW_MASK square, the rest 0. A receiver's `shadow` names its mask; a caster's has its size code over
+ * that (KHDAYS_SHADOW_CODE_*, 0 middle) */
 #define KHDAYS_SHADOW_SIZE 128
+#define KHDAYS_SHADOW_MASK 256
+#define KHDAYS_SHADOW_OF(shadow) ((shadow) & 0xffff)
+#define KHDAYS_SHADOW_TEXELS(shadow) ((shadow) >> 16 == 1 ? 64 : (shadow) >> 16 == 3 ? 256 : 128)
+#define KHDAYS_SHADOW_CODE(texels) ((texels) == 64 ? 1 : (texels) == 256 ? 3 : 2)
 #define KHDAYS_G3D_SHADOW_SOURCE 0x80
 #define KHDAYS_G3D_SHADOW_RECEIVER 0x10000
 #define KHDAYS_G3D_SHADOW_REPLACED 0x20000
@@ -25,6 +32,26 @@ void khdays_shadow_record(const KhdaysG3dList *list);
  * a shadow can fall on alone (khdays_shadow_finish) */
 void khdays_shadow_record_batch(const KhdaysG3dList *list);
 int khdays_shadow_finish(KhdaysG3dList *list);
+/* A KH2 map's draw entry (its DOCT's: dk::OctDrawFile) begun, its floor level and its box's eight corners in clip
+ * space (x, y, z, w each): the polygons recorded until the next or khdays_shadow_entry_end are its; a shadow falls on
+ * the entries KH2's dk::OctDrawFile::selectShadowGroup picks (docs/CHARACTER_SHADOWS.md). Its index in this list, -1
+ * none; khdays_shadow_entry_again(index) makes the polygons recorded next an entry's again (its alpha pass's, sent
+ * after the pieces), -1 none's (a packet KH2 leaves out of its shadows). */
+int khdays_shadow_entry(int level, const float corners[8][4]);
+void khdays_shadow_entry_again(int index);
+void khdays_shadow_entry_end(void);
+/* KH2's floor level of what stands at a point of Days's world (its feet), -1 none (no KH2 map drawn); a caster's
+ * KH2 shadow size (64, 128, 256), 0 for the middle one, -1 none (KH2 draws it none: the game's own left out too).
+ * Both 0 at first: no level, every shadow 128. */
+void khdays_shadow_set_level_at(int (*level_at)(const float feet[3]));
+/* The alpha (of 128, 0..2) of a caster's KH2 light colour where it stands (OnColor's, moved by KH2's steps:
+ * YS::OBJ::move_at_bg), -1 none (no KH2 map drawn); it scales the caster's KH2 shadow. Unset, none. */
+void khdays_shadow_set_light_alpha_of(float (*light_alpha_of)(uintptr_t owner, const float feet[3]));
+void khdays_shadow_set_size_of(int (*size_of)(uintptr_t owner));
+/* A caster's KH2 shadow reach and camera limit, Days's units (KH2's ObjDrawList + 0x104 and + 0x108: a YS::OBJ's 300
+ * and 2000, YS::OBJ::OBJ 0x45f634; a YS::BOSS's 2000 and none, YS::BOSS::BOSS 0x4de014), a limit of 0 none. Unset,
+ * every caster's an OBJ's: 3 and 20 (a KH2 unit 0.01). */
+void khdays_shadow_set_limits_of(void (*limits_of)(uintptr_t owner, float limits[2]));
 /* What a caster's replacement shadow came to in the last list that had one for it, for tracing why the game's own
  * shadow stayed: `outcome` one of KHDAYS_SHADOW_*, the band its receivers were sought in (world y, after any move to
  * the floor below), its own polygons' y range, and the polygons under its ground plan by why they did not receive */
@@ -34,7 +61,8 @@ enum {
     KHDAYS_SHADOW_NO_SHADE,     /* no flat shadow of its captured (or one with no attributes) */
     KHDAYS_SHADOW_NO_BAND,      /* the flat shadow had no height */
     KHDAYS_SHADOW_NO_RECEIVERS, /* nothing in the band (nor on the floor below) received it */
-    KHDAYS_SHADOW_FAILED        /* the list had no room for the projected polygons */
+    KHDAYS_SHADOW_FAILED,       /* the list had no room for the projected polygons */
+    KHDAYS_SHADOW_KH2_NONE      /* on a KH2 map, none of the floor KH2 picks under it: no shadow, as KH2 */
 };
 typedef struct KhdaysShadowOutcome {
     uintptr_t owner;
@@ -44,6 +72,7 @@ typedef struct KhdaysShadowOutcome {
     int under, translucent, shadow_mode, steep, casters; /* under its ground plan: all, and those left out by each */
     float under_lo, under_hi;                            /* their y range */
     int translucent_alpha;                               /* the last left-out one's alpha */
+    float alpha, height;                                 /* on a KH2 map: KH2's fade, the feet over its ground */
 } KhdaysShadowOutcome;
 /* The last outcome for `owner`, NULL if none was made for it */
 const KhdaysShadowOutcome *khdays_shadow_outcome(uintptr_t owner);

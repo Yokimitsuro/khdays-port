@@ -349,6 +349,21 @@ inline bool hold_current(u32 body_serial, HoldSeen &seen)
     return seen.current;
 }
 
+// <model>.steps.txt (docs/KH2_MODELS.md, "Steps"): where its steps play a KH2 map's ground effect (YS::OBJ::footprint's
+// actions: 0-19 a foot's, even the left), a step by its frame; `lower`: of the pair at `action`, the lower foot's then
+struct StepLine {
+    float frame = 0.0F;
+    int action = 0;
+    bool lower = false;
+};
+struct ModelSteps {
+    std::map<std::size_t, std::vector<StepLine>> slots;      // an mset slot's, in place of its trigger 0x13s
+    std::map<std::string, std::vector<StepLine>> animations; // a game animation's (its frames)
+    std::array<int, 4> joints{-1, -1, -1, -1};               // the joints of its feet and toes, left then right
+    // its game animations standing and moving (KH2's idle 0, walk 1, run 2): stopping plays 8/9, starting 10/11
+    std::vector<std::string> stand, move;
+};
+
 struct Model {
     std::string name;
     std::string path; // its file
@@ -532,6 +547,7 @@ struct Model {
     Mat kh2_motion_turn = kIdentity;
     bool kh2_motion_turned = false;
     std::vector<int> kh2_bone;
+    ModelSteps steps;                 // <model>.steps.txt (model_steps.cpp)
     std::vector<int> kh2_weapon;      // per game node: the joint what the game attaches to it is put on (-1 none)
     std::vector<Mat> kh2_weapon_turn; // per game node: `weapon ... rotate`, about that joint's own axes
     // per game node: `weapon ... thrown`: the paired KH2 hand above the joint and the paired joint above that (-1
@@ -700,8 +716,8 @@ struct Kh2Actor {
     // blends from it while 1:29's blend runs
     unsigned held_started = 0;
     std::vector<Mat> held_blend_from;
-    unsigned drawn_frame = 0;     // the game frame of its last draw (actor_of)
-    std::uint64_t draws = 1;      // from 1: no animation's `seen` follows it, so a first draw is a start
+    unsigned drawn_frame = 0; // the game frame of its last draw (actor_of)
+    std::uint64_t draws = 1;  // from 1: no animation's `seen` follows it, so a first draw is a start
     std::map<std::string, Kh2Animation> animations; // by game animation
     std::map<std::string, float> frames;            // each game animation's frame at the draw it was last in
     Kh2Finish finish;
@@ -773,6 +789,7 @@ constexpr unsigned kActorGap = 6U;                  // game frames undrawn after
 struct FaceMotion {
     const khdays::assets::kh2::MotionAttributes *attributes = nullptr;
     float ticks = 0.0F, before = -1.0F;
+    int slot = -1; // the mset slot its attributes are of
 };
 inline FaceMotion face_motion;
 // the dialogue (khdays_models_dialogue_*): its speaker's portrait (-1 none) and the VBlank a letter last typed
@@ -1106,7 +1123,7 @@ inline u32 drawn_animation; // the render object's joint animation (an NNSG3dAnm
 inline u32 next_animation;  // the one khdays_models_draw_animation gave, for the draw that follows
 inline std::vector<KhdaysG3dClipVertex> clip;
 inline std::vector<unsigned char> clip_past; // each of `clip`'s vertices: the view's sides it lies past (past_sides)
-inline std::vector<std::array<float, 3>> clip_view; // each of `clip`'s vertices before the projection
+inline std::vector<std::array<float, 3>> clip_view;        // each of `clip`'s vertices before the projection
 inline std::vector<KhdaysG3dMeshTriangle> posed_triangles; // a mesh's triangles as one batch (khdays_g3d_posed_batch)
 inline std::vector<std::array<khdays::secondary::Vec3, 3>> clip_triangles; // `clip_world`'s volumes this draw
 
@@ -1158,6 +1175,10 @@ void pose_on_model(const Model &m, std::size_t slot, const std::vector<khdays::a
                    std::vector<khdays::assets::kh2::Mat4> &out);
 void ready_player(const Model &m, Kh2Track &track, std::size_t slot);
 void load_kh2_motions(Model &model, const std::string &path, const std::vector<std::uint8_t> *mdlx = nullptr);
+
+// model_steps.cpp
+void load_steps(Model &model, const std::string &path, const std::vector<std::uint8_t> *mdlx = nullptr);
+void play_steps(const Model &m, const std::vector<Mat> &posed, const Mat &to_world, const Mat &root);
 void say_bad_motion(const Model &m, const char *set, int slot, const char *what);
 bool play_track(const Model &m, Kh2Track &track, std::size_t slot, const khdays::assets::kh2::Motion &motion,
                 float ticks, const Floor &ground, Mat &taken);

@@ -3,6 +3,7 @@
  * the polygons drawn need them, a larger table there makes room by letting pictures go, and no picture ever
  * covers another's texels or the white texel those not on the card read.
  *   ctest --test-dir build/port/obj-release-x64 -R khdays-gpu-hd --output-on-failure */
+#include "../host/render/gpu_atlas.h"
 #include "../host/render/gpu_hd.h"
 #include "../runtime/mods/textures.h"
 
@@ -281,6 +282,237 @@ static void table_at_the_most(void)
     forget_all();
 }
 
+/* An atlas picture (KHDAYS_REPLACEMENT_ATLAS): `levels` levels of w x h in `format`, its own blocks or `share`'s
+ * (a variant of the same page), `key` its alpha test's. */
+static KhdaysTextureBlocks *kept_blocks[16];
+static int nkept;
+
+static int add_atlas(uint32_t format, int w, int h, int levels, uint32_t key, const KhdaysTextureBlocks *share)
+{
+    const KhdaysTextureBlocks *b = share;
+    if (b == NULL) {
+        KhdaysTextureBlocks *made = (KhdaysTextureBlocks *)calloc(1, sizeof(*made));
+        uint32_t *offsets = (uint32_t *)calloc((size_t)levels + 1u, sizeof(uint32_t));
+        uint32_t at = 0;
+        for (int l = 0; l < levels; ++l) {
+            const uint32_t lw = (uint32_t)(w >> l > 0 ? w >> l : 1), lh = (uint32_t)(h >> l > 0 ? h >> l : 1);
+            offsets[l] = at;
+            at += format == KHDAYS_BLOCKS_BC3 ? (lw + 3u) / 4u * ((lh + 3u) / 4u) * 16u : lw * lh * 4u;
+        }
+        offsets[levels] = at;
+        made->format = format;
+        made->width = w;
+        made->height = h;
+        made->levels = levels;
+        made->data = (const uint8_t *)calloc(at, 1);
+        made->offsets = offsets;
+        kept_blocks[nkept++] = made;
+        b = made;
+    }
+    if (npictures == room) {
+        room = room ? room * 2 : 64;
+        pictures = (KhdaysTextureReplacement *)realloc(pictures, (size_t)room * sizeof(*pictures));
+    }
+    memset(&pictures[npictures], 0, sizeof(pictures[npictures]));
+    pictures[npictures].width = w;
+    pictures[npictures].height = h;
+    pictures[npictures].info = KHDAYS_REPLACEMENT_ATLAS | KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_KH2;
+    pictures[npictures].blocks = b;
+    pictures[npictures].key = key;
+    return npictures++;
+}
+
+/* The atlas knows a page by its pictures' address for the whole run, as the game's are never freed
+ * (textures.c): so the pictures are kept to the end, never one at a freed one's address (its old page) */
+static KhdaysTextureBlocks *retired_blocks[64];
+static int nretired;
+
+static void forget_atlas(void)
+{
+    for (int i = 0; i < nkept && nretired < (int)(sizeof(retired_blocks) / sizeof(*retired_blocks)); ++i)
+        retired_blocks[nretired++] = kept_blocks[i];
+    nkept = 0;
+    forget_all();
+}
+
+static uint32_t side_of(int v)
+{
+    uint32_t s = 16;
+    while (s < (uint32_t)v)
+        s *= 2;
+    return s;
+}
+
+/* Level `level` of `layer` of BC3 array's first 16-byte block, read back from the card. */
+static int first_block(SDL_GPUTexture *t, uint32_t layer, uint32_t level, uint8_t out[16])
+{
+    SDL_GPUTransferBufferCreateInfo info;
+    SDL_GPUTransferBuffer *back;
+    SDL_GPUCommandBuffer *cmd;
+    SDL_GPUCopyPass *copy;
+    SDL_GPUTextureRegion from;
+    SDL_GPUTextureTransferInfo to;
+    SDL_GPUFence *fence;
+    const uint8_t *mapped;
+    SDL_zero(info);
+    info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    info.size = 256;
+    back = SDL_CreateGPUTransferBuffer(device, &info);
+    cmd = SDL_AcquireGPUCommandBuffer(device);
+    if (back == NULL || cmd == NULL)
+        return 0;
+    copy = SDL_BeginGPUCopyPass(cmd);
+    SDL_zero(from);
+    from.texture = t;
+    from.mip_level = level;
+    from.layer = layer;
+    from.w = 4;
+    from.h = 4;
+    from.d = 1;
+    SDL_zero(to);
+    to.transfer_buffer = back;
+    SDL_DownloadFromGPUTexture(copy, &from, &to);
+    SDL_EndGPUCopyPass(copy);
+    fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    if (fence == NULL)
+        return 0;
+    SDL_WaitForGPUFences(device, true, &fence, 1);
+    SDL_ReleaseGPUFence(device, fence);
+    mapped = (const uint8_t *)SDL_MapGPUTransferBuffer(device, back, false);
+    if (mapped != NULL)
+        memcpy(out, mapped, 16);
+    SDL_UnmapGPUTransferBuffer(device, back);
+    SDL_ReleaseGPUTransferBuffer(device, back);
+    return mapped != NULL;
+}
+
+/* The BC3 array grown past its first layers (a room's pictures loaded after another's): the pictures already on
+ * the card copied over, the new ones in the new layers, every level of both. */
+static void atlas_grown(void)
+{
+    enum { PAGES = 5 };
+    int ids[PAGES];
+    CHECK(khdays_gpu_hd_open(device));
+    for (int i = 0; i < PAGES; ++i) {
+        ids[i] = add_atlas(KHDAYS_BLOCKS_BC3, 2048, 2048, 10, 0, NULL);
+        memset((void *)kept_blocks[nkept - 1]->data, 0x11 * (i + 1), kept_blocks[nkept - 1]->offsets[10]);
+    }
+    CHECK(sync_drawn(ids, 4));
+    CHECK(sync_drawn(&ids[4], 1));
+    CHECK(on_card(ids, PAGES) == PAGES);
+    if (khdays_gpu_atlas_array(0) != NULL) {
+        for (int i = 0; i < PAGES; ++i) {
+            uint32_t *e = read_words((uint32_t)ids[i] * 4u, 4);
+            const uint32_t layer = e[0] & 0xfffu;
+            free(e);
+            for (uint32_t level = 0; level < 10; level += 9) {
+                uint8_t got[16] = {0};
+                CHECK(first_block(khdays_gpu_atlas_array(0), layer, level, got));
+                CHECK(got[0] == 0x11 * (i + 1) && got[15] == 0x11 * (i + 1));
+            }
+        }
+    }
+    khdays_gpu_hd_close();
+    forget_atlas();
+}
+
+static void atlas_tall(void);
+
+/* KH2's pictures in the atlas: placed when drawn, the variants of one page in the same place with their own keys,
+ * its levels its file's (a BC3 one's while whole blocks), no two blocks over each other, and a full atlas keeping
+ * the pictures drawn now, the others' entries the white texel. */
+static void atlas_pages(void)
+{
+    int ids[5];
+    uint32_t entries[5][4];
+    CHECK(khdays_gpu_hd_open(device));
+    ids[0] = add_atlas(KHDAYS_BLOCKS_BC3, 256, 128, 6, 128, NULL);
+    ids[1] = add_atlas(KHDAYS_BLOCKS_BC3, 256, 128, 6, 64, pictures[ids[0]].blocks);
+    ids[2] = add_atlas(KHDAYS_BLOCKS_RGBA8, 384, 1536, 1, 0, NULL);
+    ids[3] = add_atlas(KHDAYS_BLOCKS_RGBA8, 16, 16, 1, 0, NULL);
+    ids[4] = add_atlas(KHDAYS_BLOCKS_BC3, 12, 12, 3, 0, NULL); /* (12, then 6: one level of whole blocks) */
+    CHECK(sync_drawn(ids, 5));
+    CHECK(on_card(ids, 5) == 5);
+    for (int i = 0; i < 5; ++i) {
+        uint32_t *e = read_words((uint32_t)ids[i] * 4u, 4);
+        memcpy(entries[i], e, sizeof(entries[i]));
+        free(e);
+        CHECK((entries[i][3] & 0x100u) != 0 && entries[i][1] == (uint32_t)pictures[ids[i]].width &&
+              entries[i][2] == (uint32_t)pictures[ids[i]].height &&
+              (entries[i][3] >> 16 & 0x1ffu) == pictures[ids[i]].key);
+    }
+    CHECK(entries[0][0] == entries[1][0]);
+    CHECK((entries[0][3] >> 9 & 15u) == 5 && (entries[2][3] >> 9 & 15u) == 0 && (entries[4][3] >> 9 & 15u) == 0);
+    CHECK(entries[0][0] >> 26 == 0 && entries[2][0] >> 26 == 1 && entries[3][0] >> 26 == 1);
+    for (int i = 0; i < 5; ++i) {
+        for (int j = i + 1; j < 5; ++j) {
+            const uint32_t a = entries[i][0], b = entries[j][0];
+            const uint32_t ax = (a >> 12 & 127u) * 16u, ay = (a >> 19 & 127u) * 16u;
+            const uint32_t bx = (b >> 12 & 127u) * 16u, by = (b >> 19 & 127u) * 16u;
+            const int apart =
+                (a >> 26) != (b >> 26) || (a & 0xfffu) != (b & 0xfffu) || ax + side_of(pictures[ids[i]].width) <= bx ||
+                bx + side_of(pictures[ids[j]].width) <= ax || ay + side_of(pictures[ids[i]].height) <= by ||
+                by + side_of(pictures[ids[j]].height) <= ay;
+            CHECK(a == b ? i == 0 && j == 1 : apart);
+            CHECK(ax % side_of(pictures[ids[i]].width) == 0 && ay % side_of(pictures[ids[i]].height) == 0);
+        }
+    }
+    CHECK(sync_drawn(NULL, 0));
+    CHECK(on_card(ids, 5) == 5); /* (kept while there is room) */
+    khdays_gpu_hd_close();
+    forget_atlas();
+
+    /* full: one RGBA layer, two pictures of a whole layer each */
+    khdays_gpu_atlas_set_most_layers(1);
+    CHECK(khdays_gpu_hd_open(device));
+    ids[0] = add_atlas(KHDAYS_BLOCKS_RGBA8, 2048, 2048, 1, 0, NULL);
+    ids[1] = add_atlas(KHDAYS_BLOCKS_RGBA8, 2048, 2048, 1, 0, NULL);
+    {
+        const uint32_t moves = khdays_gpu_atlas_moves();
+        CHECK(sync_drawn(&ids[0], 1));
+        CHECK(khdays_gpu_hd_on_card((uint32_t)ids[0]) && !khdays_gpu_hd_on_card((uint32_t)ids[1]));
+        CHECK(sync_drawn(&ids[1], 1));
+        CHECK(!khdays_gpu_hd_on_card((uint32_t)ids[0]) && khdays_gpu_hd_on_card((uint32_t)ids[1]));
+        CHECK(khdays_gpu_atlas_moves() == moves + 1);
+        {
+            uint32_t *e = read_words((uint32_t)ids[0] * 4u, 4);
+            CHECK(e[1] == 1 && e[2] == 1 && (e[3] & 0x100u) == 0); /* the white texel */
+            free(e);
+        }
+    }
+    khdays_gpu_hd_close();
+    khdays_gpu_atlas_set_most_layers(0);
+    forget_atlas();
+    atlas_grown();
+    atlas_tall();
+}
+
+/* A tall narrow picture whose free block is wider than it at its own height: the block halved across only, so a
+ * picture placed after it is not over its lower half (tt04's door, 64 x 256, drawn as another's) */
+static void atlas_tall(void)
+{
+    int ids[2];
+    uint32_t at[2];
+    CHECK(khdays_gpu_hd_open(device));
+    ids[0] = add_atlas(KHDAYS_BLOCKS_RGBA8, 128, 2048, 1, 0, NULL);
+    ids[1] = add_atlas(KHDAYS_BLOCKS_RGBA8, 1024, 1024, 1, 0, NULL);
+    CHECK(sync_drawn(ids, 2));
+    CHECK(on_card(ids, 2) == 2);
+    for (int i = 0; i < 2; ++i) {
+        uint32_t *e = read_words((uint32_t)ids[i] * 4u, 4);
+        at[i] = e[0];
+        free(e);
+    }
+    {
+        const uint32_t ax = (at[0] >> 12 & 127u) * 16u, ay = (at[0] >> 19 & 127u) * 16u;
+        const uint32_t bx = (at[1] >> 12 & 127u) * 16u, by = (at[1] >> 19 & 127u) * 16u;
+        CHECK((at[0] & 0xfffu) != (at[1] & 0xfffu) || ax + 128u <= bx || bx + 1024u <= ax || ay + 2048u <= by ||
+              by + 1024u <= ay);
+    }
+    khdays_gpu_hd_close();
+    forget_atlas();
+}
+
 int main(void)
 {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -296,6 +528,7 @@ int main(void)
     growth_keeps();
     come_and_go();
     table_at_the_most();
+    atlas_pages();
     SDL_DestroyGPUDevice(device);
     SDL_Quit();
     free(pictures);

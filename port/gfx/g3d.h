@@ -402,8 +402,9 @@ void khdays_g3d_mod_kh2_fog(int on);
 void khdays_g3d_mod_kh2_map(int on);
 
 /* The mod polygons and KH2 effect triangles sent from now are a KH2 map's piece seen through about the player
- * (KHDAYS_G3D_KH2_SPOT), or not (0). */
-void khdays_g3d_mod_kh2_spot(int on);
+ * (KHDAYS_G3D_KH2_SPOT), or not (0); `order` the spot's place among KH2's effects (khdays_g3d_set_effect_order's
+ * kind: the nearest piece's view depth, dk::OctDrawFile::drawSpot 0xac4a8 into its SpotBlend's key). */
+void khdays_g3d_mod_kh2_spot(int on, float order);
 
 /* The mod polygons sent from now glow (KHDAYS_G3D_GLOW, KHDAYS_G3D_GLOW_TEXELS: `flags` one of them), or not (0). */
 void khdays_g3d_mod_glow(int32_t flags);

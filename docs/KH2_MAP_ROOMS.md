@@ -33,27 +33,30 @@ map_frame <sx> <sy> <sz> <yaw> <pitch> <roll> <x> <y> <z>
 
 (the studio's Room places, "Map fit", writes it). The port finds the rooms whose collision that member is (a room
 record's +3 in the world's entry 0) as it serves the world, collides with the map put in the room by it, and puts the
-room's places on the map's ground (below). The map's drawing (its model settings, docs/KH2_MAPS.md) takes the same
-frame from these settings; without one the map stands at the room's origin, unscaled (the log says so). A
-settings-only change needs no rebuild. A room whose collision has something the map lacks (room 7's invisible fence,
-docs/KH2_MAPS.md) keeps those faces of the game's with `keep <name> <x0> <z0> <x1> <z1>` (the faces naming it wholly
-in that box, the room's own units), where Days has them as the exits are; `move_group <group> <from x y z> <to x y
-z> <turn>` moves one of the map's groups, its faces here and its drawing in the model's settings (the same line in
-both: room 10's tt36 shutter, docs/KH2_MAPS.md); `keep walls <box>` keeps the game's walls naming nothing (room 11's
-under Days's shutters, where tt37 has openings), `keep grounds` and `keep ceilings` its grounds and ceilings so, and a
-`keep` line ending `shift <x> <y> <z>` shifts its faces on the map (a gate behind the map's wall; that gate's own copy
-then not kept: Beast's Castle's room 2, docs/KH2_MAPS.md); `stretch <at x> <by>`, the same line as the model's
-settings, stretches the map's faces as it draws them (`days::MapStretch`). Days's own pass still runs for kept faces,
-so they stop everyone as in Days. A map whose own exit is a wall where Days's gate is not names that wall the gate
-with `name <name> <x0> <z0> <x1> <z1>` (the map's faces wholly in that box of the map, the room's units, named so and
-stopping everyone as a `wall` group's): Days's gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md). With
-`camera_passes` after the box the camera goes through it, as in KH2, to the map's own wall for it behind (CH_'s): such
-a face is off in the camera's scope alone. `move_part <box> <by x y z>` moves the map's walls wholly in that box (the
-map's, the room's units): a tree's, where the model's settings move its drawing (room 8). KH2's walls for bodies and
-for the camera run on from one thing to the next, so a part's cannot always go with it: `drop ... bodies` (after the
-heights) leaves out what stops those in a box, not what stops attacks alone, and `fence <y0> <y1> <x> <z> <x> <z> ...`
-puts invisible walls of KH2's kind along a line. `hole <x|z> <box> [<name>]` cuts an opening in the map's walls, the
-piece cut out that gate's wall when named (Beast's Castle's room 0's secret passage).
+room's places on the map's ground (below). The map's drawing (its model settings, docs/KH2_MAPS.md) takes the same frame
+from these settings; without one the map stands at the room's origin, unscaled (the log says so). A settings-only change
+needs no rebuild. A room whose collision has something the map lacks (room 7's invisible fence, docs/KH2_MAPS.md) keeps
+those faces of the game's with `keep <name> <x0> <z0> <x1> <z1>` (the faces naming it wholly in that box, the room's own
+units), where Days has them as the exits are; `move_group <group> <from x y z> <to x y z> <turn>` moves one of the map's
+groups, its faces here and its drawing in the model's settings (the same line in both: room 10's tt36 shutter,
+docs/KH2_MAPS.md); `keep walls <box>` keeps the game's walls naming nothing (room 11's under Days's shutters, where tt37
+has openings), `keep grounds` and `keep ceilings` its grounds and ceilings so, and a `keep` line ending `shift <x> <y>
+<z>` shifts its faces on the map (a gate behind the map's wall; that gate's own copy then not kept: Beast's Castle's
+room 2, docs/KH2_MAPS.md); `stretch <at x> <by>`, the same line as the model's settings, stretches the map's faces as it
+draws them (`days::MapStretch`). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map
+whose own exit is a wall where Days's gate is not names that wall the gate with `name <name> <x0> <z0> <x1> <z1>` (the
+map's faces wholly in that box of the map, the room's units, named so and stopping everyone as a `wall` group's): Days's
+gate faces are then not kept (room 8's exits, docs/KH2_MAPS.md). With `camera_passes` after the box the camera goes
+through it, as in KH2, to the map's own wall for it behind (CH_'s): such a face is off in the camera's scope alone.
+`move_part <box> <by x y z>` moves the map's walls wholly in that box (the map's, the room's units): a tree's, where the
+model's settings move its drawing (room 8). The drawing's own line (`move_part <box> <from> <to> <turn> [scale x y z]
+[tilt]`, without `tex`) moves every face wholly in its box, floors too, as the drawing moves its triangles, and the
+stretches leave them (Beast's Castle's room 2: the plaza drawn 1.54 times as large, its stone floors with it, so its
+steps are stone where it is drawn). KH2's walls for bodies and for the camera run on from one thing to the next, so a
+part's cannot always go with it: `drop ... bodies` (after the heights) leaves out what stops those in a box, not what
+stops attacks alone, and `fence <y0> <y1> <x> <z> <x> <z> ...` puts invisible walls of KH2's kind along a line. `hole
+<x|z> <box> [<name>]` cuts an opening in the map's walls, the piece cut out that gate's wall when named (Beast's
+Castle's room 0's secret passage).
 
 A room played over a map rather than on it (Twilight Town's room 15, a boss's floor in the air) has no collision
 settings: the map is only drawn, into the room's frame (`room_frame` in the map's model settings, docs/KH2_MAPS.md),

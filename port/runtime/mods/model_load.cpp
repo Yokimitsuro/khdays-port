@@ -3,6 +3,7 @@
 #include "model_parts.h"
 #include "../core/phases.h"
 #include "../../gfx/mips.h"
+#include "texture_levels.h"
 
 #include <algorithm>
 #include <atomic>
@@ -918,6 +919,12 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
             khdays_textures_change_end(f.replacement);
             m.replacement = f.replacement;
             model->face_textures.push_back(std::move(f));
+        } else if (const KhdaysTextureBlocks *one =
+                       loading.mdlx.empty() ? nullptr
+                                            : khdays_texture_levels_rgba(pixels, texture.width, texture.height)) {
+            // a KH2 model's: on the card as KH2 draws it, its one level filtered by the card (texture_levels.h)
+            std::free(pixels);
+            m.replacement = khdays_textures_add_blocks((name + "/" + key + tag).c_str(), one, 0, 0);
         } else {
             m.replacement = khdays_textures_add_info((name + "/" + key + tag).c_str(), texture.width, texture.height,
                                                      reinterpret_cast<const std::uint32_t *>(pixels),
@@ -1435,6 +1442,7 @@ std::unique_ptr<Model> load(const std::string &name, const std::string &path, co
     set_rest_size(*model);
     resolve_cuffs(*model, loading.bones.cuffs, loading.bones.cuff_pose, name);
     load_kh2_motions(*model, path, loading.mdlx.empty() ? nullptr : &loading.mdlx);
+    load_steps(*model, path, loading.mdlx.empty() ? nullptr : &loading.mdlx);
     if (!model->held_name.empty() && std::none_of(model->joints.begin(), model->joints.end(),
                                                   [&](const Joint &j) { return j.name == model->held_name; }))
         khdays_log("models: %s: bones.txt's `held %s` names no joint of the model, so the weapon stays where the game "

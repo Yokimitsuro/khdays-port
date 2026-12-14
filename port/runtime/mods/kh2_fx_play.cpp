@@ -23,6 +23,7 @@ extern "C" {
 #include "../core/session_log.h"
 #include "../core/window.h"
 #include "../scripts/game_link.h"
+#include "texture_levels.h"
 #include "textures.h"
 }
 
@@ -250,7 +251,16 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bo
         if (!png)
             chosen = nullptr;
     }
-    if (chosen != nullptr) {
+    // kept as its file holds it, on the card (texture_levels.h; a grey copy made here stays an RGBA one)
+    const KhdaysTextureBlocks *levels =
+        chosen != nullptr && !png && !grey ? khdays_texture_levels_dds(path, nullptr, 0) : nullptr;
+    if (levels != nullptr) {
+        if (static_cast<long long>(levels->width) * height == static_cast<long long>(levels->height) * width)
+            id = khdays_textures_add_blocks(name, levels, 0, 0);
+        else
+            khdays_log("%s: %s is %d x %d, not the shape of its page's %d x %d view: the original drawn", log_.c_str(),
+                       path, levels->width, levels->height, width, height);
+    } else if (chosen != nullptr) {
         try {
             auto t = png ? khdays::assets::read_image(
                                std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(path))))
@@ -259,8 +269,14 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bo
             if (static_cast<long long>(t.width) * height == static_cast<long long>(t.height) * width) {
                 if (grey)
                     khdays::kh2_effects::grey_texels(t.rgba);
-                texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(t.rgba)));
-                id = khdays_textures_add(name, t.width, t.height, texels_.back()->data());
+                const KhdaysTextureBlocks *one =
+                    grey ? nullptr : khdays_texture_levels_rgba(t.rgba.data(), t.width, t.height);
+                if (one != nullptr) {
+                    id = khdays_textures_add_blocks(name, one, 0, 0);
+                } else {
+                    texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(t.rgba)));
+                    id = khdays_textures_add(name, t.width, t.height, texels_.back()->data());
+                }
             } else
                 khdays_log("%s: %s is %d x %d, not the shape of its page's %d x %d view: the original drawn",
                            log_.c_str(), path, t.width, t.height, width, height);

@@ -33,4 +33,6 @@ cbuffer Params : PARAMS_REGISTER {
     uint nverts;      // the list's vertices (g3d_cover.hlsli reads none past them)
     uint unused_clip;
     float4 kh2_spot;  // KH2's spot (frame_package.h kh2_spot): its middle, its half width and height, DS pixels
+    float4 kh2_depth; // KH2's depth (native3d.hlsl kh2_depth_at): F N / (F - N) in w's units, F / (F - N), then
+                      // c0, c1: c0 + c1 z / w (frame_package.h kh2_depth); all 0: the DS's depth
 };

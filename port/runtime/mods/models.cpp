@@ -1592,6 +1592,11 @@ void draw(Model &m)
             break;
         }
     }
+    if (!m.steps.slots.empty() || !m.steps.animations.empty() || face_motion.attributes != nullptr) {
+        Mat to_world{}, camera{}, projection{};
+        draw_world(to_world, camera, projection);
+        play_steps(m, skin, to_world, root); // (a seat's steps on a KH2 map)
+    }
     const Mat unskinned = scaled_root; // a mesh with no skin: placed with the model's first node
 
     // `clip_world`: the coat's closed volume, not drawn; the room inside it is left out, this model's own

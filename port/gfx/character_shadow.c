@@ -16,6 +16,7 @@ typedef struct Capture {
     int pre, volume, sprite;
     int batch; /* a batch's (khdays_shadow_record_batch), its triangles not yet made: `inverse` the one it was taken by */
     int sub;   /* made from a batch's: its triangle (each a polygon of 3 points), -1 none */
+    int entry; /* the KH2 map's draw entry it was drawn in (khdays_shadow_entry), -1 none */
     union {
         Point points[4];
         float inverse[16];
@@ -35,7 +36,19 @@ static int shadow_count, shadow_capacity;
 static KhdaysShadowOutcome *outcomes;
 static int outcome_count, outcome_capacity;
 static unsigned lists_finished;
+/* this list's KH2 draw entries (khdays_shadow_entry): floor level, box in the world (lo above hi: none) */
+typedef struct Entry {
+    int level;
+    float lo[3], hi[3];
+} Entry;
+static Entry *entries;
+static int entry_count, entry_capacity, entry_now = -1;
+static int (*level_at)(const float feet[3]);
+static float (*light_alpha_of)(uintptr_t owner, const float feet[3]);
+static int (*size_of)(uintptr_t owner);
+static void (*limits_of)(uintptr_t owner, float limits[2]);
 static int receives(const Capture *r, const KhdaysG3dPolygon *p);
+static int casts(const Capture *r);
 /* How many points capture `r` has */
 static int points_of(const KhdaysG3dList *list, const Capture *r)
 {
@@ -161,8 +174,8 @@ static int invert(const float *m, float *out)
 
 void khdays_shadow_reset(void)
 {
-    count = depth = enabled = shadow_count = 0;
-    volume = -1;
+    count = depth = enabled = shadow_count = entry_count = 0;
+    volume = entry_now = -1;
     sprite = 0;
     caster = 0;
     inverse_valid = 0;
@@ -317,7 +330,9 @@ static int capture_room(void)
 
 void khdays_shadow_record_batch(const KhdaysG3dList *list)
 {
-    if (!enabled || list->npre == 0 || !inverse_ready() || !capture_room())
+    /* (a KH2 effect's batch takes them only as a map's alpha pass in its entry, as shadow_record_body's polygons) */
+    if (!enabled || list->npre == 0 || ((list->pre[list->npre - 1].flags & KHDAYS_G3D_EFFECT) && entry_now < 0) ||
+        !inverse_ready() || !capture_room())
         return;
     Capture *record = &captures[count++];
     record->owner = caster;
@@ -326,6 +341,7 @@ void khdays_shadow_record_batch(const KhdaysG3dList *list)
     record->sprite = sprite;
     record->batch = 1;
     record->sub = -1;
+    record->entry = entry_now;
     memcpy(record->inverse, inverse, sizeof(record->inverse));
 }
 
@@ -335,9 +351,11 @@ static void shadow_record_body(const KhdaysG3dList *list)
         return;
     const KhdaysG3dPolygon *p = &list->pre[list->npre - 1];
     /* (a KH2 effect's neither casts nor takes one: KH2 draws its effects after the shadows, kn::VU1Draw::flush
-     * 0x11a518 then task 60001; a rain's thousands of drops a frame) */
+     * 0x11a518 then task 60001; a rain's thousands of drops a frame) -- but a KH2 map's alpha pass in its entry
+     * takes them: kn::ModelObj::drawShadow_ 0x124178 draws the map's parts under a shadow twice, alpha 0 then 1 */
     if (p->count < 3 || p->count > 4 ||
-        (p->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_SKY | KHDAYS_G3D_MARKER | KHDAYS_G3D_CLIP | KHDAYS_G3D_EFFECT)))
+        (p->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_SKY | KHDAYS_G3D_MARKER | KHDAYS_G3D_CLIP)) ||
+        ((p->flags & KHDAYS_G3D_EFFECT) && entry_now < 0))
         return;
     if (!inverse_ready() || !capture_room())
         return;
@@ -348,6 +366,7 @@ static void shadow_record_body(const KhdaysG3dList *list)
     record->sprite = sprite;
     record->batch = 0;
     record->sub = -1;
+    record->entry = entry_now;
     for (int i = 0; i < p->count; ++i) {
         const KhdaysG3dPreVertex *v = &list->pre_verts[p->first + i];
         KhdaysG3dClipVertex *clip = &record->points[i].clip;
@@ -366,6 +385,72 @@ static void shadow_record_body(const KhdaysG3dList *list)
             return;
     }
     ++count;
+}
+
+int khdays_shadow_entry(int level, const float corners[8][4])
+{
+    entry_now = -1;
+    if (!enabled)
+        return -1;
+    if (entry_count == entry_capacity) {
+        const int room = entry_capacity ? entry_capacity * 2 : 256;
+        Entry *grown = realloc(entries, (size_t)room * sizeof(*grown));
+        if (!grown)
+            return -1;
+        entries = grown;
+        entry_capacity = room;
+    }
+    Entry *e = &entries[entry_count];
+    e->level = level;
+    for (int k = 0; k < 3; ++k) {
+        e->lo[k] = 1e30f;
+        e->hi[k] = -1e30f;
+    }
+    for (int c = 0; c < 8 && inverse_ready(); ++c) {
+        const KhdaysG3dClipVertex v = {.x = corners[c][0], .y = corners[c][1], .z = corners[c][2], .w = corners[c][3]};
+        float w[3];
+        if (!to_world(inverse, &v, w)) { /* (a corner at the eye: none) */
+            e->lo[0] = 1e30f;
+            e->hi[0] = -1e30f;
+            break;
+        }
+        for (int k = 0; k < 3; ++k) {
+            e->lo[k] = fminf(e->lo[k], w[k]);
+            e->hi[k] = fmaxf(e->hi[k], w[k]);
+        }
+    }
+    entry_now = entry_count++;
+    return entry_now;
+}
+
+void khdays_shadow_entry_again(int index)
+{
+    entry_now = enabled && index >= 0 && index < entry_count ? index : -1;
+}
+
+void khdays_shadow_entry_end(void)
+{
+    entry_now = -1;
+}
+
+void khdays_shadow_set_light_alpha_of(float (*fn)(uintptr_t owner, const float feet[3]))
+{
+    light_alpha_of = fn;
+}
+
+void khdays_shadow_set_level_at(int (*fn)(const float feet[3]))
+{
+    level_at = fn;
+}
+
+void khdays_shadow_set_size_of(int (*fn)(uintptr_t owner))
+{
+    size_of = fn;
+}
+
+void khdays_shadow_set_limits_of(void (*fn)(uintptr_t owner, float limits[2]))
+{
+    limits_of = fn;
 }
 
 /* KHDAYS_PROFILE: timed (runtime/core/phases.h) */
@@ -423,10 +508,24 @@ static int receives(const Capture *r, const KhdaysG3dPolygon *p)
  * wholly outside a shadow's box on an axis clips to nothing there (clip_plane keeps only points within) */
 typedef struct Bounds {
     float lo[3], hi[3];
-    int receives;
+    int receives, takes; /* takes: KH2's (a KH2 map's entry's: any opaque polygon of no caster, steep or not) */
 } Bounds;
 static Bounds *bounds;
 static int bounds_capacity;
+static char *pick; /* a shadow's KH2 entries (add_receivers' `picked`) */
+static int pick_capacity;
+
+static int pick_room(int n)
+{
+    if (n > pick_capacity) {
+        char *grown = realloc(pick, (size_t)n);
+        if (!grown)
+            return 0;
+        pick = grown;
+        pick_capacity = n;
+    }
+    return 1;
+}
 
 static int find_bounds(const KhdaysG3dList *list)
 {
@@ -440,8 +539,13 @@ static int find_bounds(const KhdaysG3dList *list)
     for (int i = 0; i < count; ++i) {
         const Capture *r = &captures[i];
         Bounds *b = &bounds[i];
-        b->receives = receives(r, &list->pre[r->pre]);
-        if (!b->receives)
+        const KhdaysG3dPolygon *p = &list->pre[r->pre];
+        b->receives = receives(r, p);
+        /* (KH2's: an opaque polygon or the map's alpha pass, steep or not, of no caster) */
+        b->takes = r->entry >= 0 &&
+                   (b->receives || (r->volume == -1 && ((p->attr >> 4) & 3) != 3 &&
+                                    (((p->attr >> 16) & 31) == 31 || (p->flags & KHDAYS_G3D_EFFECT)) && !casts(r)));
+        if (!b->receives && !b->takes)
             continue;
         for (int k = 0; k < 3; ++k) {
             b->lo[k] = b->hi[k] = r->points[0].world[k];
@@ -455,13 +559,14 @@ static int find_bounds(const KhdaysG3dList *list)
 }
 
 /* Whether capture `i` receives and may reach into the box lo..hi: skipped only when clearly outside on an axis (a
- * margin over clip_plane's rounding, its points interpolated on the axes before), so the rest clip as before */
-static int reaches(int i, const float lo[3], const float hi[3])
+ * margin over clip_plane's rounding, its points interpolated on the axes before), so the rest clip as before. With
+ * `picked` (KH2's entries a shadow falls on) it is one of theirs, and only x and z bound it */
+static int reaches(int i, const float lo[3], const float hi[3], const char *picked)
 {
     const Bounds *b = &bounds[i];
-    if (!b->receives)
+    if (picked ? !b->takes || !picked[captures[i].entry] : !b->receives)
         return 0;
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 3; k += picked ? 2 : 1) {
         const float margin = 1e-3f * (fabsf(b->lo[k]) + fabsf(b->hi[k]) + fabsf(lo[k]) + fabsf(hi[k])) + 1e-6f;
         if (b->hi[k] + margin < lo[k] || b->lo[k] - margin > hi[k])
             return 0;
@@ -469,24 +574,60 @@ static int reaches(int i, const float lo[3], const float hi[3])
     return 1;
 }
 
-/* Shadow `s`'s receiving polygons: every receiver's part inside the box lo..hi, appended; their count */
-static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const float hi[3],
-                         const KhdaysG3dPolygon *shade, const float shade_rgb[3], int *failed)
+/* The highest surface of KH2's picked entries under `feet` (x, z), at most `above` over it: KH2's ground under a
+ * caster (YS::BG::GetGroundPos 0x40d7e8, a line down from 200 units above). -1e30 none */
+static float ground_under(const KhdaysG3dList *list, const float feet[3], float above, const char *picked)
+{
+    float top = -1e30f;
+    for (int i = 0; i < count; ++i) {
+        const Bounds *b = &bounds[i];
+        if (!b->takes || !picked[captures[i].entry] || b->lo[0] > feet[0] || b->hi[0] < feet[0] || b->lo[2] > feet[2] ||
+            b->hi[2] < feet[2] || b->lo[1] > feet[1] + above || b->hi[1] <= top)
+            continue;
+        const Point *q = captures[i].points;
+        for (int t = 1; t + 1 < points_of(list, &captures[i]); ++t) {
+            const float *a = q[0].world, *c = q[t].world, *d = q[t + 1].world;
+            const float area = (c[0] - a[0]) * (d[2] - a[2]) - (d[0] - a[0]) * (c[2] - a[2]);
+            if (fabsf(area) < 1e-8f)
+                continue;
+            const float u = ((feet[0] - a[0]) * (d[2] - a[2]) - (d[0] - a[0]) * (feet[2] - a[2])) / area;
+            const float v = ((c[0] - a[0]) * (feet[2] - a[2]) - (feet[0] - a[0]) * (c[2] - a[2])) / area;
+            if (u < -1e-4f || v < -1e-4f || u + v > 1 + 1e-4f)
+                continue;
+            const float y = a[1] + u * (c[1] - a[1]) + v * (d[1] - a[1]);
+            if (y <= feet[1] + above)
+                top = fmaxf(top, y);
+        }
+    }
+    return top;
+}
+
+/* Shadow `s`'s receiving polygons: every receiver's part inside the box lo..hi (with `picked`, those of KH2's
+ * entries it picks, inside its plan: its texture's border is 0 outside), appended; their count. `texels` its mask's,
+ * `alpha` the whole shadow's, in its vertices' alpha. With `picked` drawn as KH2 draws it (docs/CHARACTER_SHADOWS.md,
+ * "Receiving"): black, unfogged, `alpha` times each map polygon's own vertex alpha; else in Days's shade. */
+static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const float hi[3], const char *picked,
+                         float alpha, int texels, const KhdaysG3dPolygon *shade, const float shade_rgb[3], int *failed)
 {
     int receivers = 0;
     static int check = -1;
     if (check < 0)
         check = getenv("KHDAYS_CHECK_SHADOW_FINISH") != NULL;
     for (int i = 0; i < count; ++i) {
-        const int skipped = !reaches(i, lo, hi);
-        if (skipped && (!check || !bounds[i].receives))
+        const int skipped = !reaches(i, lo, hi, picked);
+        if (skipped && (!check || picked || !bounds[i].receives))
             continue;
         const Capture *r = &captures[i];
         KhdaysG3dPolygon p = list->pre[r->pre];
+        /* KH2's alpha pass blends added (ALPHA 0x48) or taken away (0x42) takes its black shadow as nothing
+         * (kn::ModelBG::drawCommon 0x11ef40 sets the part's blend in the shadow's draw too) */
+        if (picked && (p.flags & KHDAYS_G3D_EFFECT) && (p.pltt == 0x48u || p.pltt == 0x42u))
+            continue;
+        const int kh2_vertex = picked && (p.flags & KHDAYS_G3D_KH2_MAP) != 0;
         Point work[2][16];
         int n = points_of(list, r), buffer = 0;
         memcpy(work[0], r->points, (size_t)n * sizeof(Point));
-        for (int k = 0; k < 3 && n; ++k) {
+        for (int k = 0; k < 3 && n; k += picked ? 2 : 1) {
             n = clip_plane(work[buffer], n, work[1 - buffer], k, lo[k], 1);
             buffer = 1 - buffer;
             if (n) {
@@ -505,14 +646,19 @@ static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const fl
         const uint32_t ordinal = key.ordinal + (r->sub >= 0 ? (uint32_t)r->sub : 0u); /* (a batch's: its triangle's) */
         key.draw ^= (uint64_t)shadows[s].owner << 32;
         key.occurrence |= 0x80000000u | (((unsigned)s & 0x3ffu) << 20); /* the draw's owner tells shadows apart */
+        /* on its receiver's own pixels (depth equal, its ID); over a KH2 map's alpha pass, which writes neither,
+         * where nothing nearer is (KH2's receivers: Z GEQUAL, drawShadow_ 0x124178), its attr's 0x4000 clear */
+        const int over = (p.flags & KHDAYS_G3D_EFFECT) != 0;
         p.pltt = (p.attr >> 24) & 63;
-        p.attr = (shade->attr & ~0x8f0u) | 0x4000u | 0xc0u;
+        /* (KH2's: its alpha all in the vertices', no fog: kn::DrawParam::setPacket 0x116770 with flag 2) */
+        p.attr = picked ? (shade->attr & ~0x1fc8f0u) | (31u << 16) : shade->attr & ~0x48f0u;
+        p.attr |= (over ? 0u : 0x4000u) | 0xc0u;
         p.tex = 0;
         p.replacement = -1;
         p.translucent = 1;
         p.flags = KHDAYS_G3D_MOD | KHDAYS_G3D_SHADOW_RECEIVER;
         p.shadow = s;
-        if (shadows[s].sprite) {
+        if (shadows[s].sprite && !picked) {
             p.flags |= KHDAYS_G3D_SHADOW_SPRITE | (p.pltt << 18);
             p.tex = shade->tex;
             p.pltt = shade->pltt;
@@ -524,12 +670,12 @@ static int add_receivers(KhdaysG3dList *list, int s, const float lo[3], const fl
             for (int v = 0; v < 3; ++v) {
                 const Point *q = &work[buffer][at[v]];
                 tri[v] = q->clip;
-                tri[v].s = (q->world[0] - lo[0]) / (hi[0] - lo[0]) * KHDAYS_SHADOW_SIZE * 16;
-                tri[v].t = (q->world[2] - lo[2]) / (hi[2] - lo[2]) * KHDAYS_SHADOW_SIZE * 16;
-                tri[v].r = shade_rgb[0];
-                tri[v].g = shade_rgb[1];
-                tri[v].b = shade_rgb[2];
-                tri[v].a = 1;
+                tri[v].s = (q->world[0] - lo[0]) / (hi[0] - lo[0]) * (float)texels * 16;
+                tri[v].t = (q->world[2] - lo[2]) / (hi[2] - lo[2]) * (float)texels * 16;
+                tri[v].r = picked ? 0 : shade_rgb[0]; /* (KH2's casters drawn black: drawShadow_) */
+                tri[v].g = picked ? 0 : shade_rgb[1];
+                tri[v].b = picked ? 0 : shade_rgb[2];
+                tri[v].a = kh2_vertex ? alpha * q->clip.a : alpha;
             }
             key.ordinal = ordinal * 16u + (unsigned)t;
             if (!khdays_g3d_shadow_polygon(tri, 3, &p, &key))
@@ -601,8 +747,8 @@ static int reach_of(const KhdaysG3dList *list, int s, Box *box)
     box->hi[0] = hi[0] + pad;
     box->lo[2] = lo[2] - pad;
     box->hi[2] = hi[2] + pad;
-    box->lo[1] = flo - margin - 4.0f - band;
-    box->hi[1] = fhi + margin + band;
+    box->lo[1] = entry_count ? -1e30f : flo - margin - 4.0f - band; /* (KH2's entries: any height) */
+    box->hi[1] = entry_count ? 1e30f : fhi + margin + band;
     for (int k = 0; k < 3; ++k) { /* (beyond rounding) */
         const float e = 1e-3f * (fabsf(box->lo[k]) + fabsf(box->hi[k])) + 1e-3f;
         box->lo[k] -= e;
@@ -633,7 +779,20 @@ static int add_spare(int *n, const Capture *e)
     return 1;
 }
 
-static int materialize(const KhdaysG3dList *list)
+/* Whether capture `r` is a caster's own (its model's: of a shadow's owner, no flat shadow's) */
+static int casts(const Capture *r)
+{
+    if (r->volume != -1)
+        return 0;
+    for (int j = 0; j < shadow_count; ++j)
+        if (r->owner == shadows[j].owner)
+            return 1;
+    return 0;
+}
+
+/* The batches' triangles made: with `casters` only the casters' own, every one (a caster's whole box is the union of
+ * all its parts', dk::OctDrawFile::drawShadowModel 0xb45e0), the rest kept; else the rest by the shadows' boxes */
+static int materialize_pass(const KhdaysG3dList *list, int casters)
 {
     Box boxes[64], room[64];
     int nboxes = 0, all = 0, made = 0, everything = 0, n = 0, every = 1;
@@ -642,7 +801,7 @@ static int materialize(const KhdaysG3dList *list)
     static int check = -1;
     if (check < 0)
         check = getenv("KHDAYS_CHECK_SHADOW_FINISH") != NULL;
-    for (int s = 0; s < shadow_count; ++s) {
+    for (int s = 0; s < shadow_count && !casters; ++s) {
         if (nboxes == 64) {
             all = 1;
             break;
@@ -651,7 +810,7 @@ static int materialize(const KhdaysG3dList *list)
     }
     for (int i = 0; i < count; ++i) {
         const Capture *r = &captures[i];
-        if (!r->batch) {
+        if (!r->batch || (casters && !casts(r))) {
             if (!add_spare(&n, r))
                 return 0;
             continue;
@@ -666,7 +825,8 @@ static int materialize(const KhdaysG3dList *list)
             continue;
         /* the shadows' boxes in the room (the world to the room: the batch's placing and the capture's inverse,
          * undone) when that is affine; found again only for another placing */
-        if (!found || memcmp(placed_by, r->inverse, 64) != 0 || memcmp(placed_by + 16, b->now.m, 64) != 0) {
+        if (!casters &&
+            (!found || memcmp(placed_by, r->inverse, 64) != 0 || memcmp(placed_by + 16, b->now.m, 64) != 0)) {
             float to_world_m[16], back[16];
             found = 1;
             memcpy(placed_by, r->inverse, 64);
@@ -701,7 +861,7 @@ static int materialize(const KhdaysG3dList *list)
                 }
             }
         }
-        const int whole = every || r->volume != -1 || r->sprite;
+        const int whole = casters || every || r->volume != -1 || r->sprite;
         const float *blocks = khdays_g3d_mesh_bounds(b->mesh);
         everything += whole;
         for (uint32_t t = 0; t < b->count; ++t) {
@@ -738,9 +898,12 @@ static int materialize(const KhdaysG3dList *list)
             e.sprite = r->sprite;
             e.batch = 0;
             e.sub = (int)t;
+            e.entry = r->entry;
             int ok = 1;
             for (int k = 0; k < 3 && ok; ++k) {
                 e.points[k].clip = v[k];
+                if (p->flags & KHDAYS_G3D_KH2_MAP) /* (its own vertex alpha, the shadow's on it: add_receivers) */
+                    e.points[k].clip.a = c[k].a;
                 ok = to_world(r->inverse, &v[k], e.points[k].world);
             }
             if (!ok)
@@ -777,6 +940,19 @@ static int materialize(const KhdaysG3dList *list)
         fprintf(stderr, "shadow: %d shadows' boxes, %d batches' triangles made (%d batches whole), %d captures\n",
                 nboxes, made, everything, count);
     return 1;
+}
+
+static int materialize(const KhdaysG3dList *list)
+{
+    int own = 0, other = 0;
+    for (int i = 0; i < count; ++i)
+        if (captures[i].batch) {
+            if (casts(&captures[i]))
+                own = 1;
+            else
+                other = 1;
+        }
+    return (!own || materialize_pass(list, 1)) && (!other || materialize_pass(list, 0));
 }
 
 static int shadow_finish_body(KhdaysG3dList *list)
@@ -847,30 +1023,104 @@ static int shadow_finish_body(KhdaysG3dList *list)
                                             : KHDAYS_SHADOW_REPLACED_IT;
         if (!sources || !shade.attr || floor_hi <= floor_lo)
             continue;
-        float pad = fmaxf(hi[0] - lo[0], hi[2] - lo[2]) * 0.04f + 0.002f;
-        lo[0] -= pad;
-        hi[0] += pad;
-        lo[2] -= pad;
-        hi[2] += pad;
+        const int asked = size_of ? size_of(shadows[s].owner) : 0;
+        const int texels = asked == 64 || asked == 256 ? asked : 128;
+        if (asked < 0) { /* KH2 gives it none (character_shadows.c shadow_size): the game's own left out with it */
+            o->outcome = KHDAYS_SHADOW_KH2_NONE;
+            for (int i = 0; i < count; ++i)
+                if (captures[i].volume == s)
+                    list->pre[captures[i].pre].flags |= KHDAYS_G3D_SHADOW_REPLACED;
+            changed = 1;
+            continue;
+        }
+        /* on a KH2 map, the entries KH2 picks (dk::OctDrawFile::selectShadowGroup 0xb40c4): whose box meets the
+         * caster's lowered by its height and its reach (drawShadowModel 0xb45e0), on its floor level or one beside
+         * it (its colour face's: dk::Octree::getOnPolygonInfo 0x6ddac) */
+        const char *picked = NULL;
+        float alpha = 1, strength = 1; /* (the fades; a KH2 map's whole shadow, of 1) */
+        if (entry_count && pick_room(entry_count)) {
+            float limits[2] = {3.0f, 20.0f};
+            if (limits_of)
+                limits_of(shadows[s].owner, limits);
+            const float feet[3] = {(lo[0] + hi[0]) * .5f, lo[1], (lo[2] + hi[2]) * .5f};
+            const int level = level_at ? level_at(feet) : -1;
+            const float bottom = lo[1] - (hi[1] - lo[1]) - limits[0];
+            for (int e = 0; e < entry_count; ++e) {
+                const Entry *x = &entries[e];
+                pick[e] = x->lo[0] <= hi[0] && x->hi[0] >= lo[0] && x->lo[2] <= hi[2] && x->hi[2] >= lo[2] &&
+                          x->lo[1] <= hi[1] && x->hi[1] >= bottom && (level < 0 || abs(x->level - level) <= 1);
+            }
+            picked = pick;
+            /* KH2's ShadowAlpha (YS::OBJ::draw 0x468fc8): times 1 - its height over the ground / the reach, none from
+             * the reach up (a ground not found: height 0); then drawObjectAll 0xae130's, by its view depth: none past
+             * the limit, fading over the 4 units before it */
+            const float ground = ground_under(list, feet, 2.0f, pick);
+            const float height = ground > -1e29f ? feet[1] - ground : 0;
+            const float rise = height >= limits[0] ? 0 : fminf(1 - height / limits[0], 1);
+            float view = 0, distance = 1;
+            int n = 0, own = 0; /* (its polygons' alpha, of 31: the object's) */
+            for (int i = 0; i < count; ++i) {
+                const Capture *r = &captures[i];
+                const int a = (list->pre[r->pre].attr >> 16) & 31;
+                if (r->owner == shadows[s].owner && r->volume == -1 && a) {
+                    own = a > own ? a : own;
+                    for (int v = 0; v < points_of(list, r); ++v, ++n)
+                        view += r->points[v].clip.w;
+                }
+            }
+            view = n ? view / (float)n : 0;
+            if (limits[1] > 0)
+                distance = view > limits[1] ? 0 : view > limits[1] - 4 ? 1 - (view - (limits[1] - 4)) * .25f : 1;
+            o->alpha = alpha = rise * distance;
+            /* KH2's ShadowAlpha byte: the object's alpha times its light colour's (OBJ+0x8bf, move_at_bg) >> 7,
+             * times OBJ+0x9a8's 64 (YS::OBJ::OBJ 0x45f484) / 128 and the rise, then the distance's (each truncated);
+             * the caster drawn at its draw alpha times that >> 7 (drawShadow_, ObjDrawList+0xf: drawModelBase), the
+             * receivers taking it over 128 (TEX0 modulate, ALPHA 0x44). The object's alpha: its polygons' (Days's) */
+            const float light = light_alpha_of ? light_alpha_of(shadows[s].owner, feet) : -1;
+            const int object = (own * 128 + 15) / 31, lit = light < 0 ? 128 : (int)(light * 128 + .5f);
+            const int kh2_alpha = (int)((float)(int)((float)((object * lit) >> 7) * .5f * rise) * distance);
+            strength = kh2_alpha < 1 ? 0 : (float)((object * kh2_alpha) >> 7) / 128;
+            o->height = height;
+            o->band_lo = bottom;
+            o->band_hi = hi[1];
+        }
+        /* KH2's texture: the box's plan in `texels` less a border of one (kn::Light::calcShadowMatrix 0xeb0a8) */
+        for (int k = 0; k < 3; k += 2) {
+            const float border = fmaxf(hi[k] - lo[k], 1e-3f) / (float)(texels - 2);
+            lo[k] -= border;
+            hi[k] += border;
+        }
         lo[1] = floor_lo;
         hi[1] = floor_hi;
         int first = list->npre, first_vertex = list->npre_verts, failed = 0;
-        int receivers = add_receivers(list, s, lo, hi, &shade, shade_rgb, &failed);
+        /* KH2 draws no shadow at a ShadowAlpha of 0 (drawShadowModel; a byte, truncated) */
+        int receivers =
+            (picked ? strength <= 0 : alpha * 128 < 1)
+                ? 0
+                : add_receivers(list, s, lo, hi, picked, picked ? strength : alpha, texels, &shade, shade_rgb, &failed);
         /* the game's flat shadow off any floor: ov107 puts it at its actor's own height when the floor ray finds no
          * plain floor (Ov107_AiState_ResolveContacts: a hit with a type byte, or none), the boss Saix in the air
          * among them. The floor beneath it, within 4 units, takes the shadow instead of the circle */
-        if (!receivers && !failed && shadows[s].sprite) {
+        if (!receivers && !failed && shadows[s].sprite && !picked) {
             const float band = hi[1] - lo[1], top = floor_below(lo, hi, 4.0f);
             if (top > -1e29f) {
                 lo[1] = top - band * .5f;
                 hi[1] = top + band * .5f;
-                receivers = add_receivers(list, s, lo, hi, &shade, shade_rgb, &failed);
+                receivers = add_receivers(list, s, lo, hi, NULL, 1, texels, &shade, shade_rgb, &failed);
                 o->moved_below = 1;
                 o->band_lo = lo[1];
                 o->band_hi = hi[1];
             }
         }
         o->receivers = receivers;
+        if (!receivers && picked) { /* KH2 draws none: the game's own shadow left out with it */
+            o->outcome = KHDAYS_SHADOW_KH2_NONE;
+            for (int i = 0; i < count; ++i)
+                if (captures[i].volume == s)
+                    list->pre[captures[i].pre].flags |= KHDAYS_G3D_SHADOW_REPLACED;
+            changed = 1;
+            continue;
+        }
         if (!receivers) {
             o->outcome = KHDAYS_SHADOW_NO_RECEIVERS;
             tally_under(list, shadows[s].owner, lo, hi, o);
@@ -893,7 +1143,7 @@ static int shadow_finish_body(KhdaysG3dList *list)
             p.attr = (p.attr & ~0xc0u) | 0xc0u;
             p.flags =
                 KHDAYS_G3D_MOD | KHDAYS_G3D_SHADOW_SOURCE | ((p.flags & KHDAYS_G3D_MOD) ? 0 : KHDAYS_G3D_SHADOW_NATIVE);
-            p.shadow = s;
+            p.shadow = s | (KHDAYS_SHADOW_CODE(texels) << 16);
             KhdaysG3dPreInfo key = list->pre_info[r->pre];
             key.ordinal += r->sub >= 0 ? (uint32_t)r->sub : 0u;
             key.draw ^= (uint64_t)shadows[s].owner << 32;

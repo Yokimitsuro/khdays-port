@@ -124,6 +124,11 @@ unsigned khdays_kh2_enemies_lock_point(unsigned actor, unsigned point);
 /* khdays_models_draw_begin (runtime/mods/models.cpp): when `render_obj` is a KH2 enemy's shell's model, its KH2 model
  * is drawn in its place now and 1 is returned (the shell's own shapes left out). */
 int khdays_kh2_enemies_draw_begin(const void *resource, const void *render_obj);
+/* The KH2 shadow size of the KH2 enemy whose Days enemy's model node (+0x9c) is `node`: its object entry's + 0x56
+ * (YS::OBJ::show_shadow 0x4697f4: 1, 4 small; 2, 5 middle; 3, 6 large), -1 for no KH2 enemy's */
+int khdays_kh2_enemies_shadow_size(unsigned node);
+/* Its object entry's type (+ 4; 3 a boss), -1 for no KH2 enemy's */
+int khdays_kh2_enemies_entry_type(unsigned node);
 
 /* Ov002_BuildPanelLabels (prepare.py's join): the field's label of enemy class `enemy_class` (one for each class the
  * mission has; the targeted enemy's shown) -- KH2's name in the game's language when every row of the class in the

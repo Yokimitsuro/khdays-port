@@ -431,6 +431,53 @@ card in the mission and camp walks; with the most lowered to 40 MB, Roxas's mode
 let go in the field and drawn white (the 2D's pictures, which stay, filled the
 rest), the walk's scenes the same.
 
+### KH2's pictures on the card
+
+KH2's own HD pictures -- a KH2 map's pages (`kh2map/`), a KH2, Re:COM or KH1 effect's HD pages, a KH2 model's
+(`.mdlx`) pictures -- are not in that buffer: each is a page of a texture array of the card's own
+(`host/render/gpu_atlas.c`), read as KH2's HD build's card reads them. Verified in the PS3 debug build: `RSXDeviceImpl::flushContext` (0x69f578) sets TEX_FILTER 0x02062000 (trilinear, no bias) for every picture
+and 6x anisotropy (TEX_CONTROL0 0x80060030) only when the shader's `textureHint & 1`, which only
+`createParameterKH2_BG` (0x69954c) and `createParameterBG` (0x697aa0) set: a map's pictures, not a model's or an
+effect's. The levels are the file's (`GXDevice::createTexture` 0x26b84 takes the resource whole): a map's DDS
+holds 6 (from 2048 or 1024 down), an effect's and a model's 1, and the card reads past none of them.
+`applyTexWrap` (0x69e960) sets each axis's TEX_ADDRESS from the GS wrap mode by the table {1, 3, 3, 1}: WRAP for
+repeat (0) and region repeat (3), CLAMP_TO_EDGE for clamp (1) and region clamp (2) (both clamped when the texture
+mode is 1), and sends the region (min, max, size, mode) to the shader as transform constants 7 and 8: so a repeated
+picture's filtering, anisotropic taps included, wraps around its own edges on the card.
+
+- **Pages.** `runtime/mods/texture_levels.cpp` keeps a DXT5 or plain 32-bit DDS's levels as the file holds them
+  (BC3 blocks, or RGBA), read once a file; a PNG (a few effects', the tools' model pictures) is one RGBA level.
+  `khdays_textures_add_blocks` registers it (`KHDAYS_REPLACEMENT_ATLAS`); a map's variants (each vertex alpha its
+  opaque pass tests, the alpha pass, KH2's glare marks) are entries of one page, their test in the entry's key, not
+  copies. A DXT1 or other DDS, a grey effect copy, an effect's original page, a face's changing picture and every
+  Days picture stay in the buffer.
+- **Arrays.** One BC3 array and one RGBA8 (a card without BC3: the BC3 pages unpacked into it as they upload),
+  layers of 2048 x 2048 with 12 levels. A page takes a power-of-two block (16 to 2048 each way) at a place a whole
+  block from the layer's corner, from free blocks of each shape, a larger one halved down (so every level of it
+  lands on whole BC3 blocks) along its longer side, but never on a side already the page's (`gpu_atlas.c take`:
+  until 2026-12-13 a tall narrow page's block lost half its height, and another picture placed in that half drew
+  over it -- tt04's door, 64 x 256, showed part of another's); a BC3 page keeps its levels while they are whole blocks. A page is uploaded when a
+  list's polygons first draw it. An array starts at 4 layers and doubles,
+  copying its layers over on the card (a BC3 array's levels while whole 4 x 4 blocks: Direct3D 12 refused the
+  whole frame's commands for its 2 x 2 and 1 x 1 levels, which left every KH2 map loaded after the first growth
+  black, 2026-12-13; no page holds those levels), up to 64 (BC3, about 360 MB) or 16 (RGBA, about 350 MB); full,
+  it is laid out again with only the pages drawn in this picture, the others back when drawn (`hd: KH2's ...
+  were full`).
+  The table entry of a page: x its array, layer and block, y and z its size, w 0x100 with its last level (bits
+  9-12) and key (16-24). Checked by `tests/gpu_hd_test.c` (variants sharing a page, blocks apart, a full array).
+- **Shaders** (`shaders/g3d_atlas.hlsli`, the first sampled textures of `native3d.hlsl`'s pixel stage and
+  `raster3d.hlsl`, one plain sampler). The card's address modes cannot see a page's block, and its own anisotropic
+  taps ran past a repeated picture's edge into the next page (black lines between tiles, 2026-12-13), so the shader
+  does what KH2's card does: from the texels' change a pixel along x and y (`ddx`/`ddy` in the native 3D, the
+  planes' slopes in `raster3d.hlsl`), up to the setting's count of taps along the longer span for a map's polygons
+  (Video: Anisotropic filtering, 6x KH2's and the default, or 16x past KH2's, the most a card's own filtering takes;
+  one tap for the rest), the level from the shorter span or
+  the longer over the taps, held at the page's last; each tap trilinear between two levels, each level's bilinear
+  read wrapped (blending the last texel with the first) or clamped half a texel in at the page's edges. No hold on
+  the polygon's own texels (KH2 has none). A map's opaque pass is tested as KH2 tests it (TEST 0x5010d: As, the
+  filtered alpha times the vertex alpha, over 16 of 128) after the filtering, solid where it passes; KH2's glare
+  marks the texels whose alpha is over 0x80 there.
+
 With the 3D on both screens the game moves engine A to the other screen once
 a game frame (POWCNT1 bit 15). In Olympus Coliseum's Sora's memories (ov106) the game runs a frame each VBlank
 (frame-rate mode 2, set each frame by `Ov106_MainState`; main.c paces only the other modes), so each screen's
@@ -551,6 +598,24 @@ DS's over 2^24 (the W buffer's, and the depth test "equal", from the shader:
 `SV_Depth`). The fragment shader colours a pixel with `gpu3d.c`'s rules, shared
 with `raster3d.hlsl` (`g3d_vram.hlsli`: texels of every format, the rear plane;
 `g3d_polygon.hlsli`: the polygon's alpha and colour, the replacements).
+
+**Small shaders, every pipeline made at startup.** KH2 draws with a fixed set of small shaders loaded once
+(`Axa::GX::GXDevice::RSXDeviceImpl::createShaders` 0x69b8b8, one picked a draw by `setShader` 0x696240) and compiles
+nothing while playing. The port likewise: `native3d.hlsl`'s `ps_main` is built once per kind of polygon, each with
+only its own branch -- the DS's polygons (`native3d.hlsl`, `native3d_z.hlsl`), KH2's effects
+(`native3d_effect.hlsl`, `native3d_effect_z.hlsl`) and the enhanced shadows' receivers (`native3d_receiver.hlsl`);
+`make_pipeline` picks one by the key. A key is reduced to what its pipeline differs by (`canonical`): an effect
+writes the colour and depth targets alone and a receiver the colour, so neither keeps the picture's outputs, and a
+polygon writes every target (those a picture leaves out are neither loaded nor stored). That leaves a fixed set of
+300 keys (`fixed_keys`, everything `build()` can ask for), all made by a thread as the port opens: measured
+2026-12-13 on an RTX 4070 Ti with the driver's cache warm, with 299 then, `gpu3d: the 3D's 299 pipelines made at
+startup in 819 ms, 2.7 ms each` (the one big shader before: 4.2 ms each), done about 2 s after launch, before the
+title; the 102 keys a player's earlier sessions drew with all fall in the set. A draw that comes before the thread
+has made its key makes it itself (`gpu3d: 3D pipeline ... made while drawing`), the first kept. Not measured: the
+first start after a build or driver update, when the driver compiles each shader again (about 200 ms a pipeline for
+the one big shader), on the thread while the intro plays. The `saves/pipelines.txt` of earlier versions is no longer
+read. The atlas's reads (`g3d_atlas.hlsli`) are loops with one read in the code for the same reason: the compiled
+shader's size.
 
 What a fragment shader cannot do the pipelines do. The stencil holds the last
 polygon ID drawn (bits 0-5), whether it was translucent (6) and the shadow
@@ -768,10 +833,11 @@ The KH2 draws were checked against the PS3 debug build of KH2 (its HD translatio
 - KH2's pictures are smoothed whatever the texture smoothing setting, as KH2 HD always filters (`flushContext`
   0x69f578): effects by `G3D_EFFECT`, a KH2 model's and map's pictures registered `KHDAYS_REPLACEMENT_KH2`
   (`HD_KH2` in the entry's info, `hd_texel`); Days's own and other mods' follow the setting.
-- The map's alpha pass is drawn 8 steps of the depth's 2^24 nearer than it is (`kAlphaNearer`, kh2_map.cpp), for
-  KH2's GEQUAL (TEST 0x5001d). Its own triangles' corners are bit for bit the opaque pass's (`check_batch`), but a
-  decal or a laid plane on another triangle's surface z-fought without the nudge (removed 2026-12-09, restored
-  2026-12-10 after the Coliseum's rooms showed it).
+- The map's alpha pass is drawn at its own depth, as KH2's one map shader (`createParameterBG` 0x697aa0: no depth
+  term) draws both passes and its device has no polygon offset; it passes ties by KH2's GEQUAL (TEST 0x5001d). Its
+  depth is the shader's at each pixel, as the opaque pass's (`gpu_native3d.c` `kh2_exact`), so a layer on another
+  triangle's surface ties it exactly. A nudge of 8 to 15 steps nearer (`kAlphaNearer`, 2026-12-10 to 12-14, for the
+  rasterizer's rounding then) laid tt07's wall shading over its windows 1 to 4 units before it, far away.
 
 Still unlike KH2 (known, not changed):
 
@@ -781,6 +847,9 @@ Still unlike KH2 (known, not changed):
 - A lens flare's test reads the frame's whole depth on the card (docs/KH2_MAPS.md), after all of the world's 3D where
   KH2's runs at the flare's draw, and its answer comes a frame or more after KH2's, which reads it back at once.
 - The specular layer (tt08's clock tower glass) is drawn as the PS2 drew it, by the user's choice; the PC build drops it.
+- The world's depth is KH2's (docs/KH2_MAPS.md) only in the native renderer, in a 32-bit float buffer where the card
+  has one; KH2's own depth buffer format is not in the database (the RSX's are 16 or 24 bits). The compute renderer
+  (`KHDAYS_3D=compute`) keeps the band past z / w 0.999.
 - Assumed, not read (the shaders are not in the database): which way the faces wind, the HD shader's alpha doubling
   (`TexColorScale`), per-pixel fog, a sky card's depth when nearer than `far_ratio` takes it.
 

@@ -161,6 +161,10 @@ typedef struct KhdaysFramePackage {
      * player (KHDAYS_G3D_KH2_SPOT) seen through about it: [0], [1] its middle and [2], [3] its half width and height,
      * in the DS's pixels (all 0: none). Not recorded. */
     float kh2_spot[4];
+    /* KH2's depth while a KH2 map is drawn (runtime/rooms/kh2_map_fog.h khdays_kh2_depth_line): F N / (F - N) in
+     * w's units (the DS's 0x1000 one), F / (F - N), then c0 and c1, the depth c0 + c1 z / w (shaders/native3d.hlsl
+     * kh2_depth_at); all 0: none. Not recorded. */
+    float kh2_depth[4];
     /* The bar over the command deck of a reaction command offered (ui/reaction_command.h) */
     KhdaysSequenceImage reaction_command_image;
     /* KH2's command menu in a KH2 enemy's own pictures in the deck's place (ui/reaction_command.h: Zexion's book) */

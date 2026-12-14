@@ -344,6 +344,10 @@ once:
   replacements, are read at the size they are drawn whatever this says:
   smaller copies of each are kept, so a model far away does not break into
   steps that flicker.)
+- **Anisotropic filtering** (off, 2x, 4x, 6x): KH2's maps' pictures kept
+  sharp far away and at a slant, as KH2's HD build draws them (6x, the
+  default). Lower it on a slow graphics card; KH2's models and effects are
+  drawn without it, as in KH2.
 - **Aspect ratio** (4:3, 16:9, 16:10, or the window's): the 3D view of the
   upper screen widens to it, and the field's HUD keeps to the corners of the
   wider picture as it does on the DS -- the command deck bottom left, the
@@ -389,6 +393,7 @@ The choices are kept in the `[video]` section of `saves/settings.ini`:
 resolution = desktop      # the desktop's (the default), or WIDTHxHEIGHT: full screen's mode, the window's size
 internal_resolution = window   # the window's size (the default), or a multiple: 2 to 16 in the settings
 antialiasing = off        # off or fxaa: the 3D's edges smoothed once it is drawn
+anisotropic_filtering = 6x  # off, 2x, 4x, 6x (KH2's) or 16x: KH2's maps sharp far away and at a slant
 aspect = 16:9             # 4:3 (the DS's), 16:9, 16:10, or window
 two_screens = stacked     # with two screens: stacked (the DS's) or side-by-side
 scaling = sharp           # sharp (the DS's) or smooth

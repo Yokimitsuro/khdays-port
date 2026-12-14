@@ -184,6 +184,11 @@ bool ik_ray(const std::array<float, 3> &, const std::array<float, 3> &, std::arr
 {
     return false;
 }
+bool step(int, const std::array<float, 3> &, const std::array<float, 3> *, const std::array<float, 3> *,
+          const std::array<float, 3> &)
+{
+    return false;
+}
 void end(const KhdaysG3dMaterial &) {}
 } // namespace khdays::kh2_map
 extern "C" int khdays_kh2_map_fog(float *)
@@ -262,6 +267,11 @@ double khdays_link_frame_seconds(void)
 int khdays_link_paused(void)
 {
     return 0;
+}
+
+unsigned khdays_link_seat_actor(int)
+{
+    return 0; // no seats offline (model_steps.cpp)
 }
 
 // KHDAYS_REPLAY_LOG=1 also lets models.cpp's own traces through (KHDAYS_TRACE_MODELS and the like)
@@ -461,6 +471,16 @@ int khdays_textures_add_info(const char *, int, int, const uint32_t *, uint32_t)
 int khdays_textures_add_changing(const char *, int, int, uint32_t)
 {
     return -1;
+}
+
+int khdays_textures_add_blocks(const char *, const KhdaysTextureBlocks *, uint32_t, uint32_t)
+{
+    return -1;
+}
+
+extern "C" const KhdaysTextureBlocks *khdays_texture_levels_rgba(const uint8_t *, int, int)
+{
+    return nullptr;
 }
 
 uint32_t *khdays_textures_change_begin(int)

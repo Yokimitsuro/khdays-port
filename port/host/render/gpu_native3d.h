@@ -24,6 +24,7 @@ typedef struct KhdaysNative3dFrame {
     float kh2_fog[8];  /* KH2's fog (runtime/display/frame_package.h kh2_fog) */
     uint32_t kh2_far;  /* a KH2 map drawn: its far depth by distance (shaders/g3d_polygon.hlsli polygon_depth) */
     float kh2_spot[4]; /* KH2's spot (runtime/display/frame_package.h kh2_spot) */
+    float kh2_depth[4]; /* KH2's depth (runtime/display/frame_package.h kh2_depth), 0: none */
 } KhdaysNative3dFrame;
 
 /* Keeps the targets of a second size aside (1) while the 3D is drawn at two sizes a frame (the HUD apart,

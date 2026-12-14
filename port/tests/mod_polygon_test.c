@@ -329,6 +329,35 @@ static void effects_ordered(void)
     khdays_g3d_reset();
 }
 
+/* A KH2 map's spot (its pieces seen through about the player, then their alpha pass) drawn among KH2's effects by its
+ * key, as KH2's SpotBlend effect (type 4): an effect beyond it before it, a nearer one after */
+static void spot_among_effects(void)
+{
+    const KhdaysG3dClipVertex v[3] = {at(-5, -5, 10), at(5, -5, 10), at(0, 5, 10)};
+    const uint32_t swap = 0;
+    khdays_g3d_reset();
+    perspective();
+    khdays_g3d_set_effect_order(9.0f);
+    khdays_g3d_effect_polygon(v, 3, -1, 0x48, 0);
+    khdays_g3d_mod_kh2_spot(1, 5.0f);
+    khdays_g3d_mod_polygon(v, 3, BOTH_SIDES, 0, -1, 0, 0);
+    khdays_g3d_effect_polygon(v, 3, -1, 0x42, KHDAYS_G3D_EFFECT_WORLD);
+    khdays_g3d_mod_kh2_spot(0, 0.0f);
+    khdays_g3d_set_effect_order(1.0f);
+    khdays_g3d_effect_polygon(v, 3, -1, 0x44, 0);
+    khdays_g3d_command(0x50, &swap);
+    khdays_g3d_vblank();
+    const KhdaysG3dList *l = khdays_g3d_shown();
+    CHECK(l != NULL && l->npolys == 4);
+    if (l != NULL && l->npolys == 4) {
+        CHECK((l->polys[0].pltt & 0xffu) == 0x48);
+        CHECK((l->polys[1].flags & (KHDAYS_G3D_KH2_SPOT | KHDAYS_G3D_EFFECT)) == KHDAYS_G3D_KH2_SPOT);
+        CHECK((l->polys[2].flags & KHDAYS_G3D_KH2_SPOT) && (l->polys[2].pltt & 0xffu) == 0x42);
+        CHECK((l->polys[3].pltt & 0xffu) == 0x44);
+    }
+    khdays_g3d_reset();
+}
+
 /* One frame of a model's three triangles shifted by `shift`, as one posed batch or polygon by polygon as
  * runtime/mods/models.cpp sends them: the third past the view's right side, tinted to beyond 63 */
 static void posed_frame(int batched, float shift, KhdaysG3dList *out)
@@ -508,6 +537,7 @@ static void effect_batches(void)
 int main(void)
 {
     effects_ordered();
+    spot_among_effects();
     posed_batches();
     effect_batches();
     mod_flash();

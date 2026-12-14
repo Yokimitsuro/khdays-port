@@ -750,7 +750,7 @@ static int reference_draws(u32 frame, int want)
            record_dir != NULL || trace_2d != NULL || shot_at(frame);
 }
 
-/* A KH2 map's fog, glow and spot as the map was drawn last (rooms/kh2_map_fog.h), into `p`. */
+/* A KH2 map's fog, glow, spot and depth planes as the map was drawn last (rooms/kh2_map_fog.h), into `p`. */
 static void kh2_map_looks(KhdaysFramePackage *p)
 {
     if (!khdays_kh2_map_fog(p->kh2_fog)) {
@@ -759,6 +759,9 @@ static void kh2_map_looks(KhdaysFramePackage *p)
     p->kh2_glow = (uint32_t)khdays_kh2_map_glow();
     if (!khdays_kh2_map_spot(p->kh2_spot)) {
         memset(p->kh2_spot, 0, sizeof(p->kh2_spot));
+    }
+    if (!khdays_kh2_map_depth(p->kh2_depth)) {
+        memset(p->kh2_depth, 0, sizeof(p->kh2_depth));
     }
 }
 
@@ -1142,6 +1145,8 @@ static void record_package(const KhdaysFramePackage *p)
         fwrite(&nids, sizeof(nids), 1, f);
         for (uint32_t k = 0; k < nids; ++k) {
             const KhdaysTextureReplacement *r = khdays_textures_replacement((int)ids[k]);
+            if (r != NULL && r->rgba == NULL)
+                r = NULL; /* (an atlas picture's blocks: written as none) */
             const uint32_t head[3] = {ids[k], r != NULL ? (uint32_t)r->width : 0, r != NULL ? (uint32_t)r->height : 0};
             fwrite(head, sizeof(head), 1, f);
             if (r != NULL) {

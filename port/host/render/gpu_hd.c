@@ -1,5 +1,6 @@
 /* The replacement graphics on the graphics card (see gpu_hd.h). */
 #include "gpu_hd.h"
+#include "gpu_atlas.h"
 #include "../../gfx/mips.h"
 
 #include "../../runtime/core/session_log.h"
@@ -27,6 +28,7 @@ static uint64_t let_go;                         /* on-demand pictures let go sin
  * an on-demand one not drawn lately, or one that did not fit), the version of its pixels the card has (for
  * ones that change), and the picture that last drew it (on-demand ones). */
 static uint32_t *places, *versions, *drawn;
+static int32_t *page_of; /* an atlas picture's page (gpu_atlas.h), -1 for the rest: those never take the texels' room */
 static uint32_t places_capacity;
 /* For each replacement: when its texels were last rewritten in place (sync_changed), by image_writes -- a number
  * that only grows; 0: never (khdays_gpu_hd_written_at) */
@@ -73,10 +75,13 @@ static int has_smaller(uint32_t id, const KhdaysTextureReplacement *r)
            (r->width > 1 || r->height > 1);
 }
 
-/* The words a replacement takes on the card: its texels, and the smaller copies of a still picture. */
+/* The words a replacement takes on the card: its texels, and the smaller copies of a still picture (none for an
+ * atlas picture's: gpu_atlas.c holds it). */
 static uint32_t words_of(uint32_t id, const KhdaysTextureReplacement *r)
 {
     const uint32_t w = (uint32_t)r->width, h = (uint32_t)r->height;
+    if (r->info & KHDAYS_REPLACEMENT_ATLAS)
+        return 0;
     return w * h + (has_smaller(id, r) ? khdays_mips_words(w, h) : 0u);
 }
 
@@ -108,6 +113,8 @@ int khdays_gpu_hd_open(SDL_GPUDevice *d)
         khdays_gpu_hd_close();
         return 0;
     }
+    if (!khdays_gpu_atlas_open(d))
+        khdays_log("hd: KH2's pictures cannot be put on the card (%s): they are drawn white", SDL_GetError());
     return 1;
 }
 
@@ -125,6 +132,7 @@ void khdays_gpu_hd_close(void)
     buffer = NULL;
     upload = NULL;
     changed_upload = NULL;
+    khdays_gpu_atlas_close();
     upload_size = changed_upload_size = known = texel_end = table_capacity = texel_capacity = 0;
     white_pending = refused = full_said = table_said = at_most = 0;
     pinned_out = nholes = 0;
@@ -139,7 +147,7 @@ void khdays_gpu_hd_set_most(uint64_t bytes)
 
 int khdays_gpu_hd_on_card(uint32_t id)
 {
-    return id < known && places[id] < QUEUED;
+    return id < known && (places[id] < QUEUED || khdays_gpu_atlas_placed(page_of[id]));
 }
 
 uint32_t khdays_gpu_hd_generation(void)
@@ -545,16 +553,25 @@ static int sync(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *polys, int32_
             }
             written_at = stamps;
         }
+        {
+            int32_t *pages = (int32_t *)SDL_realloc(page_of, n * sizeof(int32_t));
+            if (pages == NULL) {
+                return 0;
+            }
+            page_of = pages;
+        }
         places_capacity = n;
     }
     /* what is to be placed: the new pictures kept on the card, the kept ones that did not fit yet, and the
      * on-demand ones the polygons draw */
     nwanted = 0;
     for (uint32_t id = known; id < count; ++id) {
+        const KhdaysTextureReplacement *r = khdays_textures_replacement((int)id);
         places[id] = NOWHERE;
         versions[id] = 0;
         drawn[id] = 0;
         written_at[id] = 0;
+        page_of[id] = (r->info & KHDAYS_REPLACEMENT_ATLAS) ? khdays_gpu_atlas_page(r->blocks) : -1;
     }
     {
         const uint32_t out = pinned_out;
@@ -568,8 +585,11 @@ static int sync(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *polys, int32_
     for (int32_t i = 0; i < npolys; ++i) {
         const int32_t r = polys[i].replacement;
         if (r >= 0 && (uint32_t)r < count && on_demand(khdays_textures_replacement(r))) {
+            const int32_t page = page_of[r];
             drawn[r] = now;
-            if (places[r] == NOWHERE && !want((uint32_t)r)) {
+            if (page >= 0)
+                khdays_gpu_atlas_drawn(page, now);
+            if (places[r] == NOWHERE && (page < 0 || !khdays_gpu_atlas_placed(page)) && !want((uint32_t)r)) {
                 return unwant();
             }
         }
@@ -613,6 +633,12 @@ static int sync(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *polys, int32_
         const KhdaysTextureReplacement *r = khdays_textures_replacement((int)id);
         const uint32_t n = words_of(id, r);
         const uint64_t before = let_go;
+        if (page_of[id] >= 0) {
+            places[id] = NOWHERE; /* (never in the texels: gpu_atlas.c) */
+            if (!khdays_gpu_atlas_place(page_of[id], now))
+                say_full("a KH2 picture with no room on the card drawn white");
+            continue;
+        }
         places[id] = place_for(n, count, !remade, &listed);
         if (places[id] == NOWHERE) {
             pinned_out += !on_demand(r);
@@ -624,6 +650,8 @@ static int sync(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *polys, int32_
         }
         words += n;
     }
+    if (!khdays_gpu_atlas_upload(copy))
+        say_full("KH2's pictures could not be uploaded; drawn white");
     /* the whole table (its entries' places changed), the texels placed, the white texel */
     size = (uint64_t)entries * 16u + (uint64_t)words * 4u + (white_pending ? 4u : 0u);
     if (size > 0xffffffffull) {
@@ -649,10 +677,12 @@ static int sync(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *polys, int32_
     for (uint32_t id = 0; id < entries; ++id) {
         const KhdaysTextureReplacement *r = khdays_textures_replacement((int)id);
         const int out = places[id] >= QUEUED;
-        const uint32_t entry[4] = {
-            table_capacity * 4u + (out ? 0u : places[id]), out ? 1u : (uint32_t)r->width,
-            out ? 1u : (uint32_t)r->height,
-            out ? 0u : (r->info & ~KHDAYS_REPLACEMENT_ON_DEMAND) | (has_smaller(id, r) ? SMALLER : 0u)};
+        uint32_t entry[4] = {table_capacity * 4u + (out ? 0u : places[id]), out ? 1u : (uint32_t)r->width,
+                             out ? 1u : (uint32_t)r->height,
+                             out ? 0u
+                                 : (r->info & ~KHDAYS_REPLACEMENT_ON_DEMAND) | (has_smaller(id, r) ? SMALLER : 0u)};
+        if (khdays_gpu_atlas_placed(page_of[id]))
+            khdays_gpu_atlas_entry(page_of[id], r->info, r->key, entry);
         SDL_memcpy(mapped + at, entry, sizeof(entry));
         at += 16u;
     }

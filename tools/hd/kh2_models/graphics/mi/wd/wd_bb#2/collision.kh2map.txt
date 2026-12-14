@@ -11,6 +11,9 @@ move_group 32 -14.275 0 0.757 -21.6 0.006 4.43 0
 move_group 36 14.275 0 0.757 21.6 0.006 4.43 0
 move_group 42 -14.275 0 7.295 -21.6 0.006 14.43 0
 move_group 46 14.275 0 7.295 21.6 0.006 14.43 0
+# The centre's paved oval drawn 1.54 times as large (the map's settings' `move_part`): its stone grounds, 1 cm over the
+# dirt plane under the whole courtyard, moved with it, so its steps are stone where it is drawn (KH2's are).
+move_part -14.5 -0.005 -8.6 14.5 0.013 17.0 0 0 4 0 0.006 9.43 0 scale 1.54 1 1.54
 # From above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's room is bb06's 1.1 times as large, unmoved and unturned:
 # the gatehouse (31.07 to Days's 31.0), the gate (38.83; 38.92), the south wall (36.96; 37.0), the castle's front. Its
 # heights are 1.1346 times (the castle's landing 2.6 to 2.95, the statues 3.74 to 4.24), which one scale for every axis has not.

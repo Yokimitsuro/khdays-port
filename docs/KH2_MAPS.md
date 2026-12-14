@@ -927,13 +927,17 @@ Its cutscenes (41 shots compared offline) are placed for Days's ground and trees
 - `EV_TT` 82 begins behind the forest's south edge, inside trees Days lacks: three left out for it (`hide_shot`).
 
 Room 9 (`wd_tt#31` `tt_14` -- the mansion's forecourt and its sky --, `#32` `tt_14_close`, collision `#33`) is drawn
-and collides as hb32 (`kh2_fifth`; the maintainer's choice over tt14, whose floor Days's lies on), groups
-0x600000000ffffc03 (all three of `hb32.ard`'s map programs; the area file is in `kh2_fourth`, which the HD tool does
-not read, so `kh2_models.py`'s `AREALESS` leaves it out and the settings name the groups). hb32 is a cutscene map:
-its collision (34 KB) is the forecourt alone, a flat floor from the fence to the path's narrows, the fence's gate shut
-by an invisible wall; the courtyard behind has none, and Days's room is that forecourt too, its north wall the fence
-and `tt_14_close` the fence's closed gate (hidden: hb32 draws its own, closed). hb32 glows (world 4 area 32, flags
-0x10).
+and collides as tt14 (`kh2_first`; the maintainer's choice, hb32 until 2026-12-14). tt14 holds hb32's triangles where
+hb32 has them, at the same places, and more: the courtyard's collision, tree rows down both sides of the courtyard, a
+wider far ring of tree cards, and its gate twice, shut (group 2, with its chained lock, group 3) and open (group 1).
+Drawn with groups 0x3fc1d, the BgFlag of `tt14.ard`'s map programs 0x1 and 0x82 (the others' 0x3fc13 draw the gate
+open); group 5, a part of the mansion's front, is in neither. Its collision takes 0x400000000003fc1d (programs 0x7f and
+0x80 add group 62, the exit wall): group 2's walls shut the gate, and group 61 (a wall behind it, in no BgFlag) is left
+out. Days's room is the forecourt, its north wall the fence and `tt_14_close` the fence's closed gate (hidden: tt14
+draws its own, locked). tt14 glows (`03system.bin`'s arif, world 2 area 14, flags 0x10). Every setting below carried
+over from hb32 unchanged but for tt14's texture numbers (hb32's grass and soil 1 3 13 14 31 12 are 1 21 20 11 10, trunks
+28 are 7, tree cards 30 are 8 and 14, bushes 33 are 12, tufts 17 are 9, far cards 27 are 6, their box made wider):
+the forecourt's trees, bushes and copies were checked to be hb32's, triangle for triangle.
 
 - Days's drawn mansion, porch, statues, fence and pillars are hb32's at 0.9008982 on every axis, not turned, 21.967 to
   the north: 132 of Days's 159 upright corners there within 0.3, a mean 0.09. (Until 2026-12-04 the room was fitted by its
@@ -948,9 +952,10 @@ and `tt_14_close` the fence's closed gate (hidden: hb32 draws its own, closed). 
 - Grass and soil keep their size (`stretch_still`, `stretch_tile`). The gaps are filled with hb32's own trees (seven) and
   hedge bushes (thirteen, only between two of hb32's own) again (`copy ... apart`). One big tree has no leaves on the side
   the trees before it hid: turned about and put behind them (`move_part ... joined apart`).
-- The exit is hb32's own, its group 62 wall across the narrows (surface 0x972) named `gate19` (`wall 62 gate19`): at
-  Days's z 21.3 to 23.8, Days's gate at 21.1 to 22.0. Every other place (arrivals, mission 151's Dire Plants) is Days's.
-- Walked offline, with jumps too: the ground reached ends at the kerbs and the fence all round, and exit 19 is reached.
+- The exit is tt14's own (hb32's the same), its group 62 wall across the narrows (surface 0x972) named `gate19`
+  (`wall 62 gate19`): at Days's z 21.3 to 23.8, Days's gate at 21.1 to 22.0. Every other place (arrivals, mission 151's
+  Dire Plants) is Days's.
+- Walked offline (hb32), with jumps too: the ground reached ends at the kerbs and the fence all round, and exit 19 is reached.
   The 33 cutscene shots here (EV_S 48, 49, 59, EV_TT 28, 114) need nothing hidden.
 
 Room 11 (`wd_tt#36` `tt_37`, collision `#37`) is drawn and collides as tt37 (`kh2_fifth`, with its area file; all four
@@ -1164,7 +1169,8 @@ opaque pass. The pass's GS state (`kn::VU1Draw::getGsALPHA`, `getGsTEST`):
 | alpha | 0x44: (Cs - Cd) As + Cd; 0x48 added (row +0xc bit 6), 0x42 taken away (bit 7) | 0x5001d: greater than 1 | GEQUAL |
 
 As is the texel's alpha times the vertex's (0x80 one). Row +0xc's bit 0 leaves a packet out of the shadow map's
-draw and its bits 1-5 are its UV scroll (`ANM_UVSCROLL` index + 1, 0 none). `kn::ModelBG::drawCommon` (PS3 0x11ef40)
+draw (the port's `Packet::no_shadow`: docs/CHARACTER_SHADOWS.md)
+and its bits 1-5 are its UV scroll (`ANM_UVSCROLL` index + 1, 0 none). `kn::ModelBG::drawCommon` (PS3 0x11ef40)
 reads `(word >> 1) & 0x1f` and scrolls by `AnimationWork::find(..., ANM_UVSCROLL, ..., that - 1)`, but only when the
 texture's CLAMP u mode is repeat or region repeat (0 or 3). The port read bit 1 as a flag and bits 2-5 as the index
 until 2026-12-01, which is the same only for index 0 (tt08's). In eh02 and eh03 most scrolling packets stood still or
@@ -1194,10 +1200,63 @@ Until 2026-12-03 it ran by the log of w (a step 0.08 at 50, 0.15 at 100, 0.8 at 
 alpha pass 8 steps nearer as it is under 0.999: 0.6 units at 50, so from bb07's west end its east window's panes (of the
 alpha pass, 0.02 to 0.29 behind their curtains) showed over the curtains.
 
+Since 2026-12-14 the native renderer (the default) tests the world by KH2's own depth instead, while a KH2 map is drawn
+with the Z buffer; the band above is left to the compute renderer (`KHDAYS_3D=compute`) and to the depth the DS's fog,
+edge marking and lens flares read (the attributes target, unchanged). KH2's camera (`kn::Camera::init` 0xda0e0) sets
+`kn::Projection::set` 0xd9370 a near plane of 1 and a far of 4,000,000; `Projection::set` raises the near to
+`g_NearHosei` and holds the far to `g_FarHosei`, and `Axa::ViewProjectionMatrix` 0x59ec80 makes the depth z = F / (F -
+N) - F N / ((F - N) w), 0 to 1. `dk::Area::start` 0x43200 sets `g_NearHosei` by area (1,000 x world + area, the worlds
+in `WORLD::table` 0x7e95d8's order): 12 for eh29; 16 for eh17, eh06, eh04, mu07 and al10; 32 for al14 and he03; 8 for
+eh28, eh27, eh23, eh18, eh16, eh12, eh11, eh10, nm01, hb27, hb01, tt14, tt05 and tt04; 4 elsewhere, tt07's included
+(di01's event patch returns before it: 4 assumed). `kh2_map.cpp` `kh2_near_of` reads the map's name for it and sends
+both planes in w's units (`khdays_kh2_map_depth`, `frame_package.h` `kh2_depth`). Its steps are about 1 / w: 2.5 to 25
+times finer than the band's from 150 to 1,000 units out, where tt07's thin ledges and flat signs fought.
+
+- A map's polygon (background, pieces, alpha pass) takes it by its pixel's own w, F' - K / w, computed in the shader
+  (`gpu_native3d.c` `kh2_exact`: not the rasterizer's), the alpha pass at the opaque pass's depth as in KH2. So does any polygon
+  past z / w 0.9999, where `g3d_geometry.c` lays a mod's z (a sky's at its distance). A KH2 unit's w is the map's clip
+  w row's length.
+- Every other polygon of the world takes it by its own z / w. The frame's z / w is A + C / w (z's clip row A times
+  w's plus C: `kh2_map_fog.h` `khdays_kh2_depth_line` reads both from the matrix the map is sent with) and KH2's depth
+  is a line in 1 / w, so it is a line in z / w, c0 + c1 z / w, exact whatever made each polygon's w. A depth moved by
+  z alone stays moved: a PAX sprite's `ZcrctPos` (`kh2_effect.cpp` `correct_depth`), a model link's overlay.
+- The screen layer (HUD, markers, orthographic) keeps the DS's depth. A mod's sky not at its distance lies in the
+  steps just before 1, its layers in order (`native3d.hlsl` `kh2_sky_depth`), and anything past KH2's far plane just
+  before the clear depth, so a sky there still shows behind everything.
+- The DS's "equal" passes within 0x200 of z, scaled to KH2's depth by the same line.
+
+A sky at its distance has layer 0xfc in bits 8-15, bit 10 among them: the orthographic bit is read only without
+`KHDAYS_G3D_SKY` (docs/RENDERING.md, "Polygon flags"). The first version (2026-12-14) measured the line from the map's
+vertices each frame instead, and mixed the list's w (x 4096) with its batches' (the clip w): the line it found was
+4096 times too steep, so Days's characters and the PAX effects lay before every wall, the sun's glow and tt07's smoke
+stacks among them; the map by w with its alpha pass two steps nearer made the coliseum's laid planes fight its walls.
+The second (z / w for the map too) left tt07's far windows fighting their wall. KH2's own depth is no finer: the PS3
+build's `resetFrame` 0x25e58 sets SET_CONTROL0's float bit from `DEPTH_FORMAT`, and `setViewport` 0x69dec0,
+`setDepthFunc` 0x2c608 and `clearDepth` 0x2a660 reverse the depth (1024 (1 - T)) by `DEPTH_INVERSE` and
+`DEPTH_SCALE`, but all three are in BSS (0x811440-0x811448), written by nothing (no store, pointer or name for them):
+0, a fixed 24 bit Z24S8 of T, not reversed (`initDevice` sets the surface's depth format 2). What KH2 has is its
+order: `dk::OctDrawFile::drawTree` 0xb1bf0 only lists the groups it finds, `kn::ModelBG::setDisplayFlag` 0xf1f20
+flags their packets, and the map draws its packets in its own order, so a decal comes after the wall it lies on and
+passes the less or equal test whatever the distance (tt07 has 772 faces 0.13 to 8 units before a larger one). The
+port drew each octree entry's packets in the entries' order, a window's before its wall's; it now draws the packets
+in the model's order (`kh2_map.cpp`, `packet_shadow`). The card's interpolation of the depth between a triangle's
+corners also rounds to about its last bit, enough to put a decal behind its wall far out, so a map's depth is the
+shader's at each pixel. `khdays-kh2-gpu`'s KH2 depth test makes every corner through a perspective as the game does: characters (a DS
+polygon's whole w) before and behind a slanting wall, an effect behind it and one moved before it by z, the alpha pass
+on the wall with its own corners shown (the tie), layers 0.1 apart at 150 and 20 apart at 1,500 (past 0.9999), a sun
+behind a wall by z and before one by w, and the sky behind all. Its far-out test draws three windows before a
+slanting wall: drawn after it, 0.13 KH2 units before it and 20,000 out, none of their pixels lost; drawn before it,
+none where KH2's own 24 bit Z (computed beside it) tells them apart; with the wall drawn after them as the alpha pass
+(tt07's shading, picture 40, packet 1803, lies on the wall 1 to 4 units behind its windows, packet 496), only those KH2
+loses too.
+
 A polygon of a map reads a picture's smaller copies only at texels wholly within its own part of the picture
 (`g3d_polygon.hlsli` `hd_blend`), when there are any: a map's pages hold many pictures side by side, and a smaller
 copy's texel across two took the neighbour's colour (bb07's rug showed its page's blue along its squares' edges far
-away).
+away). Since 2026-12-13 a map's DXT5 and plain DDS pages are on the card as their files hold them, with their own 6
+levels and KH2's 6x anisotropic filtering (docs/RENDERING.md, "KH2's pictures on the card"): the CPU's copies down to
+1 x 1 and the missing anisotropy blurred the maps far away and at a slant. Their opaque pass's alpha test is made
+after the filtering, and no longer held to the polygon's own texels: KH2 holds them to none.
 
 Until 2026-12-01 the map's vertices were pressed on the CPU by z / w, (t / (t + d)) into the same band. That needed
 3.4 units at 500, 14 at 1,000 and about 350 at 5,000. Being per vertex, it also bent a large far triangle's depth as
@@ -1416,9 +1475,12 @@ The port (`kh2_map.cpp`, the pieces' loop): outside a cutscene, the player's pla
 map's space by its draw's world undone, its feet and 2 metres over them projected by the map's own matrices; a spot
 row whose origin's clip w is under the feet's is sent with `KHDAYS_G3D_KH2_SPOT` (`khdays_g3d_mod_kh2_spot`), its
 alpha packets too, and the square goes to the frame (`khdays_kh2_map_spot`, the frame package's `kh2_spot`, the DS's
-pixels). Such polygons are drawn with the translucent ones, writing their depth (attr bit 11), so they come after
-the characters and the map's alpha pass and before KH2's effects, as KH2's SpotBlend comes as an effect after the
-objects; both 3D shaders take their alpha (an effect triangle's too) times the mask at the pixel
+pixels). KH2 sorts its SpotBlend among the effects (`ryj::EFFECT::Create` 0x2b2e18 makes it a type-4 effect,
+`SortEffect` 0x2b1018 orders them largest key first), its key the nearest spotted piece's calcObjZ (`drawSpot`
+0xac4a8): so an effect behind a pillar is drawn before it and shows through it. The port's spot polygons go to the
+effects' block (`g3d_geometry.c` `into_drawing_order_with`), their key the nearest spotted row's clip w
+(`khdays_g3d_mod_kh2_spot`'s order, the same space as an effect's), sorted with the effects, writing their depth
+(attr bit 11); both 3D shaders take their alpha (an effect triangle's too) times the mask at the pixel
 (`g3d_polygon.hlsli` `kh2_spot_alpha`), after KH2's fog has coloured it, as KH2 fogs a piece in its own buffer before
 laying it over. Not as KH2: a piece's faces over one another each blend (KH2 lays one picture), and KH2 keeps a piece
 spotted on another camera's list (ObjDrawList +0x10e), which the port does not.
@@ -1466,10 +1528,10 @@ A name is up to 12 characters, as the game's records hold them (`NamedRecord`: 8
 The room keeps Days's form, since Days reads its exits, gates, `sea`/`slide` tags, `col_wall` and markers from the
 faces' slots and records; but each face is one of KH2's (`kh2::days_collision_material(f, true)`, `kh2_room.cpp`: left
 out when it stops no one -- feet's alone, a ledge's alone -- or is a step; else a ground, wall or ceiling by its facing,
-`nohit` a wall that stops characters but not attacks, `slide` a ground of kind wall; a wall within 60 degrees of
-upright stops from both sides), joined with a coplanar neighbour only when both stop the same ones
-(`CollisionSource::keys`), and a ground's material byte (face +0x83, slot 3) is its KH2 ground kind. The faces are
-built over the game's room (`days::build_collision`, `assets/src/days_collision_build.cpp`): its header, markers and
+`nohit` a wall that stops characters but not attacks, `slide` a ground of kind wall; a wall within 60 degrees of upright
+stops from both sides), joined with a coplanar neighbour only when both stop the same ones (`CollisionSource::keys`),
+and a ground's material byte (face +0x83, slot 3) is its KH2 ground kind in Days's numbering ("Footsteps"). The faces
+are built over the game's room (`days::build_collision`, `assets/src/days_collision_build.cpp`): its header, markers and
 records kept, its exits and walls that open that no new face takes kept where Days has them.
 
 **Who each cast takes.** Days's faces stop everyone alike (its casts filter only the moving objects, by `exclude` and
@@ -1602,13 +1664,36 @@ The room's own exits, markers and walls that open stay where Days has them, the 
 [KH2_MAP_ROOMS.md](KH2_MAP_ROOMS.md).
 
 **Footsteps.** KH2's footstep sound is `1000 x the character's set + 16 x ground + the step` (`YS::OBJ::footstep`), the
-ground the face beneath's first byte (`CollPolygon::m_ground`, `getOnPolygonInfo`'s OnGround; none for 0). Its kinds
-(`dk::DbgGround::getGroundName`): 0 NULL, 1 STONE, 2 STONE_SP, 3 DIRT, 4 DIRT_SP, 5 SAND, 6 SAND_SP, 7 WOOD, 8 BOARD,
-9 CREAKWOOD, 10 LAWN, 11 GRASS, 12 DRYGRASS, 13 WATER, 14 DEEPWATER, 15 SNOW, 16 METAL, 17 IRONWIRE, 18 CARPET, 19
-CLOTH, 20 SOFA, 21 ROOF, 22 ROOF_SP, 23 ELECTRIC. Days's ground material byte runs 0-14 too and reads as the same list
-(assumed from: Twilight Town's room 6 all 1 and its footsteps `FIELD_ROX_FS_STONE`; kind 13 the one Days's enemies
-treat apart, `Ov259_MapHeldItemKindToAnim`, `Ov299_ProjectileFlightTick`), so the KH2 kind goes in as it is; one past
-14 is Days's nearest ground's. Seen in game (headless): Roxas's steps on tt08's floors `FIELD_ROX_FS_STONE`.
+ground the face beneath's first byte (`CollPolygon::m_ground`, `getOnPolygonInfo`'s OnGround; none for 0), every
+kind its own sounds. Its kinds (`dk::DbgGround::getGroundName` 0x5dceb4): 0 NULL, 1 STONE, 2 STONE_SP, 3 DIRT, 4
+DIRT_SP, 5 SAND, 6 SAND_SP, 7 WOOD, 8 BOARD, 9 CREAKWOOD, 10 LAWN, 11 GRASS, 12 DRYGRASS, 13 WATER, 14 DEEPWATER, 15
+SNOW, 16 METAL, 17 IRONWIRE, 18 CARPET, 19 CLOTH, 20 SOFA, 21 ROOF, 22 ROOF_SP, 23 ELECTRIC, 24 ELECTRIC_SP, 25
+GLASS, 26 RUBBER, 27 BONE, 28 PAPER, 29 FRAGMENT, 30 LAST (The World That Never Was's floors; tt07's roofs are 21,
+Beast's Castle has 27-29).
+
+Days numbers its grounds differently. A character's step asks for the stone archive (`FIELD_ROX_FS_STONE` 2,
+`FIELD_13FS_STONE` 0xf) and `Ov022_PlayEntityVoice` swaps it for the ground's by `Ov022_LookUpSlotCue`, its material
+byte (face +0x83) indexing `data_ov022_020b2654` (characters 0 Roxas, 5 Sora and 0x13), `_020b2672` (0x11 Donald,
+`FIELD_DNL_FS_*`) or `_020b2690` (the others, `FIELD_13FS_*`): 0 DIRT, 1 STONE, 2 WOOD, 3 SAND (`LAST` in world 4, eh:
+the context's +0xc is the world, `nLinkMode`, set by `Ov002_LoadWorldLinkResources`, and `data_ov002_0207f0a4` has tt,
+aw, he, al, eh ...), 4 GRASS, 5 METAL, 6 WATER, 7 CARPET, 8 BOARD, 9 CLOTH, 10 GLASS, 11-13 none, 14 HASU, past 14 none.
+The rival bosses' steps (`Ov259_MapHeldItemKindToAnim` and its four copies) and the event actors'
+(`Ov023_ActorResourceId`, the `EV_*FS_*` archives) read the same numbering; 13 alone also splashes a turret's shot
+(`Ov299_ProjectileFlightTick`). Until 2026-12-14 the port wrote KH2's kind unchanged (an assumption), so WATER, METAL
+and IRONWIRE were silent and DIRT played sand. Now `days_ground` (`kh2_collision.cpp`) turns it into Days's: STONE(_SP)
+1, DIRT(_SP) 0, SAND(_SP) 3, WOOD 2, BOARD 8, LAWN, GRASS and DRYGRASS 4, WATER and DEEPWATER 6, METAL and IRONWIRE 5,
+CARPET 7, CLOTH 9, GLASS 10, by name; LAST 3, which plays `FS_LAST` in eh, where both games use it (Days's own `wd_eh`
+floors are mostly 3: 166 faces, against 92 of 1 and 24 of 10; KH2 has 30 only in its eh maps), and sand elsewhere; NULL
+11, silent as in KH2 (11 is DIRT for the rival bosses, STONE for event actors). CREAKWOOD is WOOD (a choice: Days has no
+creaking floor). A kind Days has no surface for (SNOW, SOFA, ROOF(_SP), ELECTRIC(_SP), RUBBER, BONE, PAPER, FRAGMENT)
+takes Days's own room's nearest ground, what Days plays there.
+
+A room plays only the footsteps it has loaded: `Ov002_LoadPeerIntoSlot` loads, for each bit k of its collision header's
++0x70, kind k's archives (`data_ov002_0207e610`, with the sound's bank and wave archive, `Res_RequestIdPair`), and in eh
+(world 4) and mode 7 also `LAST`'s. Every Days room's +0x70 is the set of kinds its grounds use (all 40 rooms read).
+Until 2026-12-14 the rebuilt collision kept Days's room's +0x70, so a KH2 floor of a kind Days's room has none of was
+silent (tt13's lawn: Days's forest loads only `FS_DIRT`; eh06, eh09, eh10 and eh18's glass). The rebuild now sets it
+from its own grounds (`build_collision`, `days_collision_build.cpp`).
 
 ## The map's effects
 
@@ -1620,11 +1705,68 @@ bits), Flag +0x10, StartWait +0x14, SeNo +0x18, Translate +0x1c, Rotate +0x28, S
 pictures in `kh2map/<name>/`) where their records put them (KH2's world axes the room's, as a piece's), stops a
 group's when it is hidden. An element's world is its record's turned into the room's axes (F x M, F turning y
 and z the other way): the element's own space stays KH2's, as the effects' camera takes it (`weapon_camera`), so smoke
-rises (F x M x F had tt08's chimney smoke upside down). Ground effects: `YS::OBJ::footprint(action)` starts the element whose Category holds
-`ground_table[ground]` (the floor's ground kind, its face record's first byte: 0 and 2 none) and bit 32 + the action,
-at the stepping foot (`ryj::PAX::search_id`). tt08: elements 0 and 1 of group 0 played; its footprint element
-(category bits 0 and 63) is never reached (its floors are ground 1, bit 1), so none is played; the port does not
-play footprints yet.
+rises (F x M x F had tt08's chimney smoke upside down). Ground effects (a step's dust, a print in sand, a splash) are
+started by the characters' steps (below). tt08: elements 0 and 1 of group 0 played; its footprint element
+(category bits 0 and 63) is never reached (its floors are ground 1, bit 1).
+
+### Steps
+
+`YS::OBJ::footprint(action)` (0x4e86c8, PS3 build) plays a map's ground effect for a step. It is called by a motion's
+trigger 0x13 (`YS::ANMATR::ExecTriggerCallback` 0x4d7ec8: its first parameter the action; trigger 2 is the step's
+sound, `YS::OBJ::footstep`) and by `YS::ACTION_IDLE::control` (0x4cfa60: 8/9 on the frame a player stops, still
+in its walk or run, and 10/11 on the frame it starts moving from its idle; KH2_MODELS.md, "Steps"). Neither checks who steps: the motions decide (Sora's P_EX100 has trigger 0x13s; Roxas's P_EX110
+and the boss B_EX390 have none). What it does:
+
+- Nothing without a map PAX (`dk::Map::isPaxExist`). The object's ground (`YS::OBJ::get_ground` 0x471814: OBJ +0x648,
+  the OnGround of the `dk::OnPolygonInfo` at +0x620 that `YS::OBJ::move_at_bg` fills at 0x46fb40 with
+  `dk::Octree::getOnPolygonInfo` 0x6ddac, the `m_ground` of its collision's OnPolyId, the face it stands on; 18 when
+  its entry's flags have 0x20) gives a Category bit through
+  `LS_29_ground_table` (0x72b428), by kind: STONE 1 -> 1, DIRT 3 -> 2, DIRT_SP 4 -> 3, SAND 5 -> 4, SAND_SP 6 -> 5,
+  LAWN 10 -> 6, GRASS 11 -> 7, DRYGRASS 12 -> 8, WATER 13 -> 9, DEEPWATER 14 -> 10, SNOW 15 -> 11, ROOF_SP 22 -> 12;
+  every other kind 0, and 0 plays nothing.
+- `ryj::PAX::search_id` (0x2b5f64) takes the first record whose Category holds both that bit and bit 32 + action,
+  and returns its Id; `ryj::PAX::start` (0x2b57e4) starts the first record with that Id (`create` places it at its
+  record's place, turn and scale; footprint then sets the place and turn, the scale stays the record's).
+- Actions 0-19 are a foot's, even the left: the foot is the model's PART_LF_FOOT (bone id 0x8028) or PART_RF_FOOT
+  (0x8029), resolved through the model's part table (KH2_MODELS.md, "The file"), its height replaced by the object's.
+  `YS::BG::GetFootPrintPos` (0x40d920) casts from 50 over that to 100 under it (`dk::Octree::intersectFootPrint`
+  0x6d454: faces not STEP and either WATER or stopping the player, `dk::OctCollFile::selectPolygon` 0x9096c; the
+  nearest the top; `dk::Ray::intersectPolygon` takes a face only from its front); with no face, nothing plays. The
+  effect faces from the foot to its toes (PART_LF_TOES 0x802C / RF 0x802D) on the floor plan
+  (`YS::MATH::VectorToAngle` 0x4c1168: x the pitch, 0 here; y `atan2(x, z)`). Other actions play where the object
+  stands, facing as it faces.
+- The Category's action bits seen so far, named after the Sora motions that use them: walk 0/1, run 2/3, jump 4/5,
+  land 6/7, idle 8/9 and 10/11, battle 12/13. The step elements sit in group 100 (never started with a group). Maps
+  with real ones: bb06 and he00 (DIRT: walk, run, jump, land, battle), he01 (DIRT, its 9th record walk and idle
+  10/11), tt13 (LAWN), tt36 (WATER, plus idle 8/9); many maps carry only a marker on ground bit 0 (bb00, bb03, bb04,
+  bb11, bb13, hb32, tt03, tt04, tt08, he00's first record), which no ground reaches. hb32's PAX has that marker alone
+  (its only record, group 62): none of its steps play, in KH2 as here.
+- tt36's water: a canal (x -2200 to -400) whose floor (stopping the player) is WATER 13 at heights 800-820, under a
+  WATER-kind surface at 831 of ground 0 that stops no one. The ground is the floor's (a splash), the effect on the
+  surface (the foot ray takes water). Its other floors are METAL 16 and IRONWIRE 17 (nothing). Ground kinds by
+  name (strings at 0x739680 on): ... WOOD 7, BOARD 8, CREAKWOOD 9, ... METAL 16, IRONWIRE 17, CARPET 18, CLOTH 19,
+  SOFA 20, ROOF 21, ROOF_SP 22, ELECTRIC 23, ELECTRIC_SP, GLASS, RUBBER.
+
+The port (`kh2_map::step`, `kh2_map.cpp`) does the same on the map drawn this game frame or the last, the ID_
+collision's step faces kept as the map loads, moved as the room's collision moves its own: their group's `move_group`, a
+`move_part` holding the whole face (bb06's plaza drawn 1.54 times as large: until 2026-12-14 its stone was left at KH2's
+size, so a step on the drawn stone played the dirt plane's effect), then the stretches. Its approximation: the ground is
+the highest face that stops the player under where the character stands (50 over to 100 under), not its own collision's
+floor (Days's collision moves it); a water surface is no floor (a first cut took it, and tt36's splashes never played).
+
+Who steps and when: only the player's and the party's models (the game's four seats), from a KH2 motion's trigger
+0x13s or the model's `steps.txt` (KH2_MODELS.md, "Steps"), whose `stand` and `move` lines give
+`ACTION_IDLE::control`'s stop and start prints.
+
+An effect of a map's PAX takes the map's light colour as KH2's do (`ryj::PAX::MANAGER::exec` 0x2b7948, each frame):
+its record's flags (+0x10) with 8 set its colour (`ryj::EFFECT::color`, the `pppMngSt::parCol` its colour commands
+are multiplied by, `EffectInstance::set_colour`) to the light colour under its place (`set_bg_color` 0x2b6c20:
+`dk::Octree::getColorInfo` 0x6ec48 casts from the place 100000 down into the colour collision, colour 0 with no face,
+then adds the point lights near it), each byte / 128; with 0x10 and not 8 that colour's grey (0.30 r + 0.59 g + 0.11
+b); with flag 1 (copied to `MANAGER` +0x5c bit 0 by its constructor 0x2b5268: bound to an object) the object's draw
+colour instead (`set_obj_color`); 0x800 an object's fade. The steps of tt13 and he01 have 0x18 (coloured), tt36's 0;
+no map-placed effect of the maps drawn here has either. The port casts from 1 cm over the place (a step lies on its
+floor, which a colour face may share) and reads no point lights.
 
 ## Groups
 
@@ -1702,11 +1844,12 @@ lights left out, `models.cpp`): its vertex colours (KH2's 0x80 as 255) times the
 mods' Roxas was drawn dark on eh12 wherever he stood. Each object's colour moves to a new one by KH2's steps (16 of
 0x80 a channel each KH2 tick, `models.cpp` `fade_light`), taken at once by a new object or one unseen for half a second.
 tt08: 46 colour faces near the station (colour 1 a shade, 64 5b 58; 2 and 3 near colour 0), everywhere else colour 0
-(90 7b 6f: the sunset's warmth). Not yet: the point lights, and what the colours' alpha (3f, 28, 3c) does.
+(90 7b 6f: the sunset's warmth). A colour's alpha (3f, 28, 3c) scales the enhanced shadow of what stands on it
+(docs/CHARACTER_SHADOWS.md, "Colour and alpha on a KH2 map"). Not yet: the point lights.
 
 ## Not drawn yet
 
-The point lights, the texture animations (TEXA: none in tt08), the footprints (tt08's is never reached), and the
+The point lights, the texture animations (TEXA: none in tt08), and the
 area's script and events turning groups (the groups are the settings' `groups`, `group`).
 
 - **Stealth** (`kn::ModelObj::setStealth`) is a script's on an object (`trap_obj_set_stealth`). (A piece seen

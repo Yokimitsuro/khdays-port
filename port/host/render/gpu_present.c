@@ -4,7 +4,9 @@
  * (KHDAYS_SHOTS_HD, KHDAYS_GFX=reference|check, KHDAYS_PROFILE): docs/RENDERING.md. */
 #include "gpu_present.h"
 #include "../app/devices.h"
+#include "../app/instance.h"
 #include "gfx_render.h"
+#include "gpu_atlas.h"
 #include "gpu_hd.h"
 #include "gpu_native3d.h"
 #include "gpu_raster3d.h"
@@ -1702,6 +1704,7 @@ static void present_now(const KhdaysFramePackage *p, int first)
             }
         }
         khdays_raster3d_set_fxaa(video.antialiasing > 1);
+        khdays_gpu_atlas_set_anisotropy(video.anisotropy); /* (KH2's maps: the next picture's sampler) */
         const int raster = can_raster && khdays_raster3d_rasterize(p, n, video.texture_smoothing);
         /* shrunk to the size the window shows it at (smooth scaling: its own pixels; sharp: the DS's
          * pixels kept square, then stretched by whole pixels) */

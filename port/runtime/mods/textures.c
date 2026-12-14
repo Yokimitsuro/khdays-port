@@ -421,13 +421,14 @@ int khdays_textures_add(const char *name, int width, int height, const uint8_t *
 /* A new entry, counted once whole: one that changes has its version and lock
  * before any other thread sees it (the card keeps no smaller sizes of those,
  * host/render/gpu_hd.c). */
-static int add(const char *name, int width, int height, const uint32_t *texels, uint32_t info, int changing)
+static int add(const char *name, int width, int height, const uint32_t *texels, uint32_t info, int changing,
+               const KhdaysTextureBlocks *levels, uint32_t key)
 {
     const int n = (int)InterlockedCompareExchange(&nreplacements, 0, 0);
     const int known = find_entry(name, n);
     Replacement *e;
     if (known >= 0)
-        return entry(known)->texture.rgba != NULL ? known : -1;
+        return entry(known)->texture.rgba != NULL || entry(known)->texture.blocks != NULL ? known : -1;
     e = new_entry(n, name);
     if (e == NULL) {
         fprintf(stderr, "textures: no memory for %s: it is not drawn\n", name);
@@ -437,6 +438,8 @@ static int add(const char *name, int width, int height, const uint32_t *texels, 
     e->texture.height = height;
     e->texture.rgba = texels;
     e->texture.info = info;
+    e->texture.blocks = levels;
+    e->texture.key = key;
     if (changing) {
         InitializeSRWLock(&e->lock);
         e->version = 1;
@@ -447,7 +450,15 @@ static int add(const char *name, int width, int height, const uint32_t *texels, 
 
 int khdays_textures_add_info(const char *name, int width, int height, const uint32_t *texels, uint32_t info)
 {
-    return add(name, width, height, texels, info, 0);
+    return add(name, width, height, texels, info, 0, NULL, 0);
+}
+
+int khdays_textures_add_blocks(const char *name, const KhdaysTextureBlocks *levels, uint32_t info, uint32_t key)
+{
+    if (levels == NULL || levels->levels < 1 || levels->width < 1 || levels->height < 1)
+        return -1;
+    return add(name, levels->width, levels->height, NULL,
+               info | KHDAYS_REPLACEMENT_ATLAS | KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_KH2, 0, levels, key);
 }
 
 int khdays_textures_add_changing(const char *name, int width, int height, uint32_t info)
@@ -457,7 +468,7 @@ int khdays_textures_add_changing(const char *name, int width, int height, uint32
     if (texels == NULL) {
         return -1;
     }
-    id = add(name, width, height, texels, info, 1);
+    id = add(name, width, height, texels, info, 1, NULL, 0);
     if (id < 0 || entry(id)->texture.rgba != texels) {
         free(texels);
     }

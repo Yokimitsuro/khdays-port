@@ -1,0 +1,49 @@
+# Larxene's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# B_EX400.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.104). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_la_A000
+move b_la_A001
+
+# KH2 motions (B_EX400.mset)
+0 30 9 68 8
+5 28 7
+10 15 13 26 12 56 13
+11 23 13 55 13
+12 6 12
+13 3 12
+17 24 12 28 13 66 13
+19 22 13 23 12
+
+# Days's animations
+b_la_A000 7 9 16 8
+b_la_A001 8 3 17 2
+b_la_A003 0 4 0 5
+b_la_A004 3 6 5 7
+b_la_A008 27 12
+b_la_A005 9 13 13 12
+b_la_A007 19 13 24 12
+b_la_A006 1 12 1 13 14 12 15 13
+b_la_Ca002 15 12 15 13
+b_la_Ca003 25 12 34 13
+b_la_Ca004 29 13
+b_la_A012 4 13 23 13
+b_la_B000 5 12 9 13 18 13 19 12
+b_la_B002 13 12 29 13
+b_la_B006 7 13 19 13 20 12
+b_la_B007 10 13 11 12
+b_la_B008 30 13 32 12
+b_la_B010 28 12 29 13
+b_la_D000 21 13
+b_la_L001 25 12 25 13 40 12 49 12
+b_la_D001 27 13 38 12
+b_la_D002 15 12

@@ -9,14 +9,18 @@ static const uint G3D_UNCLIPPED = 0x61u | G3D_CLIP_OWNER; // HUD, sequence, mark
 
 // Every storage buffer is read by its bytes: SDL's Direct3D 12 views them raw (no stride), and AMD's
 // cards (vkd3d too) read a StructuredBuffer by the view's stride, so all its elements were the first.
-ByteAddressBuffer polys : register(t0, space0);
-ByteAddressBuffer verts : register(t1, space0);
-ByteAddressBuffer tiles : register(t2, space0);   // tiles_x*tiles_y+1 starts, then polygon indices
-ByteAddressBuffer vram : register(t3, space0);         // the texture slots (512 KB), then the palette slots (96 KB)
-ByteAddressBuffer hd : register(t4, space0); // the replacements (host/render/gpu_hd.h): 4 words each, then their texels (RGBA8, red low)
-ByteAddressBuffer sequences : register(t5, space0); // retained native sequences in this 3D list
-ByteAddressBuffer shadow_mask : register(t6, space0); // declared in register order: MSL numbers them as declared
-ByteAddressBuffer previous3d : register(t7, space0);  // the 3D drawn the frame before (gpu_raster3d.c)
+// KH2's pictures on the card first: SDL numbers a stage's sampled textures before the rest (MSL as declared)
+#define ATLAS_SPACE space0
+#define ATLAS_SET 0
+#include "g3d_atlas.hlsli"
+ByteAddressBuffer polys : register(t2, space0);
+ByteAddressBuffer verts : register(t3, space0);
+ByteAddressBuffer tiles : register(t4, space0);   // tiles_x*tiles_y+1 starts, then polygon indices
+ByteAddressBuffer vram : register(t5, space0);         // the texture slots (512 KB), then the palette slots (96 KB)
+ByteAddressBuffer hd : register(t6, space0); // the replacements (host/render/gpu_hd.h): 4 words each, then their texels (RGBA8, red low)
+ByteAddressBuffer sequences : register(t7, space0); // retained native sequences in this 3D list
+ByteAddressBuffer shadow_mask : register(t8, space0); // declared in register order: MSL numbers them as declared
+ByteAddressBuffer previous3d : register(t9, space0);  // the 3D drawn the frame before (gpu_raster3d.c)
 #define G3D_SCREEN_PICTURE
 #define KSI_SHADER
 #include "../gfx/sequence_image.h"
@@ -69,17 +73,16 @@ struct Pixel {
     uint glow;     // a polygon drawn here glows (KHDAYS_G3D_GLOW: KH2's glare)
 };
 
-// How many of the original texture's texels one pixel of the target spans
-// at `at` on polygon p, its longer way: s/w, t/w and 1/w are planes over the
-// screen (given by the polygon's first three corners), so their changes from
-// a pixel to the next are the planes' slopes. 0 when the corners are in a line.
-float texel_footprint(Polygon p, Attrs at)
+// The original texture's texels' change from one pixel of the target to the next at `at` on polygon p, along x
+// (xy) and y (zw): s/w, t/w and 1/w are planes over the screen (given by the polygon's first three corners), so
+// their changes from a pixel to the next are the planes' slopes. 0 when the corners are in a line.
+float4 texel_gradients(Polygon p, Attrs at)
 {
     const float n = (float)scale;
     float2 q[3];
     float3 a[3];
     if (p.count < 3) {
-        return 0.0f;
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
     for (int i = 0; i < 3; ++i) {
         const Vertex v = vertex_at(p.first + i);
@@ -91,7 +94,7 @@ float texel_footprint(Polygon p, Attrs at)
         const float2 d1 = q[1] - q[0], d2 = q[2] - q[0];
         const float det = d1.x * d2.y - d2.x * d1.y;
         if (abs(det) < 1e-6f || at.iw == 0.0f) {
-            return 0.0f;
+            return float4(0.0f, 0.0f, 0.0f, 0.0f);
         }
         {
             const float3 e1 = a[1] - a[0], e2 = a[2] - a[0];
@@ -101,7 +104,7 @@ float texel_footprint(Polygon p, Attrs at)
             const float s = at.s / at.iw, t = at.t / at.iw;
             const float2 along_x = float2(gx.x - s * gx.z, gx.y - t * gx.z) / (at.iw * 16.0f);
             const float2 along_y = float2(gy.x - s * gy.z, gy.y - t * gy.z) / (at.iw * 16.0f);
-            return max(length(along_x), length(along_y));
+            return float4(along_x, along_y);
         }
     }
 }
@@ -155,7 +158,7 @@ void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
             (flags & G3D_EFFECT_SCREEN) != 0u
                 ? screen_color(float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f)
                 : effect_color(p, float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f,
-                               texels);
+                               textured ? texel_gradients(p, at) : float4(0.0f, 0.0f, 0.0f, 0.0f), texels);
         c.a *= kh2_spot_alpha(p, plot_at);
         if (c.a <= 0.0f) {
             return; // ATST GREATER, AREF 0
@@ -192,26 +195,30 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         const int diff = (int)depth - (int)px.depth;
         const bool sprite = ((uint)p.flags & 0x100u) != 0u;
         const uint receiver = sprite ? (((uint)p.flags >> 18)&63u) : p.pltt;
-        if (abs(diff) > 0x200 || px.trans_id == 63u || px.opaque_id != receiver || px.translucent != 0u) return;
+        // on its receiver's own pixels; over a KH2 map's alpha pass (attr 0x4000 clear) where nothing nearer is
+        const bool own = (p.attr & 0x4000u) != 0u;
+        if (px.trans_id == 63u) return;
+        if (own && (abs(diff) > 0x200 || px.opaque_id != receiver || px.translucent != 0u)) return;
+        if (!own && diff > 0x200) return;
         const float2 uv = float2(at.s, at.t)*w/16.0f-0.5f;
         const int2 q = (int2)floor(uv);
         const float2 f = frac(uv);
-        const uint base = p.shadow*128u*128u;
+        const uint base = p.shadow*65536u; // (KH2's texture in its 256 square, the rest 0: character_shadow.h)
         float coverage = 0;
         for (int k=0;k<4;++k) {
             const int2 a=q+int2(k&1,k>>1);
-            if (any(a<0) || any(a>=128)) continue;
-            coverage += (float)shadow_mask.Load((base+(uint)a.y*128u+(uint)a.x)*4u)*
+            if (any(a<0) || any(a>=256)) continue;
+            coverage += (float)shadow_mask.Load((base+(uint)a.y*256u+(uint)a.x)*4u)*
                         ((k&1)!=0?f.x:1-f.x)*((k>>1)!=0?f.y:1-f.y)/255.0f;
         }
-        float alpha=coverage*(float)((p.attr>>16)&31u)/31.0f;
+        float alpha=saturate(coverage*(float)((p.attr>>16)&31u)/31.0f*at.a*w); // (a KH2 shadow's: add_receivers)
         const float vscale=fine!=0u?255.0f/63.0f:1.0f;
         float3 shade=float3(at.r,at.g,at.b)*w*vscale;
         if (sprite && ((p.tex >> 26)&7u)!=0u) {
             int4 tint;
             if (p.replacement>=0) {
                 const uint4 e=hd.Load4((uint)p.replacement*16u);
-                tint=hd_at(e,(int)(e.y/2u),(int)(e.z/2u));
+                tint=hd_nearest(e,(int)(e.y/2u),(int)(e.z/2u));
             } else {
                 const int ss=8<<((p.tex>>20)&7u), ts=8<<((p.tex>>23)&7u);
                 const uint tex=texel(p.tex,p.pltt,ss/2,ts/2);
@@ -274,7 +281,8 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         precise float sf = at.s * w / 16.0f;
         precise float tf = at.t * w / 16.0f;
         const int4 c = polygon_color(p, alpha, shade, sf, tf,
-                                     textured && p.replacement >= 0 ? texel_footprint(p, at) : 0.0f, art, texels);
+                                     textured && p.replacement >= 0 ? texel_gradients(p, at) : float4(0, 0, 0, 0), art,
+                                     texels);
         r = c.x;
         gg = c.y;
         b = c.z;

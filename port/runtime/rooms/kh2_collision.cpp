@@ -5,6 +5,7 @@
 #include "kh2_placements.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -46,6 +47,19 @@ constexpr std::uint16_t kWallKind = 0x800, kNoBody = 0x1000, kFloorKind = 0x2000
 // A ground of the game's kept naming nothing (`keep grounds`: Olympus Coliseum's platforms): also a floor of the body's
 // pass, which alone lands a mover (Days's floor pass after it is kept for objects only, kh2_body.cpp)
 constexpr std::uint16_t kKeptGround = 0x4000;
+
+// A KH2 ground kind (dk::DbgGround::getGroundName's 0-30) as Days's material byte, whose footsteps are
+// Ov022_LookUpSlotCue's data_ov022_020b2654: 0 DIRT 1 STONE 2 WOOD 3 SAND 4 GRASS 5 METAL 6 WATER 7 CARPET 8 BOARD
+// 9 CLOTH 10 GLASS, 11-13 none, SAND LAST in world 4 (eh): KH2's LAST, The World That Never Was's floor, is 3 there.
+// KH2's NULL (no step, YS::OBJ::footstep) is 11; a kind Days has no surface of (ROOF, BONE, PAPER ...) -1, the
+// room's own nearest ground's (docs/KH2_MAPS.md, "Footsteps").
+int days_ground(int kh2)
+{
+    static constexpr std::array<std::int8_t, 31> kDays{
+        11, 1, 1, 0, 0,  3,  3,  2,  8,  2,  4,  4,  4,  6,  6, -1, // NULL ... SNOW
+        5,  5, 7, 9, -1, -1, -1, -1, -1, 10, -1, -1, -1, -1, 3};    // METAL ... LAST
+    return kh2 >= 0 && kh2 < static_cast<int>(kDays.size()) ? kDays[static_cast<std::size_t>(kh2)] : -1;
+}
 
 std::filesystem::path u8(const std::string &path)
 {
@@ -144,10 +158,13 @@ bool dropped(const std::vector<TallBox> &drops, const kh2::CollisionFace &f, boo
     return std::any_of(drops.begin(), drops.end(), [&](const TallBox &d) { return (body || !d.bodies) && d.holds(f); });
 }
 
-// `move_part`: how far the map's walls wholly in a box move with a part its drawing moves (a tree)
+// `move_part`: how far the map's walls wholly in a box move with a part its drawing moves (a tree); with the drawing's
+// own line (`piece`), every face wholly in its box moved as the drawing moves its triangles, the stretches leaving it
+// (a floor drawn larger: Beast's Castle's room 2's plaza, its stone grounds with it)
 struct Moved final {
     TallBox box;
     std::array<double, 3> by{};
+    std::optional<khdays::kh2_map::MapPiece> piece;
 };
 // `fence`: a line of invisible walls on the map
 struct Fence final {
@@ -326,13 +343,24 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                            path.c_str(), number);
         } else if (word == "move_part") {
             Moved m;
-            if (words >> m.box.plan.x0 >> m.box.y0 >> m.box.plan.z0 >> m.box.plan.x1 >> m.box.y1 >> m.box.plan.z1 >>
-                m.by[0] >> m.by[1] >> m.by[2])
+            std::string rest;
+            std::getline(words, rest);
+            std::istringstream whole(rest), part(rest);
+            khdays::kh2_map::MapPiece piece;
+            if (khdays::kh2_map::read_piece(whole, piece) && !piece.cut && !piece.cutscene && !piece.light && !piece.joined &&
+                !piece.fades && piece.apart.empty() && piece.textures.empty()) {
+                m.piece = piece;
+                out.parts.push_back(m);
+            } else if (part >> m.box.plan.x0 >> m.box.y0 >> m.box.plan.z0 >> m.box.plan.x1 >> m.box.y1 >>
+                           m.box.plan.z1 >> m.by[0] >> m.by[1] >> m.by[2] &&
+                       !(part >> rest))
                 out.parts.push_back(m);
             else
-                khdays_log("kh2 collision: %s line %d: write `move_part <x0> <y0> <z0> <x1> <y1> <z1> <by x y z>` (the "
-                           "map's, the room's units); its walls not moved",
-                           path.c_str(), number);
+                khdays_log(
+                    "kh2 collision: %s line %d: write `move_part <x0> <y0> <z0> <x1> <y1> <z1> <by x y z>` (its "
+                    "walls moved) or the drawing's `move_part <box> <from x y z> <to x y z> <turn> [scale <x> "
+                    "<y> <z>] [tilt <deg>]` without `tex` (its faces moved as drawn; the map's units); not moved",
+                    path.c_str(), number);
         } else if (word == "fence") {
             Fence fence;
             words >> fence.y0 >> fence.y1;
@@ -542,13 +570,26 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                     }
                     ++moved;
                 }
-            if (const auto part =
-                    std::find_if(s.parts.begin(), s.parts.end(), [&](const Moved &m) { return m.box.holds(f); });
-                !fences && part != s.parts.end() && !rests(f))
+            bool whole = false; // left by the stretches
+            const auto in_piece = [&](const Moved &m) {
+                return m.piece &&
+                       std::all_of(t.begin(), t.end(), [&](const auto &c) { return m.piece->holds(c[0], c[1], c[2]); });
+            };
+            if (const auto part = std::find_if(s.parts.begin(), s.parts.end(),
+                                               [&](const Moved &m) { return m.piece ? in_piece(m) : m.box.holds(f); });
+                !fences && part != s.parts.end() && part->piece) {
+                for (auto &c : t) {
+                    const auto q = part->piece->apply({c[0], c[1], c[2]});
+                    c = {static_cast<float>(q[0]), static_cast<float>(q[1]), static_cast<float>(q[2])};
+                }
+                if (part->piece->mirrored())
+                    std::swap(t[1], t[2]);
+                whole = true;
+                ++moved;
+            } else if (!fences && part != s.parts.end() && !rests(f))
                 for (auto &c : t)
                     for (std::size_t k = 0; k < 3; ++k)
                         c[k] += static_cast<float>(part->by[k]);
-            bool whole = false;
             for (const days::StretchWhole &w : wholes)
                 if (!whole &&
                     (w.group >= 0 ? static_cast<int>(f.group) == w.group
@@ -594,7 +635,7 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                 source.materials.push_back(material);
                 source.passable.push_back(0);
                 source.keys.push_back(who);
-                source.ground_kinds.push_back(who == kCamera ? -1 : f.color);
+                source.ground_kinds.push_back(who == kCamera ? -1 : days_ground(f.color));
                 camera += who == kCamera ? 1U : 0U;
             };
             // a wall also from its back

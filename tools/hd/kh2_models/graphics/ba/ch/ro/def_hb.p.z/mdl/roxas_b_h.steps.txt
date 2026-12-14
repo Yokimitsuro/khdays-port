@@ -1,0 +1,81 @@
+# Roxas's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in its
+# own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# P_EX110.mset has no trigger 0x13 (only its step sounds, id 2), so these are measured, not KH2's: each frame is the
+# first one where the foot is planted (within 0.7 cm of its stance's lowest, or 1 cm of the planted ankle height,
+# after rising 4 cm), on P_EX110's own skeleton for the slots and on the Days model's Bip01 feet for the animations.
+# That is where Sora's own trigger 0x13s fire (P_EX100: on that frame to 2 ticks after, never before), and Roxas's
+# step sounds agree (walk 28/64, run 8/24 and 10/30). Lift-offs get none: most of Sora's have none.
+# Each slot's action pair is the one Sora's same slot uses (the two msets share their slot layout); where his has
+# none (164, 168, 608) the battle pair, and a ground animation of Days's the pair its kind has in Sora's (run, battle
+# for attacks, damage, abilities and limits): maintainer's choices. A jump's take-off and a landing put both feet
+# down at once, as Sora's A003 (slot 14) and A005 (22) do. Days's A009-A011 (Sora's 30/34 have none) get none.
+# The idles (0, 2) are Sora's own trigger 0x13s, the same slots of the same length (300 and 180 ticks): idle 8/9 on
+# a planted foot, not measured (no foot comes down). `stand` and `move` name the game's standing and moving
+# animations: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+# The game's idles (A000, e000) at the same places in their loops (9 at 56/300, 8 at 127/300 of it).
+stand b_ro_A000 b_ro_e000
+move b_ro_A001 b_ro_e002
+
+# KH2 motions (P_EX110.mset)
+0 56 9 127 8
+2 56 9 112 8
+4 25 1 64 0
+6 21 1 58 0
+8 7 3 23 2
+10 10 3 30 2
+14 2 4 2 5
+22 3 6 4 7
+24 23 13
+38 34 1 39 2
+42 16 13 19 12
+46 23 13 25 12
+50 6 12 16 13 37 13 64 13
+54 68 12
+70 8 13 14 12
+78 9 12 23 13 35 12
+164 11 13 58 13
+168 8 13
+604 27 13 48 12 49 13
+608 32 13 47 12
+612 19 13 30 12 40 13 65 12
+616 27 13 30 12 71 13
+644 8 12 43 13 56 12
+
+# Days's animations (played where no KH2 motion plays them)
+b_ro_A000 7 9 16 8
+b_ro_e000 11 9 25 8
+b_ro_A001 9 2 17 3
+b_ro_e002 9 2 17 3
+b_ro_A003 0 4 0 5
+b_ro_E005 0 4 0 5
+b_ro_A004 1 6 4 7
+b_ro_E006 3 7
+b_ro_A005 11 12 20 13
+b_ro_A006 10 13 11 12
+b_ro_A007 14 12 24 13
+b_ro_A008 3 12 27 13
+b_ro_E007 12 12 24 13
+b_ro_E008 10 12 19 13
+b_ro_E009 11 13 12 12
+b_ro_E010 3 12
+b_ro_A012 7 12 9 13
+b_ro_Ca002 13 12
+b_ro_Ca003 3 12 28 13 33 12
+b_ro_B000 13 13 23 12
+b_ro_B001 17 12 19 13 28 12
+b_ro_B002 16 12 38 13
+b_ro_B006 17 13
+b_ro_B007 15 13 24 12
+b_ro_B008 12 13 25 13 26 12
+b_ro_B009 11 13 31 13 36 12
+b_ro_B012 7 13
+b_ro_B013 4 13 14 12 30 12
+b_ro_B014 31 13 32 12
+b_ro_E011 19 12 20 13
+b_ro_E013 20 12
+b_ro_E014 17 12 31 13
+b_ro_L001 33 13 34 12 48 12 54 12 54 13
+b_ro_D001 5 12 6 13 23 12 25 13

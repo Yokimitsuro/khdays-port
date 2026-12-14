@@ -4,6 +4,8 @@
  * native3d.hlsl's six targets, of which a picture writes only those its finishing reads; consecutive
  * polygons drawn alike are one draw. native3d_pack.hlsl then makes raster3d's two targets from them. */
 #include "gpu_native3d.h"
+#include "gpu_atlas.h"
+#include "../../runtime/core/session_log.h"
 #include "../../gfx/character_shadow.h"
 #include "../../gfx/g3d.h"
 #include "../../runtime/display/frame_package.h"
@@ -13,7 +15,10 @@
 #include "generated/native3d_finish_cs.h"
 #include "generated/native3d_inside_ps.h"
 #include "generated/native3d_pack_cs.h"
+#include "generated/native3d_effect_ps.h"
+#include "generated/native3d_effect_z_ps.h"
 #include "generated/native3d_ps.h"
+#include "generated/native3d_receiver_ps.h"
 #include "generated/native3d_rear_ps.h"
 #include "generated/native3d_rear_vs.h"
 #include "generated/native3d_vs.h"
@@ -35,6 +40,7 @@ typedef struct Params {
     float kh2_fog[8];
     uint32_t kh2_far, clip_count, nverts, unused_clip;
     float kh2_spot[4];
+    float kh2_depth[4]; /* KH2's depth (frame_package.h kh2_depth); 0: the DS's */
 } Params;
 
 /* A polygon pipeline's key: its depth test (DEPTH_EQUAL: the DS's "equal", less or equal 0x200 nearer, its depth the
@@ -100,6 +106,7 @@ static SDL_GPUTextureUsageFlags target_usage(void)
 }
 
 static SDL_GPUShader *polygon_vs, *polygon_ps, *polygon_ps_z, *rear_vs, *rear_ps, *inside_ps;
+static SDL_GPUShader *effect_ps, *effect_ps_z, *receiver_ps; /* (native3d.hlsl's small shaders) */
 static SDL_GPUComputePipeline *pack, *clip_pass, *clip_surface;
 static SDL_GPUGraphicsPipeline *polygon_pipelines[KEYS], *rears[OUTPUTS], *insides[OUTPUTS], *clear_masks,
     *clear_translucent;
@@ -164,7 +171,7 @@ static uint8_t run_opaque_reference, run_translucent_reference;
 
 static SDL_GPUShader *make_shader(const unsigned char *dxil, unsigned dxil_size, const unsigned char *spirv,
                                   unsigned spirv_size, const unsigned char *msl, unsigned msl_size, const char *entry,
-                                  SDL_GPUShaderStage stage, Uint32 buffers, Uint32 uniforms)
+                                  SDL_GPUShaderStage stage, Uint32 samplers, Uint32 buffers, Uint32 uniforms)
 {
     SDL_GPUShaderCreateInfo info;
     const SDL_GPUShaderFormat have = SDL_GetGPUShaderFormats(device);
@@ -187,6 +194,7 @@ static SDL_GPUShader *make_shader(const unsigned char *dxil, unsigned dxil_size,
     }
     info.entrypoint = entry;
     info.stage = stage;
+    info.num_samplers = samplers;
     info.num_storage_buffers = buffers;
     info.num_uniform_buffers = uniforms;
     return SDL_CreateGPUShader(device, &info);
@@ -403,20 +411,13 @@ static SDL_GPUGraphicsPipeline *make_graphics(SDL_GPUShader *vs, SDL_GPUShader *
     return SDL_CreateGPUGraphicsPipeline(device, &info);
 }
 
-static SDL_GPUGraphicsPipeline *pipeline_for(int key, int batch);
-
-static SDL_GPUGraphicsPipeline *polygon_pipeline(int key)
+/* The pipeline of `key` made (not kept): its targets, depth and stencil by the key's bits. */
+static SDL_GPUGraphicsPipeline *make_pipeline(int key, int batch)
 {
-    return pipeline_for(key, 0);
-}
-
-static SDL_GPUGraphicsPipeline *pipeline_for(int key, int batch)
-{
-    SDL_GPUGraphicsPipeline **pipelines = batch ? batch_pipelines : polygon_pipelines;
     static const SDL_GPUCompareOp depth_ops[4] = {SDL_GPU_COMPAREOP_LESS, SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
                                                   SDL_GPU_COMPAREOP_ALWAYS,
                                                   SDL_GPU_COMPAREOP_LESS_OR_EQUAL}; /* the key's 2 bits */
-    if (pipelines[key] == NULL) {
+    {
         const int compare = key & 3, write = (key >> 2) & 1, rules = (key >> 3) & 7, blending = (key >> 6) & 1;
         const int out = (key >> 7) & (OUTPUTS - 1), z = (key >> 12) & 1, effect = key >> 13;
         SDL_GPUColorTargetDescription t[TARGETS];
@@ -454,17 +455,154 @@ static SDL_GPUGraphicsPipeline *pipeline_for(int key, int batch)
             s = stencil_ops(SDL_GPU_COMPAREOP_ALWAYS, SDL_GPU_STENCILOP_REPLACE, SDL_GPU_STENCILOP_KEEP);
             break;
         }
+        /* (an enhanced shadow's receiver: on its receiver's ID, or over a KH2 map's alpha pass, STENCIL_EFFECT's) */
+        const int receiving = effect == EFFECT_NONE && (rules == STENCIL_RECEIVER || rules == STENCIL_EFFECT);
         if (effect != EFFECT_NONE) {
             effect_targets(t, effect, write, out);
-        } else if (rules == STENCIL_RECEIVER) {
+        } else if (receiving) {
             receiver_targets(t);
         } else {
             polygon_targets(t, rules != STENCIL_MASK && rules != STENCIL_SHADOW_PRE, write, blending, out);
         }
-        pipelines[key] = make_graphics(batch ? batch_vs : polygon_vs, z ? polygon_ps_z : polygon_ps, t,
-                                       depth_ops[compare], write, s, compare_mask, write_mask);
+        SDL_GPUShader *ps = effect != EFFECT_NONE ? (z ? effect_ps_z : effect_ps)
+                            : receiving           ? receiver_ps
+                            : z                   ? polygon_ps_z
+                                                  : polygon_ps;
+        return make_graphics(batch ? batch_vs : polygon_vs, ps, t, depth_ops[compare], write, s, compare_mask,
+                             write_mask);
     }
-    return pipelines[key];
+}
+
+/* --- Pipelines made at startup -----------------------------------------------------------------------------
+ * KH2 draws with a fixed set of small shaders loaded once (Axa::GX::GXDevice::RSXDeviceImpl::createShaders 0x69b8b8,
+ * one picked a draw by setShader 0x696240) and compiles nothing while playing. So here: a small pixel shader for each
+ * kind of polygon (native3d.hlsl), and every pipeline the draws can ask for made by a thread as the port starts,
+ * from a fixed set (fixed_keys); a draw takes it from there, or makes its own if the thread has not come to it. */
+static SDL_Thread *ahead_thread;
+static SDL_AtomicInt ahead_stop;
+
+/* The key whose pipeline draws `key`: the targets an effect writes are the colour's and the depth's alone
+ * (effect_targets), a receiver's the colour's (receiver_targets), so neither has outputs nor the DS's blending;
+ * a polygon writes every target (those a picture leaves out are neither loaded nor stored: khdays_native3d_draw) */
+static int canonical(int key)
+{
+    const int effect = key >> 13, rules = (key >> 3) & 7;
+    key &= ~((OUTPUTS - 1) << 7);
+    if (effect != EFFECT_NONE)
+        return (key & ~(1 << 6)) | OUT_DEPTH << 7;
+    if (rules == STENCIL_RECEIVER || rules == STENCIL_EFFECT) /* (a receiver: STENCIL_EFFECT's over an alpha pass) */
+        return key & ~(1 << 6) & ~Z_BIT;
+    return key | (OUTPUTS - 1) << 7;
+}
+
+/* Every key build() can ask for (key * 2 + batch, canonical), into `keys`; their count */
+#define FIXED_MOST 512
+static int fixed_keys(int *keys)
+{
+    int n = 0;
+    for (int blending = 0; blending < 2; ++blending) {
+        for (int test = DEPTH_LESS; test <= DEPTH_LEQUAL; ++test) {
+            const int marker = test == DEPTH_ALWAYS; /* (a selection marker's: no test written) */
+            for (int z = 0; z < (test == DEPTH_EQUAL ? 1 : 2); ++z) {
+                for (int batch = 0; batch < 2; ++batch) {
+                    keys[n++] = KEY(test, !marker, STENCIL_OPAQUE, blending, 0, z) * 2 + batch;
+                    for (int write = 0; write <= !marker; ++write)
+                        keys[n++] = KEY(test, write, STENCIL_ANY_ID, blending, 0, z) * 2 + batch;
+                }
+                for (int write = 0; write <= !marker; ++write) {
+                    keys[n++] = KEY(test, write, STENCIL_SAME_ID, blending, 0, z) * 2;
+                    keys[n++] = KEY(test, write, STENCIL_SHADOW, blending, 0, z) * 2;
+                }
+                keys[n++] = KEY(test, 0, STENCIL_MASK, blending, 0, z) * 2;
+            }
+        }
+        for (int z = 0; z < 2; ++z)
+            keys[n++] = KEY(DEPTH_ALWAYS, 0, STENCIL_SHADOW_PRE, blending, 0, z) * 2;
+    }
+    for (int effect = EFFECT_ALPHA; effect <= EFFECT_DEPTH_ONLY; ++effect)
+        for (int test = DEPTH_LESS; test <= DEPTH_LEQUAL; ++test)
+            for (int write = 0; write < 2; ++write)
+                for (int z = 0; z < (test == DEPTH_EQUAL ? 1 : 2); ++z)
+                    for (int batch = 0; batch < (test == DEPTH_EQUAL ? 1 : 2); ++batch)
+                        keys[n++] = EFFECT_KEY(KEY(test, write, STENCIL_EFFECT, 0, 0, z), effect) * 2 + batch;
+    keys[n++] = KEY(DEPTH_EQUAL, 0, STENCIL_RECEIVER, 0, 0, 0) * 2;
+    keys[n++] = KEY(DEPTH_LEQUAL, 0, STENCIL_EFFECT, 0, 0, 0) * 2;
+    for (int i = 0; i < n; ++i)
+        keys[i] = canonical(keys[i] >> 1) * 2 + (keys[i] & 1);
+    return n;
+}
+
+/* The key's pipeline, kept: the one made at startup, or made now (by either thread: the first kept). */
+static SDL_GPUGraphicsPipeline *keep_pipeline(int key, int batch, int *made)
+{
+    void **slot = (void **)(batch ? &batch_pipelines[key] : &polygon_pipelines[key]);
+    SDL_GPUGraphicsPipeline *p = (SDL_GPUGraphicsPipeline *)SDL_GetAtomicPointer(slot);
+    *made = 0;
+    if (p != NULL)
+        return p;
+    p = make_pipeline(key, batch);
+    if (p == NULL)
+        return NULL;
+    if (!SDL_CompareAndSwapAtomicPointer(slot, NULL, p)) {
+        SDL_ReleaseGPUGraphicsPipeline(device, p);
+        return (SDL_GPUGraphicsPipeline *)SDL_GetAtomicPointer(slot);
+    }
+    *made = 1;
+    return p;
+}
+
+static int SDLCALL make_ahead(void *unused)
+{
+    static int keys[FIXED_MOST];
+    const Uint64 start = SDL_GetTicksNS();
+    const int n = fixed_keys(keys);
+    int made = 0;
+    (void)unused;
+    for (int i = 0; i < n && !SDL_GetAtomicInt(&ahead_stop); ++i) {
+        int now;
+        keep_pipeline(keys[i] >> 1, keys[i] & 1, &now);
+        made += now;
+    }
+    const double took = (double)(SDL_GetTicksNS() - start) / 1e6;
+    khdays_log("gpu3d: the 3D's %d pipelines made at startup (%d by this thread) in %.0f ms, %.1f ms each", n, made,
+               took, made > 0 ? took / made : 0.0);
+    return 0;
+}
+
+static void start_ahead(void)
+{
+    SDL_SetAtomicInt(&ahead_stop, 0);
+    ahead_thread = SDL_CreateThread(make_ahead, "3D pipelines", NULL);
+}
+
+static void stop_ahead(void)
+{
+    if (ahead_thread == NULL)
+        return;
+    SDL_SetAtomicInt(&ahead_stop, 1);
+    SDL_WaitThread(ahead_thread, NULL);
+    ahead_thread = NULL;
+}
+
+static SDL_GPUGraphicsPipeline *pipeline_for(int key, int batch)
+{
+    int made;
+    const Uint64 start = SDL_GetTicksNS();
+    key = canonical(key);
+    SDL_GPUGraphicsPipeline *p = keep_pipeline(key, batch, &made);
+    if (made) {
+        static int said;
+        const Uint64 took = SDL_GetTicksNS() - start;
+        if (took > 20000000u || said++ < 8)
+            khdays_log("gpu3d: 3D pipeline %d (%s) made while drawing in %.1f ms", key, batch ? "batch" : "polygon",
+                       (double)took / 1e6);
+    }
+    return p;
+}
+
+static SDL_GPUGraphicsPipeline *polygon_pipeline(int key)
+{
+    return pipeline_for(key, 0);
 }
 
 /* The rear plane's triangle over the whole target (the clear image's: writing the targets of `out`), and the
@@ -627,6 +765,7 @@ void khdays_native3d_close(void)
     if (device == NULL) {
         return;
     }
+    stop_ahead();
     drop_targets();
     drop_spare();
     for (int i = 0; i < KEYS; ++i) {
@@ -687,6 +826,12 @@ void khdays_native3d_close(void)
         SDL_ReleaseGPUShader(device, polygon_ps);
     if (polygon_ps_z != NULL)
         SDL_ReleaseGPUShader(device, polygon_ps_z);
+    if (effect_ps != NULL)
+        SDL_ReleaseGPUShader(device, effect_ps);
+    if (effect_ps_z != NULL)
+        SDL_ReleaseGPUShader(device, effect_ps_z);
+    if (receiver_ps != NULL)
+        SDL_ReleaseGPUShader(device, receiver_ps);
     if (rear_vs != NULL)
         SDL_ReleaseGPUShader(device, rear_vs);
     if (rear_ps != NULL)
@@ -696,6 +841,7 @@ void khdays_native3d_close(void)
     clear_masks = clear_translucent = NULL;
     pack = clip_pass = clip_surface = NULL;
     polygon_vs = polygon_ps = polygon_ps_z = rear_vs = rear_ps = inside_ps = NULL;
+    effect_ps = effect_ps_z = receiver_ps = NULL;
     clip_buffer = NULL;
     clip_buffer_size = 0;
     corner_buffer = NULL;
@@ -717,22 +863,31 @@ int khdays_native3d_open(SDL_GPUDevice *d)
     device = d;
     polygon_vs =
         make_shader(native3d_vs_dxil, native3d_vs_dxil_size, native3d_vs_spirv, native3d_vs_spirv_size, native3d_vs_msl,
-                    native3d_vs_msl_size, NATIVE3D_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 4, 1);
+                    native3d_vs_msl_size, NATIVE3D_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 0, 4, 1);
     polygon_ps =
         make_shader(native3d_ps_dxil, native3d_ps_dxil_size, native3d_ps_spirv, native3d_ps_spirv_size, native3d_ps_msl,
-                    native3d_ps_msl_size, NATIVE3D_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 7, 1);
-    polygon_ps_z =
-        make_shader(native3d_z_ps_dxil, native3d_z_ps_dxil_size, native3d_z_ps_spirv, native3d_z_ps_spirv_size,
-                    native3d_z_ps_msl, native3d_z_ps_msl_size, NATIVE3D_Z_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 7, 1);
+                    native3d_ps_msl_size, NATIVE3D_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, KHDAYS_ATLAS_BINDINGS, 7, 1);
+    polygon_ps_z = make_shader(native3d_z_ps_dxil, native3d_z_ps_dxil_size, native3d_z_ps_spirv,
+                               native3d_z_ps_spirv_size, native3d_z_ps_msl, native3d_z_ps_msl_size, NATIVE3D_Z_PS_ENTRY,
+                               SDL_GPU_SHADERSTAGE_FRAGMENT, KHDAYS_ATLAS_BINDINGS, 7, 1);
+    effect_ps = make_shader(native3d_effect_ps_dxil, native3d_effect_ps_dxil_size, native3d_effect_ps_spirv,
+                            native3d_effect_ps_spirv_size, native3d_effect_ps_msl, native3d_effect_ps_msl_size,
+                            NATIVE3D_EFFECT_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, KHDAYS_ATLAS_BINDINGS, 7, 1);
+    effect_ps_z = make_shader(native3d_effect_z_ps_dxil, native3d_effect_z_ps_dxil_size, native3d_effect_z_ps_spirv,
+                              native3d_effect_z_ps_spirv_size, native3d_effect_z_ps_msl, native3d_effect_z_ps_msl_size,
+                              NATIVE3D_EFFECT_Z_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, KHDAYS_ATLAS_BINDINGS, 7, 1);
+    receiver_ps = make_shader(native3d_receiver_ps_dxil, native3d_receiver_ps_dxil_size, native3d_receiver_ps_spirv,
+                              native3d_receiver_ps_spirv_size, native3d_receiver_ps_msl, native3d_receiver_ps_msl_size,
+                              NATIVE3D_RECEIVER_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, KHDAYS_ATLAS_BINDINGS, 7, 1);
     rear_vs = make_shader(native3d_rear_vs_dxil, native3d_rear_vs_dxil_size, native3d_rear_vs_spirv,
                           native3d_rear_vs_spirv_size, native3d_rear_vs_msl, native3d_rear_vs_msl_size,
-                          NATIVE3D_REAR_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+                          NATIVE3D_REAR_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
     rear_ps = make_shader(native3d_rear_ps_dxil, native3d_rear_ps_dxil_size, native3d_rear_ps_spirv,
                           native3d_rear_ps_spirv_size, native3d_rear_ps_msl, native3d_rear_ps_msl_size,
-                          NATIVE3D_REAR_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 4, 1);
+                          NATIVE3D_REAR_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 4, 1);
     inside_ps = make_shader(native3d_inside_ps_dxil, native3d_inside_ps_dxil_size, native3d_inside_ps_spirv,
                             native3d_inside_ps_spirv_size, native3d_inside_ps_msl, native3d_inside_ps_msl_size,
-                            NATIVE3D_INSIDE_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 7, 1);
+                            NATIVE3D_INSIDE_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 7, 1);
     pack = make_compute(native3d_pack_cs_dxil, native3d_pack_cs_dxil_size, native3d_pack_cs_spirv,
                         native3d_pack_cs_spirv_size, native3d_pack_cs_msl, native3d_pack_cs_msl_size,
                         NATIVE3D_PACK_CS_ENTRY, 1, 0, TARGETS + 1); /* (all the targets but the owners') */
@@ -743,7 +898,7 @@ int khdays_native3d_open(SDL_GPUDevice *d)
                                 CLIP3D_SURFACE_CS_ENTRY, 2, 0, 2);
     batch_vs = make_shader(native3d_batch_vs_dxil, native3d_batch_vs_dxil_size, native3d_batch_vs_spirv,
                            native3d_batch_vs_spirv_size, native3d_batch_vs_msl, native3d_batch_vs_msl_size,
-                           NATIVE3D_BATCH_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 4, 2);
+                           NATIVE3D_BATCH_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 0, 4, 2);
     finish = make_compute(native3d_finish_cs_dxil, native3d_finish_cs_dxil_size, native3d_finish_cs_spirv,
                           native3d_finish_cs_spirv_size, native3d_finish_cs_msl, native3d_finish_cs_msl_size,
                           NATIVE3D_FINISH_CS_ENTRY, 4, 2, 0);
@@ -765,15 +920,16 @@ int khdays_native3d_open(SDL_GPUDevice *d)
     corner_buffer = make_corner_buffer(corner_buffer_size);
     clip_buffer_size = 16u;
     clip_buffer = make_clip_buffer(clip_buffer_size);
-    if (polygon_vs == NULL || polygon_ps == NULL || polygon_ps_z == NULL || rear_vs == NULL || rear_ps == NULL ||
-        inside_ps == NULL || pack == NULL || clip_pass == NULL || clip_surface == NULL || batch_vs == NULL ||
-        finish == NULL || clear_masks == NULL || clear_translucent == NULL || corner_buffer == NULL ||
-        clip_buffer == NULL) {
+    if (polygon_vs == NULL || polygon_ps == NULL || polygon_ps_z == NULL || effect_ps == NULL || effect_ps_z == NULL ||
+        receiver_ps == NULL || rear_vs == NULL || rear_ps == NULL || inside_ps == NULL || pack == NULL ||
+        clip_pass == NULL || clip_surface == NULL || batch_vs == NULL || finish == NULL || clear_masks == NULL ||
+        clear_translucent == NULL || corner_buffer == NULL || clip_buffer == NULL) {
         char why[256];
         SDL_strlcpy(why, SDL_GetError(), sizeof(why));
         khdays_native3d_close();
         return SDL_SetError("%s", why);
     }
+    start_ahead();
     return 1;
 }
 
@@ -967,6 +1123,7 @@ static int add_to_run(const KhdaysG3dList *list, int index, uint32_t first, uint
 /* A KH2 map is drawn (khdays_native3d_prepare's frame): a pixel past z / w 0.999 takes its depth by its distance in
  * the shader (g3d_polygon.hlsli polygon_depth), so such a polygon's depth is the shader's, not the rasterizer's. */
 static uint32_t far_depth;
+static int kh2_depth; /* the world's depth KH2's (Params kh2_depth) */
 
 /* Polygon `p` may have pixels past z / w 0.999 whose depth the shader gives by their distance (far_depth): not the
  * screen layer's (the HUD's, a marker's, an orthographic one's), a corner past it. */
@@ -1027,13 +1184,17 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         /* a sky at its distance (KHDAYS_G3D_SKY_DISTANCE): less or equal, its depth the shader's, as "equal" */
         const int far_sky = KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);
         const int kh2_map = KHDAYS_G3D_IS_KH2_MAP(p->flags);
+        /* a KH2 map's (not a sky's) depth KH2's T at each pixel's own distance (native3d.hlsl kh2_depth_at), the
+         * shader's: the card's interpolation of it from the corners rounds to about its last bit, as far out as two
+         * surfaces a fraction of a KH2 unit apart */
+        const int kh2_exact = kh2_depth && kh2_map && !(p->flags & KHDAYS_G3D_SKY);
         const int depth_test = marker                        ? DEPTH_ALWAYS
                                : (attr & 0x4000u) || far_sky ? DEPTH_EQUAL
                                : kh2_map                     ? DEPTH_LEQUAL
                                                              : DEPTH_LESS;
         /* the rasterizer's depth (native3d_z.hlsl) only where it is the shader's: not "equal", not past 0.999 */
         const int far = p->count >= 3 && p->first >= 0 && p->first <= list->nverts - p->count && far_pixels(list, p);
-        const int near_z = zbuffer && depth_test != DEPTH_EQUAL, z = near_z && !far;
+        const int near_z = zbuffer && depth_test != DEPTH_EQUAL && !kh2_exact, z = near_z && !far;
         /* an opaque pixel writes the depth, a translucent one when the polygon says */
         const int write_opaque = !marker, write_translucent = !marker && (attr & 0x800u) != 0;
         /* the opaque polygon's ID only matters to shadows (not on their own ID): without them all one */
@@ -1073,7 +1234,7 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
                     ++to;
                 }
                 if (!batch_draw(EFFECT_KEY(KEY(effect_depth, effect_write, STENCIL_EFFECT, blending, out,
-                                               zbuffer && posed && !far_run),
+                                               zbuffer && posed && !far_run && !kh2_exact),
                                            effect_blend(p)),
                                 0, 3, PIXELS_ALL, bases[2 * p->first] + from, to - from)) {
                     return 0;
@@ -1106,9 +1267,11 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
             /* (sprite: its receiver's ID in bits 18-23; else in its pltt, character_shadow.c add_receivers) */
             const uint32_t receiver =
                 (p->flags & KHDAYS_G3D_SHADOW_SPRITE) ? ((uint32_t)p->flags >> 18) & 63u : p->pltt & 63u;
-            if ((run_count > 0 && !flush_run(list)) ||
-                !add_polygon(p, i, PIXELS_ALL, KEY(DEPTH_EQUAL, 0, STENCIL_RECEIVER, blending, out, 0),
-                             (uint8_t)receiver, 0)) {
+            /* over a KH2 map's alpha pass (its attr's 0x4000 clear): where nothing nearer is, any ID (KH2's Z
+             * GEQUAL), the stencil neither tested nor written */
+            const int key = (attr & 0x4000u) ? KEY(DEPTH_EQUAL, 0, STENCIL_RECEIVER, blending, out, 0)
+                                             : KEY(DEPTH_LEQUAL, 0, STENCIL_EFFECT, blending, out, 0);
+            if ((run_count > 0 && !flush_run(list)) || !add_polygon(p, i, PIXELS_ALL, key, (uint8_t)receiver, 0)) {
                 return 0;
             }
             receivers = 1;
@@ -1132,7 +1295,7 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
             }
             if (!add_polygon(p, i, PIXELS_ALL,
                              EFFECT_KEY(KEY(effect_depth, effect_write, STENCIL_EFFECT, blending, out,
-                                            zbuffer && !far_sky && !far),
+                                            zbuffer && !far_sky && !far && !kh2_exact),
                                         effect_blend(p)),
                              0, 0)) {
                 return 0;
@@ -1211,7 +1374,12 @@ int khdays_native3d_prepare(const KhdaysG3dList *list, int count, int32_t hidden
         ++clip_count;
     }
     outputs |= clip_count > 0 && (outputs & OUT_DEPTH) ? OUT_OWNER : 0;
-    far_depth = frame->kh2_far;
+    /* KH2's depth for the world while a KH2 map is drawn (native3d.hlsl kh2_depth_at, kh2_map_fog.h
+     * khdays_kh2_depth_line), a Z buffer frame's alone. Linear over the screen, so the rasterizer's everywhere: no
+     * pixels past 0.999 the shader's */
+    kh2_depth = frame->kh2_far && (frame->swap_params & 2u) == 0u && frame->kh2_depth[0] > 0.0f &&
+                frame->kh2_depth[1] > 0.0f && frame->kh2_depth[3] > 0.0f;
+    far_depth = frame->kh2_far && !kh2_depth;
     /* the batches' slots: each batch's first, and its first triangle among the meshes (uploaded in order) */
     {
         const uint32_t meshes = khdays_g3d_mesh_count();
@@ -1598,6 +1766,9 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
     memcpy(pr.kh2_fog, frame->kh2_fog, sizeof(pr.kh2_fog));
     pr.kh2_far = frame->kh2_far;
     memcpy(pr.kh2_spot, frame->kh2_spot, sizeof(pr.kh2_spot));
+    if (kh2_depth) {
+        memcpy(pr.kh2_depth, frame->kh2_depth, sizeof(pr.kh2_depth));
+    }
     pr.clip_count = (uint32_t)clip_count;
     pr.nverts = nverts;
     if (clip_count > 0) {
@@ -1673,6 +1844,7 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
         binding.offset = 0;
         SDL_BindGPUVertexStorageBuffers(pass, 0, buffers, 4);
         SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 7);
+        khdays_gpu_atlas_bind_fragment(pass); /* KH2's pictures on the card (native3d.hlsl's first) */
         if (frame->disp3dcnt & 0x4000u) {
             bound = rears[outputs];
             SDL_BindGPUGraphicsPipeline(pass, bound);
@@ -1681,8 +1853,8 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
         }
         for (int i = 0; i < draw_count; ++i) {
             const Draw *d = &draws[i];
-            SDL_GPUGraphicsPipeline *pipeline = d->batch                ? batch_pipelines[d->key]
-                                                : d->key >= 0           ? polygon_pipelines[d->key]
+            SDL_GPUGraphicsPipeline *pipeline = d->batch                ? batch_pipelines[canonical(d->key)]
+                                                : d->key >= 0           ? polygon_pipelines[canonical(d->key)]
                                                 : d->key == CLEAR_MASKS ? clear_masks
                                                 : d->key == LAY_INSIDE  ? insides[outputs]
                                                                         : clear_translucent;

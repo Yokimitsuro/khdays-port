@@ -138,6 +138,7 @@ static struct {
     int mod_kh2_fog;    /* mod polygons sent are fogged as KH2 fogs (khdays_g3d_mod_kh2_fog) */
     int mod_kh2_map;    /* mod polygons sent are a KH2 map's (khdays_g3d_mod_kh2_map) */
     int mod_kh2_spot;   /* and a piece of it seen through about the player (khdays_g3d_mod_kh2_spot) */
+    float spot_order;   /* that spot's place among KH2's effects */
     int32_t mod_glow;   /* mod polygons sent glow (khdays_g3d_mod_glow) */
     uintptr_t draw;     /* the model draw the polygons come from (khdays_g3d_draw_begin) */
     uint32_t occurrence, draw_ordinal;
@@ -1268,7 +1269,9 @@ static void mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint
                  (sky == 0 && g.mod_kh2_map ? KHDAYS_G3D_KH2_MAP : 0) |
                  (sky == 0 && g.mod_kh2_spot ? KHDAYS_G3D_KH2_SPOT : 0);
     what.replacement = replacement;
-    if (flags & KHDAYS_G3D_EFFECT) {
+    if (sky == 0 && g.mod_kh2_spot) /* (KH2 draws its spot among its effects: a SpotBlend, its type 4) */
+        memcpy(&what.shadow, &g.spot_order, sizeof(what.shadow));
+    else if (flags & KHDAYS_G3D_EFFECT) {
         memcpy(&what.shadow, &g.effect_order, sizeof(what.shadow)); /* (no effect casts or takes a shadow) */
     }
     what.translucent = translucent_ || translucent(attr, 0);
@@ -1594,8 +1597,7 @@ static int add_batch(uint32_t mesh, uint32_t first, uint32_t count, const Polygo
     const int32_t pre = building->npre, polys = building->npolys;
     ++building->npre;
     ++building->nbatches;
-    if (!(what->flags & KHDAYS_G3D_EFFECT))
-        khdays_shadow_record_batch(building); /* (no KH2 effect casts or takes one: shadow_record_body) */
+    khdays_shadow_record_batch(building); /* (a KH2 effect's only as a map's alpha pass: shadow_record_body) */
     keep_batch_polygon(building, p);
     note_finished(pre, polys);
     return 1;
@@ -1785,9 +1787,10 @@ void khdays_g3d_mod_kh2_map(int on)
     g.mod_kh2_map = on != 0;
 }
 
-void khdays_g3d_mod_kh2_spot(int on)
+void khdays_g3d_mod_kh2_spot(int on, float order)
 {
     g.mod_kh2_spot = on != 0;
+    g.spot_order = order;
 }
 
 void khdays_g3d_mod_flash(uint32_t flash)
@@ -1968,6 +1971,12 @@ static void sort_effects(Polygon *a, int n)
     }
 }
 
+/* A KH2 map's piece seen through about the player (KHDAYS_G3D_KH2_SPOT, whose bit a sky's layer shares) */
+static int spot_pass(const Polygon *p)
+{
+    return (p->flags & (KHDAYS_G3D_KH2_SPOT | KHDAYS_G3D_SKY)) == KHDAYS_G3D_KH2_SPOT;
+}
+
 /* A KH2 sky's alpha pass triangle (KHDAYS_G3D_EFFECT with KHDAYS_G3D_SKY_DISTANCE: kh2_map.cpp's skies) */
 static int sky_effect(const Polygon *p)
 {
@@ -2011,7 +2020,7 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* the world's own KH2 effects (a map's alpha pass) */
         if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
                 (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD) &&
-            !sky_effect(&l->polys[i]))
+            !sky_effect(&l->polys[i]) && !spot_pass(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     /* the shadows after the map's alpha pass, as KH2's (kn::VU1Draw::flush 0x11a518: BG_ALPHA, then flush_Shadow) */
@@ -2022,16 +2031,27 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
     first_translucent = n;
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
         if (l->polys[i].translucent &&
-            !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_EFFECT)))
+            !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_EFFECT)) &&
+            !spot_pass(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     if (!(l->swap_params & 1)) { /* auto-sort by Y */
         qsort(order + first_translucent, (size_t)(n - first_translucent), sizeof(order[0]), compare_translucent);
     }
     const int first_effect = n;
+    /* the spot among them by its key (ryj::EFFECT::Create 0x2b2e18 makes the SpotBlend an effect of type 4, sorted
+     * by SortEffect 0x2b1018 with the rest): its pieces' own pass, then their alpha one */
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i)
+        if (spot_pass(&l->polys[i]) && !(l->polys[i].flags & KHDAYS_G3D_EFFECT))
+            order[n++] = l->polys[i];
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i)
+        if (spot_pass(&l->polys[i]) &&
+            (l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_MARKER)) == KHDAYS_G3D_EFFECT)
+            order[n++] = l->polys[i];
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* KH2's effects: after the world, in KH2's order */
         if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
-            KHDAYS_G3D_EFFECT)
+                KHDAYS_G3D_EFFECT &&
+            !spot_pass(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     sort_effects(order + first_effect, n - first_effect);

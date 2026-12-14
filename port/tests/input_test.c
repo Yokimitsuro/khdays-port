@@ -646,6 +646,22 @@ static void test_video_settings(void)
     CHECK(load_text("[video]\nantialiasing = off\n", &q) == 0 && q.video.antialiasing == 1);
     CHECK(load_text("[video]\nantialiasing = 8x\n", &q) == 1 && q.video.antialiasing == 1);
 
+    /* Anisotropic filtering: KH2's 6x by default; each value back through a save; a bad value says so and is 6x. */
+    CHECK(p.video.anisotropy == 6);
+    CHECK(load_text("[video]\nanisotropic_filtering = 2x\n", &q) == 0 && q.video.anisotropy == 2);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.anisotropy == 2);
+    CHECK(load_text("[video]\nanisotropic_filtering = off\n", &q) == 0 && q.video.anisotropy == 1);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.anisotropy == 1);
+    CHECK(load_text("[video]\nanisotropic_filtering = 16x\n", &q) == 0 && q.video.anisotropy == 16);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.anisotropy == 16);
+    CHECK(load_text("[video]\nanisotropic_filtering = 8x\n", &q) == 1 && q.video.anisotropy == 6);
+
     /* The screens: one by default; one with 16:9 when no aspect is given (before or after it), two with the DS's
      * 4:3; a bad value says so and keeps one; back through a save. */
     CHECK(p.video.one_screen && p.video.hud_size == 4);
@@ -978,6 +994,7 @@ static void test_settings_model(void)
         {KHDAYS_SET_SCREEN_RESOLUTION, KHDAYS_ROW_CHOICE, 0, 0, 0}, /* the desktop's: no screen without the video */
         {KHDAYS_SET_RESOLUTION, KHDAYS_ROW_CHOICE, 0, 15, 0},  /* as the window allows, 2x-16x: 1x is not offered */
         {KHDAYS_SET_ANTIALIASING, KHDAYS_ROW_CHOICE, 0, 1, 0}, /* off, FXAA */
+        {KHDAYS_SET_ANISOTROPY, KHDAYS_ROW_CHOICE, 0, 4, 0},   /* off, 2x, 4x, 6x, 16x */
         {KHDAYS_SET_ASPECT, KHDAYS_ROW_CHOICE, 0, KHDAYS_ASPECT_COUNT - 1, 0},
         {KHDAYS_SET_SCREENS, KHDAYS_ROW_CHOICE, 0, 1, 0},
         {KHDAYS_SET_TWO_SCREENS, KHDAYS_ROW_CHOICE, 0, KHDAYS_TWO_SCREENS_COUNT - 1, 0},
@@ -1508,6 +1525,19 @@ static void test_video_page(void)
     CHECK(v->antialiasing == 2);
     key(SDL_SCANCODE_LEFT);
     CHECK(v->antialiasing == 1);
+    key(SDL_SCANCODE_DOWN); /* the anisotropic filtering: 6x (KH2's), 16x, round to off, 2x, back to 6x */
+    CHECK(v->anisotropy == 6);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 16);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 1);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 2);
+    key(SDL_SCANCODE_LEFT);
+    key(SDL_SCANCODE_LEFT);
+    CHECK(v->anisotropy == 16);
+    key(SDL_SCANCODE_LEFT);
+    CHECK(v->anisotropy == 6);
     key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_RIGHT);
     CHECK(v->aspect == KHDAYS_ASPECT_16_9);
@@ -1568,6 +1598,9 @@ static void test_video_page(void)
     key(SDL_SCANCODE_DOWN); /* nor the antialiasing */
     key(SDL_SCANCODE_RIGHT);
     CHECK(v->antialiasing == 1);
+    key(SDL_SCANCODE_DOWN); /* nor the anisotropic filtering */
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 6);
     key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_DOWN); /* the aspect cannot be chosen either, nor the screens: on to scaling */
     key(SDL_SCANCODE_RIGHT);

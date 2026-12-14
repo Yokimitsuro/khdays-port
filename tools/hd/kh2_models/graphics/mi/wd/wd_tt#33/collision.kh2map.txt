@@ -1,14 +1,17 @@
-# Twilight Town's room 9 collision (mi/wd/wd_tt #33) made again from KINGDOM HEARTS II's hb32 (the maintainer's
-# choice), its ID_ and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0x600000000ffffc03).
+# Twilight Town's room 9 collision (mi/wd/wd_tt #33) made again from KINGDOM HEARTS II's tt14 (the maintainer's
+# choice), its ID_ and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (tt14.ard's programs 0x1
+# and 0x82, 0x3fc1d: the gate shut, group 2's walls across it), and 62 (programs 0x7f and 0x80 add it), its exit.
 # Room 9 is the forecourt before the mansion's fence (its closed gate Days's #32 tt_14_close); hb32's walkable part is
 # the same forecourt: a flat floor from the fence (z 16.1) to the path's narrows, its gate shut by an invisible wall.
-map kh2map/hb32.map
-groups 600000000ffffc03
-# The exit is hb32's own: its wall across the path's narrows (group 62, surface 0x972, x -11.5..0.5 at z 32..34, the
-# only faces of that group) named Days's gate 19, so Days's own gate face is not kept.
+# tt14's is hb32's, and the courtyard behind the fence, which the shut gate keeps the player from. Its group 61 (a wall
+# behind the gate, in no program's BgFlag) is not kept.
+map kh2map/tt14.map
+groups 400000000003fc1d
+# The exit is tt14's own (hb32's the same): its wall across the path's narrows (group 62, surface 0x972, x -11.5..0.5
+# at z 32..34, the only faces of that group) named Days's gate 19, so Days's own gate face is not kept.
 wall 62 gate19
-# 132 of Days's drawn upright corners (the mansion, its porch, the statues, the fence and its pillars) stand on hb32's
-# at 0.9008982 of its size on every axis, a mean 0.09 apart, not turned (docs/KH2_MAPS.md, room 9).
+# 132 of Days's drawn upright corners (the mansion, its porch, the statues, the fence and its pillars) stand on hb32's,
+# where tt14's are too, at 0.9008982 of its size on every axis, a mean 0.09 apart, not turned (docs/KH2_MAPS.md, room 9).
 map_frame 0.9008982 0.9008982 0.9008982 0 0 0 0 0 -21.967
 # The forecourt past the fence made as deep as Days's, as it is drawn (tt_14.kh2map.txt): its straight sides, then
 # its funnel.

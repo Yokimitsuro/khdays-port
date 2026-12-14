@@ -158,8 +158,12 @@ entry 1 the gate models, then each room's collision and its KAPH models.
   last, 0x7fff is white). Room 11 of Twilight Town: all 0x7fff.
   Slots 0-2 name records (0xff: none) by a convention the game's data keeps: 0
   gates, 1 and 2 surface attributes and walls that open (the camera's cast reads
-  1 and 2, `Ov002_CollCastResolvePassThrough`); a ground's slot 3 is a small
-  number (0-14, often past the room's records), a ground kind not read.
+  1 and 2, `Ov002_CollCastResolvePassThrough`); a ground's slot 3 is its ground
+  kind (0-14, often past the room's records), its footsteps (docs/KH2_MAPS.md,
+  "Footsteps"). The header's +0x70 holds bit k for each kind k its grounds use
+  (all 40 rooms read agree); `Ov002_LoadPeerIntoSlot` loads those kinds'
+  footstep sounds (`data_ov002_0207e610`), and a step on a kind not loaded is
+  silent.
 - **The quadtree**: the root square is the header's centre and size; child c of
   a node sits at its centre -+ size / 4 (c = 0: -x -z, 1: +x -z, 2: -x +z,
   3: +x +z, as `Coll_WalkTreeForHit` steps), half its size; no node of the
@@ -170,6 +174,16 @@ entry 1 the gate models, then each room's collision and its KAPH models.
   zero (set at run time).
 
 What is not read is kept byte for byte and written back as it was.
+
+## DDS pictures
+
+KH2's HD pictures are DDS files (`assets/src/dds.cpp`): a 128-byte header ("DDS ", then the header's size 124,
+flags at +8, height at +12, width at +16, the level count at +28 when the flags hold 0x20000, the pixel format's
+FourCC at +84 or its bit count at +88 and its four masks from +92), then each level, each half the one before
+(down to 1 x 1). `read_dds` decodes the largest level to RGBA (DXT1, DXT3, DXT5, or 32-bit masks); for the card
+`decode_dds_levels` keeps a DXT5's levels as BC3 blocks and a 32-bit one's as RGBA, as many as the file holds whole
+(a level cut short is left out with those after it), and keeps nothing of another kind. A map's (`kh2map/`) holds 6
+levels, an effect's 1 (docs/RENDERING.md, "KH2's pictures on the card").
 
 ## Room maps
 

@@ -168,7 +168,7 @@ MAPS = {
     "tt08": FIRST,  # Twilight Town's Sandlot, for wd_tt's rooms 6, 7, 14 and 15
     "tt13": FIRST,  # Twilight Town's forest, for wd_tt's room 8
     "tt23": FIRST,  # Twilight Town's (the pod in its centre), for wd_tt's room 12 (cutscenes only)
-    "hb32": FIFTH,  # for wd_tt's room 9 (the maintainer's choice; its area file is in kh2_fourth: AREALESS)
+    "tt14": FIRST,  # the mansion's forecourt (its gate shut and locked), for wd_tt's room 9
     "tt37": FIFTH,  # Twilight Town's (its exits to tt03, tt07, tt08 and tt36), for wd_tt's room 11
     "tt36": FIFTH,  # Twilight Town's (south of tt37), for wd_tt's room 10
     "tt18": FIFTH,  # Twilight Town's (its reflections copies of the room), for wd_tt's room 13 (cutscenes only)
@@ -200,7 +200,6 @@ MAPS = {
 # Maps whose area file (ard/us) is not copied: it is in an archive the tool does not read, and their settings name
 # their groups (`groups`; the port reads the area only for `program`)
 AREALESS = {
-    "hb32",
     "bb00",
     "bb02",
     "bb03",
@@ -378,6 +377,11 @@ MODELS = (
 # A model's settings kept under another's, each file named for it: what it has of its own in kh2_models/ stays, and
 # what the other has from a third (its own entry here) comes along.
 KEYBLADE = ("graphics/ba/ch/ro/w_.p2#0/mdl", "ro_w00600")
+# A model's steps file (<model>.steps.txt) taken from another's that plays the same mset and game animations, where
+# its other settings are its own (the hooded Roxas: bones of its own model)
+SAME_STEPS = {
+    ("graphics/ba/ch/ro/def_hho.p.z/mdl", "roxas_ho_h"): ("graphics/ba/ch/ro/def_hb.p.z/mdl", "roxas_b_h"),
+}
 SAME_SETTINGS = {
     ("graphics/ba/ch/ro/def.p.z/mdl", "roxas_b"): ("graphics/ba/ch/ro/def_hb.p.z/mdl", "roxas_b_h"),
     ("graphics/ba/ch/r2/def.p.z/mdl", "roxas_bf"): ("graphics/ba/ch/r2/def_h.p.z/mdl", "roxas_bf_h"),
@@ -688,6 +692,8 @@ def make(
                     have.add(name)
                     put(source, mod / folder / name)
             taken = SAME_SETTINGS.get(taken)
+    for (folder, model), (from_folder, from_model) in SAME_STEPS.items():
+        put(SETTINGS / from_folder / f"{from_model}.steps.txt", mod / folder / f"{model}.steps.txt")
 
 
 def main() -> None:

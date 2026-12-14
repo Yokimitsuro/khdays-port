@@ -37,6 +37,11 @@ bool light(float rgb[3], int *index = nullptr, float at[3] = nullptr);
 // the `ik` bit in the groups shown): the first point of the segment `from`-`to` (Days's world) on one into `hit`. False
 // with no such map (the game's collision then) or none met.
 bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, std::array<float, 3> &hit);
+// A step's effect on a KH2 map drawn this game frame or the last (KH2's YS::OBJ::footprint, docs/KH2_MAPS.md, "Steps"):
+// its PAX's element for the ground under `body` and `action` (0-19 a foot's: even the left), on the floor under `foot`
+// facing its `toes`; other actions, or no foot, at `body` facing `facing` (Days's world). False with none played.
+bool step(int action, const std::array<float, 3> &body, const std::array<float, 3> *foot,
+          const std::array<float, 3> *toes, const std::array<float, 3> &facing);
 // The eye of the camera a KH2 map was drawn with this game frame or the last (Days's world). False with none.
 bool camera_eye(std::array<float, 3> &eye);
 

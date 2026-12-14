@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -89,15 +90,16 @@ struct Bone final {
 };
 
 // An .mdlx whose model is only its bones (kn::ModelHRC, 0x40 bytes each).
-Bytes mdlx(const std::vector<Bone>& bones) {
+// `parts`: its part table's bones (kn::PART_NAME, its +0x18 block after the bones), none without
+Bytes mdlx(const std::vector<Bone>& bones, const std::vector<std::pair<int, int>>& parts = {}) {
     Writer w;
     w.zeros(0x90);
     w.u32(3);
     w.zeros(12);
     w.u16(static_cast<unsigned>(bones.size()));
     w.u16(0);
-    w.u32(0x20);  // bone table
-    w.u32(0);
+    w.u32(0x20);                                                                        // bone table
+    w.u32(parts.empty() ? 0 : static_cast<std::uint32_t>(0x20 + 0x40 * bones.size()));  // the part block
     w.u32(0);
     for (std::size_t i = 0; i < bones.size(); ++i) {
         w.u32(static_cast<std::uint32_t>(i));
@@ -106,6 +108,14 @@ Bytes mdlx(const std::vector<Bone>& bones) {
         for (const float f :
              {1.0F, 1.0F, 1.0F, bones[i].length, 0.0F, 0.0F, 0.0F, 0.0F, bones[i].x, bones[i].y, 0.0F, 1.0F}) {
             w.f32(f);
+        }
+    }
+    if (!parts.empty()) {
+        w.zeros(0x30);  // its bounding box and IK biases
+        for (std::size_t p = 0; p < kh2::kPartNames; ++p) {
+            const auto it =
+                std::find_if(parts.begin(), parts.end(), [&](const auto& e) { return e.first == static_cast<int>(p); });
+            w.u32(static_cast<std::uint32_t>(it != parts.end() ? it->second : -1));
         }
     }
     return bar({{0x04, w.b}});
@@ -389,17 +399,16 @@ void test_variants() {
     };
     const Bytes body = with_header(motion_body(2, {0, 1}, {0.0F, 60.0F}, {}, {}, 4.0F));
     const Bytes weapon = with_header(motion_body(2, {0, 1}, {0.0F, 60.0F}, {}, {}, 0.0F));
-    const Bytes attributes{0, 1, 4, 0, 10, 0, 1, 1, 46, 0}; // no range, one trigger: an effect (1, 46) at 10
+    const Bytes attributes{0, 1, 4, 0, 10, 0, 1, 1, 46, 0};  // no range, one trigger: an effect (1, 46) at 10
     // (the third marked as repeating another's data, the type's high half, as KH2's files mark it)
-    Bytes inner =
-        bar({{0x11, bar({{0x09, body}, {0x10, attributes}})}, {0x11, bar({{0x09, weapon}})}, {0x10011, {}}});
+    Bytes inner = bar({{0x11, bar({{0x09, body}, {0x10, attributes}})}, {0x11, bar({{0x09, weapon}})}, {0x10011, {}}});
     const auto name = [&inner](std::size_t entry, const char* n) {
         std::memcpy(inner.data() + 16 + 16 * entry + 4, n, 4);
     };
     name(0, "0010");
     name(1, "0011");
     name(2, "0010");
-    std::memcpy(inner.data() + 16 + 32 + 8, inner.data() + 16 + 8, 4); // the third at the first's offset
+    std::memcpy(inner.data() + 16 + 32 + 8, inner.data() + 16 + 8, 4);  // the third at the first's offset
     const Bytes own = bar({{0x09, with_header(motion_body(2, {0, 1}, {0.0F, 60.0F}, {}, {}, 0.0F))}});
     const Bytes set = bar({{0x11, own}, {0x14, inner}});
     const kh2::MotionSet motions(set.data(), set.size());
@@ -418,6 +427,19 @@ void test_variants() {
     expect(motions.variant(1, "0011") == &v[1] && motions.variant(1, "0010") == &v[0] &&
                motions.variant(1, "0012") == nullptr && motions.variant(0, "0010") == nullptr,
            "found by name");
+}
+
+void test_part_table() {
+    // kn::ModelSKL::partName2matrixNo's table: the feet and toes named, a bone past the model's dropped
+    const std::vector<Bone> bones{{-1, 0.0F, 0.0F, 0.0F}, {0, 1.0F, 0.0F, 0.0F}, {1, 1.0F, 0.0F, 0.0F}};
+    const Bytes model = mdlx(bones, {{kh2::kPartLeftFoot, 1}, {kh2::kPartRightFoot, 2}, {kh2::kPartLeftToes, 7}});
+    const kh2::MotionSkeleton s = kh2::read_motion_skeleton(model.data(), model.size());
+    expect(s.parts[kh2::kPartLeftFoot] == 1 && s.parts[kh2::kPartRightFoot] == 2, "the feet's bones");
+    expect(s.parts[kh2::kPartLeftToes] == -1 && s.parts[kh2::kPartRightToes] == -1 && s.parts[0] == -1,
+           "a bone it does not have, and the parts it names none for");
+    const Bytes plain = mdlx(bones);
+    const kh2::MotionSkeleton none = kh2::read_motion_skeleton(plain.data(), plain.size());
+    expect(std::all_of(none.parts.begin(), none.parts.end(), [](int b) { return b == -1; }), "no table: none");
 }
 
 void test_match_by_rest() {
@@ -647,15 +669,15 @@ Bytes raw_body(int frames, bool with_root, std::uint32_t matrices_at = 0x60) {
     w.zeros(0x0C);
     w.u32(2);  // + 0x10 its joints
     w.zeros(0x0C);
-    w.u32(static_cast<std::uint32_t>((frames - 1) * 2));  // + 0x20 its length in ticks
-    w.u32(static_cast<std::uint32_t>(frames));            // + 0x24
-    w.u32(matrices_at);                                   // + 0x28
+    w.u32(static_cast<std::uint32_t>((frames - 1) * 2));                            // + 0x20 its length in ticks
+    w.u32(static_cast<std::uint32_t>(frames));                                      // + 0x24
+    w.u32(matrices_at);                                                             // + 0x28
     w.u32(with_root ? 0x60U + 2U * 64U * static_cast<std::uint32_t>(frames) : 0U);  // + 0x2c
-    w.zeros(0x20);                                        // + 0x30 its bounds
-    w.f32(0.0F);                                          // + 0x50 its start
-    w.f32(static_cast<float>(frames - 1));                // + 0x54 its end
-    w.f32(30.0F);                                         // + 0x58
-    w.f32(0.0F);                                          // + 0x5c
+    w.zeros(0x20);                                                                  // + 0x30 its bounds
+    w.f32(0.0F);                                                                    // + 0x50 its start
+    w.f32(static_cast<float>(frames - 1));                                          // + 0x54 its end
+    w.f32(30.0F);                                                                   // + 0x58
+    w.f32(0.0F);                                                                    // + 0x5c
     const auto matrix = [&w](float x) {
         for (int i = 0; i < 16; ++i) {
             w.f32(i == 12 ? x : (i % 5 == 0 ? 1.0F : 0.0F));
@@ -681,9 +703,8 @@ void test_raw() {
     expect(m != nullptr && m->raw(), "a baked motion to play");
     expect(near(m->length_ticks(), 4.0F) && near(m->fps(), 30.0F), "a baked motion's length and frame rate");
     kh2::MotionPlayer player(kh2::read_motion_skeleton(model.data(), model.size()));
-    for (const auto& [ticks, x] : std::vector<std::pair<float, float>>{{0.0F, 0.0F}, {0.9F, 0.0F}, {1.0F, 10.0F},
-                                                                       {2.0F, 10.0F}, {3.0F, 20.0F}, {99.0F, 20.0F},
-                                                                       {-5.0F, 0.0F}}) {
+    for (const auto& [ticks, x] : std::vector<std::pair<float, float>>{
+             {0.0F, 0.0F}, {0.9F, 0.0F}, {1.0F, 10.0F}, {2.0F, 10.0F}, {3.0F, 20.0F}, {99.0F, 20.0F}, {-5.0F, 0.0F}}) {
         player.evaluate(*m, ticks, kUnit4, nullptr);
         expect(player.joints().size() == 2 && near(joint(player, 1)[12], x) && near(joint(player, 0)[12], 0.0F),
                "a baked motion's frame at " + std::to_string(ticks) + " ticks");
@@ -707,6 +728,7 @@ int main() {
         test_attributes();
         test_added();
         test_variants();
+        test_part_table();
         test_match_by_rest();
         test_refusals();
         test_huge_angles();

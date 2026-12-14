@@ -224,18 +224,23 @@ void khdays_kh2_camera_toggle_first_person(void)
     s.toggle = 1;
 }
 
-unsigned khdays_kh2_camera_faded_node(float *fade)
+unsigned khdays_kh2_camera_player_node(void)
 {
     int actor;
-    *fade = s.fade;
     /* With the 3D on both screens only the first's camera is this one; the other's player is another's actor. Any
      * scene's draw asks (the camp menu's scene panels, Ov025_Menu_RenderScenePanels): only with ov022 loaded is there a
      * player, as ov025 loads over it (both at 0x02082960) and its table then reads as a wild pointer */
-    if (s.fade >= 1.0f || *(const volatile unsigned char *)KHDAYS_W(KHDAYS_DS_data_0204be04) != 0 ||
-        !khdays_overlay_loaded(OV_BATTLE) || (actor = GetEntryField20ByIndex(QueryActiveStateOrDelegate())) == 0) {
+    if (*(const volatile unsigned char *)KHDAYS_W(KHDAYS_DS_data_0204be04) != 0 || !khdays_overlay_loaded(OV_BATTLE) ||
+        (actor = GetEntryField20ByIndex(QueryActiveStateOrDelegate())) == 0) {
         return 0;
     }
     return *(const KhdaysRef *)KHDAYS_W((KhdaysRef)actor + ACTOR_NODE) + NODE_SCENE;
+}
+
+unsigned khdays_kh2_camera_faded_node(float *fade)
+{
+    *fade = s.fade;
+    return s.fade >= 1.0f ? 0 : khdays_kh2_camera_player_node();
 }
 
 /* YS::FADE::exec */
