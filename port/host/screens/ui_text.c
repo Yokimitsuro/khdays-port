@@ -84,20 +84,20 @@ static const char *const texts[TXT_COUNT][5] = {
     [TXT_HUD_TITLES] = {"HD World Title Animations", "Animations des titres de mondes HD", "HD-Welttitel-Animationen",
                         "Animazioni dei titoli dei mondi HD", "Animaciones de títulos de mundos HD"},
     [TXT_HUD_TITLES_NOTE] =
-        {"Changes the world title animations to HD variants using assets and effects from KH1, KH2, and BBS. Made "
+        {"Changes the world title animations to HD variants using assets and effects from KH1 and KH2. Made "
          "by the HD PACK from your 1.5+2.5. Off shows the original 358 Days world title animations. Applies from "
          "the next title.",
          "Remplace les animations des titres de mondes par des variantes HD utilisant des ressources et des effets"
-         " de KH1, KH2 et BBS. Créées par le HD PACK depuis votre 1.5+2.5. Désactivé, les animations d'origine de "
+         " de KH1 et KH2. Créées par le HD PACK depuis votre 1.5+2.5. Désactivé, les animations d'origine de "
          "358 Days sont affichées. S’applique au titre suivant.",
-         "Ersetzt die Welttitel-Animationen durch HD-Varianten mit Assets und Effekten aus KH1, KH2 und BBS. Vom "
+         "Ersetzt die Welttitel-Animationen durch HD-Varianten mit Assets und Effekten aus KH1 und KH2. Vom "
          "HD PACK aus Ihrem 1.5+2.5 erstellt. Aus zeigt die originalen Welttitel-Animationen von 358 Days. Gilt ab"
          " dem nächsten Titel.",
-         "Sostituisce le animazioni dei titoli dei mondi con varianti HD che usano risorse ed effetti di KH1, KH2 "
-         "e BBS. Create dall'HD PACK dal tuo 1.5+2.5. Disattivato mostra le animazioni originali di 358 Days. Si "
+         "Sostituisce le animazioni dei titoli dei mondi con varianti HD che usano risorse ed effetti di KH1 "
+         "e KH2. Create dall'HD PACK dal tuo 1.5+2.5. Disattivato mostra le animazioni originali di 358 Days. Si "
          "applica dal titolo successivo.",
-         "Cambia las animaciones de los títulos de los mundos por variantes HD que usan recursos y efectos de KH1,"
-         " KH2 y BBS. Creadas por el HD PACK a partir de tu 1.5+2.5. Desactivado muestra las animaciones "
+         "Cambia las animaciones de los títulos de los mundos por variantes HD que usan recursos y efectos de KH1"
+         " y KH2. Creadas por el HD PACK a partir de tu 1.5+2.5. Desactivado muestra las animaciones "
          "originales de 358 Days. Se aplica desde el próximo título."},
     [TXT_HUD_CORRIDORS] = {"KH2 Dark Corridors", "Couloirs des Ténèbres de KH2", "Korridore der Finsternis aus KH2",
                            "Corridoi Oscuri di KH2", "Pasillos Oscuros de KH2"},
@@ -695,7 +695,7 @@ static const char *const texts[TXT_COUNT][5] = {
          "Culling: lo que de los modelos de un mod (sus salas, sus personajes) queda fuera de la vista se descarta "
          "antes de dibujarlo, así los mapas grandes van mucho más rápido. Desactivado lo dibuja todo, para "
          "comparar."},
-    [TXT_VIDEO_DUMP] ={"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
+    [TXT_VIDEO_DUMP] = {"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
                         "Volcar gráficos"},
     [TXT_VIDEO_DUMP_NOTE] = {"Writes every texture and graphic shown to saves/dump, and the colours each 2D sheet is "
                              "drawn with, to make replacements.",

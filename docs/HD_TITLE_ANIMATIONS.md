@@ -1,7 +1,7 @@
 # HD World Title Animations
 
 When the first mission in a world starts, Days draws the world's title from a few models. With the HD World Title Animations mod, the
-port plays an HD version for that world in its place, made from the effects of KH1, KH2 or Birth by Sleep. This uses the game's own
+port plays an HD version for that world in its place, made from the effects of KH1 or KH2. This uses the game's own
 effect file, played by the same player the dark corridors use (`kh2_effect.h`), laid over the screen. The code is `port/runtime/mods/hd_title_animations.cpp` (the game side),
 `hd_title_animations_fit.h` (the rows, the screen, the clock: tested in `port/tests/hd_title_animations_test.cpp` and `port/tests/hd_title_animations_keys_test.cpp`); the mod is made by
 `tools/mods/hd_title_animations.py` from the player's own copy of 1.5+2.5.
@@ -29,6 +29,7 @@ mods/<mod>/kh2fx/<name>.pax              KH2's event/effect/<name>.pax (its firs
 mods/<mod>/kh2fx/<name>.dpx              or KH1's effect file (nm_000.dpx), played the same way
 mods/<mod>/kh2fx/<name>/-<n>.dds         its HD pages, as for the corridors (kh2_fx_draw.h)
 mods/<mod>/kh2fx/texcommon.dpd           the pictures KH2 keeps resident (and kh2fx/texcommon/-<n>.dds)
+mods/<mod>/graphics/mi/ob/<file>/tex/    Wonderland's HD sparkles and blank pictures (made by tools/mods/hd_wonderland_sparkles.py)
 ```
 
 A world with no row, or whose files are missing, keeps Days's own title; the session log says why. The settings'
@@ -72,6 +73,8 @@ whole; the session log says which.
 | `edge` | 0 | triangles whose middle is more than this many screen half-widths from the middle of the screen are left out (0: none). They are off the screen anyway; a title that draws large can otherwise flicker between two sizes whenever any of its pieces reaches or passes the screen's edge (Halloween Town's bats are one case, any other asset does it too). 0.9 to 1.0 |
 | `shrink` | | `shrink=<picture>:<x>[:<y>]`: the HD picture made `x` times narrower and `y` times lower (whole numbers 1 to 8) before it is drawn; a picture drawn much smaller than it is (KH2's text) is blurry or jagged otherwise |
 | `face` | | `face=<tex0 hex>`: a still KH2 picture (the glowing jack-o'-lantern page, Halloween Town's) drawn over the middle of the effect's black blob (page 31c0) as it grows, in place of KH2's laugh (a screen copy, which is not drawn). `facefrom` `facein` (fade in from this frame, over this many), `faceto` `faceout` (gone by this frame, fading over the frames before), `facesize` (0.65: its size relative to the blob), `faceaspect` (1: its height relative to its width) |
+| `tint` | | `tint=<page>[/<blend>][+<n>/<of>]:<r>,<g>,<b>[:<from>:<to>]`: the vertex colours of a draw of that page (as `hide_page` names it) multiplied by r, g and b (0 to 2). `+<n>/<of>` picks the nth of `<of>` draws of the page and does nothing unless exactly that many are on screen; a draw's key cannot pick it, because keys change every time the title plays. `<from>` `<to>` are game frames from the title's start: the draw is hidden outside them and fades in and out over 8 frames at their ends. With a window and no match, every draw of that page is hidden; as many `tint` as needed |
+| `keep` | 0 | `keep=1`: Days's own model is drawn beside the effect, with the mod's textures for it (see Wonderland). Only while HD graphics is on; the effect's textures of that model are used only with the switch on |
 
 A title ends when its effect does, or when the Days model it began with is no longer in memory (a skipped scene), or
 after `tail` frames without its model. Without that it would play on over the next scene.
@@ -82,6 +85,22 @@ the effect's in some worlds; `hide`, `cut` and `part` arrange the effect's pictu
 picture a title draws (`draws its picture -3.dds`), the numbers of the files in `kh2fx/<name>/`.
 `KHDAYS_TRACE_TITLES=3` also says every game frame's draws (page, blend, vertices, width), to see what an effect draws when it
 glitches.
+
+## Wonderland
+
+KH1's Wonderland title keeps every card's glow on. Days shows no glow until a card lands, then a cyan flash, and it also
+has sparkles that KH1 has not. Two things make up the difference:
+
+- **The glows.** The ten glows are `tint`ed cyan, each in a window of its own, measured on a capture of Days's title. Outside
+  its window a glow is hidden. The A card, the last to land, flashes last.
+- **The sparkles.** `keep=1` on the three rows (`BD.z`, `BE.z`, `BF.z`) draws Days's models as well as the effect. Their
+  card pictures are replaced by blank ones, so only Days's sparkles show, and the three sparkle pictures (single pixels,
+  128x32) by HD ones. `tools/mods/hd_wonderland_sparkles.py` makes them: each pixel becomes the four-point sparkle from
+  KH2's `texcommon` (`kh2fx/texcommon/-0.dds`), four times bigger and white, in the same place. The pixels' places are stored
+  in the tool as plain numbers; nothing of Days's or KH2's pictures is stored. The pictures go in
+  `graphics/mi/ob/<file>/tex/`, named as the port's texture replacement expects.
+
+With the HD World Title Animations switch off, the blank and HD pictures are not used, and Days's own title is drawn.
 
 ## Finding a world's files in Days
 

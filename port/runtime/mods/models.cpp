@@ -22,7 +22,8 @@ bool corridor_drawn = false;
 // The draw is a Days enemy standing in for a KH2 enemy, whose model was drawn in its place (runtime/kh2_enemies): its
 // shapes left out.
 bool kh2_enemy_drawn = false;
-// The draw is a model of a world's title, whose KH2 title was drawn in its place (hd_title_animations.h): its shapes left out.
+// The draw is a world title's model, drawn as an effect from KH1 or KH2 instead (hd_title_animations.h): its
+// shapes are left out.
 bool title_drawn = false;
 // The draw is the room's (a mission world's model, the game's or a mod's in its place) while a KH2 enemy's script hides
 // the map (Final Xemnas's laser dome, 8:6 to 8:7): its shapes left out, the room black.
@@ -1243,7 +1244,7 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
     if (title_drawn) {
         if (lit)
             khdays_g3d_set_tint(1.0F, 1.0F, 1.0F);
-        return; /* a world's title: KH2's drawn in its place */
+        return; /* a world's title: the effect is drawn instead */
     }
     kh2_enemy_drawn = khdays_kh2_enemies_draw_begin(resource, render_obj) != 0;
     if (kh2_enemy_drawn) {

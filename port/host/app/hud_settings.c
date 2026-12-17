@@ -24,8 +24,8 @@ const char *const khdays_hud_setting_keys[KHDAYS_OPT_COUNT] = {"hd_font",
                                                                "mission_panel_anchor",
                                                                "mission_panel_pause_anchor"};
 /* Unpublished tools retain JSON presentation; the normal profile publishes explicit defaults. */
-static SDL_AtomicInt live[KHDAYS_OPT_COUNT] = {{1}, {1}, {1}, {1}, {1}, {1}, {1},  {1},  {1}, {1},
-                                               {1}, {1}, {1}, {1}, {1}, {1}, {1}, {-1}, {-1}, {0}, {0}};
+static SDL_AtomicInt live[KHDAYS_OPT_COUNT] = {{1}, {1}, {1}, {1}, {1}, {1}, {1},  {1},  {1}, {1}, {1},
+                                               {1}, {1}, {1}, {1}, {1}, {1}, {-1}, {-1}, {0}, {0}};
 static SDL_AtomicInt generation;
 static SDL_AtomicInt character_shadows;
 void khdays_character_shadows_publish(int enabled)

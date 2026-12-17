@@ -70,12 +70,12 @@ void test_rows()
 void test_rows_wrong()
 {
     std::vector<std::string> said;
-    const auto rows = parse("mi/ob/72.z TTL_town\n"                      // no effect
+    const auto rows = parse("mi/ob/72.z TTL_town\n"                        // no effect
                             "mi/ob/72.z TTL_town tt_event_101.pax big=3\n" // not a key
                             "mi/ob/72.z TTL_town tt_event_101.pax scale\n" // no value
                             "mi/ob/C4.z * bb_event_101.pax scale=0.6\n"
                             "mi/ob/4F.z * bb_event_101.pax scale=3\n"
-                            "mi/ob/50.z * bb_event_101.pax block=2\n",     // another block of the file: another title
+                            "mi/ob/50.z * bb_event_101.pax block=2\n", // another block of the file: another title
                             said);
     expect(rows.size() == 2 && rows[0].models.size() == 2 && rows[1].block == 2, "only the good rows, joined by block");
     expect(near(rows[0].look.scale, 0.6F), "a joining row's keys are not used");
@@ -227,8 +227,8 @@ void test_cut()
     const std::vector<std::uint16_t> where = {0x3000};
     Row row;
     row.cuts.push_back({0, 0.25F});
-    row.parts.push_back({{"0L"}, 0.0F, 1.0F, 1.0F});    // the left piece up
-    row.parts.push_back({{"0R"}, 0.0F, -1.0F, 2.0F});   // the right piece down and twice as big
+    row.parts.push_back({{"0L"}, 0.0F, 1.0F, 1.0F});  // the left piece up
+    row.parts.push_back({{"0R"}, 0.0F, -1.0F, 2.0F}); // the right piece down and twice as big
     const std::vector<kh2::EffectDraw> draws = {quad(0x3000, 0, 8, 0, 2)};
     const auto out = arranged(draws, row, where, 0);
     expect(out.size() == 2, "one draw cut in two");
@@ -367,8 +367,8 @@ void test_cut_and_hide_pages()
         d.alpha = alpha;
         return d;
     };
-    const auto kept = arranged({draw(0x2d20, 0x48), draw(0x2a00, 0x44), draw(0x2a00, 0x48), draw(0x3000, 0x44)}, rows[0],
-                               where, 0);
+    const auto kept =
+        arranged({draw(0x2d20, 0x48), draw(0x2a00, 0x44), draw(0x2a00, 0x48), draw(0x3000, 0x44)}, rows[0], where, 0);
     expect(kept.size() == 2 && kept[0].alpha == 0x48 && (kept[0].tex0 & 0x3FFF) == 0x2a00 &&
                (kept[1].tex0 & 0x3FFF) == 0x3000,
            "the pages hidden whatever their palette, the blend told apart, the file's own kept");
@@ -432,11 +432,89 @@ void test_follow_and_unit()
     u.parts.push_back({{"0"}, 0.5F, 1.5F, 1.0F});
     const auto moved = arranged({quad(0x3000, -4, 4, -1, 1)}, u, where, 0);
     reach(moved[0], tx0, tx1, ty0, ty1);
-    expect(near(tx0, 0.0F) && near(tx1, 8.0F) && near(ty0, 2.0F) && near(ty1, 4.0F), "dx a half width, dy one and a half heights");
+    expect(near(tx0, 0.0F) && near(tx1, 8.0F) && near(ty0, 2.0F) && near(ty1, 4.0F),
+           "dx a half width, dy one and a half heights");
     Row units;
     units.parts.push_back({{"0"}, 0.5F, 1.5F, 1.0F});
     reach(arranged({quad(0x3000, -4, 4, -1, 1)}, units, where, 0)[0], tx0, tx1, ty0, ty1);
     expect(near(tx0, -3.5F) && near(ty0, 0.5F), "without unit, clip units as before");
+}
+
+// Draws of one page, as a glow is drawn: three of page 0x3900 (blend 0x48), one of another blend, one of another page.
+std::vector<kh2::EffectDraw> glows()
+{
+    std::vector<kh2::EffectDraw> draws;
+    for (std::uint64_t tbp : {0x3900, 0x3900, 0x3900, 0x3900, 0x3940}) {
+        kh2::EffectDraw d = quad((std::uint64_t{0x2e2c} << 37) | tbp, 0, 1, 0, 1);
+        d.alpha = draws.size() == 3 ? 0x44 : 0x48;
+        d.key = 100 + draws.size();
+        draws.push_back(d);
+    }
+    return draws;
+}
+
+bool tinted(const kh2::EffectDraw &d, float r, float g, float b, float a)
+{
+    for (const auto &v : d.triangles)
+        if (!near(v.r, r) || !near(v.g, g) || !near(v.b, b) || !near(v.a, a))
+            return false;
+    return true;
+}
+
+void test_tint()
+{
+    std::vector<std::string> said;
+    const auto rows = parse("a.z * b.dpx tint=3900/48+2/3:0,2,1:10:30\n"
+                            "c.z * d.dpx tint=3900/48:0.5,1,1\n"
+                            "e.z * f.dpx tint=3900/48+2/5:0,2,1\n",
+                            said);
+    expect(rows.size() == 3 && said.empty(), "three rows, each with a tint");
+
+    // the second of the three blend-0x48 draws on page 3900, inside its window: in the colour, fully shown
+    auto draws = glows();
+    tint_draws(draws, rows[0], 20.0F);
+    expect(draws.size() == 5, "no draw added or taken away");
+    expect(tinted(draws[1], 0.0F, 2.0F, 1.0F, 1.0F), "the chosen draw: tinted and shown");
+    expect(tinted(draws[0], 1, 1, 1, 1) && tinted(draws[2], 1, 1, 1, 1), "the page's other draws untouched");
+    expect(tinted(draws[3], 1, 1, 1, 1) && tinted(draws[4], 1, 1, 1, 1), "another blend, another page: untouched");
+
+    // outside the window it is hidden, and it fades over kTintRamp frames at either end
+    draws = glows();
+    tint_draws(draws, rows[0], 5.0F);
+    expect(tinted(draws[1], 0.0F, 2.0F, 1.0F, 0.0F), "before the window: hidden");
+    draws = glows();
+    tint_draws(draws, rows[0], 10.0F + kTintRamp / 2);
+    expect(near(draws[1].triangles[0].a, 0.5F), "half way into the fade in: half shown");
+    draws = glows();
+    tint_draws(draws, rows[0], 30.0F - kTintRamp / 2);
+    expect(near(draws[1].triangles[0].a, 0.5F), "and half way out");
+    draws = glows();
+    tint_draws(draws, rows[0], 31.0F);
+    expect(near(draws[1].triangles[0].a, 0.0F), "after the window: hidden");
+
+    // the draw is picked by its place in the page's draws, not by its key: other keys, same draw
+    draws = glows();
+    for (auto &d : draws)
+        d.key += 5000;
+    tint_draws(draws, rows[0], 20.0F);
+    expect(tinted(draws[1], 0.0F, 2.0F, 1.0F, 1.0F) && tinted(draws[0], 1, 1, 1, 1), "the same draw with other keys");
+
+    // not exactly three on the page: a windowed tint hides all of its draws, one with no window does nothing
+    draws = glows();
+    draws.erase(draws.begin());
+    tint_draws(draws, rows[0], 20.0F);
+    expect(tinted(draws[0], 1, 1, 1, 0.0F) && tinted(draws[1], 1, 1, 1, 0.0F), "too few: the page's draws hidden");
+    expect(tinted(draws[3], 1, 1, 1, 1), "and no other page's");
+    draws = glows();
+    tint_draws(draws, rows[2], 20.0F);
+    expect(tinted(draws[1], 1, 1, 1, 1), "five wanted, three there, no window: nothing done");
+
+    // no `+n/of`: every draw of the page and blend
+    draws = glows();
+    tint_draws(draws, rows[1], 0.0F);
+    expect(tinted(draws[0], 0.5F, 1, 1, 1) && tinted(draws[1], 0.5F, 1, 1, 1) && tinted(draws[2], 0.5F, 1, 1, 1),
+           "every draw of the page's blend");
+    expect(tinted(draws[3], 1, 1, 1, 1), "not another blend's");
 }
 
 void test_pages()
@@ -468,6 +546,7 @@ int main()
         test_stack();
         test_cut_and_hide_pages();
         test_follow_and_unit();
+        test_tint();
     } catch (const std::exception &e) {
         std::fprintf(stderr, "hd title animations: %s\n", e.what());
         return 1;

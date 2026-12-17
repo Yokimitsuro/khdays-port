@@ -1,6 +1,6 @@
 # The collection files the port's own mods' tools read (installer/setup_steps.py trace-mod-inputs):
 # '<archive> <entry>' (its data and remastered assets).
-# tools 89b6697964bda5eb57b4e3a5d39cefc88ee4d97f827091f8c629b1cf816320a3
+# tools f50fbd19ba1eb104588797c3b9463590025e99465a0601a45ea545a5df9ebb80
 Mare data/DaysTheater.chp
 Mare fr/ctd/ct00100.ctd
 Mare fr/font/menufont.cod

@@ -12,6 +12,7 @@ MODS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(MODS))
 import kh2_pax  # noqa: E402
 import hd_title_animations  # noqa: E402
+import hd_wonderland_sparkles  # noqa: E402
 
 COMMON = (0x96).to_bytes(4, "little") + b"resident pictures"
 KH2_WORLDS = ["tt_event_101", "bb_event_101", "al_event_101", "he_event_101", "nm_event_103"]
@@ -24,6 +25,21 @@ KH1_PAGES = {  # the KH1 effects' HD pages by address, in the order they are on 
 def put(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+
+
+def texcommon_page() -> bytes:
+    """KH2's first shared page as a small real picture: black, with a bright cross where Wonderland's sparkle is."""
+    width, height = hd_wonderland_sparkles.PAGE_SIZE
+    left, top, right, bottom = hd_wonderland_sparkles.STAR_BOX
+    cx, cy = (left + right) // 2, (top + bottom) // 2
+    px = [(0, 0, 0, 255)] * (width * height)
+    for d in range(-9, 10):
+        shade = 255 - abs(d) * 20
+        px[cy * width + cx + d] = (shade, shade, shade, 255)
+    for d in range(-6, 7):
+        shade = 255 - abs(d) * 30
+        px[(cy + d) * width + cx] = (shade, shade, shade, 255)
+    return hd_title_animations.encode_dds(width, height, px)
 
 
 def entries(kh2: Path, names: list[str], hd: int = 2, original: str = "original") -> None:
@@ -39,7 +55,8 @@ def entries(kh2: Path, names: list[str], hd: int = 2, original: str = "original"
             )
     put(base / "effect" / "texcommon.dpd", COMMON)
     for n in range(3):
-        put(kh2 / "remastered" / "effect" / "texcommon.dpd" / f"-{n}.dds", b"DDS common" + bytes([n]))
+        page = texcommon_page() if n == 0 else b"DDS common" + bytes([n])
+        put(kh2 / "remastered" / "effect" / "texcommon.dpd" / f"-{n}.dds", page)
 
 
 def dds(width: int, height: int, pixel) -> bytes:
@@ -165,7 +182,7 @@ class MakeTheMod(unittest.TestCase):
         entries(self.kh2, KH2_WORLDS)
         kh1_entries(self.kh1)
         made, left_out = self.make(kh1=self.kh1)
-        self.assertEqual(len(made), 6)
+        self.assertEqual(len(made), 7)  # the six worlds and Wonderland's sparkles
         self.assertEqual(left_out, [])
         rows = self.rows()
         halloween = [r for r in rows if r[0] == "mi/ob/BA.z"]
@@ -173,7 +190,14 @@ class MakeTheMod(unittest.TestCase):
             [r[2] for r in halloween], ["nm_event_103.pax", "nm_000.dpx", "nm_event_103b.pax"]
         )  # drawn in this order
         self.assertIn("edge=0.92", " ".join(halloween[1]))
-        self.assertEqual([r[0] for r in rows if r[2] == "aw_001.dpx"], ["mi/ob/BD.z", "mi/ob/BE.z", "mi/ob/BF.z"])
+        wonderland = [r for r in rows if r[2] == "aw_001.dpx"]
+        self.assertEqual([r[0] for r in wonderland], ["mi/ob/BD.z", "mi/ob/BE.z", "mi/ob/BF.z"])
+        self.assertEqual(wonderland[0][-1], "keep=1")  # Days's model is drawn in all three files
+        self.assertEqual([len(r) for r in wonderland[1:]], [3, 3])  # the keys are on the first row only
+        self.assertEqual(sum(1 for key in wonderland[0] if key.startswith("tint=")), 10)  # a glow for each card
+        self.assertTrue(
+            (self.mod / "graphics" / "mi" / "ob" / "BD.z" / "tex" / "particle02@particle02_pl.png").is_file()
+        )
         fx = self.mod / "kh2fx"
         self.assertEqual(
             (fx / "nm_event_103b.pax").read_bytes(), (fx / "nm_event_103.pax").read_bytes()
@@ -209,7 +233,7 @@ class MakeTheMod(unittest.TestCase):
         kh1_entries(self.kh1)
         (self.kh1 / "original" / "eveffect" / "nm" / "nm_000.dpx").unlink()
         made, left_out = self.make(kh1=self.kh1)
-        self.assertEqual(len(made), 5)
+        self.assertEqual(len(made), 6)  # five worlds and Wonderland's sparkles
         self.assertTrue(any("Halloween Town" in line and "nm_000.dpx is not there" in line for line in left_out))
         self.assertNotIn("nm_000.dpx", (self.mod / "kh2fx" / "titles.txt").read_text())
 

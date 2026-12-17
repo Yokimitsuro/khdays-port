@@ -773,7 +773,7 @@ COLLECTION_ARCHIVES = {
         "bbs_first": "Image/dt/bbs_first",
         "bbs_second": "Image/dt/bbs_second",
         "Recom": "Image/dt/Recom",
-        # (HD World Title Animations': kh1_second holds KH1's eveffect/ files)
+        # KH1's effects (eveffect/), for HD World Title Animations
         "kh1_second": "Image/dt/kh1_second",
     },
     "2.8": {"kh3d_first": "Image/dt/kh3d_first"},
@@ -1363,7 +1363,7 @@ def _mods_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--hd-world-title-animations",
         action="store_true",
-        help="the world titles of KH1, KH2 and BBS in place of Days's own: 1.5+2.5",
+        help="the world titles of KH1 and KH2 in place of Days's own: 1.5+2.5",
     )
     p.add_argument("--1525", dest="c1525", type=collection_path, help="the KINGDOM HEARTS HD 1.5+2.5 ReMIX folder")
 

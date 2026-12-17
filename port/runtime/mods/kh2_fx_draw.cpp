@@ -1,6 +1,7 @@
 // KH2's effects drawn in Days's 3D lists (kh2_fx_draw.h).
 #include "kh2_fx_draw.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
@@ -18,24 +19,44 @@ extern "C" {
 
 namespace khdays::kh2_fx {
 
+std::vector<std::uint16_t> hd_shared_palettes(const std::vector<const kh2::EffectPicture *> &page)
+{
+    std::vector<std::uint16_t> also;
+    std::vector<const kh2::EffectPicture *> covered;
+    for (const kh2::EffectPicture *p : page) {
+        bool overlaps = false;
+        for (const kh2::EffectPicture *q : covered)
+            overlaps =
+                overlaps || (p->x < q->x + q->w && q->x < p->x + p->w && p->y < q->y + q->h && q->y < p->y + p->h);
+        if (!covered.empty() && !overlaps && p->cbp != page.front()->cbp &&
+            std::find(also.begin(), also.end(), p->cbp) == also.end())
+            also.push_back(p->cbp);
+        if (!overlaps)
+            covered.push_back(p);
+    }
+    return also;
+}
+
 int Pages::add(const std::vector<const kh2::EffectBlock *> &blocks, const std::string &hd_stem, int first)
 {
     std::map<std::uint16_t, std::uint16_t> palette_of; // tbp -> the cbp of its first picture
+    std::map<std::uint16_t, std::vector<const kh2::EffectPicture *>> on_page; // tbp -> its pictures, in order
     for (const kh2::EffectBlock *block : blocks)
         for (const auto &p : block->pictures) {
             pictures_.push_back(&p);
             palette_of.emplace(p.tbp, p.cbp);
+            on_page[p.tbp].push_back(&p);
         }
     if (!hd_stem.empty()) {
         int n = first;
         for (const auto &[tbp, cbp] : palette_of)
-            hd_.push_back({tbp, cbp, hd_stem + "/-" + std::to_string(n++)});
+            hd_.push_back({tbp, cbp, hd_stem + "/-" + std::to_string(n++), hd_shared_palettes(on_page[tbp])});
     }
     return static_cast<int>(palette_of.size());
 }
 
-// `rgba` (width x height) averaged in blocks of fx x fy texels, a texel's colour weighted by its alpha (no dark
-// fringe at the edge of a glyph). A factor that does not divide the picture is lowered until it does.
+// Shrinks `rgba` by averaging blocks of fx x fy texels, weighted by alpha so edges get no dark fringe. A factor
+// that does not divide the picture is lowered until it does.
 static void box_shrink(std::vector<std::uint8_t> &rgba, int &width, int &height, int fx, int fy)
 {
     while (fx > 1 && width % fx != 0)
@@ -53,13 +74,14 @@ static void box_shrink(std::vector<std::uint8_t> &rgba, int &width, int &height,
                 for (int i = 0; i < fx; ++i) {
                     const std::uint8_t *p =
                         &rgba[(static_cast<std::size_t>(y * fy + j) * static_cast<std::size_t>(width) +
-                               static_cast<std::size_t>(x * fx + i)) * 4U];
+                               static_cast<std::size_t>(x * fx + i)) *
+                              4U];
                     for (int c = 0; c < 3; ++c)
                         sum[c] += static_cast<double>(p[c]) * p[3];
                     alpha += p[3];
                 }
-            std::uint8_t *o = &out[(static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
-                                    static_cast<std::size_t>(x)) * 4U];
+            std::uint8_t *o =
+                &out[(static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x)) * 4U];
             for (int c = 0; c < 3; ++c)
                 o[c] = alpha > 0 ? static_cast<std::uint8_t>(sum[c] / alpha + 0.5) : 0;
             o[3] = static_cast<std::uint8_t>(alpha / (fx * fy) + 0.5);
@@ -81,7 +103,7 @@ int Pages::page(std::uint64_t tex0, bool hd)
                   hd ? "/hd" : "");
     int id = -1;
     for (const HdPage &h : hd_) {
-        if (!hd || h.tbp != tbp || h.cbp != cbp)
+        if (!hd || h.tbp != tbp || (h.cbp != cbp && std::find(h.also.begin(), h.also.end(), cbp) == h.also.end()))
             continue;
         char path[2048];
         const bool dds = khdays_mods_find((h.relative + ".dds").c_str(), path, static_cast<int>(sizeof(path))) != 0;
@@ -110,13 +132,14 @@ int Pages::page(std::uint64_t tex0, bool hd)
         texels_.push_back(std::make_unique<std::vector<std::uint8_t>>(std::move(p.rgba)));
         id = khdays_textures_add(name, p.width, p.height, texels_.back()->data());
     }
-    if (tracing) { // KHDAYS_TRACE_TITLES=1: each page as the port draws it (HD or original), saves/dump/kh2fx/<page>.png
+    if (tracing) { // saves each page as drawn (HD or original) to saves/dump/kh2fx/<page>.png
         std::string file = "saves/dump/kh2fx/" + std::string(name) + ".png";
-        for (std::size_t i = 17; i < file.size() - 4; ++i)
+        for (std::size_t i = 17; i < file.size() - 4; ++i) // after "saves/dump/kh2fx/", before ".png"
             if (file[i] == '/' || file[i] == '@' || file[i] == ':' || file[i] == '\\')
                 file[i] = '_';
         if (const KhdaysTextureReplacement *r = khdays_textures_replacement(id); r != nullptr)
-            khdays_textures_write_png(file.c_str(), reinterpret_cast<const std::uint8_t *>(r->rgba), r->width, r->height);
+            khdays_textures_write_png(file.c_str(), reinterpret_cast<const std::uint8_t *>(r->rgba), r->width,
+                                      r->height);
     }
     if (tracing)
         khdays_log("kh2 effects: %s page %04x (palette %04x, %d x %d) %s", name_.c_str(), tbp, cbp, width, height,
@@ -131,7 +154,8 @@ void submit(const std::vector<kh2::EffectDraw> &draws, float units, Pages &pages
 {
     const bool hd = khdays_textures_hd() != 0;
     for (const kh2::EffectDraw &d : draws) {
-        if (d.screen || (on_top && d.depth_only)) // the screen behind as its picture: not drawn by the port yet
+        // not drawn yet: a draw that reads the screen behind it; on top, also the depth-only draws
+        if (d.screen || (on_top && d.depth_only))
             continue;
         const int id = d.tex0 != 0 ? pages.page(d.tex0, hd) : -1;
         if (d.tex0 != 0 && id < 0)

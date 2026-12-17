@@ -4,6 +4,7 @@
 #include "textures.h"
 #include "../core/phases.h"
 #include "../../gfx/character_shadow.h"
+#include "hd_title_animations.h"
 #include "names.h"
 #include "../core/origin.h"
 #include "../core/rom.h"
@@ -128,6 +129,8 @@ typedef struct Seen {
     u32 changes[2];  /* and their change counts then */
     int hd;          /* whether replacements were looked for */
     int replacement; /* the texture drawn instead, or -1 */
+    int title;       /* nonzero if the texture belongs to a title that keeps Days' model (see hd_title_animations.h) */
+    int title_on;    /* whether the title setting was on when the texture was looked up */
 } Seen;
 
 /* Whether what `s` was looked up in has changed since. */
@@ -137,7 +140,7 @@ static int stale(const Seen *s)
         if (s->banks[k] >= 0 && khdays_origin_bank_changes(s->banks[k]) != s->changes[k])
             return 1;
     }
-    return s->hd != hd_on();
+    return s->hd != hd_on() || (s->title != 0 && s->title_on != khdays_hd_title_animations_active());
 }
 
 static Seen *seen;
@@ -598,7 +601,11 @@ void khdays_textures_shown(const KhdaysG3dList *list)
         }
         s->named = name_of(param, pltt, name, sizeof(name), s->banks);
         s->hd = hd_on();
-        s->replacement = s->named && s->hd ? replacement_for(name, param) : -1;
+        /* those titles have blank replacement pictures, which only look right while the effect is drawn */
+        s->title = s->named ? khdays_hd_title_animations_texture(name) : 0;
+        s->title_on = khdays_hd_title_animations_active();
+        s->replacement =
+            s->named && s->hd && (s->title == 0 || (s->title == 1 && s->title_on)) ? replacement_for(name, param) : -1;
         if (trace) {
             if (s->named) {
                 fprintf(stderr, "textures: %s (param %08x pltt %04x)\n", name, param, pltt);

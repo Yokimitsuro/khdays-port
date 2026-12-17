@@ -1,9 +1,7 @@
-/* KINGDOM HEARTS II's world titles in place of Days's own: the effects the HD World Title Animations mod copies from the
- * player's own KH2 (mods/<mod>/kh2fx/<world>_event_<n>.pax, KH2's event/effect/, with kh2fx/texcommon.dpd and their
- * HD pictures kh2fx/<file's stem>/-<n>.dds) played as KH2 plays them (assets/kh2_effect.h) where the game draws the
- * title's models, laid over the screen (hd_title_animations_fit.h). The mod's kh2fx/titles.txt says which models of which of
- * Days's files each effect replaces (docs/HD_TITLE_ANIMATIONS.md). Main thread, from models.cpp's draw begin and the 3D lists'
- * SwapBuffers. */
+/* Plays KH1 and KH2 effects in place of Days' world titles. The HD World Title Animations mod holds the effects (copied
+ * from the player's own games into kh2fx/), and kh2fx/titles.txt says which Days title each one replaces. See
+ * docs/HD_TITLE_ANIMATIONS.md. It runs on the main thread, called from models.cpp when a model starts to draw and when
+ * a 3D list is swapped. */
 #ifndef KHDAYS_HD_TITLE_ANIMATIONS_H
 #define KHDAYS_HD_TITLE_ANIMATIONS_H
 
@@ -11,10 +9,19 @@
 extern "C" {
 #endif
 
-/* A model's draw begins: when `resource` is a model of a title kh2fx/titles.txt lists, and its effect is read, the
- * title's effect is run to the game's frame and drawn, and 1 is returned: the model's own shapes are then left out.
- * 0: the game's own drawn. */
+/* Called when a model starts to draw. If it belongs to a title listed in kh2fx/titles.txt and its effect loaded, the
+ * effect is played and drawn, and 1 is returned so the model's own shapes are skipped. Returns 0 when Days should draw
+ * the model as usual, which includes titles with `keep` (Days still draws their model next to the effect). */
 int khdays_hd_title_animations_begin(const void *resource);
+
+/* Called from textures.c. Says whether the mod's replacement for the 3D texture `name` ("<file>/tex/<texture>@<picture>")
+ * belongs to a title with `keep` in titles.txt. Those replacements are mostly blank pictures, which only look right
+ * next to the title's effect. Returns 0 if it doesn't, 1 if it does and the effect loaded, 2 if it does but the effect
+ * failed to load. */
+int khdays_hd_title_animations_texture(const char *name);
+
+/* Whether the HD World Title Animations setting is on. Replacement textures of a title are only used while it is. */
+int khdays_hd_title_animations_active(void);
 
 #ifdef __cplusplus
 }

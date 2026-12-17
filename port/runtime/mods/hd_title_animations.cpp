@@ -1,4 +1,4 @@
-// KH2's world titles in Days's (hd_title_animations.h).
+// Plays KH1/KH2 effects in place of Days' world titles. See hd_title_animations.h.
 #include "hd_title_animations.h"
 
 #include <algorithm>
@@ -26,6 +26,7 @@ extern "C" {
 #include "../core/rom.h"
 #include "../core/session_log.h"
 #include "../scripts/game_link.h"
+#include "textures.h"
 }
 #include "kh2_fx_draw.h"
 #include "hd_title_animations_fit.h"
@@ -38,15 +39,18 @@ namespace kh2 = khdays::assets::kh2;
 namespace titles = khdays::hd_title_animations;
 
 constexpr const char *kRows = "kh2fx/titles.txt";
-constexpr const char *kCommon = "kh2fx/texcommon.dpd"; // the pictures KH2 keeps resident, which its shapes cut
+constexpr const char *kCommon = "kh2fx/texcommon.dpd"; // KH2's shared pictures (smoke, sparkles, glows)
 
-unsigned ticks_per_frame() // KH2 runs 60 times a second; the game's frames are 1, 2 or 3 V-blanks (game_link.h)
+unsigned ticks_per_frame() // KH2 ticks 60 times a second, and a Days frame lasts 1 to 3 of those (see game_link.h)
 {
     return static_cast<unsigned>(std::max(1L, std::lround(khdays_link_frame_seconds() * 60.0)));
 }
 
-// KHDAYS_TRACE_TITLES=1: each model the game draws said once (find a world's title models: the names begin with
-// TTL_), each page made, a title's start and end. =2: also how far a title's pieces reach (find its middle).
+// KHDAYS_TRACE_TITLES turns on logging for working out a title's settings:
+//   1: each model the game draws, once (title models have names starting with TTL_), each page made, and when a title
+//      starts and ends
+//   2: also how far the title's pieces reach, to find its middle
+//   3: also every frame's draws as page/blend:triangles:width, in the order the effect draws them (what `tint` counts)
 int trace_level()
 {
     static const int level = [] {
@@ -70,19 +74,20 @@ std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why)
     return bytes;
 }
 
-// ----------------------------------------------------------------------------------------------- the titles read
+// ----------------------------------------------------------------------------------------------- loading titles
 struct World final {
     explicit World(titles::Row r) : row(std::move(r)), pages(titles::stem(row.effect)) {}
     titles::Row row;
     std::shared_ptr<const kh2::EffectBlock> block;
     kh2::EffectBlock common;
-    khdays::kh2_fx::Pages pages; // the effect's pages and the resident ones', their HD pictures
-    std::vector<std::uint16_t> where; // the block's pages' places, and the HD picture the first is
+    khdays::kh2_fx::Pages pages;      // picture pages for the effect and for texcommon, with their HD versions
+    std::vector<std::uint16_t> where; // tbp of each of the effect's pages, lowest first (position = HD file number)
     int first = 0;
 };
 
-std::vector<std::unique_ptr<World>> worlds; // those whose effect could be played
+std::vector<std::unique_ptr<World>> worlds; // rows whose effect loaded
 bool rows_read = false;
+std::set<std::string> keep_files; // Days files that have a `keep` row, even if its effect failed to load
 
 bool load(World &w)
 {
@@ -98,8 +103,8 @@ bool load(World &w)
         auto blocks = kh2::read_effect(bytes.data(), bytes.size());
         const std::size_t which = w.row.block;
         if (which >= blocks.size()) {
-            khdays_log("hd title animations: %s has %zu effects, no effect %zu; Days's own drawn", file.c_str(), blocks.size(),
-                       which);
+            khdays_log("hd title animations: %s has %zu effects, no effect %zu; Days's own drawn", file.c_str(),
+                       blocks.size(), which);
             return false;
         }
         const int first = titles::pages_before(blocks, which);
@@ -107,18 +112,19 @@ bool load(World &w)
         w.block = std::make_shared<const kh2::EffectBlock>(std::move(blocks[which]));
         w.where = titles::places(*w.block);
         w.common = kh2::read_effect_block(common.data(), common.size(), 0);
-        kh2::EffectInstance probe(w.block, 0, 0); // its commands all known, or it says which is not
+        kh2::EffectInstance probe(w.block, 0, 0); // throws if the effect uses a command we don't know
         const int own = w.pages.add({w.block.get()}, titles::stem(w.row.effect), first);
         w.pages.add({&w.common}, "kh2fx/texcommon");
-        for (const titles::Shrink &s : w.row.shrinks) { // the HD pictures drawn much smaller than they are
+        for (const titles::Shrink &s : w.row.shrinks) { // downscale HD pictures drawn much smaller than they are
             const int n = s.picture - first;
             if (n >= 0 && static_cast<std::size_t>(n) < w.where.size())
                 w.pages.shrink(w.where[static_cast<std::size_t>(n)], s.x, s.y);
         }
         w.pages.tracing = trace_level() > 0;
-        khdays_log("hd title animations: %s read (effect %zu of %zu: %zu layers, %zu models; %zu pictures, %d pages of its own)",
-                   file.c_str(), which, blocks.size(), w.block->emitters.front().layers.size(),
-                   w.block->models.size(), w.pages.pictures(), own);
+        khdays_log(
+            "hd title animations: %s read (effect %zu of %zu: %zu layers, %zu models; %zu pictures, %d pages of its own)",
+            file.c_str(), which, blocks.size(), w.block->emitters.front().layers.size(), w.block->models.size(),
+            w.pages.pictures(), own);
         return true;
     } catch (const std::exception &e) {
         khdays_log("hd title animations: %s cannot be played (%s); Days's own drawn", file.c_str(), e.what());
@@ -126,16 +132,19 @@ bool load(World &w)
     }
 }
 
-// kh2fx/titles.txt, once, and every title in it read: the first model the game draws asks for it.
+// Reads kh2fx/titles.txt and loads every effect in it. This happens once, the first time anything asks.
 void read_rows()
 {
     rows_read = true;
     std::string why;
     const auto bytes = read_mod_file(kRows, why);
     if (bytes.empty())
-        return; // no mod has titles
+        return; // no mod has a titles.txt
     std::vector<std::string> said;
     for (titles::Row &row : titles::parse(std::string(bytes.begin(), bytes.end()), said)) {
+        if (row.keep)
+            for (const auto &m : row.models)
+                keep_files.insert(m.first);
         auto w = std::make_unique<World>(std::move(row));
         if (load(*w))
             worlds.push_back(std::move(w));
@@ -144,9 +153,8 @@ void read_rows()
         khdays_log("hd title animations: %s: %s", kRows, s.c_str());
 }
 
-// Which of `worlds` the model at `resource` is a model of the title of (-1: none). The game asks this for every
-// model it draws, every frame: the files the titles are in are compared by name before anything else, and a model
-// in one of them is named once.
+// Finds which of `worlds` the model at `resource` is a title model of, or -1 if none. The game asks this for every
+// model it draws, every frame, so it checks the file name first and remembers its answer for each model.
 int title_of(const void *resource)
 {
     if (resource == nullptr)
@@ -161,8 +169,8 @@ int title_of(const void *resource)
         std::snprintf(key, sizeof(key), "%s@%x", file, offset);
         if (seen.emplace(key, true).second) {
             khdays_names_model(file, offset, model, sizeof(model));
-            khdays_log("hd title animations: %s is %s, first drawn at frame %u", key, model[0] != '\0' ? model : "(unnamed)",
-                       khdays_link_frame());
+            khdays_log("hd title animations: %s is %s, first drawn at frame %u", key,
+                       model[0] != '\0' ? model : "(unnamed)", khdays_link_frame());
         }
     }
     if (!rows_read)
@@ -177,7 +185,7 @@ int title_of(const void *resource)
             }
     if (!in_file)
         return -1;
-    static std::unordered_map<std::string, int> known; // file@offset -> the title's, -1 another model
+    static std::unordered_map<std::string, int> known; // "file@offset" -> index in `worlds`, or -1 for other models
     char key[200];
     std::snprintf(key, sizeof(key), "%s@%x", file, offset);
     auto it = known.find(key);
@@ -199,28 +207,31 @@ int title_of(const void *resource)
     return it->second;
 }
 
-// ----------------------------------------------------------------------------------------------- the title playing
-// One effect of a title. A title is several rows' effects played together (the rows that name the same model: a
-// KH1 backdrop and KH2's letters), each its own look and pace, drawn in the rows' order, the first one underneath.
+// ----------------------------------------------------------------------------------------------- playing a title
+// One effect of a title. A title can have several effects playing together (rows that name the same model, for example
+// a KH1 backdrop with KH2 letters), each with its own look and speed. They are drawn in row order, first at the bottom.
 struct Member final {
     Member(const World &w, std::size_t i) : fx(w.block, 0, 1), world(i) {}
     kh2::EffectInstance fx;
-    std::size_t world; // which of `worlds`
-    std::vector<kh2::EffectDraw> draws; // its last tick's
+    std::size_t world;                  // which of `worlds`
+    std::vector<kh2::EffectDraw> draws; // from its last tick
     titles::Clock clock;
-    std::set<int> told; // the HD pictures its draws were said to use
-    bool over = false;  // its row's `until` has passed: nothing more of it is drawn
+    std::set<int> told; // HD pictures already mentioned in the trace log
+    bool over = false;  // the row's `until` has passed, so it isn't drawn any more
 };
 
 struct Playing final {
-    std::vector<Member> members; // the first is the title's
-    unsigned begin = 0;          // the game's frame its model was first drawn
-    unsigned drawn = 0;          // ... and last
-    unsigned generation = ~0u;   // the 3D list its model was last drawn in
-    const void *resource = nullptr; // the model it began with, and where that was read from
+    std::vector<Member> members;    // the first one is the title's own row
+    unsigned begin = 0;             // game frame the model was first drawn
+    unsigned drawn = 0;             // game frame it was last drawn
+    unsigned generation = ~0u;      // the 3D list it was last drawn in
+    const void *resource = nullptr; // the model the title started with, and the file and offset it was loaded from
     std::string file;
     u32 offset = 0;
-    std::size_t world() const { return members.front().world; }
+    std::size_t world() const
+    {
+        return members.front().world;
+    }
     bool done() const
     {
         for (const Member &m : members)
@@ -231,9 +242,9 @@ struct Playing final {
 };
 
 std::unique_ptr<Playing> playing;
-unsigned generation = 1; // the 3D list being built
+unsigned generation = 1; // counts 3D lists, to tell whether the title was drawn in the current one
 
-// The rows of a title: `first` and every row after it that names a model of its own.
+// Row `first` plus every other row that names one of the same models.
 std::vector<std::size_t> title_rows(std::size_t first)
 {
     std::vector<std::size_t> out{first};
@@ -251,7 +262,7 @@ std::vector<std::size_t> title_rows(std::size_t first)
     return out;
 }
 
-// Runs each effect of the title to the game's frame and draws it over the list.
+// Advances each effect to the current game frame and draws it.
 void play()
 {
     const unsigned now = khdays_link_frame();
@@ -259,7 +270,7 @@ void play()
         World &w = *worlds[m.world];
         if (w.row.pace.until > 0.0F && now - playing->begin >= static_cast<unsigned>(w.row.pace.until))
             m.over = true;
-        if (m.over || m.fx.done()) { // cut short or played out while its model is still on: nothing left to run or draw
+        if (m.over || m.fx.done()) { // ended early, or finished while the model is still on screen
             m.draws.clear();
             continue;
         }
@@ -285,12 +296,13 @@ void play()
                     y0 = std::min(y0, y);
                     y1 = std::max(y1, y);
                 }
-            khdays_log("hd title animations: %s at frame %u reaches x %.1f..%.1f (middle %.1f), y %.1f..%.1f (middle %.1f)",
-                       w.row.effect.c_str(), now, static_cast<double>(x0), static_cast<double>(x1),
-                       static_cast<double>((x0 + x1) / 2), static_cast<double>(y0), static_cast<double>(y1),
-                       static_cast<double>((y0 + y1) / 2));
+            khdays_log(
+                "hd title animations: %s at frame %u reaches x %.1f..%.1f (middle %.1f), y %.1f..%.1f (middle %.1f)",
+                w.row.effect.c_str(), now, static_cast<double>(x0), static_cast<double>(x1),
+                static_cast<double>((x0 + x1) / 2), static_cast<double>(y0), static_cast<double>(y1),
+                static_cast<double>((y0 + y1) / 2));
         }
-        if (trace_level() >= 3) { // each game frame's draws, a page each: its place, blend, triangles and widest reach
+        if (trace_level() >= 3) { // one entry per draw: page/blend:triangles:width (plus "s" if d.screen is set)
             std::string line;
             for (const kh2::EffectDraw &d : m.draws) {
                 float x0 = 1e9F, x1 = -1e9F;
@@ -304,7 +316,8 @@ void play()
                               d.screen ? "s" : "");
                 line += one;
             }
-            khdays_log("hd title animations: %s frame %u ticks %u draws:%s", w.row.effect.c_str(), now, ticks, line.c_str());
+            khdays_log("hd title animations: %s frame %u ticks %u draws:%s", w.row.effect.c_str(), now, ticks,
+                       line.c_str());
         }
         if (trace_level() > 0)
             for (const kh2::EffectDraw &d : m.draws) {
@@ -314,7 +327,7 @@ void play()
                     khdays_log("hd title animations: %s draws its picture -%d.dds (tbp %x)", w.row.effect.c_str(), n,
                                static_cast<unsigned>(tbp));
             }
-        // fading out before `until`: the draws' alpha, a copy of them (they stand between ticks)
+        // Fade out before `until`. This edits a copy, because m.draws is reused for the frames between ticks.
         std::vector<kh2::EffectDraw> faded;
         const std::vector<kh2::EffectDraw> *shown = &m.draws;
         const float pace_until = w.row.pace.until, pace_fade = w.row.pace.fade;
@@ -329,7 +342,14 @@ void play()
                 shown = &faded;
             }
         }
-        if (w.row.pace.smooth <= 0.0F) { // drawn where the newer game frame has them: no identity, no pairing
+        if (!w.row.tints.empty()) { // must come before anything that reorders draws, since `tint` counts them
+            if (shown != &faded) {
+                faded = m.draws;
+                shown = &faded;
+            }
+            titles::tint_draws(faded, w.row, static_cast<float>(now - playing->begin));
+        }
+        if (w.row.pace.smooth <= 0.0F) { // no in-between frames, so clear the keys that match triangles between ticks
             if (shown != &faded) {
                 faded = m.draws;
                 shown = &faded;
@@ -339,7 +359,7 @@ void play()
                 d.triangle_keys.clear();
             }
         }
-        if (w.row.pace.edge > 0.0F) { // triangles far past the screen's edge left out (a copy: the draws stand between ticks)
+        if (w.row.pace.edge > 0.0F) { // drop triangles that are far off screen (on a copy, as above)
             const float edge = w.row.pace.edge;
             if (shown != &faded) {
                 faded = m.draws;
@@ -369,7 +389,7 @@ void play()
                     d.triangle_keys = std::move(keys);
             }
         }
-        if (w.row.face.tex0 != 0) { // a still glowing face over the middle of the growing black blob
+        if (w.row.face.tex0 != 0) { // Halloween Town: a still glowing face over the black blob as it grows
             const titles::Face &fc = w.row.face;
             const float f = static_cast<float>(now - playing->begin);
             float k = 1.0F;
@@ -402,10 +422,10 @@ void play()
                 const float cw = ww / static_cast<float>(n);
                 const float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
                 const float hw = (x1 - x0) / 2 * fc.size, hh = (y1 - y0) / 2 * fc.size * fc.aspect;
-                const float u0 = 0.55F, u1 = 0.98F, v0 = 0.14F, v1 = 0.84F; // the face in the page's right half
+                const float u0 = 0.55F, u1 = 0.98F, v0 = 0.14F, v1 = 0.84F; // the part of the page that holds the face
                 kh2::EffectDraw face;
                 face.tex0 = fc.tex0;
-                face.alpha = 0x48; // added to what lies behind: a glow
+                face.alpha = 0x48; // additive blending, so it glows
                 face.depth_test = false;
                 const auto corner = [&](float sx, float sy, float u, float v) {
                     kh2::EffectVertex e;
@@ -436,25 +456,24 @@ void play()
     }
 }
 
-// Whether the model the title began with is still where it was read to. When it is not, its scene is gone (skipped).
+// True if the model the title started with is still loaded where it was. If not, the scene is gone (skipped).
 bool model_present()
 {
     const char *file = nullptr;
     u32 offset = 0, run = 0;
-    return playing->file.empty() ||
-           (khdays_origin_of_ram(KHDAYS_REF(playing->resource), &file, &offset, &run) && playing->file == file &&
-            playing->offset == offset);
+    return playing->file.empty() || (khdays_origin_of_ram(KHDAYS_REF(playing->resource), &file, &offset, &run) &&
+                                     playing->file == file && playing->offset == offset);
 }
 
-// The 3D list closes: a title whose model was not drawn in it plays on (it ends where it is), unless its scene is
-// gone or it has played on past its `tail`; then it is gone.
+// Called when a 3D list is finished. If the title's model wasn't drawn in it, the title keeps playing until it ends,
+// unless the scene is gone or it has gone past its `tail`. Then it is dropped.
 void list_closing()
 {
     if (playing != nullptr && playing->generation != generation) {
         const titles::Pace &pace = worlds[playing->world()]->row.pace;
         const unsigned now = khdays_link_frame();
-        const char *why = playing->done()                                 ? "played out"
-                          : !model_present()                              ? "its model is gone from memory"
+        const char *why = playing->done()                                    ? "played out"
+                          : !model_present()                                 ? "its model is gone from memory"
                           : titles::gone_too_long(now, playing->drawn, pace) ? "its model has been gone too long"
                                                                              : nullptr;
         if (why != nullptr) {
@@ -469,13 +488,47 @@ void list_closing()
     ++generation;
 }
 
-// The settings' HD World Title Animations switch (hd_world_title_animations); applies from the next title.
+// The HD World Title Animations setting. A change takes effect from the next title.
 bool enabled()
 {
     return khdays_hud_setting(KHDAYS_OPT_TITLES) != 0;
 }
 
 } // namespace
+
+// Used by textures.c. Says whether a 3D texture (like "mi/ob/BD.z/tex/A@A_pl") belongs to a title that keeps Days' own
+// model. Mod replacements for those textures only make sense next to the effect.
+//   0: it doesn't
+//   1: it does, and the effect loaded
+//   2: it does, but the effect failed to load, so the replacement isn't used and Days' own model shows
+extern "C" int khdays_hd_title_animations_texture(const char *name)
+{
+    const char *tex = name != nullptr ? std::strstr(name, "/tex/") : nullptr;
+    if (tex == nullptr)
+        return 0;
+    if (!rows_read)
+        read_rows();
+    const std::string file(name, tex);
+    if (keep_files.count(file) == 0)
+        return 0;
+    const bool read = std::any_of(worlds.begin(), worlds.end(), [&](const std::unique_ptr<World> &w) {
+        return w->row.keep &&
+               std::any_of(w->row.models.begin(), w->row.models.end(), [&](const auto &m) { return m.first == file; });
+    });
+    static std::set<std::string> told;
+    if (trace_level() > 0 && told.insert(name).second)
+        khdays_log("hd title animations: the texture %s is %s (the switch is %s)", name,
+                   read ? "of a title that keeps Days's model: used only with the switch on"
+                        : "of a title whose effect was not read: not used",
+                   enabled() ? "on" : "off");
+    return read ? 1 : 2;
+}
+
+// Whether the HD World Title Animations setting is on.
+extern "C" int khdays_hd_title_animations_active(void)
+{
+    return enabled() ? 1 : 0;
+}
 
 extern "C" int khdays_hd_title_animations_begin(const void *resource)
 {
@@ -484,7 +537,7 @@ extern "C" int khdays_hd_title_animations_begin(const void *resource)
         return 0;
     const std::size_t w = static_cast<std::size_t>(found);
     if (playing != nullptr && playing->world() != w)
-        playing.reset(); // another world's title was still playing out
+        playing.reset(); // the previous world's title was still playing
     if (playing == nullptr) {
         static bool hooked = false;
         if (!hooked) {
@@ -502,14 +555,17 @@ extern "C" int khdays_hd_title_animations_begin(const void *resource)
             playing->file = file;
             playing->offset = offset;
         }
-        khdays_log("hd title animations: %s starts at frame %u (%u KH2 ticks per game frame)", worlds[w]->row.effect.c_str(),
-                   playing->begin, ticks_per_frame());
+        khdays_log("hd title animations: %s starts at frame %u (%u KH2 ticks per game frame)",
+                   worlds[w]->row.effect.c_str(), playing->begin, ticks_per_frame());
     }
-    const bool listed = playing->generation == generation; // another model of it already drew it in this list
+    const bool listed = playing->generation == generation; // another model of this title already ran it in this list
     playing->generation = generation;
     playing->drawn = khdays_link_frame();
+    // With `keep`, Days' model stays drawn (most of its textures are blank mod ones) next to the effect. Without HD
+    // graphics those textures aren't there, so the model is hidden as usual.
+    const int drawn = worlds[w]->row.keep && khdays_textures_hd() != 0 ? 0 : 1;
     if (listed)
-        return 1;
+        return drawn;
     play();
-    return 1;
+    return drawn;
 }

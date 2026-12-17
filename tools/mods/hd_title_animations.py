@@ -14,7 +14,8 @@ order the effect does).
 
 Writes mods/<mod>/kh2fx/<name>.pax or .dpx, kh2fx/texcommon.dpd, kh2fx/<name>/-<n>.dds, kh2fx/titles.txt (which of
 Days's title models each effect replaces) and the switch days-mods/hd-world-title-animations.txt; says what it made and
-what it left out (the worlds whose effects need KH1's are left out without --kh1).
+what it left out (the worlds whose effects need KH1's are left out without --kh1). Wonderland's sparkles and the blank
+card pictures over Days's own are made too (hd_wonderland_sparkles.py).
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import hd_wonderland_sparkles  # noqa: E402
 import kh2_pax  # noqa: E402
 
 COMMON = "effect/texcommon.dpd"
@@ -48,6 +50,24 @@ class Layer(NamedTuple):
     # KH1 only: the HD pages by their address, in the order they are numbered (the order of the pages' places in the
     # effect), and the edits some are given (EDITS).
     pages: tuple[str, ...] = ()
+
+
+# Wonderland: KH1 keeps every card's glow on, Days lights each one once as it lands. Each glow is tinted cyan inside a
+# window of game frames and hidden outside it (`tint` in docs/HD_TITLE_ANIMATIONS.md). A glow is the nth of 5 on its page;
+# the windows are measured on a capture of Days' title. The A card, last to land, flashes later than the rest.
+GLOWS = (
+    ("3900", 1, 71, 100),
+    ("3900", 2, 50, 88),
+    ("3900", 3, 48, 77),
+    ("3900", 4, 148, 165),
+    ("3900", 5, 59, 87),
+    ("3940", 1, 66, 98),
+    ("3940", 2, 50, 84),
+    ("3940", 3, 47, 74),
+    ("3940", 4, 50, 68),
+    ("3940", 5, 56, 84),
+)
+WONDERLAND_GLOWS = " ".join(f"tint={page}/48+{n}/5:0,1.7,1.05:{start}:{end}" for page, n, start, end in GLOWS)
 
 
 # Each world's title: its effects in the order they are drawn, the first underneath. The keys are where the title goes
@@ -124,7 +144,7 @@ TITLES: dict[str, list[Layer]] = {
             "kh1",
             "eveffect/aw/aw_001.dpx",
             [("mi/ob/BD.z", "*"), ("mi/ob/BE.z", "*"), ("mi/ob/BF.z", "*")],
-            "scale=4.6 midy=20 hide_page=3980 speed=0.48",
+            f"scale=4.01 midy=20 cx=-0.0461 cy=0.0733 hide_page=3980 speed=0.48 {WONDERLAND_GLOWS} keep=1",
             ("6100", "1a620", "115a0", "cd60", "8520", "139c0", "21280"),
         ),
     ],
@@ -244,13 +264,13 @@ def copy_hd(game: Path, entry: str, out: Path, order: tuple[str, ...] = ()) -> i
 
 # What titles.txt says before the rows and after them (the notes a player reading it needs), and the days each
 # world's title first plays.
-HEADER = """# HD World Title Animations: effects from KH1, KH2 and BBS, played in place of Days's own world titles (needs a build
+HEADER = """# HD World Title Animations: effects from KH1 and KH2, played in place of Days's own world titles (needs a build
 # with the title hook).
 #
 #   <Days's file>  <its title model>  <its effect file: KH2's .pax, KH1's .dpx>  [key=value ...]
 #
 # Keys (docs/HD_TITLE_ANIMATIONS.md has all of them): scale (size), midx midy (the effect's middle), cx cy, sx sy, speed, delay,
-# skip, tail, until, fade, smooth, edge, block, hide, hide_page, follow, unit, cut, part, shrink, face.
+# skip, tail, until, fade, smooth, edge, block, hide, hide_page, follow, unit, cut, part, shrink, face, tint, keep.
 # To find a world's Days file and model: set KHDAYS_TITLE_SCAN=1, play that world's intro, and search the session
 # log for "hd title scan:" (the title model's name starts with TTL_). To centre it: KHDAYS_TITLE_EXTENT=1.
 # Put your tuned values on the row.
@@ -339,6 +359,11 @@ def make(
     if worlds:
         (out / "texcommon.dpd").write_bytes(common.read_bytes())
         copy_hd(kh2, COMMON, out / "texcommon")
+        if "Wonderland" in worlds:
+            # Days's sparkles drawn from KH2's own sparkle picture (the model's other pictures made blank)
+            sparkles, sparkles_left_out = hd_wonderland_sparkles.make(out / "texcommon" / "-0.dds", mod)
+            made += sparkles
+            left_out += sparkles_left_out
         (out / "titles.txt").write_text(rows_text(worlds), encoding="utf-8", newline="\n")
         switch = mod / "days-mods" / "hd-world-title-animations.txt"
         switch.parent.mkdir(parents=True, exist_ok=True)

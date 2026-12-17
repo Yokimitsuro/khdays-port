@@ -467,6 +467,10 @@ add_executable(khdays-hd-title-animations-keys-test tests/hd_title_animations_ke
 target_link_libraries(khdays-hd-title-animations-keys-test PRIVATE khdays-kh2-sequence)
 target_compile_options(khdays-hd-title-animations-keys-test PRIVATE /W4 /std:c++20 /EHsc)
 add_test(NAME khdays-hd-title-animations-keys COMMAND khdays-hd-title-animations-keys-test)
+add_executable(khdays-kh2-fx-palettes-test tests/kh2_fx_palettes_test.cpp runtime/mods/kh2_fx_draw.cpp)
+target_link_libraries(khdays-kh2-fx-palettes-test PRIVATE khdays-kh2-sequence)
+target_compile_options(khdays-kh2-fx-palettes-test PRIVATE /W4 /std:c++20 /EHsc)
+add_test(NAME khdays-kh2-fx-palettes COMMAND khdays-kh2-fx-palettes-test)
 
 add_executable(khdays-kh2-limit-timing-test tests/kh2_limit_timing_test.c)
 target_include_directories(khdays-kh2-limit-timing-test PRIVATE "${DECOMP}/include")
