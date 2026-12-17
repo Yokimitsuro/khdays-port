@@ -412,6 +412,22 @@ static void test_settings_file(void)
     /* A line that is no setting at all makes the file unreadable too. */
     CHECK(load_text("version = 1\nthis is not a setting\n", &q) == 1 && memcmp(&p, &q, sizeof(p)) == 0);
 
+    /* The button icons: each word read, saved as it was; an unknown one automatic, with a notice. */
+    CHECK(p.button_icons == KHDAYS_ICONS_AUTO);
+    CHECK(load_text("button_icons = PlayStation\n", &q) == 0 && q.button_icons == KHDAYS_ICONS_PLAYSTATION);
+    CHECK(load_text("button_icons = generic\n", &q) == 0 && q.button_icons == KHDAYS_ICONS_GENERIC);
+    CHECK(load_text("button_icons = switch\n", &q) == 0 && q.button_icons == KHDAYS_ICONS_SWITCH);
+    CHECK(load_text("button_icons = steam\n", &q) == 1 && q.button_icons == KHDAYS_ICONS_AUTO);
+    CHECK(load_text("button_icons = xbox\n", &q) == 0 && q.button_icons == KHDAYS_ICONS_XBOX);
+    path_of("icons.ini", path, sizeof(path));
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    {
+        KhdaysProfile r;
+        notices = 0;
+        khdays_profile_load(&r, path, count_notice);
+        CHECK(notices == 0 && r.button_icons == KHDAYS_ICONS_XBOX);
+    }
+
     /* CRLF, a byte order mark, comments, spaces, any case. */
     CHECK(load_text("\xef\xbb\xbf# mine\r\n[Keyboard]\r\n  A =  V  \r\n; also mine\r\n", &q) == 0);
     CHECK(q.input[KB][BASE][KHDAYS_ACT_A][0] == SDL_SCANCODE_V);
@@ -1826,6 +1842,45 @@ static void test_settings_pad(void)
         shot(name);
         key(SDL_SCANCODE_ESCAPE);
         CHECK(key(SDL_SCANCODE_ESCAPE) == 1);
+        /* the button icons chosen, whatever gamepad is played: its family, the icons and the collection's names */
+        for (int icons = KHDAYS_ICONS_GENERIC; icons < KHDAYS_ICONS_COUNT; ++icons) {
+            static const int families[KHDAYS_ICONS_COUNT] = {0, KHDAYS_PAD_GENERIC, KHDAYS_PAD_XBOX,
+                                                             KHDAYS_PAD_PLAYSTATION, KHDAYS_PAD_NINTENDO};
+            /* the bottom button and Start in each family (the generic pad's, which Kenney lacks, are Xbox's) */
+            static const char *const south[KHDAYS_ICONS_COUNT] = {NULL, "xbox_button_color_a", "xbox_button_color_a",
+                                                                  "playstation_button_color_cross", "switch_button_b"};
+            static const char *const start[KHDAYS_ICONS_COUNT] = {NULL, "xbox_button_menu", "xbox_button_menu",
+                                                                  "playstation5_button_options", "switch_button_plus"};
+            static const char *const collection[KHDAYS_ICONS_COUNT] = {NULL, "pad:south", "xbox:south",
+                                                                       "playstation:south", NULL};
+            KhdaysProfile chosen = p;
+            char names[2][KHDAYS_ICON_NAME];
+            const char *icon;
+            int n;
+            chosen.button_icons = icons;
+            khdays_devices_set_profile(&chosen);
+            CHECK(khdays_devices_icon_family() == families[icons]);
+            khdays_settings_open(&chosen);
+            to_section(KHDAYS_SECTION_CONTROLS);
+            CHECK(khdays_settings_pad_family() == families[icons]);
+            icon = khdays_pad_icon_name(KHDAYS_PAD_SOUTH);
+            CHECK(icon != NULL && strcmp(icon, south[icons]) == 0);
+            icon = khdays_pad_icon_name(KHDAYS_PAD_START);
+            /* (a PlayStation played keeps its own Options: a DualSense's is the PS5's) */
+            CHECK(icon != NULL && strcmp(icon, start[icons]) == 0);
+            n = khdays_pad_collection_icons(families[icons], KHDAYS_PAD_SOUTH, names);
+            CHECK(collection[icons] == NULL ? n == 0 : n >= 1 && strcmp(names[0], collection[icons]) == 0);
+            if (icons == KHDAYS_ICONS_GENERIC) {
+                /* the generic pad's D-pad, which the collection lacks: the Xbox pad's after it */
+                n = khdays_pad_collection_icons(families[icons], KHDAYS_PAD_DPUP, names);
+                CHECK(n == 2 && strcmp(names[0], "pad:dpup") == 0 && strcmp(names[1], "xbox:dpup") == 0);
+            }
+            SDL_snprintf(name, sizeof(name), "15-pad-%d-icons-%d", pads[i].family, icons);
+            shot(name);
+            key(SDL_SCANCODE_ESCAPE);
+            CHECK(key(SDL_SCANCODE_ESCAPE) == 1);
+        }
+        khdays_devices_set_profile(&p);
         if (id != 0) {
             SDL_DetachVirtualJoystick(id);
             pump();

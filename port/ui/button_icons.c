@@ -134,26 +134,30 @@ static const Icon *kenney_icon(const char *name)
     return icon != NULL && icon->rgba != NULL ? icon : NULL;
 }
 
-/* The gamepad's family as the icons name it. */
-static const char *family(SDL_Gamepad *pad)
+const uint8_t *khdays_collection_icon(const char *name, int *width, int *height)
 {
-    switch (SDL_GetGamepadType(pad)) {
-    case SDL_GAMEPAD_TYPE_XBOX360:
-    case SDL_GAMEPAD_TYPE_XBOXONE: return "xbox";
-    case SDL_GAMEPAD_TYPE_PS3:
-    case SDL_GAMEPAD_TYPE_PS4:
-    case SDL_GAMEPAD_TYPE_PS5: return "playstation";
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
-    case SDL_GAMEPAD_TYPE_GAMECUBE: return "switch";
-    default: return NULL;
+    if (!layouts_read) {
+        read_layouts();
     }
+    const Icon *icon = name != NULL ? find_icon(name) : NULL;
+    if (icon == NULL || icon->rgba == NULL) {
+        return NULL;
+    }
+    *width = icon->width;
+    *height = icon->height;
+    return icon->rgba;
 }
 
-/* The icon of one input: a gamepad's (the collection's for an Xbox or a PlayStation one, else
- * Kenney's as the Controls section shows it), a key's (the collection's) or the mouse's (Kenney's). */
+/* Kenney's word for the family the icons are shown in (khdays_devices_icon_family): the generic pad, which Kenney
+ * draws without its buttons' places, as an Xbox one. */
+static const char *kenney_family(void)
+{
+    const int family = khdays_devices_icon_family();
+    return family == KHDAYS_PAD_GENERIC ? "xbox" : khdays_pad_family_icons(family);
+}
+
+/* The icon of one input: a gamepad's (the collection's in the family shown, else Kenney's as the Controls section
+ * shows it), a key's (the collection's) or the mouse's (Kenney's). */
 static const Icon *input_icon(SDL_Gamepad *pad, int input)
 {
     static const char *const mouse[KHDAYS_MOUSE_COUNT] = {
@@ -167,10 +171,10 @@ static const Icon *input_icon(SDL_Gamepad *pad, int input)
     };
     char name[64];
     if (pad != NULL) {
-        const char *f = family(pad), *input_name = khdays_pad_input_name(input);
-        if (f != NULL && strcmp(f, "switch") != 0 && input_name != NULL) {
-            snprintf(name, sizeof(name), "%s:%s", f, input_name);
-            const Icon *icon = find_icon(name);
+        char names[2][KHDAYS_ICON_NAME];
+        const int n = khdays_pad_collection_icons(khdays_devices_icon_family(), input, names);
+        for (int i = 0; i < n; ++i) {
+            const Icon *icon = find_icon(names[i]);
             if (icon != NULL) {
                 return icon;
             }
@@ -202,14 +206,14 @@ static const Icon *action_icon(const KhdaysProfile *profile, SDL_Gamepad *pad, i
 }
 
 /* The stick that drives the DS's D-pad, with `way` marked ("up", "horizontal"...; NULL none). */
-static const Icon *stick_icon(const KhdaysProfile *profile, SDL_Gamepad *pad, const char *way)
+static const Icon *stick_icon(const KhdaysProfile *profile, const char *way)
 {
-    const char *f = family(pad);
+    const char *f = kenney_family();
     char name[64];
     for (int s = 0; s < 2; ++s) {
         if (profile->stick[s].role == KHDAYS_STICK_DPAD) {
-            snprintf(name, sizeof(name), "%s_stick_%c%s%s", f != NULL ? f : "xbox", s == 0 ? 'l' : 'r',
-                     way != NULL ? "_" : "", way != NULL ? way : "");
+            snprintf(name, sizeof(name), "%s_stick_%c%s%s", f, s == 0 ? 'l' : 'r', way != NULL ? "_" : "",
+                     way != NULL ? way : "");
             return kenney_icon(name);
         }
     }
@@ -218,14 +222,11 @@ static const Icon *stick_icon(const KhdaysProfile *profile, SDL_Gamepad *pad, co
 
 /* The D-pad whole or two of its ways on the gamepad: the D-pad's when the DS's D-pad is on it,
  * else the stick that drives it. */
-static const Icon *dpad_icon(const KhdaysProfile *profile, SDL_Gamepad *pad, int button)
+static const Icon *dpad_icon(const KhdaysProfile *profile, int button)
 {
-    const char *f = family(pad);
+    const char *f = kenney_family();
     char name[64];
     int on_dpad = 0;
-    if (f == NULL) {
-        f = "xbox"; /* the Controls section's own default */
-    }
     for (int a = KHDAYS_ACT_RIGHT; a <= KHDAYS_ACT_DOWN; ++a) {
         for (int k = 0; k < KHDAYS_INPUTS_PER_ACTION; ++k) {
             const int input = profile->input[KHDAYS_DEVICE_GAMEPAD][KHDAYS_LAYER_BASE][a][k];
@@ -239,10 +240,9 @@ static const Icon *dpad_icon(const KhdaysProfile *profile, SDL_Gamepad *pad, int
                                                          : "none");
         return kenney_icon(name);
     }
-    return stick_icon(profile, pad,
-                      button == KHDAYS_BUTTON_DPAD_HORIZONTAL ? "horizontal"
-                      : button == KHDAYS_BUTTON_DPAD_VERTICAL ? "vertical"
-                                                              : NULL);
+    return stick_icon(profile, button == KHDAYS_BUTTON_DPAD_HORIZONTAL ? "horizontal"
+                               : button == KHDAYS_BUTTON_DPAD_VERTICAL ? "vertical"
+                                                                       : NULL);
 }
 
 const uint8_t *khdays_button_icon(int button, int field, int *width, int *height)
@@ -279,7 +279,7 @@ const uint8_t *khdays_button_icon(int button, int field, int *width, int *height
     if (menu && button == KHDAYS_BUTTON_X) {
         icon = action_icon(profile, pad, KHDAYS_LAYER_FIELD, KHDAYS_ACT_MENU_DOWN);
     } else if (menu && pad != NULL && button >= KHDAYS_BUTTON_UP) {
-        icon = stick_icon(profile, pad, ways[button]);
+        icon = stick_icon(profile, ways[button]);
     } else if (field && profile->enh.separate_lock_on &&
                (button == KHDAYS_BUTTON_R || button == KHDAYS_BUTTON_TARGET_NEXT)) {
         icon = action_icon(profile, pad, KHDAYS_LAYER_BASE,
@@ -287,7 +287,7 @@ const uint8_t *khdays_button_icon(int button, int field, int *width, int *height
     }
     if (icon == NULL) {
         icon = button < KHDAYS_BUTTON_DPAD ? action_icon(profile, pad, KHDAYS_LAYER_BASE, actions[button])
-               : pad != NULL               ? dpad_icon(profile, pad, button)
+               : pad != NULL               ? dpad_icon(profile, button)
                                            : NULL;
     }
     if (icon == NULL || icon->rgba == NULL) {
@@ -306,6 +306,7 @@ uint32_t khdays_button_icons_signature(void)
     uint32_t h = 2166136261u;
     h = (h ^ (pad != NULL ? (uint32_t)SDL_GetGamepadID(pad) : 0u)) * 16777619u;
     h = (h ^ (pad != NULL ? (uint32_t)SDL_GetGamepadType(pad) : 0u)) * 16777619u;
+    h = (h ^ (uint32_t)khdays_devices_icon_family()) * 16777619u; /* the button icons chosen */
     if (profile != NULL) {
         for (int layer = 0; layer < KHDAYS_LAYER_COUNT; ++layer) {
             for (int a = 0; a < KHDAYS_ACT_COUNT; ++a) {

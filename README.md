@@ -97,6 +97,14 @@ your copy by itself: it fetches the new installer, checks it, closes the game,
 updates it with your choices (Windows asks for the administrator's permission)
 and opens it again. More: [`installer/README.md`](installer/README.md).
 
+**Betas.** At most once a day, `development` is built as a beta and published on
+the releases page as a pre-release (`Beta 0.1.6-beta.193`: the next version
+with the commits since the last). A stable version never offers a beta as an
+update; a beta offers the next beta, or a newer stable version when one comes
+out, which then keeps to the stable ones. Only the latest beta stays on the
+page. They are not tested as the releases are
+([`.github/workflows/beta.yml`](.github/workflows/beta.yml)).
+
 ## Getting started
 
 To build the port from source instead:
@@ -173,6 +181,16 @@ By default the game is played as on the DS.
   Options is START; Select, Share or View is SELECT. The left stick moves like
   the D-pad (the DS's eight directions). With several gamepads connected, the
   first one plays.
+
+**Button icons.** Settings → Controls → Button icons chooses the buttons the
+game's prompts, its texts and the settings menu show for a gamepad:
+Automatic (the default) follows the gamepad played -- an Xbox, PlayStation or
+Switch pad its own, any other the generic one -- while Generic, Xbox,
+PlayStation and Nintendo Switch show that family's whatever is connected. The
+Xbox, PlayStation and generic icons are the HD collection's own, from the HD
+pack (the generic pad lights the button to press among the four; its D-pad,
+Start and Back are the Xbox pad's); Switch's, which the collection does not
+have, and every icon without the HD pack, are Kenney's.
 
 **Settings.** Press **Esc**, the gamepad's **Guide / Home** button or **L3**
 (click the left stick in; Steam and the Steam Deck keep Guide for

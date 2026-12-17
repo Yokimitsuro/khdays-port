@@ -142,6 +142,25 @@ typedef struct KhdaysEnhancements {
 
 typedef enum KhdaysPreset { KHDAYS_PRESET_DS, KHDAYS_PRESET_KH2 } KhdaysPreset;
 
+/* The button icons a gamepad is shown with (button_icons in the settings file): its own family's (automatic), or
+ * the family chosen whatever gamepad is played. */
+typedef enum KhdaysButtonIcons {
+    KHDAYS_ICONS_AUTO,
+    KHDAYS_ICONS_GENERIC, /* the collection's own pad of no make: the button to press lit among the four */
+    KHDAYS_ICONS_XBOX,
+    KHDAYS_ICONS_PLAYSTATION,
+    KHDAYS_ICONS_SWITCH,
+    KHDAYS_ICONS_COUNT
+} KhdaysButtonIcons;
+
+/* The family whose icons and picture a gamepad is shown with (khdays_devices_icon_family). */
+enum KhdaysPadFamily {
+    KHDAYS_PAD_GENERIC, /* chosen, or automatic with none connected or one SDL does not name */
+    KHDAYS_PAD_XBOX,
+    KHDAYS_PAD_PLAYSTATION,
+    KHDAYS_PAD_NINTENDO /* its face buttons are lettered the other way round from Xbox's */
+};
+
 /* The picture ([video] in the settings file). The defaults are the DS's:
  * its resolution, its proportions, its pixels as they are. */
 typedef enum KhdaysAspect {
@@ -278,6 +297,7 @@ typedef struct KhdaysProfile {
     int session_log;     /* write the session log (runtime/core/session_log.h) */
     int preset;          /* the gamepad preset last applied (KhdaysPreset) */
     int preset_modified; /* the gamepad bindings differ from that preset */
+    int button_icons;    /* KhdaysButtonIcons */
     int16_t input[KHDAYS_DEVICE_COUNT][KHDAYS_LAYER_COUNT][KHDAYS_ACT_COUNT][KHDAYS_INPUTS_PER_ACTION];
     KhdaysStick stick[2]; /* 0 = left, 1 = right */
     KhdaysEnhancements enh;

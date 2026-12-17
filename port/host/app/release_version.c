@@ -4,12 +4,20 @@
 #include <ctype.h>
 #include <string.h>
 
-/* Reads a version: its three numbers (missing ones 0) and whether it is a pre-release. 0 when `s`
- * is no version. */
-static int parse(const char *s, unsigned long n[3], int *pre)
+/* A version as read: its three numbers (missing ones 0) and its pre-release's text ("beta.193", `pre_length`
+ * characters; none: 0), what follows a "+" left out. */
+typedef struct Version {
+    unsigned long n[3];
+    const char *pre;
+    size_t pre_length;
+} Version;
+
+/* Reads `s` into `v`; 0 when it is no version. A pre-release is parts of letters, digits and "-" between dots. */
+static int parse(const char *s, Version *v)
 {
-    n[0] = n[1] = n[2] = 0;
-    *pre = 0;
+    v->n[0] = v->n[1] = v->n[2] = 0;
+    v->pre = NULL;
+    v->pre_length = 0;
     if (s == NULL) {
         return 0;
     }
@@ -17,48 +25,119 @@ static int parse(const char *s, unsigned long n[3], int *pre)
         ++s;
     }
     for (int i = 0; i < 3; ++i) {
-        unsigned long v = 0;
+        unsigned long n = 0;
         if (!isdigit((unsigned char)*s)) {
             return 0;
         }
         while (isdigit((unsigned char)*s)) {
-            v = v * 10 + (unsigned long)(*s - '0');
+            n = n * 10 + (unsigned long)(*s - '0');
             ++s;
         }
-        n[i] = v;
+        v->n[i] = n;
         if (*s != '.' || i == 2) {
             break;
         }
         ++s;
     }
     if (*s == '-') {
-        *pre = s[1] != '\0';
-        return *pre;
+        size_t part = 0;
+        v->pre = ++s;
+        for (; *s != '\0' && *s != '+'; ++s) {
+            if (*s == '.') {
+                if (part == 0) {
+                    return 0;
+                }
+                part = 0;
+            } else if (isalnum((unsigned char)*s) || *s == '-') {
+                ++part;
+            } else {
+                return 0;
+            }
+        }
+        v->pre_length = (size_t)(s - v->pre);
+        if (part == 0) {
+            return 0; /* empty, or a part left empty at its end */
+        }
     }
     return *s == '\0' || *s == '+';
 }
 
 int khdays_version_valid(const char *s)
 {
-    unsigned long n[3];
-    int pre;
-    return parse(s, n, &pre);
+    Version v;
+    return parse(s, &v);
+}
+
+int khdays_version_prerelease(const char *s)
+{
+    Version v;
+    return parse(s, &v) && v.pre != NULL;
+}
+
+/* Whether the `n` characters at `p` are all digits. */
+static int digits(const char *p, size_t n)
+{
+    for (size_t i = 0; i < n; ++i) {
+        if (!isdigit((unsigned char)p[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Two pre-releases part by part: numbers as numbers ("beta.10" after "beta.9"), below any word; words by their
+ * characters; with all the same, the one with fewer parts the older. */
+static int compare_prerelease(const char *a, size_t na, const char *b, size_t nb)
+{
+    while (na > 0 && nb > 0) {
+        size_t la = 0, lb = 0;
+        int order;
+        while (la < na && a[la] != '.') {
+            ++la;
+        }
+        while (lb < nb && b[lb] != '.') {
+            ++lb;
+        }
+        if (digits(a, la) && digits(b, lb)) {
+            order = la != lb ? (la < lb ? -1 : 1) : memcmp(a, b, la); /* (no leading zeros in a version's parts) */
+        } else if (digits(a, la) || digits(b, lb)) {
+            order = digits(a, la) ? -1 : 1;
+        } else {
+            order = memcmp(a, b, la < lb ? la : lb);
+            if (order == 0 && la != lb) {
+                order = la < lb ? -1 : 1;
+            }
+        }
+        if (order != 0) {
+            return order < 0 ? -1 : 1;
+        }
+        a += la, na -= la, b += lb, nb -= lb;
+        if (na > 0) {
+            ++a, --na; /* the dot */
+        }
+        if (nb > 0) {
+            ++b, --nb;
+        }
+    }
+    return na == nb ? 0 : (na < nb ? -1 : 1);
 }
 
 int khdays_version_compare(const char *a, const char *b)
 {
-    unsigned long x[3], y[3];
-    int pa, pb;
-    const int va = parse(a, x, &pa), vb = parse(b, y, &pb);
+    Version x, y;
+    const int va = parse(a, &x), vb = parse(b, &y);
     if (!va || !vb) {
         return va - vb;
     }
     for (int i = 0; i < 3; ++i) {
-        if (x[i] != y[i]) {
-            return x[i] < y[i] ? -1 : 1;
+        if (x.n[i] != y.n[i]) {
+            return x.n[i] < y.n[i] ? -1 : 1;
         }
     }
-    return pb - pa;
+    if (x.pre == NULL || y.pre == NULL) {
+        return (x.pre == NULL) - (y.pre == NULL); /* at equal numbers a pre-release is the older */
+    }
+    return compare_prerelease(x.pre, x.pre_length, y.pre, y.pre_length);
 }
 
 static const char *skip_space(const char *p)
@@ -275,4 +354,89 @@ int khdays_release_installer(const char *json, KhdaysReleaseFile *out)
         }
     }
     return 0;
+}
+
+/* ---- The newest of several releases ---- */
+
+/* Member `name`'s value in the object at `p` (its '{'), the object's own members only: [*value, *end). 0 when
+ * it has none. */
+static int member(const char *p, const char *name, const char **value, const char **end)
+{
+    const size_t length = strlen(name);
+    p = skip_space(p + 1);
+    while (*p == '"') {
+        const char *key_end = string_end(p);
+        if (key_end == NULL || *(*value = skip_space(key_end)) != ':') {
+            return 0;
+        }
+        *value = skip_space(*value + 1);
+        if ((*end = value_end(*value, 1)) == NULL) {
+            return 0;
+        }
+        if ((size_t)(key_end - p) == length + 2 && memcmp(p + 1, name, length) == 0) {
+            return 1;
+        }
+        p = skip_space(*end);
+        if (*p == ',') {
+            p = skip_space(p + 1);
+        }
+    }
+    return 0;
+}
+
+/* The tag of the release object at `p` into `tag` (TAG_MOST bytes): 1 when it is a version and the release no
+ * draft. */
+enum { TAG_MOST = 64 };
+static int release_tag(const char *p, char *tag)
+{
+    const char *value, *end;
+    if (member(p, "draft", &value, &end) && end - value == 4 && memcmp(value, "true", 4) == 0) {
+        return 0;
+    }
+    if (!member(p, "tag_name", &value, &end) || !copy_string(value, end, tag, TAG_MOST)) {
+        return 0;
+    }
+    for (const char *c = tag; *c != '\0'; ++c) {
+        if (!(isalnum((unsigned char)*c) || *c == '.' || *c == '-' || *c == '_' || *c == '+')) {
+            return 0; /* (as khdays_release_tag: the tag goes into the player's text and a web address) */
+        }
+    }
+    return khdays_version_valid(tag);
+}
+
+int khdays_release_newest(const char *json, const char **start, const char **stop)
+{
+    const char *p = json != NULL ? skip_space(json) : NULL;
+    char tag[TAG_MOST], best_tag[TAG_MOST] = "";
+    if (p == NULL || start == NULL || stop == NULL) {
+        return 0;
+    }
+    *start = *stop = NULL;
+    if (*p == '{') {
+        const char *end = value_end(p, 0);
+        if (end == NULL || !release_tag(p, tag)) {
+            return 0;
+        }
+        *start = p, *stop = end;
+        return 1;
+    }
+    if (*p != '[') {
+        return 0;
+    }
+    p = skip_space(p + 1);
+    while (*p == '{') {
+        const char *end = value_end(p, 1);
+        if (end == NULL) {
+            break;
+        }
+        if (release_tag(p, tag) && (*start == NULL || khdays_version_compare(tag, best_tag) > 0)) {
+            memcpy(best_tag, tag, sizeof(tag));
+            *start = p, *stop = end;
+        }
+        p = skip_space(end);
+        if (*p == ',') {
+            p = skip_space(p + 1);
+        }
+    }
+    return *start != NULL;
 }

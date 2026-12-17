@@ -493,26 +493,22 @@ static SDL_Texture *kenney_icon(SDL_Renderer *renderer, const char *name)
 
 /* The icon of one input (a pad's `on_pad`, else a key), or its name in `label` when it has none; 0
  * when it has neither. */
-static int icon_of_input(const KhdaysLayout *l, SDL_Gamepad *pad, int on_pad, int input, Icon *out)
+static int icon_of_input(const KhdaysLayout *l, int on_pad, int input, Icon *out)
 {
     char name[KHDAYS_LAYOUT_NAME + 8];
     const KhdaysLayoutPiece *p;
     memset(out, 0, sizeof(*out));
     if (on_pad) {
-        const SDL_GamepadType type = SDL_GetGamepadType(pad);
-        const int playstation =
-            type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
-        const int nintendo = type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO ||
-                             type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
-                             type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT ||
-                             type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR || type == SDL_GAMEPAD_TYPE_GAMECUBE;
+        char names[2][KHDAYS_ICON_NAME];
+        const int n = khdays_pad_collection_icons(khdays_devices_icon_family(), input, names);
         const char *input_name = khdays_pad_input_name(input);
         if (input_name == NULL) {
             return 0;
         }
-        if (!nintendo) {
-            /* a pad SDL does not know is shown as an Xbox one, as the settings menu and the field show it */
-            snprintf(name, sizeof(name), "icon %s:%s", playstation ? "playstation" : "xbox", input_name);
+        /* the collection's icon in the family shown (khdays_devices_icon_family: the generic pad's, its D-pad, Start
+         * and Back the Xbox pad's), as the settings menu and the field show it */
+        for (int i = 0; i < n; ++i) {
+            snprintf(name, sizeof(name), "icon %s", names[i]);
             p = khdays_layout_piece(l, name);
             if (p != NULL) {
                 out->texture = l->atlas;
@@ -590,7 +586,7 @@ static int input_icon(const KhdaysLayout *l, int action, Icon *out)
     memset(out, 0, sizeof(*out));
     for (int k = 0; k < KHDAYS_INPUTS_PER_ACTION; ++k) {
         Icon icon;
-        if (inputs[k] == KHDAYS_NO_INPUT || !icon_of_input(l, pad, on_pad, inputs[k], &icon)) {
+        if (inputs[k] == KHDAYS_NO_INPUT || !icon_of_input(l, on_pad, inputs[k], &icon)) {
             continue;
         }
         if (icon.texture != NULL) {
@@ -697,7 +693,7 @@ float khdays_layout_draw_action_key(const KhdaysLayout *l, const KhdaysLayoutFra
         const int16_t *inputs = khdays_devices_profile()->input[KHDAYS_DEVICE_KEYBOARD][KHDAYS_LAYER_BASE][action];
         for (int k = 0; k < KHDAYS_INPUTS_PER_ACTION; ++k) {
             Icon icon;
-            if (inputs[k] == key && icon_of_input(l, pad, 0, inputs[k], &icon)) {
+            if (inputs[k] == key && icon_of_input(l, 0, inputs[k], &icon)) {
                 return draw_icon(l, fr, &icon, x, y, h, alpha);
             }
         }

@@ -81,7 +81,11 @@ static inline void khdays_button_fit(double bw, double bh, int iw, int ih, doubl
  * controls (the D-pad command menu, the stick, the separate lock-on). */
 const uint8_t *khdays_button_icon(int button, int field, int *width, int *height);
 
-/* Changes whenever the icons would: the device played, the gamepad, the bindings. */
+/* Changes whenever the icons would: the device played, the gamepad, the button icons chosen, the bindings. */
 uint32_t khdays_button_icons_signature(void);
+
+/* The collection's icon named `name` ("pad:east", the HD PACK's layouts' "icon" lines), RGBA rows of `width` x
+ * `height`; NULL when it has none (KhdaysCollectionIcon: the settings menu's way to them). */
+const uint8_t *khdays_collection_icon(const char *name, int *width, int *height);
 
 #endif

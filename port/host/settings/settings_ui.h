@@ -123,9 +123,18 @@ int khdays_settings_pad_family(void);
  * the save list's Switch icons (save_screen.c). */
 const unsigned char *khdays_pad_icon_png(const char *name, unsigned *size);
 
-/* The name of that icon for a gamepad input (KhdaysPadInput) on the connected gamepad, as the
- * Controls section shows it (its family, the letter printed on it); NULL when there is none. */
+/* The name of that icon for a gamepad input (KhdaysPadInput) in the family shown (the button icons
+ * chosen, else the connected gamepad's: the letter printed on it), as the Controls section shows
+ * it; NULL when there is none. */
 const char *khdays_pad_icon_name(int input);
+
+/* The collection's icon named `name` ("pad:east": the HD PACK's layouts, ui/button_icons.c) as RGBA
+ * rows of `width` x `height`, or NULL when it has none. */
+typedef const unsigned char *(*KhdaysCollectionIcon)(const char *name, int *width, int *height);
+
+/* The game hands the menu its way to the collection's icons, which the Controls section then shows
+ * before Kenney's (as the game's own screens do); without it (the tests) Kenney's alone. */
+void khdays_settings_set_collection_icons(KhdaysCollectionIcon get);
 
 #ifdef __cplusplus
 }

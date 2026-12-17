@@ -115,6 +115,11 @@ def main() -> int:
         help="AddressSanitizer on the port's own code (Release flags; build/port/obj-asan-x64)",
     )
     ap.add_argument("--jobs", type=int, default=0)
+    ap.add_argument(
+        "--version",
+        default="",
+        help="the version built in place of the VERSION file's (a beta's: 0.1.6-beta.193); none: the file's",
+    )
     args = ap.parse_args()
     if args.asan:
         args.config = "Release"
@@ -150,6 +155,8 @@ def build_tree(args: argparse.Namespace, gen: Path, obj: Path) -> int:
         # pins the release); drop a source directory an older cache kept.
         "-UFETCHCONTENT_SOURCE_DIR_SDL3",
         f"-DKHDAYS_ASAN={'ON' if args.asan else 'OFF'}",
+        # (given each time: a tree built once as a beta goes back to the file's)
+        f"-DKHDAYS_VERSION_OVERRIDE={args.version}",
     ]
     run(configure, env)
     build = ["cmake", "--build", str(obj)]

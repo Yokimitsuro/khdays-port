@@ -1,8 +1,9 @@
 """Builds the port's installer: the Release port and server, the studio (with the KH Mod SDK and its examples), the
 Visual C++ runtime, the tools the installer runs and the Python they run with, packed by Inno Setup. The install has the
 repository's layout (tools/, installer/ beside data/, mods/, saves/); nothing of the game or the
-collections is packed. Output: build/installer/KH358-2-Days-Port-Setup-<version>.exe
-  python installer/build_installer.py [--no-build] [--iscc PATH]"""
+collections is packed. Output: build/installer/KH358-2-Days-Port-Setup-<version>.exe, and with --studio-zip
+KH-Studio-<version>.zip (the studio alone)
+  python installer/build_installer.py [--no-build] [--iscc PATH] [--version VERSION] [--fetch] [--studio-zip]"""
 
 from __future__ import annotations
 
@@ -87,6 +88,45 @@ def version() -> str:
     if f"v{number}" in tags and not dirty:
         return number
     return f"{number}+{commit}" + ("-modified" if dirty else "")
+
+
+def fetch_pinned() -> None:
+    """Each pinned file (pinned.json's Python, libraries and fonts) the cache lacks, or holds with another SHA-256,
+    fetched from its address: for a machine that has none yet (the beta builds' runner)."""
+    import urllib.request
+
+    pinned = json.loads((HERE / "pinned.json").read_text(encoding="utf-8"))
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for item in pinned["files"] + pinned["fonts"]:
+        target = CACHE / item["name"]
+        if target.is_file() and sha256(target) == item["sha256"]:
+            continue
+        request = urllib.request.Request(item["url"], headers={"User-Agent": "khdays-port-installer-build"})
+        with urllib.request.urlopen(request, timeout=300) as answer:
+            data = answer.read()
+        got = hashlib.sha256(data).hexdigest()
+        if got != item["sha256"]:
+            sys.exit(f"build_installer: {item['url']} gave SHA-256 {got}, pinned {item['sha256']}")
+        partial = target.with_name(target.name + ".partial")
+        partial.write_bytes(data)
+        os.replace(partial, target)
+        print(f"fetched {item['name']} ({len(data):,} bytes)")
+
+
+def studio_zip(ver: str) -> Path:
+    """The studio alone, for those who mod without the installer: the studio as the installer stages it (its
+    executable, its runtime, the KH Mod SDK and the examples' mods) with the license, the notices and its README."""
+    out = OUT / f"KH-Studio-{ver}.zip"
+    partial = out.with_name(out.name + ".partial")
+    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as z:
+        for path in sorted((STAGE / "studio").rglob("*")):
+            if path.is_file():
+                z.write(path, path.relative_to(STAGE / "studio").as_posix())
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+            z.write(ROOT / name, name)
+        z.write(ROOT / "studio" / "README.md", "README.md")
+    os.replace(partial, out)
+    return out
 
 
 def pe_imports(exe: Path) -> list[str]:
@@ -243,10 +283,18 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--no-build", action="store_true", help="use the Release port already built")
     ap.add_argument("--iscc", help="Inno Setup's command-line compiler")
+    ap.add_argument(
+        "--version", help="the version in place of the repository's (a beta's: 0.1.6-beta.193), the port built as it"
+    )
+    ap.add_argument("--fetch", action="store_true", help="fetch the pinned files the cache lacks (pinned.json)")
+    ap.add_argument("--studio-zip", action="store_true", help="also KH-Studio-<version>.zip, the studio alone")
     args = ap.parse_args()
     iscc = find_iscc(args.iscc)
+    if args.fetch:
+        fetch_pinned()
     if not args.no_build:
-        subprocess.run([sys.executable, str(ROOT / "port" / "build.py"), "--config", "Release"], cwd=ROOT, check=True)
+        port_build = [sys.executable, str(ROOT / "port" / "build.py"), "--config", "Release"]
+        subprocess.run(port_build + (["--version", args.version] if args.version else []), cwd=ROOT, check=True)
         subprocess.run([sys.executable, str(ROOT / "studio" / "build.py"), "--config", "Release"], cwd=ROOT, check=True)
         sdk_env = build.msvc_env()
         build.run(
@@ -261,7 +309,7 @@ def main() -> int:
     if not studio_exe.is_file():
         sys.exit(f"build_installer: {studio_exe} is not built (studio/build.py --config Release)")
     env = build.msvc_env()
-    ver = version()
+    ver = args.version or version()
 
     if STAGE.exists():
         shutil.rmtree(STAGE)
@@ -320,6 +368,9 @@ def main() -> int:
         f"nothing from {', '.join(n + '/' for n in NEVER)}; installer: {setup} ({setup.stat().st_size:,} bytes, "
         f"SHA-256 {sha256(setup)})"
     )
+    if args.studio_zip:
+        studio = studio_zip(ver)
+        print(f"studio: {studio} ({studio.stat().st_size:,} bytes, SHA-256 {sha256(studio)})")
     return 0
 
 
