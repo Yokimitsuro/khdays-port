@@ -721,6 +721,7 @@ add_executable(khdays-native
     host/settings/settings_sample.cpp       # the settings menu's volume samples
     host/render/gpu_present.c
     host/render/two_screens.c             # the two screens' places: stacked or side by side
+    host/render/frame_limit.c             # the FPS limit of the smooth pace
     host/render/gpu_raster3d.c
     host/render/gpu_native3d.c
     host/render/gfx_render.c
@@ -1250,6 +1251,10 @@ add_executable(khdays-select-pages-test tests/select_pages_test.c runtime/menus/
 target_compile_options(khdays-select-pages-test PRIVATE /W4 /std:c17)
 add_test(NAME khdays-select-pages COMMAND khdays-select-pages-test)
 
+# The FPS limit of the smooth pace: how a limit is kept on each screen, and the pictures' times.
+add_executable(khdays-frame-limit-test tests/frame_limit_test.c host/render/frame_limit.c)
+target_compile_options(khdays-frame-limit-test PRIVATE /W4 /std:c17)
+add_test(NAME khdays-frame-limit COMMAND khdays-frame-limit-test)
 add_executable(khdays-present-layout-test tests/present_layout_test.c host/render/two_screens.c)
 target_compile_options(khdays-present-layout-test PRIVATE /W4 /std:c17)
 add_test(NAME khdays-present-layout COMMAND khdays-present-layout-test)

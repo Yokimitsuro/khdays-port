@@ -6,6 +6,7 @@
 #include "../../runtime/lab/event_lab.h"
 #include "../app/devices.h"
 #include "../app/instance.h"
+#include "frame_limit.h"
 #include "gfx_render.h"
 #include "gpu_atlas.h"
 #include "gpu_hd.h"
@@ -1211,16 +1212,47 @@ static int camera_cut(const KhdaysG3dList *a, const KhdaysG3dList *b)
     return step.moved > 1.0 && !(step.pivot > 0.0 && step.drift <= 1.0 && fabs(step.depth - step.pivot) <= 1.0);
 }
 
+/* The FPS limit (frame_limit.h) as it spaces the pictures now: none at the DS's pace, in the event lab (which shows
+ * each picture it asks for), nor where the screen's own rate keeps it. */
+static KhdaysLimitPlan limit_plan(void)
+{
+    static double screen_hz;
+    static Uint64
+        asked_ns; /* (asked again now and then: the window goes to another screen, the screen to another mode) */
+    static const KhdaysLimitPlan none = {KHDAYS_LIMIT_NONE, 0, 0};
+    const Uint64 now = SDL_GetTicksNS();
+    if (video.picture_ds || video.fps_limit <= 0 || khdays_lab_on()) {
+        return none;
+    }
+    if (asked_ns == 0 || now - asked_ns >= SDL_NS_PER_SECOND) {
+        const SDL_DisplayMode *mode =
+            window != NULL ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
+        screen_hz = mode != NULL ? (double)mode->refresh_rate : 0.0;
+        asked_ns = now;
+    }
+    return khdays_limit_plan(video.fps_limit, screen_hz, (double)KHDAYS_CLOCK_HZ / KHDAYS_CYCLES_PER_FRAME);
+}
+
+static Uint64 limit_period_ns(void)
+{
+    return SDL_NS_PER_SECOND / (Uint64)video.fps_limit;
+}
+
 /* The smooth pace without VSync: while the screen's lock holds (clock.h: the game's VBlanks a few ms
  * before the screen's refreshes, at 60, 120 or 240 Hz), each package is drawn as it comes, as at the DS's
  * pace -- presented without waiting (MAILBOX), shown at the coming refresh -- and with more than one
  * refresh a VBlank a picture is drawn at each refresh between packages (khdays_present_between_due_ms).
  * With VSync the window's thread waited in each present for most of a refresh, the presses with it, and
  * each picture was shown a refresh after it was drawn. The refreshes a VBlank, or 0 (the lock off: the
- * screen at 75 or 144 Hz, a session, the time held; KHDAYS_SMOOTH_VSYNC=1) -- VSync then, as before. */
+ * screen at 75 or 144 Hz, a session, the time held; KHDAYS_SMOOTH_VSYNC=1) -- VSync then, as before. An FPS limit
+ * of so many pictures a VBlank is drawn the same way on any screen, with that many. */
 static int smooth_unblocked(void)
 {
     static int vsync = -1;
+    const KhdaysLimitPlan plan = limit_plan();
+    if (plan.kind != KHDAYS_LIMIT_NONE) {
+        return plan.kind == KHDAYS_LIMIT_BY_VBLANK ? plan.pictures : 0;
+    }
     if (vsync < 0) {
         const char *v = SDL_getenv("KHDAYS_SMOOTH_VSYNC");
         vsync = v != NULL && v[0] != '\0' && v[0] != '0';
@@ -1379,6 +1411,12 @@ static struct {
 } perf;
 static Uint64 package_ns; /* when the latest package came */
 static int between_drawn;  /* the pictures drawn since, at the refreshes between packages (smooth_unblocked) */
+/* The FPS limit's state: */
+static KhdaysLimitClock limit_clock; /* the next picture by time, and the next of the window's own (a movie's...) */
+static uint64_t limit_vblank;        /* the VBlank of the last package shown (the game's cycles) */
+static Uint64 limit_shown_ns;        /* when it was */
+/* the latest package kept back by the limit: its picture still to be made, or made and still to be shown */
+static enum { HELD_NONE, HELD_TO_MAKE, HELD_MADE } held;
 
 static void perf_tick(void)
 {
@@ -1438,6 +1476,54 @@ void khdays_present_shot_soon(void)
     }
 }
 
+/* Whether the limit lets package `p`'s picture be shown now. */
+static int limit_lets_package(const KhdaysLimitPlan *plan, const KhdaysFramePackage *p)
+{
+    if (plan->kind == KHDAYS_LIMIT_BY_TIME) {
+        return khdays_limit_due(&limit_clock, SDL_GetTicksNS());
+    }
+    if (plan->kind == KHDAYS_LIMIT_NONE || plan->vblanks == 1) {
+        return 1;
+    }
+    /* one every so many VBlanks (the same package again, or a time gone back: at once) */
+    return p->time <= limit_vblank ||
+           p->time - limit_vblank >= (uint64_t)plan->vblanks * KHDAYS_CYCLES_PER_FRAME - KHDAYS_CYCLES_PER_FRAME / 2u;
+}
+
+/* When a package kept back is shown: by time when the limit's next picture is due; by VBlank a package due brings
+ * its own, and the one kept back comes after it was due, if none did (a still menu sends no more). */
+static Uint64 held_due_ns(const KhdaysLimitPlan *plan)
+{
+    if (plan->kind == KHDAYS_LIMIT_BY_TIME) {
+        return limit_clock.next_ns;
+    }
+    return limit_shown_ns + (Uint64)(((double)plan->vblanks + 0.5) * KHDAYS_CYCLES_PER_FRAME / KHDAYS_CLOCK_HZ * 1e9);
+}
+
+/* The latest package's picture goes to the window. */
+static void limit_package_shown(const KhdaysLimitPlan *plan)
+{
+    held = HELD_NONE;
+    limit_vblank = latest->time;
+    limit_shown_ns = SDL_GetTicksNS();
+    if (plan->kind == KHDAYS_LIMIT_BY_TIME) {
+        khdays_limit_drawn(&limit_clock, limit_shown_ns, limit_period_ns());
+    } else if (plan->kind == KHDAYS_LIMIT_BY_VBLANK) {
+        /* the window's own pictures only where the packages do not come at the limit's rate */
+        limit_clock.next_ns = limit_shown_ns + limit_period_ns() * 3u / 2u;
+    }
+}
+
+/* Whether the renderer needs every package drawn: the 3D on both screens in turn, or a screen captured to be shown
+ * in a later one (gfx_render.c keeps engine A's picture of the package before). */
+static int every_package_counts(const KhdaysFramePackage *p)
+{
+    static uint8_t upper_before;
+    const int turned = p->upper != upper_before;
+    upper_before = p->upper;
+    return turned || p->capture || p->dispcapcnt != 0u;
+}
+
 int khdays_present_passes_over(const KhdaysFramePackage *p)
 {
     /* as present_now keeps the previous picture for it (the 3D on both screens, this VBlank the other screen's) */
@@ -1445,13 +1531,24 @@ int khdays_present_passes_over(const KhdaysFramePackage *p)
            (one_kind == KHDAYS_SCREENS_UPPER || one_kind == KHDAYS_SCREENS_LOWER) && !khdays_onescreen_makes_picture(p);
 }
 
-void khdays_present_passed_over(void)
+int khdays_present_passed_over(const KhdaysFramePackage *p)
 {
-    present(latest, 0); /* the shown package's 3D between its lists, at this VBlank */
+    const KhdaysLimitPlan plan = limit_plan();
+    package_ns = SDL_GetTicksNS(); /* the pictures between packages follow this VBlank's */
+    between_drawn = 0;
+    if (!limit_lets_package(&plan, p)) {
+        return 0;
+    }
+    present(latest, held == HELD_TO_MAKE); /* the shown package's 3D between its lists, at this VBlank */
+    limit_package_shown(&plan);
+    limit_vblank = p->time;
+    return 1;
 }
 
-void khdays_present_package(const KhdaysFramePackage *p)
+int khdays_present_package(const KhdaysFramePackage *p)
 {
+    const KhdaysLimitPlan plan = limit_plan();
+    const int counts = every_package_counts(p);
     if (!khdays_movie_hd_scene_paused()) {
         paused_got = 0; /* the next pause takes the video's picture anew */
     }
@@ -1466,12 +1563,48 @@ void khdays_present_package(const KhdaysFramePackage *p)
         perf.last_frame = p->frame;
     }
     if (khdays_lab_on() && !khdays_lab_interactive() && !khdays_lab_drawing()) {
-        return; /* played up to the frame asked for: nothing to draw yet */
+        return 1; /* played up to the frame asked for: nothing to draw yet */
+    }
+    if (!limit_lets_package(&plan, p)) {
+        held = counts ? HELD_MADE : HELD_TO_MAKE;
+        if (counts) {
+            present(p, 1);
+        }
+        return 0;
     }
     present(p, 1);
     if (khdays_lab_on() && (p->wants & KHDAYS_WANT_3D) && p->info[0].is3d) {
         lab_capture(p, scale_now(), video.texture_smoothing);
     }
+    limit_package_shown(&plan);
+    return 1;
+}
+
+int khdays_present_held(void)
+{
+    return latest != NULL && held != HELD_NONE;
+}
+
+int khdays_present_own_picture(void)
+{
+    const Uint64 now = SDL_GetTicksNS();
+    if (limit_plan().kind == KHDAYS_LIMIT_NONE) {
+        return 1; /* (VSync paces them) */
+    }
+    if (!khdays_limit_due(&limit_clock, now)) {
+        return 0;
+    }
+    khdays_limit_drawn(&limit_clock, now, limit_period_ns());
+    return 1;
+}
+
+int khdays_present_own_wait_ms(int most)
+{
+    const Uint64 now = SDL_GetTicksNS(), due = limit_clock.next_ns;
+    if (limit_plan().kind == KHDAYS_LIMIT_NONE || due <= now + SDL_NS_PER_MS) {
+        return 1;
+    }
+    return (int)SDL_min((due - now) / SDL_NS_PER_MS, (Uint64)most);
 }
 
 int khdays_present_smooth(void)
@@ -1516,7 +1649,8 @@ int khdays_present_refresh_backdrop(void)
     /* while the game's pictures keep coming (one at each of its VBlanks: within a VBlank and a half), each
      * draws the backdrop as it is then: drawing it again between them only drew the whole picture -- its
      * 3D, its 2D -- two and three times as often (a display faster than the game's 60) */
-    if (!khdays_present_backdrop_moving() || SDL_GetTicksNS() - package_ns < 25000000u) {
+    if (!khdays_present_backdrop_moving() || SDL_GetTicksNS() - package_ns < 25000000u ||
+        !khdays_present_own_picture()) {
         return 0;
     }
     present(latest, 0);
@@ -1532,7 +1666,7 @@ int khdays_present_refresh_settling(void)
 {
     static uint32_t refreshed_at;
     const uint32_t now = khdays_events_vblank_count();
-    if (!khdays_present_settling() || now == refreshed_at) {
+    if (!khdays_present_settling() || now == refreshed_at || !khdays_present_own_picture()) {
         return 0; /* (once a VBlank) */
     }
     refreshed_at = now;
@@ -1540,21 +1674,33 @@ int khdays_present_refresh_settling(void)
     return 1;
 }
 
-/* Without VSync at the smooth pace, when the next picture between packages is due (SDL's ns), at each
- * of the screen's refreshes a VBlank but the package's own (120 Hz: one, 240: three); 0 for none. */
+/* Without VSync, when the next picture that is no new package's is due (SDL's ns), 0 for none: the one the FPS limit
+ * kept back; at the smooth pace, the limit's next by time, or each of the screen's refreshes a VBlank but the
+ * package's own (120 Hz: one, 240: three). None while the game's time stands still. */
 static Uint64 between_due_ns(void)
 {
-    const int refreshes = smooth_unblocked();
-    if (refreshes < 2 || between_drawn + 1 >= refreshes || !khdays_present_smooth()) {
+    const KhdaysLimitPlan plan = limit_plan();
+    int pictures;
+    if (khdays_present_held()) {
+        return held_due_ns(&plan);
+    }
+    if (!khdays_present_smooth() || khdays_clock_cycles() == last_refresh) {
         return 0;
     }
-    return package_ns + (Uint64)((double)(between_drawn + 1) * (double)KHDAYS_CYCLES_PER_FRAME / KHDAYS_CLOCK_HZ *
-                                 1e9 / refreshes);
+    if (plan.kind == KHDAYS_LIMIT_BY_TIME) {
+        return limit_clock.next_ns;
+    }
+    pictures = smooth_unblocked();
+    if (pictures < 2 || between_drawn + 1 >= pictures) {
+        return 0;
+    }
+    return package_ns +
+           (Uint64)((double)(between_drawn + 1) * (double)KHDAYS_CYCLES_PER_FRAME / KHDAYS_CLOCK_HZ * 1e9 / pictures);
 }
 
 int khdays_present_smooth_unblocked(void)
 {
-    return khdays_present_smooth() && smooth_unblocked() > 0;
+    return khdays_present_smooth() && (limit_plan().kind != KHDAYS_LIMIT_NONE || smooth_unblocked() > 0);
 }
 
 int khdays_present_between_due_ms(int most)
@@ -1566,6 +1712,14 @@ int khdays_present_between_due_ms(int most)
     if (due <= now) {
         return 0;
     }
+    if (limit_plan().kind == KHDAYS_LIMIT_BY_TIME) {
+        /* under a ms to go: waited out here, the events' wait counts whole ones */
+        if (due - now < SDL_NS_PER_MS) {
+            SDL_DelayNS(due - now);
+            return 0;
+        }
+        return (int)SDL_min((due - now) / SDL_NS_PER_MS, (Uint64)most);
+    }
     {
         const Uint64 ms = (due - now + 999999u) / 1000000u;
         return ms < (Uint64)most ? (int)ms : most;
@@ -1574,11 +1728,27 @@ int khdays_present_between_due_ms(int most)
 
 int khdays_present_refresh(void)
 {
-    const uint64_t now = khdays_clock_cycles();
-    if (!khdays_present_smooth() || now == last_refresh) {
+    const KhdaysLimitPlan plan = limit_plan();
+    if (khdays_present_held()) {
+        if (SDL_GetTicksNS() < held_due_ns(&plan)) {
+            return 0;
+        }
+        if (held == HELD_TO_MAKE) {
+            present(latest, 1);
+        }
+        limit_package_shown(&plan);
+        return 1;
+    }
+    if (!khdays_present_smooth() || khdays_clock_cycles() == last_refresh) {
         return 0; /* the game's time stands still (paused): keep the same picture */
     }
-    if (smooth_unblocked() > 0) {
+    if (plan.kind == KHDAYS_LIMIT_BY_TIME) {
+        const Uint64 now = SDL_GetTicksNS();
+        if (!khdays_limit_due(&limit_clock, now)) {
+            return 0;
+        }
+        khdays_limit_drawn(&limit_clock, now, limit_period_ns());
+    } else if (smooth_unblocked() > 0) {
         const Uint64 due = between_due_ns();
         if (due == 0 || SDL_GetTicksNS() < due) {
             return 0; /* the packages draw the rest */

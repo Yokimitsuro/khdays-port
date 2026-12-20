@@ -13,6 +13,7 @@
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_scancode.h>
 #include <SDL3/SDL_stdinc.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <string.h>
@@ -263,6 +264,7 @@ void khdays_video_default(KhdaysVideo *v)
     v->texture_smoothing = 0;
     v->movies = KHDAYS_MOVIES_HD; /* the maintainer's choice */
     v->picture_ds = 0;            /* the maintainer's choice */
+    v->fps_limit = 0;             /* none */
     v->show_fps = 0;
     v->backend = KHDAYS_BACKEND_AUTO;
     v->hd_graphics = 1;
@@ -419,6 +421,7 @@ int khdays_profile_repair(KhdaysProfile *p)
             ++changed;
         }
         changed += clamp(&p->video.hud_size, 1, 8);
+        changed += clamp(&p->video.fps_limit, 0, INT_MAX);
         changed += clamp(&p->video.display, 0, KHDAYS_DISPLAY_COUNT - 1);
     }
     changed += clamp(&p->sound.volume, 0, 100);
@@ -1055,6 +1058,19 @@ static void read_video(Reader *r, const char *key, const char *value, const char
         }
         return;
     }
+    if (SDL_strcasecmp(key, "fps_limit") == 0) {
+        char *end = NULL;
+        const long n = SDL_strtol(value, &end, 10);
+        if (SDL_strcasecmp(value, "off") == 0) {
+            v->fps_limit = 0;
+        } else if (end != value && *trim(end) == '\0' && n >= 1) {
+            v->fps_limit = (int)n;
+        } else {
+            say_localized(r, TXT_VIDEO_BAD_VALUE, key, value, "off");
+            v->fps_limit = defaults.fps_limit;
+        }
+        return;
+    }
     if (SDL_strcasecmp(key, "resolution") == 0) {
         int w = 0, h = 0;
         char extra = 0;
@@ -1608,7 +1624,10 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
     add_unknown(&t, "enhancements");
     {
         const KhdaysVideo *v = &p->video;
-        char resolution[16], screen[24];
+        char resolution[16], screen[24], limit[16] = "off";
+        if (v->fps_limit > 0) {
+            SDL_snprintf(limit, sizeof(limit), "%d", v->fps_limit);
+        }
         if (v->internal_resolution == KHDAYS_RESOLUTION_WINDOW) {
             SDL_strlcpy(resolution, "window", sizeof(resolution));
         } else {
@@ -1659,6 +1678,9 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
             "subtitles = %s\n"
             "# picture_pace: smooth (the 3D at the monitor's rate, up to a logic frame behind) or ds\n"
             "picture_pace = %s\n"
+            "# fps_limit: off, or the most pictures a second the smooth pace draws, any number (the monitor's\n"
+            "#            rate is the top without it too)\n"
+            "fps_limit = %s\n"
             "# show_fps: the pictures drawn a second, in a corner\n"
             "show_fps = %s\n"
             "# backend: the graphics API -- auto (Direct3D 12 on Windows, Vulkan under Wine or Proton),\n"
@@ -1678,7 +1700,7 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
             v->movies == KHDAYS_MOVIES_DS   ? "ds"
             : v->movies == KHDAYS_MOVIES_PC ? "pc"
                                             : "hd",
-            v->subtitles ? "on" : "off", v->picture_ds ? "ds" : "smooth", v->show_fps ? "on" : "off",
+            v->subtitles ? "on" : "off", v->picture_ds ? "ds" : "smooth", limit, v->show_fps ? "on" : "off",
             v->backend == KHDAYS_BACKEND_D3D12    ? "direct3d12"
             : v->backend == KHDAYS_BACKEND_VULKAN ? "vulkan"
                                                   : "auto");

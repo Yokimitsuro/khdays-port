@@ -11,6 +11,7 @@
 #include "../../runtime/plugins/shown.h"
 
 #include <SDL3/SDL.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -253,6 +254,16 @@ static KhdaysRow *add_number(Builder *b, int id, int text, int *value, int low, 
     r->low = low;
     r->high = high;
     r->step = step;
+    return r;
+}
+
+static KhdaysRow *add_amount(Builder *b, int id, int text, int *value, int low, int step, int none)
+{
+    KhdaysRow *r = add(b, KHDAYS_ROW_AMOUNT, id, khdays_text(text));
+    r->value = value;
+    r->low = low;
+    r->step = step;
+    r->placeholder = khdays_text(none);
     return r;
 }
 
@@ -528,6 +539,10 @@ static void build_video(Builder *b, KhdaysProfile *w)
     r->note = khdays_text(TXT_VIDEO_PACE_NOTE);
     r->warning = khdays_text(TXT_VIDEO_PACE_WARNING); /* the pictures between the game's can go wrong */
     r->safe = 1;                                      /* As on the DS */
+    /* the DS's pace has the game's own rate */
+    r = add_amount(b, KHDAYS_SET_FPS_LIMIT, TXT_VIDEO_FPS_LIMIT, &v->fps_limit, 30, 5, TXT_VIDEO_FPS_LIMIT_NONE);
+    r->available = !v->picture_ds;
+    r->note = khdays_text(r->available ? TXT_VIDEO_FPS_LIMIT_NOTE : TXT_VIDEO_FPS_LIMIT_DS);
     add_switch(b, KHDAYS_SET_SHOW_FPS, TXT_VIDEO_SHOW_FPS, &v->show_fps, 1, khdays_text(TXT_VIDEO_SHOW_FPS_NOTE));
     add_choice(b, KHDAYS_SET_BACKEND, TXT_VIDEO_BACKEND, &v->backend, backends, KHDAYS_BACKEND_COUNT)->note =
         khdays_text(TXT_VIDEO_BACKEND_NOTE);
@@ -961,7 +976,8 @@ void khdays_model_set_choice(KhdaysProfile *work, const KhdaysRow *row, int choi
 int khdays_model_adjust(KhdaysProfile *work, const KhdaysRow *row, int dir)
 {
     if (!row->available) {
-        return row->kind == KHDAYS_ROW_SWITCH || row->kind == KHDAYS_ROW_NUMBER || row->kind == KHDAYS_ROW_CHOICE;
+        return row->kind == KHDAYS_ROW_SWITCH || row->kind == KHDAYS_ROW_NUMBER || row->kind == KHDAYS_ROW_AMOUNT ||
+               row->kind == KHDAYS_ROW_CHOICE;
     }
     switch (row->kind) {
     case KHDAYS_ROW_NUMBER:
@@ -969,6 +985,16 @@ int khdays_model_adjust(KhdaysProfile *work, const KhdaysRow *row, int dir)
         *row->value = *row->value < row->low ? row->low : *row->value > row->high ? row->high : *row->value;
         mods_changed(row);
         return 1;
+    case KHDAYS_ROW_AMOUNT: {
+        /* to the next multiple of the step; none below the lowest (a smaller one is typed) */
+        const int v = *row->value, down = (v - 1) / row->step * row->step;
+        if (dir > 0) {
+            *row->value = v < row->low ? row->low : v > INT_MAX - row->step ? v : (v / row->step + 1) * row->step;
+        } else {
+            *row->value = v > row->low ? (down > row->low ? down : row->low) : 0;
+        }
+        return 1;
+    }
     case KHDAYS_ROW_CHOICE:
         khdays_model_set_choice(work, row, (khdays_model_choice_of(row) + dir + row->high + 1) % (row->high + 1));
         return 1;

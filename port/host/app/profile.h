@@ -193,6 +193,7 @@ typedef struct KhdaysVideo {
     int dump_graphics; /* write the graphics shown to saves/dump/ */
     int movies;        /* KhdaysMovies: HD videos, full colour or the DS's */
     int picture_ds;    /* the DS's pace (a picture each logic frame), else the 3D at the monitor's rate */
+    int fps_limit;     /* the most pictures a second at the monitor's rate (any number); 0 no limit */
     int show_fps;      /* the pictures and the game's frames a second, in a corner of the window */
     int backend;       /* KhdaysBackend: the graphics API the picture goes through */
     int one_screen;    /* screens = one: one picture, else the DS's two */

@@ -33,6 +33,7 @@ namespace {
 constexpr Uint64 kCaptureMs = 5000;         // how long a new binding waits for its key or button
 constexpr Uint64 kRepeatDelayMs = 400;      // a held gamepad direction starts repeating after this,
 constexpr Uint64 kRepeatEveryMs = 100;      // and then repeats this often
+constexpr int kAmountDigits = 9;            // the most digits typed of an amount (what an int surely holds)
 constexpr int kQuit = KHDAYS_SECTION_COUNT; // the column's last entry, Quit the game (B or Escape close the menu)
 
 enum Mode { MODE_BROWSE, MODE_CAPTURE, MODE_CONFLICT, MODE_UNBOUND, MODE_PRESET, MODE_TEXT, MODE_UPDATE, MODE_QUIT };
@@ -70,6 +71,7 @@ struct Menu {
     // A text being typed: where it goes when done, how much it holds, and which characters it accepts.
     char edit[KHDAYS_SERVER_BYTES] = {};
     char *edit_target = nullptr;
+    int *edit_amount = nullptr; // an amount being typed, in edit_target's place
     int edit_size = 0;
     int (*edit_accepts)(int c) = nullptr;
     SDL_Window *window = nullptr;
@@ -514,10 +516,22 @@ void start_capture(const KhdaysRow &r)
 // one).
 void start_text(const KhdaysRow &r)
 {
-    SDL_strlcpy(m.edit, r.text, sizeof(m.edit));
-    m.edit_target = r.text;
-    m.edit_size = std::min(r.text_size, (int)sizeof(m.edit));
-    m.edit_accepts = r.accepts;
+    if (r.kind == KHDAYS_ROW_AMOUNT) {
+        m.edit[0] = '\0';
+        if (*r.value > 0) {
+            SDL_snprintf(m.edit, sizeof(m.edit), "%d", *r.value);
+        }
+        m.edit_target = nullptr;
+        m.edit_amount = r.value;
+        m.edit_size = kAmountDigits + 1;
+        m.edit_accepts = SDL_isdigit;
+    } else {
+        SDL_strlcpy(m.edit, r.text, sizeof(m.edit));
+        m.edit_target = r.text;
+        m.edit_amount = nullptr;
+        m.edit_size = std::min(r.text_size, (int)sizeof(m.edit));
+        m.edit_accepts = r.accepts;
+    }
     m.mode = MODE_TEXT;
     if (m.window != nullptr) {
         SDL_StartTextInput(m.window);
@@ -527,7 +541,9 @@ void start_text(const KhdaysRow &r)
 // Stops typing: keeps the text if `keep`, else leaves the setting as it was.
 void finish_text(bool keep)
 {
-    if (keep) {
+    if (keep && m.edit_amount != nullptr) {
+        *m.edit_amount = SDL_atoi(m.edit); // nothing typed: 0, none
+    } else if (keep) {
         size_t length = SDL_strlen(m.edit);
         while (length > 0 && m.edit[length - 1] == ' ') {
             m.edit[--length] = '\0'; // trailing spaces mean nothing
@@ -600,7 +616,8 @@ bool activate()
     case KHDAYS_ROW_SWITCH:
     case KHDAYS_ROW_CHOICE: khdays_model_activate(&m.work, r); break;
     case KHDAYS_ROW_BINDING: start_capture(*r); break;
-    case KHDAYS_ROW_TEXT: start_text(*r); break;
+    case KHDAYS_ROW_TEXT:
+    case KHDAYS_ROW_AMOUNT: start_text(*r); break;
     case KHDAYS_ROW_COMMAND:
         if (r->command == KHDAYS_CMD_PRESET_DS || r->command == KHDAYS_CMD_PRESET_KH2) {
             // say what it will do (and what it cannot do yet), then ask
@@ -917,6 +934,16 @@ bool mouse_click(float x, float y)
         }
         return false;
     }
+    if (r.kind == KHDAYS_ROW_AMOUNT) {
+        // its arrows, at the value's ends, change it; anywhere else it is typed
+        const Place *value = place_of(PLACE_VALUE, m.row);
+        const float at = value != nullptr ? (x - value->rect.x) / value->rect.w : -1.0f;
+        if (at >= 0.0f && at < 1.0f && (at < 0.25f || at >= 0.75f)) {
+            khdays_model_adjust(&m.work, &r, at < 0.25f ? -1 : 1);
+            settle();
+            return false;
+        }
+    }
     if (r.kind == KHDAYS_ROW_BINDING && place_at(KHDAYS_PLACE_CELL, x, y) == nullptr) {
         return false; // on the action's name: nothing to do
     }
@@ -1109,6 +1136,13 @@ float width_of(const char *s)
     return ImGui::CalcTextSize(s).x;
 }
 
+// Whether the row's value is being typed.
+bool typing(const KhdaysRow &r)
+{
+    return m.mode == MODE_TEXT && (r.kind == KHDAYS_ROW_AMOUNT ? m.edit_amount == r.value
+                                                               : r.kind == KHDAYS_ROW_TEXT && m.edit_target == r.text);
+}
+
 std::string value_text(const KhdaysRow &r)
 {
     char s[KHDAYS_SERVER_BYTES + 16];
@@ -1117,6 +1151,15 @@ std::string value_text(const KhdaysRow &r)
     case KHDAYS_ROW_SWITCH: SDL_strlcpy(s, khdays_text(*r.value ? TXT_ON : TXT_OFF), sizeof(s)); break;
     // (in the HD menu's pieces the arrows and the slider are pieces of their own)
     case KHDAYS_ROW_NUMBER: SDL_snprintf(s, sizeof(s), m.skin ? "%d" : "<  %d  >", *r.value); break;
+    case KHDAYS_ROW_AMOUNT:
+        if (typing(r)) {
+            SDL_snprintf(s, sizeof(s), "%s_", m.edit);
+        } else if (*r.value == 0) {
+            SDL_snprintf(s, sizeof(s), m.skin ? "%s" : "<  %s  >", r.placeholder);
+        } else {
+            SDL_snprintf(s, sizeof(s), m.skin ? "%d" : "<  %d  >", *r.value);
+        }
+        break;
     case KHDAYS_ROW_CHOICE:
         if (r.values == nullptr || r.values[khdays_model_choice_of(&r)] == *r.value) {
             SDL_snprintf(s, sizeof(s), m.skin ? "%s" : "<  %s  >", r.choices[khdays_model_choice_of(&r)]);
@@ -1126,7 +1169,7 @@ std::string value_text(const KhdaysRow &r)
         }
         break;
     case KHDAYS_ROW_TEXT:
-        if (m.mode == MODE_TEXT && m.edit_target == r.text) {
+        if (typing(r)) {
             SDL_snprintf(s, sizeof(s), "%s_", m.edit); // being typed: _ marks where the next character goes
         } else if (r.text[0] == '\0' && r.placeholder != nullptr) {
             SDL_snprintf(s, sizeof(s), "(%s)", r.placeholder);
@@ -1652,7 +1695,7 @@ void draw_pad(ImVec2 p, float w, float h)
 }
 
 // A row's value in the HD menu's pieces, from `at` (its place's left, the row's top) to the
-// row's end `q`: a choice's between its arrows, a number's slider and the number at the row's
+// row's end `q`: a choice's or an amount's between its arrows, a number's slider and the number at the row's
 // end, a switch's check when on before its word. Returns false for the others (drawn as
 // text); `*end` is where the value's place ends.
 bool draw_skin_value(ImDrawList *dl, const KhdaysRow &r, const std::string &v, ImVec2 at, ImVec2 q, float row_h,
@@ -1664,7 +1707,7 @@ bool draw_skin_value(ImDrawList *dl, const KhdaysRow &r, const std::string &v, I
     }
     const float k = row_h * 0.88f / ch; // the pieces' size against the capsule's
     const float mid = at.y + row_h / 2;
-    if (r.kind == KHDAYS_ROW_CHOICE) {
+    if (r.kind == KHDAYS_ROW_CHOICE || (r.kind == KHDAYS_ROW_AMOUNT && !typing(r))) {
         float aw = 0, ah = 0;
         if (!khdays_skin_size("arrow_left", &aw, &ah)) {
             return false;

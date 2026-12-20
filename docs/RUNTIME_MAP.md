@@ -1889,6 +1889,30 @@ after each frame asked, five pictures of the same two lists at 0, 0.25, 0.5,
 0.75 and 0.999 of the way. A Dark Corridor's (a mission's start, 2026-11-06)
 came out whole at each.
 
+**The FPS limit** (`[video] fps_limit`, `port/host/render/frame_limit.h`):
+with the smooth pace, the most pictures a second, any number; one at the
+screen's rate or over it changes nothing. A limit of so many pictures a
+VBlank (60, 120, 180...) is drawn with the game's packages as they come and
+evenly between them; one picture every so many VBlanks (30, 20, 15...) takes
+each second, third... package; any other is drawn at its own even times, the
+3D about the game's time then. None of them waits for VSync. A package the
+limit keeps back is not drawn, except where the next picture needs it: engine
+A on the other screen than before, or the display capture in use (their
+pictures are made and shown at the limit's time). An HD movie, a moving
+backdrop and the port's pause keep to the limit too. Seen at 20, 30 and 45 in
+the mission review, whose 3D is on both screens in turn: both whole, none
+dark or still. Measured in the field on
+a 165 Hz monitor (Release, 10 s each, 2026-12-20):
+
+| Limit | Pictures a second | ms apart, 1% to 99% | The game's time a picture, 1% to 99% (ms) |
+|---|---|---|---|
+| off | 165.0 | 2.1 - 11.0 | 2.2 - 10.8 |
+| 144 | 143.9 | 6.2 - 7.6 | 6.4 - 7.2 |
+| 90 | 89.9 | 10.3 - 12.0 | 10.7 - 11.6 |
+| 60 | 59.8 | 14.8 - 18.6 | 16.7 |
+| 45 | 45.0 | 21.1 - 23.7 | 21.4 - 22.7 |
+| 30 | 29.9 | 32.5 - 34.6 | 33.4 |
+
 ## 8. Files
 
 How the game's ROM reads reach it, read in the decomp (`libs/nitro/card`,

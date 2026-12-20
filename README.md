@@ -380,6 +380,11 @@ once:
   picture a steady game frame and a half or so behind -- or as on the DS, a
   new picture each game frame. Camera cuts and scene changes are not smoothed across. The 2D
   (HUD, menus, text) and the movies change when the game changes them.
+- **FPS limit** (with the smooth pace): no limit, the default, draws as many
+  pictures as your monitor shows; or any number you type or step to, to spare
+  the graphics card or match a display. A half or a third of the monitor's
+  rate looks the most even (60 at 120 Hz, 72 at 144 Hz); one over it changes
+  nothing. The game itself keeps its pace whatever the limit.
 - **Show FPS**: a counter in the window's corner -- the new pictures shown a
   second (a picture drawn again does not count: at the DS's pace 30 in the
   field, 15 while both screens show 3D, the game drawing each in turn).
@@ -408,6 +413,7 @@ culling = on              # a mod's models skip what is out of view (big maps fa
 dump_graphics = off       # write what is drawn to saves/dump/graphics
 movies = hd               # hd (your HD videos, the rest pc), pc (full colour) or ds (the DS's)
 picture_pace = smooth     # smooth (the monitor's rate) or ds
+fps_limit = off           # off, or the most pictures a second with the smooth pace: any number
 show_fps = off            # the live counter
 backend = auto            # auto, direct3d12 or vulkan
 ```

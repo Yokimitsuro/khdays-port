@@ -42,14 +42,16 @@ int khdays_present_scale(void);
 void khdays_present_resized(void);
 
 /* The newest frame: from a package, or (khdays_host_present) the upper and
- * the lower screen one after the other, 256x192 each. */
-void khdays_present_package(const KhdaysFramePackage *package);
+ * the lower screen one after the other, 256x192 each. Returns whether to show the package's picture
+ * now: 0 when the FPS limit keeps it back (khdays_present_held; a newer package takes its place). */
+int khdays_present_package(const KhdaysFramePackage *package);
 /* On one screen with the 3D on both screens: whether the package's 3D is the other screen's, so it makes no picture
  * and the window keeps the one it shows (window.c takes it into its spare package), smoothing between the shown
  * screen's own lists rather than holding each for two VBlanks. */
 int khdays_present_passes_over(const KhdaysFramePackage *package);
-/* ... and then, at that VBlank: the shown package drawn again, its 3D smoothed between its own lists. */
-void khdays_present_passed_over(void);
+/* ... and then, at that package's VBlank: the shown one drawn again, its 3D smoothed between its own lists. Returns
+ * whether it was: 0 when the FPS limit has no picture due then. */
+int khdays_present_passed_over(const KhdaysFramePackage *package);
 
 /* The next package shown saved as a picture in KHDAYS_SHOTS_HD (khdays_host_shot_soon; any thread). */
 void khdays_present_shot_soon(void);
@@ -66,9 +68,17 @@ int khdays_present_smooth(void);
 void khdays_present_wait_for_refresh(int wait);
 int khdays_present_refresh(void);
 
-/* The smooth pace without VSync (the screen's lock holding): each package drawn as it comes, and the
- * refreshes between packages (a screen faster than 60 Hz) drawn when due -- the ms until the next of them,
- * at most `most` (`most` when none is to come). */
+/* The FPS limit ([video] fps_limit, frame_limit.h). Whether it keeps the latest package's picture back:
+ * khdays_present_refresh draws it once due (khdays_present_between_due_ms). */
+int khdays_present_held(void);
+/* A picture the window draws on its own time (a movie's, a pause's): whether the limit lets one through now
+ * (counted when it does), and the ms to wait for the next, 1 to `most`. 1 without a limit: VSync paces them. */
+int khdays_present_own_picture(void);
+int khdays_present_own_wait_ms(int most);
+
+/* The smooth pace without VSync (the screen's lock holding, or an FPS limit under the screen's rate): each
+ * package drawn as it comes, and the pictures between packages drawn when due -- the ms until the next of them,
+ * at most `most` (`most` when none is to come; a last part of a ms is waited here, for the limit's). */
 int khdays_present_smooth_unblocked(void);
 int khdays_present_between_due_ms(int most);
 

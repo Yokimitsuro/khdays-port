@@ -769,6 +769,28 @@ static const char *const texts[TXT_COUNT][5] = {
          "Come sul DS.",
          "Fuera del ritmo de la DS la imagen puede tener errores (la cámara de una escena que "
          "se desliza entre dos planos, algunos efectos). Si ves algo raro, elige Como en la DS."},
+    [TXT_VIDEO_FPS_LIMIT] = {"FPS limit", "Limite d'IPS", "FPS-Limit", "Limite FPS", "Límite de FPS"},
+    [TXT_VIDEO_FPS_LIMIT_NONE] = {"No limit", "Sans limite", "Kein Limit", "Nessun limite", "Sin límite"},
+    [TXT_VIDEO_FPS_LIMIT_NOTE] =
+        {"The most pictures a second, never more than the monitor shows. Left and Right change it; choose it "
+         "to type any number. A half or a third of the monitor's rate looks the most even.",
+         "Le nombre maximal d'images par seconde, jamais plus que l'écran n'en montre. Gauche et Droite le "
+         "changent ; validez pour taper le nombre voulu. La moitié ou le tiers de la fréquence de l'écran "
+         "donne l'image la plus régulière.",
+         "Die meisten Bilder pro Sekunde, nie mehr, als der Monitor zeigt. Links und Rechts ändern den Wert; "
+         "wähle ihn aus, um eine beliebige Zahl einzutippen. Die Hälfte oder ein Drittel der Monitorfrequenz "
+         "wirkt am gleichmäßigsten.",
+         "Il massimo di immagini al secondo, mai più di quante ne mostra lo schermo. Sinistra e Destra lo "
+         "cambiano; sceglilo per scrivere il numero che vuoi. La metà o un terzo della frequenza dello schermo "
+         "è la più regolare.",
+         "El máximo de imágenes por segundo, nunca más de las que enseña el monitor. Izquierda y Derecha lo "
+         "cambian; elígelo para escribir el número que quieras. La mitad o un tercio de los Hz del monitor es "
+         "lo que se ve más regular."},
+    [TXT_VIDEO_FPS_LIMIT_DS] = {"Only for the Smooth picture pace: as on the DS, the game sets the rate.",
+                                "Seulement pour le rythme Fluide : comme sur DS, c'est le jeu qui le donne.",
+                                "Nur für die Bildrate Flüssig: Wie auf dem DS gibt das Spiel sie vor.",
+                                "Solo per il ritmo Fluido: come sul DS, il ritmo lo dà il gioco.",
+                                "Solo para el ritmo Fluido: como en la DS, el ritmo lo marca el juego."},
     [TXT_VIDEO_SHOW_FPS] = {"Show FPS", "Afficher les IPS", "FPS anzeigen", "Mostra FPS", "Mostrar FPS"},
     [TXT_VIDEO_SHOW_FPS_NOTE] = {"The pictures drawn a second, and the game's own frames a second.",
                                  "Les images affichées par seconde, et les images du jeu par seconde.",

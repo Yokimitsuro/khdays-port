@@ -472,6 +472,16 @@ static void theater_music_line(const char *line)
     khdays_log("theater music: %s", line);
 }
 
+/* Whether the window draws another of its own pictures now (an HD movie's, a pause's): not too soon after the
+ * last, the waiting events first unless it is late, and as the FPS limit lets it. */
+static int own_picture_due(void)
+{
+    const Uint64 since = SDL_GetTicks() - last_redraw;
+    return since >= MOVIE_REDRAW_MS &&
+           (since >= MOVIE_REDRAW_LATE_MS || !SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST)) &&
+           khdays_present_own_picture();
+}
+
 /* Draws the last frame, with the FPS and ping displays and the settings menu
  * over it. Draws nothing while the graphics card is lost (the loop recreates
  * it). */
@@ -956,11 +966,13 @@ static int host_thread(void *unused)
         /* the smooth pace's pictures at the packages and the refreshes between, without VSync, while the
          * screen's lock holds (khdays_present_smooth_unblocked) */
         const int unblocked = smooth && khdays_present_smooth_unblocked();
+        /* a picture the FPS limit keeps back until it is due */
+        const int held = khdays_present_held();
         /* VSync only while the window draws on its own time; the game's pictures as they come without it */
         khdays_present_wait_for_refresh((smooth && !unblocked) || movie || backdrop || kh2_pause || settling ||
                                         animating || monologue);
-        if (unblocked && khdays_present_between_due_ms(1) == 0 && khdays_present_refresh()) {
-            redraw(window, renderer); /* a refresh between packages, on time while events keep coming */
+        if ((unblocked || held) && khdays_present_between_due_ms(1) == 0 && khdays_present_refresh()) {
+            redraw(window, renderer); /* a picture between packages, on time while events keep coming */
         }
         keep_subtitles();
         keep_chase_free();
@@ -977,9 +989,7 @@ static int host_thread(void *unused)
         }
         pause_panel_sounds();
         if (kh2_pause && !khdays_settings_is_open()) {
-            const Uint64 since = SDL_GetTicks() - last_redraw;
-            if (since >= MOVIE_REDRAW_MS &&
-                (since >= MOVIE_REDRAW_LATE_MS || !SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST))) {
+            if (own_picture_due()) {
                 redraw(window, renderer);
             }
         }
@@ -992,9 +1002,7 @@ static int host_thread(void *unused)
              * gamepad's of each) then queued faster than one a picture could take them, the pause's
              * presses seconds -- minutes -- behind. The waiting events first, a picture at least every
              * MOVIE_REDRAW_LATE_MS however many keep coming. */
-            const Uint64 since = SDL_GetTicks() - last_redraw;
-            if (since >= MOVIE_REDRAW_MS &&
-                (since >= MOVIE_REDRAW_LATE_MS || !SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST))) {
+            if (own_picture_due()) {
                 redraw(window, renderer);
             }
         }
@@ -1003,10 +1011,13 @@ static int host_thread(void *unused)
              * handle it like SDL's event */
             SDL_zero(event);
             event.type = SDL_EVENT_RENDER_DEVICE_LOST;
-        } else if (!((smooth && !unblocked) || movie || backdrop || kh2_pause ? SDL_WaitEventTimeout(&event, 1)
-                     : unblocked ? SDL_WaitEventTimeout(&event, khdays_present_between_due_ms(settling    ? 4
-                                                                                             : animating ? 50
-                                                                                                         : 100))
+        } else if (!((smooth && !unblocked) || movie || backdrop || kh2_pause
+                         ? SDL_WaitEventTimeout(
+                               &event, khdays_present_between_due_ms(khdays_present_own_wait_ms(MOVIE_REDRAW_MS)))
+                     : unblocked || held
+                         ? SDL_WaitEventTimeout(&event, khdays_present_between_due_ms(settling    ? 4
+                                                                                      : animating ? 50
+                                                                                                  : 100))
                      : settling  ? SDL_WaitEventTimeout(&event, 4) /* (a VBlank is ~17 ms) */
                      : animating ? SDL_WaitEventTimeout(&event, 50)
                                  : SDL_WaitEvent(&event))) {
@@ -1019,8 +1030,9 @@ static int host_thread(void *unused)
                     continue;
                 }
             }
-            if ((smooth && khdays_present_refresh()) || (backdrop && khdays_present_refresh_backdrop()) ||
-                (settling && khdays_present_refresh_settling()) || animating || movie || kh2_pause) {
+            if (((smooth || held) && khdays_present_refresh()) || (backdrop && khdays_present_refresh_backdrop()) ||
+                (settling && khdays_present_refresh_settling()) || animating ||
+                ((movie || kh2_pause) && khdays_present_own_picture())) {
                 redraw(window, renderer);
             }
             continue;
@@ -1069,18 +1081,21 @@ static int host_thread(void *unused)
                  * run of the other screen's goes to the presenting, so its situation still follows the game) */
                 static int passed;
                 const int taken = SDL_SetAtomicInt(&mailbox, spare_slot) & 3;
+                int shown;
                 if (!khdays_lab_on() && passed < 2 && khdays_present_passes_over(packages[taken])) {
                     ++passed;
                     spare_slot = taken; /* the other screen's 3D: the shown package kept, smoothed between */
-                    khdays_present_passed_over();
+                    shown = khdays_present_passed_over(packages[taken]);
                     tell_game();
-                    redraw(window, renderer);
+                    if (shown) {
+                        redraw(window, renderer);
+                    }
                     continue;
                 }
                 passed = 0;
                 spare_slot = host_slot;
                 host_slot = taken;
-                khdays_present_package(packages[host_slot]);
+                shown = khdays_present_package(packages[host_slot]);
                 latency_shown = packages[host_slot]->frame;
                 if (khdays_lab_on()) {
                     if (khdays_lab_hidden()) {
@@ -1091,6 +1106,10 @@ static int host_thread(void *unused)
                     khdays_lab_frame_drawn();
                     tell_game();
                     continue;
+                }
+                if (!shown) {
+                    tell_game();
+                    continue; /* the FPS limit: shown when the next picture is due */
                 }
             } else if (SDL_SetAtomicInt(&frame_new, 0)) {
                 SDL_LockMutex(frame_lock);

@@ -29,6 +29,7 @@ enum KhdaysSection {
 enum KhdaysRowKind {
     KHDAYS_ROW_SWITCH,
     KHDAYS_ROW_NUMBER,
+    KHDAYS_ROW_AMOUNT, /* a number with no top: left and right step it from `low`, Enter types any; 0 is none */
     KHDAYS_ROW_CHOICE,
     KHDAYS_ROW_BINDING, /* an action and its four cells: keyboard 1 and 2, gamepad 1 and 2 */
     KHDAYS_ROW_TEXT,
@@ -114,6 +115,7 @@ enum KhdaysSettingId {
     KHDAYS_SET_MOVIES,
     KHDAYS_SET_SUBTITLES,
     KHDAYS_SET_PACE,
+    KHDAYS_SET_FPS_LIMIT,
     KHDAYS_SET_SHOW_FPS,
     KHDAYS_SET_BACKEND,
     KHDAYS_SET_RESTORE_VIDEO,
@@ -183,8 +185,8 @@ typedef struct KhdaysRow {
     int id;              /* KhdaysSettingId */
     const char *label;   /* in the menu's language */
     const char *note;    /* shown while the row is chosen, or NULL */
-    int *value;          /* switch, number, choice: in the working profile */
-    int low, high, step; /* number; for a choice, high is the last choice */
+    int *value;          /* switch, number, amount, choice: in the working profile */
+    int low, high, step; /* number, amount (no high); for a choice, high is the last choice */
     const char *const *choices;
     const int *values; /* choice: what *value holds for each choice (NULL: its index) */
     int layer, action; /* binding */
@@ -192,7 +194,7 @@ typedef struct KhdaysRow {
     char *text;        /* text: the string it edits, `text_size` bytes including the end */
     int text_size;
     int (*accepts)(int c);
-    const char *placeholder; /* text: shown while it is empty, or NULL */
+    const char *placeholder; /* text: shown while it is empty, or NULL; amount: what 0 is called */
     int command;             /* KhdaysCommand */
     int available;           /* 0: shown greyed out; `note` says why */
     int apply;               /* KhdaysApply */
