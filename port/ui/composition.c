@@ -1601,6 +1601,59 @@ static int animation_now(int a, uint32_t frame)
     return count;
 }
 
+#define PLAIN_TEXELS 64 /* a plain piece's texels, at most this many each way (the dialogs' black: 16) */
+
+/* Whether a piece lays one alpha over the whole picture, w x h: drawn over it, its corners' alphas alike and its
+ * texels in the atlas all opaque. */
+static int plain_over(const KhdaysPiece *p, const Picture *atlas, int w, int h)
+{
+    const int x = (int)p->texels[0], y = (int)p->texels[1], tw = (int)p->texels[2], th = (int)p->texels[3];
+    if (p->blend != KHDAYS_PIECE_OVER || p->rect[0] > 0.0f || p->rect[1] > 0.0f || p->rect[2] < (float)w ||
+        p->rect[3] < (float)h || p->corners[7] != p->corners[3] || p->corners[11] != p->corners[3] ||
+        p->corners[15] != p->corners[3]) {
+        return 0;
+    }
+    if (atlas->rgba == NULL || x < 0 || y < 0 || tw <= 0 || th <= 0 || tw > PLAIN_TEXELS || th > PLAIN_TEXELS ||
+        x + tw > atlas->w || y + th > atlas->h) {
+        return 0;
+    }
+    for (int row = y; row < y + th; ++row) {
+        for (int column = x; column < x + tw; ++column) {
+            if (atlas->rgba[((size_t)row * (size_t)atlas->w + (size_t)column) * 4 + 3] != 255) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/* The ground as it shows around the picture where that is not the window's shape: darkened by the black laid over the
+ * whole picture (a dialog's, over the title), which ends with the picture. Only once an opaque piece hides the ground
+ * in the picture itself, where the black is drawn already. */
+static uint32_t ground_around(uint32_t ground, const KhdaysPiece *pieces, int count, const Picture *atlas, int w, int h)
+{
+    int hidden = 0;
+    for (int i = 0; i < count; ++i) {
+        const float *c = pieces[i].corners;
+        uint32_t darker = 0;
+        int black = 1;
+        if (!plain_over(&pieces[i], atlas, w, h)) {
+            continue;
+        }
+        for (int k = 0; k < 4; ++k) {
+            black &= c[4 * k] == 0.0f && c[4 * k + 1] == 0.0f && c[4 * k + 2] == 0.0f;
+        }
+        if (hidden && black) {
+            for (int sh = 0; sh < 24; sh += 8) {
+                darker |= (uint32_t)((float)((ground >> sh) & 255u) * (1.0f - fminf(c[3], 1.0f)) + 0.5f) << sh;
+            }
+            ground = darker;
+        }
+        hidden |= c[3] >= 1.0f;
+    }
+    return ground;
+}
+
 /* A section that begins with a backdrop no mod gives (this frame's name) is not used. */
 static int backdrop_there(const Section *s, const KhdaysSituation *situation)
 {
@@ -2057,6 +2110,8 @@ void khdays_composition_for(const KhdaysSituation *situation, int columns, Khday
                             out->ground = animations[a].ground;
                             out->piece_count = animation_now(a, situation->frame);
                             out->pieces = pieces_now;
+                            out->ground = ground_around(out->ground, pieces_now, out->piece_count, p, out->picture_w,
+                                                        out->picture_h);
                             out->button_count = 0;
                             for (int b = 0; b < animations[a].buttons; ++b) {
                                 const AnimButton *from = &anim_buttons[animations[a].first_button + b];

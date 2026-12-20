@@ -889,6 +889,24 @@ static void test_title_backdrop(void)
     khdays_composition_for(&title, 342, &comp);
     CHECK(comp.piece_count == 0);
 
+    /* black at three quarters over the whole picture, as behind a dialog: the ground around it as dark */
+    remove(backdrop_file);
+    backdrop_file = test_file("dialog.txt", "picture 100 50\n"
+                                            "ground 1 1 1\n"
+                                            "atlas atlas.png\n"
+                                            "group story\n"
+                                            "loop 20\n"
+                                            "piece 0 0 1 1 over 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1\n"
+                                            "key 0 -1 -1 101 51 1 1 1 1\n"
+                                            "piece 0 0 1 1 over 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1\n"
+                                            "key 0 -1 -1 101 51 1 1 1 0.75\n"
+                                            "piece 0 0 4 2 over 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1\n"
+                                            "key 0 -1 -1 101 51 1 1 1 1\n"); /* (texels not all opaque: not plain) */
+    khdays_composition_load();
+    title.frame = 201;
+    khdays_composition_for(&title, 342, &comp);
+    CHECK(comp.piece_count == 3 && comp.ground == 0x404040u);
+
     /* a plain picture */
     remove(backdrop_file);
     remove(root_file);

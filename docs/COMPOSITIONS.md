@@ -64,7 +64,7 @@ picture, moving and fading over the frames of its clips. Its lines:
 | Line | What it does |
 |---|---|
 | `picture <w> <h>` | the picture's size, in its own texels |
-| `ground <r> <g> <b>` | behind every piece (0 to 1) |
+| `ground <r> <g> <b>` | behind every piece (0 to 1), and around the picture where the window is of another shape: there as dark as a black piece laid over the whole picture makes it |
 | `atlas <file>` | the pieces' texels (PNG), beside this file |
 | `group <name>` | its group, which a clip of the next picture may name |
 | `clip <frames> after <group> ...` | played when the picture comes after one of those groups (`none`: after no animated picture) |
