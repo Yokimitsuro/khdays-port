@@ -4,6 +4,7 @@
 #include "kh2_pictures.h"
 #include "kh2_hp_config.h"
 #include "../gfx/kh2_sequence.h"
+#include "../gfx/picture_corners.h"
 #include "../host/render/kh2_sequence_asset.h"
 extern "C" {
 #include "../runtime/core/window.h"
@@ -172,24 +173,13 @@ void draw(Marker &m)
     w[KSI_CLEAR] = 1;
     render::encode_sequence_quads(program, evaluated.quads);
     // The 8x8 UV rectangle maps the retained program's bounds, independent of internal resolution.
-    KhdaysG3dClipVertex vertices[4]{};
-    constexpr int corners[]{0, 1, 3, 2};
-    for (int i = 0; i < 4; ++i) {
-        const int corner = corners[i];
-        auto &v = vertices[i];
-        const float x = m.x + c.offset_x + m.left + float((corner & 1) ? m.width : 0);
-        const float y = m.y + c.offset_y + m.top + float((corner & 2) ? m.height : 0);
-        v.x = (x / 128 - 1) * 1024;
-        v.y = (1 - y / 96) * 1024;
-        v.z = m.depth * 1024;
-        v.w = 1024;
-        v.r = v.g = v.b = 63;
-        v.a = 1;
-        v.s = (corner & 1) ? 128.0f : 0;
-        v.t = (corner & 2) ? 128.0f : 0;
-    }
+    const float left = m.x + c.offset_x + m.left, top = m.y + c.offset_y + m.top;
+    const auto across = [](float x) { return (x / 128 - 1) * 1024; }; // DS dots to clip space
+    const auto up = [](float y) { return (1 - y / 96) * 1024; };
+    const auto vertices = khdays::render::picture_corners(across(left), up(top), across(left + float(m.width)),
+                                                          up(top + float(m.height)), m.depth * 1024, 1024);
     const unsigned attr = 0xc0u | (m.alpha << 16) | (m.poly << 24);
-    khdays_g3d_sequence_polygon(vertices, 4, attr, m.resource->atlas, unsigned(out.token));
+    khdays_g3d_sequence_polygon(vertices.data(), 4, attr, m.resource->atlas, unsigned(out.token));
 }
 } // namespace
 

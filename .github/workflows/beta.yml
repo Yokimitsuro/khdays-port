@@ -85,6 +85,14 @@ jobs:
         shell: pwsh
         run: python installer/build_installer.py --version "${{ steps.decide.outputs.version }}" --fetch --studio-zip
 
+      # What was built, tested before it is published: the runner's compiler is newer than the one the port is
+      # written with, and one drew the lock-on marks with no height (beta 194). Not the tests of the graphics card,
+      # which the runner lacks, nor the network's, which count on the time.
+      - name: Test the port
+        if: steps.decide.outputs.make == 'yes'
+        shell: pwsh
+        run: ctest --test-dir build/port/obj-release-x64 --output-on-failure -j 4 --timeout 600 -E "gpu|render|khdays-net"
+
       - name: Publish the beta
         if: steps.decide.outputs.make == 'yes'
         shell: bash

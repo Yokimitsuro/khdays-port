@@ -10,6 +10,7 @@
 #include "reaction_command.h"
 
 #include "../gfx/kh2_sequence.h"
+#include "../gfx/picture_corners.h"
 #include "../host/app/hud_settings.h"
 #include "../host/app/profile.h"
 #include "../host/render/kh2_sequence_asset.h"
@@ -1287,23 +1288,14 @@ struct Mark {
         render::encode_sequence_quads(c.commands, f.quads);
         // its 0, 0 on the spot, the canvas round it at KH2's size, in front of the 3D
         const float cx = spot[0], cy = spot[1], cw = spot[3];
-        KhdaysG3dClipVertex v[4]{};
-        constexpr int corners[]{0, 1, 3, 2}; // top-left, top-right, bottom-right, bottom-left
-        for (int k = 0; k < 4; ++k) {
-            const int corner = corners[k];
-            auto &o = v[k];
-            const float dx = ((corner & 1) ? all.x1 : all.x0) * kScale, dy = ((corner & 2) ? all.y1 : all.y0) * kScale;
-            o.x = cx + dx / 128.0F * cw; // DS dots: the screen 256 x 192, its clip space 2 x 2, y up
-            o.y = cy - dy / 96.0F * cw;
-            o.z = -0.99F * cw;
-            o.w = cw;
-            o.r = o.g = o.b = 63;
-            o.a = 1;
-            o.s = (corner & 1) ? 128.0F : 0.0F;
-            o.t = (corner & 2) ? 128.0F : 0.0F;
-        }
+        // DS dots: the screen 256 x 192, its clip space 2 x 2, y up
+        const auto across = [cx, cw](float x) { return cx + x * kScale / 128.0F * cw; };
+        const auto up = [cy, cw](float y) { return cy - y * kScale / 96.0F * cw; };
+        const auto corners = khdays::render::picture_corners(across(all.x0), up(all.y0), across(all.x1), up(all.y1),
+                                                             -0.99F * cw, cw);
         constexpr unsigned kPolygonId = 62;
-        khdays_g3d_sequence_polygon(v, 4, 0xc0u | (31u << 16) | (kPolygonId << 24), atlas, unsigned(c.token));
+        khdays_g3d_sequence_polygon(corners.data(), 4, 0xc0u | (31u << 16) | (kPolygonId << 24), atlas,
+                                    unsigned(c.token));
     }
 
     // A frame of it that could not be played or drawn: the button's icon from now on

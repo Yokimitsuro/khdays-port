@@ -329,6 +329,8 @@ void khdays_g3d_sequence_polygon(const KhdaysG3dClipVertex *v, int n, unsigned a
 {
     expect(n == 4 && program < 20, "invalid 3D marker submission");
     expect(marker_scope, "sequence marker was not submitted in the foreground stage");
+    expect(v[0].x < v[1].x && near(v[1].x, v[2].x) && near(v[0].x, v[3].x), "marker submitted without its width");
+    expect(v[0].y > v[3].y && near(v[0].y, v[1].y) && near(v[2].y, v[3].y), "marker submitted without its height");
     std::copy(v, v + 4, last_vertices.begin());
     marker_vertices[program / 4] = last_vertices;
     KhdaysG3dPolygon p{};

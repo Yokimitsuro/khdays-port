@@ -7,6 +7,7 @@
 #include "kh2_reticles.h"
 #include "prize_effects_model.h"
 #include "../gfx/kh2_sequence.h"
+#include "../gfx/picture_corners.h"
 #include "../host/app/hud_settings.h"
 #include "khdays/assets/image.h"
 extern "C" {
@@ -388,24 +389,25 @@ void draw_billboard(const Picture &p, const unsigned char *n, int token, float s
     const float half = p.reach.half * width / p.reach.body_width, middle = height / 2;
     float proj[16], unused_pos[16], unused_vec[16];
     khdays_g3d_matrices(unused_pos, unused_vec, proj);
-    KhdaysG3dClipVertex v[4]{};
-    constexpr int corners[]{0, 1, 3, 2}; // top-left, top-right, bottom-right, bottom-left
-    for (int k = 0; k < 4; ++k) {
-        const int c = corners[k];
-        const float x = (c & 1) ? half : -half, y = middle + ((c & 2) ? -half : half);
+    const auto corner = [&](float x, float y, float s, float tx) {
+        KhdaysG3dClipVertex o{};
         float e[3];
         for (int j = 0; j < 3; ++j)
             e[j] = x * fx(board, j) + y * fx(board, 3 + j) + t[j];
-        auto &o = v[k];
         o.x = proj[0] * e[0] + proj[4] * e[1] + proj[8] * e[2] + proj[12];
         o.y = proj[1] * e[0] + proj[5] * e[1] + proj[9] * e[2] + proj[13];
         o.z = proj[2] * e[0] + proj[6] * e[1] + proj[10] * e[2] + proj[14];
         o.w = proj[3] * e[0] + proj[7] * e[1] + proj[11] * e[2] + proj[15];
         o.r = o.g = o.b = 63;
         o.a = 1;
-        o.s = (c & 1) ? s1 : s0;
-        o.t = (c & 2) ? 128.0F : 0;
-    }
+        o.s = s;
+        o.t = tx;
+        return o;
+    };
+    // written out, not chosen in a loop by a corner's number (picture_corners.h)
+    constexpr float foot = khdays::render::kPictureTexels;
+    const KhdaysG3dClipVertex v[4]{corner(-half, middle + half, s0, 0), corner(half, middle + half, s1, 0),
+                                   corner(half, middle - half, s1, foot), corner(-half, middle - half, s0, foot)};
     const unsigned attr = 0xc0u | (alpha << 16) | (poly << 24);
     khdays_g3d_sequence_polygon(v, 4, attr, p.atlas_id, unsigned(token));
 }
