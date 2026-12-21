@@ -201,7 +201,9 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
     {
         const uint format = (p.tex >> 26) & 7u;
         int rt = cmax, gt = cmax, bt = cmax, at6 = 63, at5 = 31;
-        const int unit = fine != 0u ? 256 : 64; // the modulation's divisor
+        // the modulation's divisor (256 or 64) as a shift: every product divided is positive, and a division by a
+        // value only known at run time is many instructions on a phone's card
+        const int unit_shift = fine != 0u ? 8 : 6;
         const int av6 = expand_alpha(alpha);
         const bool textured = format != 0u && (disp3dcnt & 1u) != 0u;
         if (textured) {
@@ -238,9 +240,9 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
             const uint t16 = toon_entry((uint)(rv >> 1));
             const int rs = channel5((int)(t16 & 31u)), gs = channel5((int)((t16 >> 5) & 31u)),
                       bs = channel5((int)((t16 >> 10) & 31u));
-            r = ((rt + 1) * (rs + 1) - 1) / unit;
-            gg = ((gt + 1) * (gs + 1) - 1) / unit;
-            b = ((bt + 1) * (bs + 1) - 1) / unit;
+            r = ((rt + 1) * (rs + 1) - 1) >> unit_shift;
+            gg = ((gt + 1) * (gs + 1) - 1) >> unit_shift;
+            b = ((bt + 1) * (bs + 1) - 1) >> unit_shift;
             if ((disp3dcnt & 2u) != 0u) {
                 r = min(r + rs, cmax);
                 gg = min(gg + gs, cmax);
@@ -248,9 +250,9 @@ int4 polygon_color(Polygon p, int alpha, float3 shade, float s, float t, float f
             }
             a = ((at6 + 1) * (av6 + 1) - 1) / 64;
         } else {  // modulation (and shadow)
-            r = ((rt + 1) * (rv + 1) - 1) / unit;
-            gg = ((gt + 1) * (gv + 1) - 1) / unit;
-            b = ((bt + 1) * (bv + 1) - 1) / unit;
+            r = ((rt + 1) * (rv + 1) - 1) >> unit_shift;
+            gg = ((gt + 1) * (gv + 1) - 1) >> unit_shift;
+            b = ((bt + 1) * (bv + 1) - 1) >> unit_shift;
             a = ((at6 + 1) * (av6 + 1) - 1) / 64;
         }
         a >>= 1;  // back to 5 bits
