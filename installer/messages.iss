@@ -118,15 +118,15 @@ de.Hd28Label=Ordner von KINGDOM HEARTS HD 2.8 Final Chapter Prologue (optional):
 it.Hd28Label=Cartella di KINGDOM HEARTS HD 2.8 Final Chapter Prologue (facoltativa):
 
 en.HdMenus=HD menus and HUD with the Menu Overhaul (both collections)
-en.HdKh2=KH2's models, prizes, Dark Corridors and enemies, and the Walk (1.5+2.5)
+en.HdKh2=KH2's models, prizes, Dark Corridors, enemies and HD world titles, and the Walk (1.5+2.5)
 es.HdMenus=Menús y HUD HD con el Menu Overhaul (las dos colecciones)
-es.HdKh2=Modelos, premios, Pasillos Oscuros y enemigos de KH2, y Walk (1.5+2.5)
+es.HdKh2=Modelos, premios, Pasillos Oscuros, enemigos y títulos de mundo HD de KH2, y Walk (1.5+2.5)
 fr.HdMenus=Menus et interface HD avec le Menu Overhaul (les deux collections)
-fr.HdKh2=Modèles, prix, Couloirs des Ténèbres et ennemis de KH2, et Walk (1.5+2.5)
+fr.HdKh2=Modèles, prix, Couloirs des Ténèbres, ennemis et titres de monde HD de KH2, et Walk (1.5+2.5)
 de.HdMenus=HD-Menüs und HD-HUD mit dem Menu Overhaul (beide Sammlungen)
-de.HdKh2=Modelle, Preise, Korridore der Finsternis und Gegner aus KH2, Walk (1.5+2.5)
+de.HdKh2=Modelle, Preise, Korridore der Finsternis, Gegner und HD-Weltentitel aus KH2, Walk (1.5+2.5)
 it.HdMenus=Menu e HUD HD con il Menu Overhaul (entrambe le raccolte)
-it.HdKh2=Modelli, premi, Corridoi Oscuri e nemici di KH2, e Walk (1.5+2.5)
+it.HdKh2=Modelli, premi, Corridoi Oscuri, nemici e titoli dei mondi HD di KH2, e Walk (1.5+2.5)
 
 en.HdVideos=HD videos: movies and scenes with subtitles and music (needs 1.5+2.5, 6.5 GB)
 es.HdVideos=Vídeos HD: películas y escenas con subtítulos y música (necesita 1.5+2.5, 6,5 GB)

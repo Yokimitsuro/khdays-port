@@ -1,6 +1,6 @@
 # The collection files the port's own mods' tools read (installer/setup_steps.py trace-mod-inputs):
 # '<archive> <entry>' (its data and remastered assets).
-# tools 852951cf2171710a38a740f3811cad92e5b96baf5524cb000376ec7628c4de21
+# tools 7a19d2350965a3c61b48ad67cd273a8f4d9da7bd20300a2cfd1aa775c6cba197
 Mare data/DaysTheater.chp
 Mare fr/ctd/ct00100.ctd
 Mare fr/font/menufont.cod
@@ -27,6 +27,8 @@ Recom FORM/0109/FO0109.SPR
 Recom c1f677b2925314aa87af10f1f21557f0.dat
 bbs_first cba7b0396c9efe756ba1e069e6dd603e.dat
 bbs_second ForEventJP/gimmick/g01pp/00/g01pp00.pmo
+kh1_second eveffect/aw/aw_001.dpx
+kh1_second eveffect/nm/nm_000.dpx
 kh2_fifth ard/us/tr01.ard
 kh2_fifth ard/us/tr02.ard
 kh2_fifth ard/us/tr03.ard
@@ -78,6 +80,10 @@ kh2_fifth ard/us/wi06.ard
 kh2_fifth ard/us/wi07.ard
 kh2_fifth ard/us/wi08.ard
 kh2_fifth ard/us/wm00.ard
+kh2_fifth event/effect/al_event_101.pax
+kh2_fifth event/effect/bb_event_101.pax
+kh2_fifth event/effect/he_event_101.pax
+kh2_fifth event/effect/nm_event_103.pax
 kh2_fifth event/effect/tt_event_904.pax
 kh2_fifth field2d/fr/zz0command.2dd
 kh2_fifth field2d/fr/zz0field.2dd
@@ -413,6 +419,7 @@ kh2_first ard/us/tt14.ard
 kh2_first ard/us/tt21.ard
 kh2_first ard/us/tt23.ard
 kh2_first effect/texcommon.dpd
+kh2_first event/effect/tt_event_101.pax
 kh2_first field2d/us/tt0field.2dd
 kh2_first menu/fr/pause.2ld
 kh2_first menu/fr/save.2ld

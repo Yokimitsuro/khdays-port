@@ -1404,6 +1404,7 @@ The saved keys in `[enhancements]` are:
 | `kh2_prizes` | on | KH2's prizes and chests, as the HD PACK makes them |
 | `kh2_models` | on | KH2's Roxas and keyblades, as the HD PACK makes them (docs/KH2_MODELS.md) |
 | `kh2_corridors` | on | KH2's Dark Corridor in place of Days's standing ovals, as the HD PACK makes it (docs/RUNTIME_MAP.md, "The Dark Corridors") |
+| `hd_world_title_animations` | on | KH2's world titles in place of Days's own, as the HD World Title Animations mod makes them (docs/HD_TITLE_ANIMATIONS.md) |
 | `kh2_reaction_commands` | on | KH2's reaction command bar over the deck, with Days's Talk and Examine on its button, as the KH2 enemies' mod makes it (docs/KH2_ENEMIES.md, "The reaction command's bar") |
 | `pause_target` | off | Mission target in ordinary pause menus |
 | `information_hud` | off | Configured HUD/control retention during upper INFORMATION |

@@ -67,6 +67,20 @@ class Inputs(unittest.TestCase):
         self.assertLessEqual(set(s.COLLECTION_MODS), set(s.PORT_MODS))
         self.assertNotIn("walk", s.COLLECTION_MODS)
 
+    def test_hd_world_title_animations(self):
+        folder, template = s.PORT_MODS["hd-world-title-animations"]
+        self.assertEqual(folder, "Days - HD World Title Animations")
+        self.assertEqual(template[0], "hd_title_animations.py")
+        self.assertIn("hd-world-title-animations", s.COLLECTION_MODS)
+        # KH1's effects are in one archive of 1.5+2.5, extracted beside KH2's into a folder of its own
+        self.assertIn("kh1_second", s.COLLECTION_ARCHIVES["1.5+2.5"])
+        self.assertEqual(s.MOD_SOURCES["kh1_second"], "kh1")
+        entries = s.mod_inputs()
+        self.assertIn("eveffect/nm/nm_000.dpx", entries.get("kh1_second", []))
+        self.assertIn("eveffect/aw/aw_001.dpx", entries.get("kh1_second", []))
+        self.assertIn("event/effect/he_event_101.pax", entries.get("kh2_fifth", []))
+        self.assertIn("event/effect/tt_event_101.pax", entries.get("kh2_first", []))
+
 
 if __name__ == "__main__":
     unittest.main()

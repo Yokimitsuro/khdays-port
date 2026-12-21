@@ -781,6 +781,8 @@ COLLECTION_ARCHIVES = {
         "bbs_first": "Image/dt/bbs_first",
         "bbs_second": "Image/dt/bbs_second",
         "Recom": "Image/dt/Recom",
+        # KH1's effects (eveffect/), for HD World Title Animations
+        "kh1_second": "Image/dt/kh1_second",
     },
     "2.8": {"kh3d_first": "Image/dt/kh3d_first"},
 }
@@ -1238,10 +1240,14 @@ PORT_MODS = {
             *("--hd", "{hd}", "--fonts", "{fonts}", "--data", "{data}", "--exe", "{exe}"),
         ],
     ),
+    "hd-world-title-animations": (
+        "Days - HD World Title Animations",
+        ["hd_title_animations.py", "--kh2", "{kh2}", "--kh1", "{kh1}"],
+    ),
 }
 MOD_INPUTS_FILE = HERE / "mod_inputs.txt"
 # the mods made from the 1.5+2.5 collection (installer/mod_inputs.txt's entries, extracted for them)
-COLLECTION_MODS = ("menu-overhaul", "kh2-prizes", "kh2-enemies")
+COLLECTION_MODS = ("menu-overhaul", "kh2-prizes", "kh2-enemies", "hd-world-title-animations")
 HD_ORIGINALS = "hd-originals"  # (under setup/) the HD menus' pieces the port's own mods replace in the HD PACK
 # where each archive's entries are extracted for the mods' tools (KH2's two archives into one folder)
 MOD_SOURCES = {
@@ -1249,6 +1255,7 @@ MOD_SOURCES = {
     "kh2_fourth": "kh2",
     "kh2_fifth": "kh2",
     "kh2_sixth": "kh2",
+    "kh1_second": "kh1",
     "bbs_first": "bbs_first",
     "bbs_second": "bbs_second",
     "Recom": "Recom",
@@ -1343,6 +1350,7 @@ def mod_places(install: Path, src: Path, fonts: Path = FONTS, c1525: Path | None
     return {
         "kh2exe": str(c1525 / KH2_EXE) if c1525 is not None else "",
         "kh2": str(src / "kh2.hed_out"),
+        "kh1": str(src / "kh1.hed_out"),
         "bbs": str(src / "bbs_first.hed_out"),
         "bbs2": str(src / "bbs_second.hed_out"),
         "recom": str(src / "Recom.hed_out"),
@@ -1360,6 +1368,11 @@ def _mods_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--menu-overhaul", action="store_true", help="the Menu Overhaul: 1.5+2.5, the HD menus")
     p.add_argument("--kh2-prizes", action="store_true", help="KH2's prizes, chests and Dark Corridors: 1.5+2.5")
     p.add_argument("--kh2-enemies", action="store_true", help="KH2's enemies for custom missions: 1.5+2.5")
+    p.add_argument(
+        "--hd-world-title-animations",
+        action="store_true",
+        help="the world titles of KH1 and KH2 in place of Days's own: 1.5+2.5",
+    )
     p.add_argument("--1525", dest="c1525", type=collection_path, help="the KINGDOM HEARTS HD 1.5+2.5 ReMIX folder")
 
 
@@ -1423,7 +1436,7 @@ def build_mods(args: argparse.Namespace) -> dict[str, Any]:
     # made again from the HD tools' own pieces, then put in the HD PACK again (only those chosen now)
     unmerge_port_mods(install)
     hd = install / "mods" / HD_MOD
-    if ("kh2-prizes" in wanted or "kh2-enemies" in wanted) and args.c1525 is None:
+    if {"kh2-prizes", "kh2-enemies", "hd-world-title-animations"} & set(wanted) and args.c1525 is None:
         raise Refusal("mod-needs-1525")
     if "menu-overhaul" in wanted and args.c1525 is None:
         raise Refusal("mod-needs-hd")
