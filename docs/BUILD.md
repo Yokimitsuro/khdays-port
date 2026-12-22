@@ -419,12 +419,10 @@ In `port/tools` (Python 3.11+ unless said):
   (`dxc -spirv`) and MSL (`spirv-cross --msl`), written as C arrays to
   `port/host/render/generated/<name>_<stage>.h`. The build never runs it (the
   headers are committed); run it after changing a shader, with the Vulkan SDK
-  installed. A stage that samples textures has its MSL textures and samplers
-  numbered again as SDL binds them (its sampled textures first, by binding, then
-  its storage textures; spirv-cross puts storage textures first), from
-  `spirv-cross --reflect`; declare those textures before every other resource
-  (`shaders/g3d_atlas.hlsli`). SDL3's GPU resource layout: vertex shaders' textures and samplers
-  in space0, uniforms in space1; pixel shaders' in space2 and space3 (for
+  installed. Every shader has its resource counts in `METAL_COUNTS` (below,
+  `fix_msl_order.py`): add a new one's. Declare sampled textures before every
+  other resource (`shaders/g3d_atlas.hlsli`). SDL3's GPU resource layout:
+  vertex shaders' textures and samplers in space0, uniforms in space1; pixel shaders' in space2 and space3 (for
   SPIR-V a texture and its sampler one combined image sampler:
   `[[vk::combinedImageSampler]]` and the same `[[vk::binding(n, set)]]`);
   compute shaders' read-only textures then buffers in t registers of space0,

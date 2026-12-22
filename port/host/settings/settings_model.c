@@ -55,7 +55,7 @@ static int add_screen_choice(int value)
         const int room = screen_room > 0 ? screen_room * 2 : 16;
         const char **c = (const char **)SDL_realloc((void *)screen_choices, sizeof(*c) * (size_t)room);
         int *v = c != NULL ? (int *)SDL_realloc(screen_values, sizeof(*v) * (size_t)room) : NULL;
-        char(*n)[32] = v != NULL ? (char(*)[32])SDL_realloc(screen_names, sizeof(*n) * (size_t)room) : NULL;
+        char (*n)[32] = v != NULL ? (char (*)[32])SDL_realloc(screen_names, sizeof(*n) * (size_t)room) : NULL;
         if (c != NULL)
             screen_choices = c;
         if (v != NULL)

@@ -705,7 +705,7 @@ static const char *const texts[TXT_COUNT][5] = {
          "Culling: lo que de los modelos de un mod (sus salas, sus personajes) queda fuera de la vista se descarta "
          "antes de dibujarlo, así los mapas grandes van mucho más rápido. Desactivado lo dibuja todo, para "
          "comparar."},
-    [TXT_VIDEO_DUMP] = {"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
+    [TXT_VIDEO_DUMP] ={"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
                         "Volcar gráficos"},
     [TXT_VIDEO_DUMP_NOTE] = {"Writes every texture and graphic shown to saves/dump, and the colours each 2D sheet is "
                              "drawn with, to make replacements.",
