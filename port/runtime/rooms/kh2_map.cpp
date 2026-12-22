@@ -334,6 +334,7 @@ struct PiecePlace final {
     bool color_lit = false;      // lit by the colour collision under its place (flag 2, "BGOBJ COLOR ON")
     bool spot = false;           // seen through about the player when nearer the view (flag 1, "BGOBJ SPOT")
     bool spotted = false;        // so in this draw
+    int hung = -1;               // its `hang_piece` line, -1 none
     std::array<float, 3> foot{}; // its place, the model's axes (KH2 units)
     bool actor = false;          // a `kh1_actor` object's: its own shadow, lit as a character (draw_prop)
     std::array<float, 3> ground_said{-1.0F, -1.0F, -1.0F}; // (the colour it was last said drawn in)
@@ -369,6 +370,11 @@ struct RideObject final {
 
 struct Map final {
     bool hide = false; // `hide`: nothing drawn in this model's place
+    // `hide`: the map drawn with it (its room's other model), and whether it is drawn first; a map's last frame drawn
+    // by its own model, and whether the other half's model draws it now
+    const Map *half_of = nullptr;
+    bool half_after = false, half_said = false, by_half = false;
+    unsigned drawn_frame = 0;
     // `room <map>`: an object's `hide` or `prop` only while the room it stands in is drawn as that map (a `prop`'s own
     // when not given; `*` in every room, Days's own too)
     std::string room_map;
@@ -406,6 +412,14 @@ struct Map final {
     bool frame_told = false;        // its room's frame said in the session log (once)
     bool glow = false;              // `glow`: its area glows (YS::AREAINFO::IsGlow: arif's bit 4), KH2's glare drawn
     std::vector<KeptShape> keep;    // `keep <shape> [shift x y z]`: the game's shapes of this model still drawn, moved
+    // `hang_piece`: a piece where the room model's shape hangs, and how solid that shape is in this draw (its list's
+    // place in the model, 0 not found: solid)
+    struct Hung final {
+        HungPiece line;
+        std::uint32_t list = 0;
+        float opacity = 1.0F;
+    };
+    std::vector<Hung> hung;
     // `shift <x> <y> <z>`: an object's model (not a room's) drawn as the game draws it, moved this far in its own
     // frame, while its room is drawn as its `room` map (Days's wall lamps onto KH1's walls)
     bool shifted = false;
@@ -601,6 +615,8 @@ struct Map final {
     bool spot_said = false;                    // a piece of it first seen through, said in the session log
     std::vector<Piece> pieces;                 // BOB, in BAR order
     kh2::MapColor color;                       // its colours and fog (type 0x0e; none: fog off)
+    // `fog_limits <least> <most>`: the fog's limits KH2's own events in the room set in place of the map's; none: its
+    std::array<float, 2> fog_limits{};
     std::unique_ptr<fx::Effects> effects;      // its PAX (type 0x12), its HD pages after the models' pictures
     std::vector<MapEffect> effect_runs;
     std::uint64_t effect_groups = 0; // the groups whose elements were started (and not turned off since)
@@ -902,6 +918,15 @@ std::unique_ptr<Map> read_settings(const std::string &name)
             map->hide = true;
         } else if (word == "unfogged") {
             map->unfogged = true;
+        } else if (word == "fog_limits") {
+            float least = 0.0F, most = 0.0F;
+            if (words >> least >> most && least >= 0.0F && most > 0.0F && least <= most && most <= 255.0F)
+                map->fog_limits = {least, most};
+            else
+                khdays_log(
+                    "kh2 map: %s line %d: write `fog_limits <least> <most>` (0 to 255, the least first: how much "
+                    "of its own colour a thing keeps in the fog); the map's own limits kept",
+                    path.c_str(), number);
         } else if (word == "tint") {
             if (words >> map->tint[0] >> map->tint[1] >> map->tint[2])
                 map->tinted = true;
@@ -1382,6 +1407,15 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                     "<y> <z>] [seat <reach>] at <x y z> [<x y z> ...]` (the map's units; a corner of each piece); "
                     "not moved",
                     path.c_str(), number);
+        } else if (word == "hang_piece") {
+            HungPiece hung;
+            if (read_hung_piece(words, hung))
+                map->hung.push_back({std::move(hung), 0, 1.0F});
+            else
+                khdays_log("kh2 map: %s line %d: write `hang_piece <piece> <shape> <from x y z> <to x y z> <turn "
+                           "degrees> <tilt degrees> <scale> tex <n> ...` (the map's units; the size over 0); the piece "
+                           "left as the map has it",
+                           path.c_str(), number);
         } else if (word == "hide_pieces") {
             NamedPieces named;
             if (read_hidden_pieces(words, named))
@@ -1769,13 +1803,14 @@ std::unique_ptr<Map> read_settings(const std::string &name)
         } else {
             khdays_log(
                 "kh2 map: %s line %d: `%s` not known; write `map <file>`, `groups <mask>`, `objects <area> <program> <name> ...`, "
-                "`hide`, `unfogged`, `group <n>`, "
+                "`hide`, `unfogged`, `fog_limits <least> <most>`, `group <n>`, "
                 "`room <map>`, `keep <shape>`, `ride_groups`, `ride_object`, `move_group <group> <from x y z> <to x y z> "
                 "<turn>`, `stretch [x|y|z] <at> <by> [over <length> [squeeze]] [drawn]`, `stretch_whole <box>`, "
                 "`stretch_still <box> [like <x> <y> <z> [tile <w> <h>]] tex <n> ...`, `copy <map> <part>`, `move_part <part>`, "
                 "`hole <x|z> <box>`, `prop <part>` (a part: `<box> <from> <to> <turn> [scale <x> <y> <z>] [cut] [tex "
                 "<n> ...]`), `room_frame <scale> "
                 "<turn> <x> <y> <z>`, `map_frame <scale x y z> <yaw> <pitch> <roll> <x> <y> <z>` or "
+                "`hang_piece <piece> <shape> <from> <to> <turn> <tilt> <scale> tex <n> ...`, "
                 "`hide_faces <x0> <y0> <z0> <x1> <y1> <z1> [<facing x y z>] [tex <n> ...]`, `hide_shot <camera box> "
                 "<box> [tex <n> ...]`, `hide_sky <1|2>`, `scene_rise <placed y> <by>`, "
                 "`shot_rise <x|y|z> <camera box> <by> <by>`",
@@ -3274,6 +3309,9 @@ void load_pieces(Map &map, const std::vector<std::uint8_t> &data, const kh2::Map
             continue;
         Piece piece;
         piece.packets = make_packets(data, file, part, stem, report, map.pieces.size(), &map.glare);
+        for (const Map::Hung &h : map.hung) // (its named pictures alone)
+            if (static_cast<std::size_t>(h.line.piece) == map.pieces.size())
+                std::erase_if(piece.packets, [&](const Packet &p) { return !h.line.takes(p.texture); });
         for (const Packet &p : piece.packets)
             piece.opaque_triangles += p.alpha ? 0U : static_cast<std::uint32_t>(p.triangles.size());
         const std::size_t model = file.entries[part.model_entry].offset;
@@ -3324,6 +3362,11 @@ void load_pieces(Map &map, const std::vector<std::uint8_t> &data, const kh2::Map
                 squeeze[12 + a] = place.foot[a] * kDaysPerKh2 * (1.0F - squeeze[a * 5]);
             place.place = mul(squeeze, place.place);
         }
+        for (std::size_t h = 0; h < map.hung.size(); ++h)
+            if (map.hung[h].line.piece == row.piece) {
+                place.hung = static_cast<int>(h);
+                place.place = mul(map.hung[h].line.move(), place.place);
+            }
         place.mirrored = row.scale[0] * row.scale[1] * row.scale[2] < 0.0F;
         place.group = row.group;
         place.start_ticks = 2.0 * row.motion_offset;
@@ -6506,6 +6549,31 @@ bool lay_upright(const Triangle &t, const std::array<float, 4> &lay, std::vector
     return true;
 }
 
+// `hang_piece`: its shape's list in the room's own model
+void find_hung(Map &map, const char *game_file, u32 offset)
+{
+    if (map.hung.empty())
+        return;
+    std::vector<unsigned char> bmd0;
+    std::size_t index = 0;
+    if (khdays_names_model_bmd0(game_file, offset, bmd0, index)) {
+        try {
+            const auto game = khdays::assets::decode_model_geometry(bmd0.data(), bmd0.size(), index);
+            for (Map::Hung &h : map.hung)
+                for (const auto &mesh : game.meshes)
+                    if (mesh.name == h.line.shape)
+                        h.list = mesh.list_offset;
+        } catch (const std::exception &e) {
+            khdays_log("kh2 map: %s: its game model not read (%s)", map.object.c_str(), e.what());
+        }
+    }
+    for (const Map::Hung &h : map.hung)
+        if (h.list == 0)
+            khdays_log("kh2 map: %s has no shape %s (`hang_piece`; its shapes: the studio's --export-model): piece %d "
+                       "drawn solid throughout",
+                       map.object.c_str(), h.line.shape.c_str(), h.line.piece);
+}
+
 // The `keep ... dark`, `tex` and `tint` shapes read from the room's own model (its pictures from the ROM, or the map's)
 void load_marks(Map &map, const char *game_file, u32 offset)
 {
@@ -7027,8 +7095,13 @@ void load(Map &map)
             load_pieces(map, data, file, stem, report);
             for (RideObject &o : map.ride_objects)
                 load_ride_object(o, report);
-            if (file.map_color)
+            if (file.map_color) {
                 map.color = kh2::read_map_color(data.data(), data.size(), file.entries[*file.map_color].offset);
+                if (map.fog_limits[1] > 0.0F) {
+                    map.color.fog_min = map.fog_limits[0];
+                    map.color.fog_max = map.fog_limits[1];
+                }
+            }
             if (file.pax) {
                 std::string why;
                 map.effects = fx::Effects::load(map.file, "kh2 map", why, file.hd_pictures);
@@ -8056,6 +8129,7 @@ bool claims(const char *file, u32 offset)
         load(*map);
         if (!map->failed)
             load_marks(*map, file, offset);
+        find_hung(*map, file, offset);
     }
     return map->hide || !map->failed;
 }
@@ -8105,12 +8179,48 @@ void clip(const std::string &name, float frame)
     }
 }
 
+// The map to draw for a room's `hide` model. A shot may hide the room's model that carries the map (1.6) and show this
+// other half alone (EV_S 24, the station behind Xion): then this one draws it. The two are known by a frame both were
+// drawn in; else the hidden half itself, nothing drawn.
+Map *shown_half(Map *half)
+{
+    if (!half->room_map.empty() || khdays_kh2_cutscene() == 0)
+        return half;
+    // (the world's archive: a room's models' names up to their member's number)
+    const auto world_of = [](const std::string &object) { return object.substr(0, object.find('#')); };
+    const unsigned now = khdays_link_frame();
+    if (half->half_of == nullptr && lit_map != nullptr && map_frame != 0 && now - map_frame <= 1U &&
+        world_of(lit_map->object) == world_of(half->object)) {
+        half->half_of = lit_map;
+        half->half_after = map_frame == now;
+    }
+    const Map *whole = half->half_of;
+    if (whole == nullptr || now - whole->drawn_frame <= (half->half_after ? 0U : 1U))
+        return half;
+    for (const auto &[key, map] : maps) {
+        if (map.get() != whole || map->failed)
+            continue;
+        if (!half->half_said) {
+            half->half_said = true;
+            khdays_log("kh2 map: %s hidden by the scene and %s shown alone: %s drawn in its place",
+                       whole->object.c_str(), half->object.c_str(), whole->file.c_str());
+        }
+        return map.get();
+    }
+    return half;
+}
+
 void begin(const char *file, u32 offset, float ride)
 {
     const auto it = maps.find(key_of(file, offset));
     drawing = it != maps.end() ? it->second.get() : nullptr;
-    if (drawing != nullptr) {
+    if (Map *const own = drawing; own != nullptr) {
+        if (own->hide)
+            drawing = shown_half(own);
+        drawing->by_half = drawing != own;
         drawing->closed_now = false;
+        for (Map::Hung &h : drawing->hung) // (its shape not drawn: gone, as the game has it)
+            h.opacity = h.list == 0 ? 1.0F : 0.0F;
         // (a draw without the room model's animation keeps the ride where it was, said once)
         if (ride >= 0.0F)
             drawing->ride_now = ride;
@@ -8152,7 +8262,7 @@ void begin(const char *file, u32 offset, float ride)
     } else if (drawing != nullptr) {
         // the places are the room's own, so the map is drawn in the room's frame, put there by its room's collision
         // settings' `map_frame`
-        if (const auto frame = khdays::kh2_collision::map_frame(drawing->file)) {
+        if (const auto frame = khdays::kh2_collision::map_frame(drawing->file, drawing->object)) {
             const auto &f = *frame;
             if (!drawing->frame_told) {
                 drawing->frame_told = true;
@@ -8245,6 +8355,10 @@ void shape(const KhdaysG3dMaterial &material, std::uint32_t list)
         }
         return;
     }
+    if (drawing != nullptr)
+        for (Map::Hung &h : drawing->hung)
+            if (h.list != 0 && h.list == list)
+                h.opacity = static_cast<float>((material.attr >> 16) & 31u) / 31.0F;
     // A `group` model's shape: closed when not wholly see-through and, `unscrolled`, its picture where it lies, as the
     // game's material set it just now: Days's shutter is drawn open too, its texture scrolled half a picture to its
     // clear half (wd_tt#7's BTA0: shutter_open2 0.5, shutter_close 0; Ov002_BuildModelSlot binds animation 0 or 2 by
@@ -8704,6 +8818,8 @@ void end(const KhdaysG3dMaterial &material)
     }
     begun_undrawn = 0;
     map_frame = now;
+    if (!map->by_half)
+        map->drawn_frame = now;
     lit_map = map;
     room_world = begun_world;
     // a `group` model's group shown while the game draws that model (its settings read when it first does: a group
@@ -9169,11 +9285,22 @@ void end(const KhdaysG3dMaterial &material)
         const std::array<float, 3> light = sender.light;
         for (std::size_t k = 0; k < 3; ++k)
             sender.light[k] = light[k] * place.light[k];
+        // (a `hang_piece` as solid as its shape, by the DS's own alpha: its glare then fades with it, and it keeps its
+        // depth (bit 11), so that what lies behind it stays hidden, the heart's glow)
+        const std::uint32_t solid = sender.attr;
+        const float opacity = place.hung < 0 ? 1.0F : map->hung[static_cast<std::size_t>(place.hung)].opacity;
+        if (opacity < 1.0F)
+            sender.attr =
+                (solid & ~(31u << 16)) | (static_cast<std::uint32_t>(std::lround(opacity * 31.0F)) << 16) | 0x800u;
+        if (opacity <= 0.0F)
+            sender.skip(piece.opaque_triangles);
         for (const Packet &p : piece.packets)
-            if (!p.alpha) {
+            if (!p.alpha && opacity > 0.0F) {
                 pose_packet(p, bones, place.mirrored, map->posed);
                 sender.send(map->posed);
             }
+        sender.flush_skips();
+        sender.attr = solid;
         sender.light = light;
         khdays_g3d_mod_kh2_spot(0, 0.0F);
     }
@@ -9263,11 +9390,14 @@ void end(const KhdaysG3dMaterial &material)
             sender.light[k] = light[k] * place.light[k];
         sender.key = key + 2 * (map->skies.size() + 1 + r);
         khdays_g3d_mod_kh2_spot(place.spotted ? 1 : 0, spot_order);
+        const float opacity = place.hung < 0 ? 1.0F : map->hung[static_cast<std::size_t>(place.hung)].opacity;
+        sender.opacity = opacity;
         for (const Packet &p : map->pieces[static_cast<std::size_t>(place.piece)].packets)
-            if (p.alpha) {
+            if (p.alpha && opacity > 0.0F) {
                 pose_packet(p, posed_bones[r], place.mirrored, map->posed);
                 sender.send_alpha(map->posed);
             }
+        sender.opacity = 1.0F;
         khdays_g3d_mod_kh2_spot(0, 0.0F);
         sender.light = light;
     }

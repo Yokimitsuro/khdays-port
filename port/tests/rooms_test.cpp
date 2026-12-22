@@ -676,6 +676,34 @@ static void a_foot_seated_on_the_ground(void)
     CHECK(FootSeat::lowered(wall, 1.5, none).empty() && FootSeat::lowered(wall, 1.5, over).empty());
 }
 
+// `hang_piece`: a piece where a shape of the game's hangs, turned upright and sized about its middle
+static void a_hung_piece(void)
+{
+    using namespace khdays::kh2_map;
+    HungPiece h;
+    // (KH2's heart moon: its card's right and up as eh18 has them, tilted down at its room)
+    std::istringstream line("0 heart 1157.4 1828.4 -2802.3 25 26 -104.6 12 -18.36 0.0124 tex 0 1 2");
+    CHECK(read_hung_piece(line, h) && h.piece == 0 && h.shape == "heart" && h.takes(2) && !h.takes(3));
+    const auto m = h.move();
+    const auto put = [&](float x, float y, float z) {
+        return std::array<float, 3>{m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13],
+                                    m[2] * x + m[6] * y + m[10] * z + m[14]};
+    };
+    const auto near_to = [](const std::array<float, 3> &a, float x, float y, float z) {
+        return std::fabs(a[0] - x) < 0.01F && std::fabs(a[1] - y) < 0.01F && std::fabs(a[2] - z) < 0.01F;
+    };
+    CHECK(near_to(put(1157.4F, 1828.4F, -2802.3F), 25.0F, 26.0F, -104.6F));
+    CHECK(near_to(put(1157.4F + 978.15F, 1828.4F, -2802.3F + 207.91F), 25.0F + 12.4F, 26.0F, -104.6F));
+    CHECK(near_to(put(1157.4F - 65.5F, 1828.4F + 949.08F, -2802.3F + 308.16F), 25.0F, 26.0F + 12.4F, -104.6F));
+    for (const char *wrong :
+         {"0 heart 1 2 3 4 5 6 0 0 1", "0 heart 1 2 3 4 5 6 0 0 0 tex 1", "-1 h 1 2 3 4 5 6 0 0 1 tex 1",
+          "0 heart 1 2 3 4 5 6 0 0 1 tex", "0 heart 1 2 3 4 5 6 0 0 1 tex x"}) {
+        std::istringstream words(wrong);
+        HungPiece n;
+        CHECK(!read_hung_piece(words, n));
+    }
+}
+
 // `hide_pieces`: pieces so named not drawn, or those pictures of theirs alone; `add_point_faces`: triangles of the
 // points named before it
 static void a_ground_drawn_anew(void)
@@ -1357,6 +1385,7 @@ int main(void)
     a_floors_stones_at_the_maps_size();
     pieces_told_by_a_corner();
     a_foot_seated_on_the_ground();
+    a_hung_piece();
     a_ground_drawn_anew();
     a_drawn_hill_walked_on();
     a_kh1_step_finds_its_effect();

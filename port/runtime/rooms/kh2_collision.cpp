@@ -2115,6 +2115,7 @@ struct Room final {
     std::shared_ptr<const days::RoomMove> move; // its heights onto the map's ground (`place`s, kept grounds)
     std::string map;                            // its settings' `map` (kh2map/<name>.map)
     days::MapFrame frame;                       // the map's place in the room (`map_frame`)
+    std::vector<std::string> models;            // the room's models by the game's table, "/wd_<code>#<member>/" each
 };
 
 constexpr std::array<unsigned, 3> kListAt{0xa0, 0xa4, 0xa8}; // the lists (resolved: references)
@@ -2459,26 +2460,33 @@ std::map<std::size_t, std::shared_ptr<const days::RoomMove>> fits(const std::str
     return found == made_fits.end() ? std::map<std::size_t, std::shared_ptr<const days::RoomMove>>{} : found->second;
 }
 
-std::optional<days::MapFrame> map_frame(const std::string &map)
+std::optional<days::MapFrame> map_frame(const std::string &map, const std::string &model)
 {
     std::lock_guard<std::mutex> hold(lock);
-    // a cutscene's stage's own first (kh2_placements.cpp stage_member: the collision member the event stands on), then
-    // the room the game took up last on it: rooms sharing a map need not share its frame (Olympus Coliseum's room 0
-    // and its battle rooms, the same room model on he00 at two heights; a cutscene in room 0 drawn at a battle room's
-    // height stood its actors 0.24 into he00's sand)
+    // the rooms the game's table gives this model: rooms sharing a map need not share its frame (Wonderland's room 1
+    // and the small room 5 on aw00_02), and a scene may load a room's model alone, no stage to tell the room by
+    const auto has_model = [&](const Room &room) {
+        return std::any_of(room.models.begin(), room.models.end(),
+                           [&](const std::string &m) { return model.find(m) != std::string::npos; });
+    };
+    const bool told = std::any_of(rooms.begin(), rooms.end(),
+                                  [&](const auto &r) { return r.second.map == map && has_model(r.second); });
+    const auto fits_model = [&](const Room &room) { return room.map == map && (!told || has_model(room)); };
+    // of those a cutscene's stage's own first (kh2_placements.cpp stage_member: the collision member the event stands
+    // on), then the room the game took up last: rooms may share a model too (Olympus Coliseum's 0 and 5)
     const int stage = khdays_kh2_cutscene() != 0 ? khdays_kh2_stage_member() : -1;
     if (stage >= 0) {
         const std::string suffix = " #" + std::to_string(stage);
         for (const auto &[name, room] : rooms)
-            if (room.map == map && name.size() > suffix.size() &&
+            if (fits_model(room) && name.size() > suffix.size() &&
                 name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
                 return room.frame;
     }
     for (auto h = held.rbegin(); h != held.rend(); ++h)
-        if (h->room != nullptr && h->room->map == map)
+        if (h->room != nullptr && fits_model(*h->room))
             return h->room->frame;
     for (const auto &[name, room] : rooms)
-        if (room.map == map)
+        if (fits_model(room))
             return room.frame;
     return std::nullopt;
 }
@@ -2500,11 +2508,35 @@ std::shared_ptr<const days::RoomMove> held_move(std::uint32_t world)
     return h->room == nullptr || h->room->move == nullptr || !h->room->move->grounded() ? nullptr : h->room->move;
 }
 
+// The models of each room by its collision's member, from the world's room table (its archive's member 0, u8 count, the
+// records' offsets from +4; a record: +2 its objects' count, +3 its collision's member, their offsets from +0x20; an
+// object: +1 its model's member), as map_frame looks for them in a model's name
+static std::map<std::size_t, std::vector<std::string>> room_models(const std::string &code,
+                                                                   const std::vector<unsigned char> &table)
+{
+    std::map<std::size_t, std::vector<std::string>> out;
+    const auto word = [&](std::size_t at) {
+        return at + 4 <= table.size() ? table[at] | (table[at + 1] << 8) | (table[at + 2] << 16) |
+                                            (static_cast<std::size_t>(table[at + 3]) << 24)
+                                      : table.size();
+    };
+    for (std::size_t r = 0; !table.empty() && r < table[0]; ++r) {
+        const std::size_t at = word(4 + 4 * r);
+        if (at + 0x20 > table.size())
+            break;
+        for (std::size_t k = 0; k < table[at + 2]; ++k)
+            if (const std::size_t object = at + word(at + 0x20 + 4 * k); object + 2 <= table.size())
+                out[table[at + 3]].push_back("/wd_" + code + "#" + std::to_string(table[object + 1]) + "/");
+    }
+    return out;
+}
+
 std::map<std::size_t, std::vector<unsigned char>>
 replacements(const std::string &code, std::size_t members,
              const std::function<std::vector<unsigned char>(std::size_t)> &unpacked)
 {
     std::map<std::size_t, std::vector<unsigned char>> out;
+    const auto models = room_models(code, unpacked(0));
     const auto make = [&](std::size_t m) {
         Settings s;
         std::string path;
@@ -2580,6 +2612,8 @@ replacements(const std::string &code, std::size_t members,
                 room.move = move;
                 room.map = s.map;
                 room.frame = frame;
+                if (const auto of = models.find(m); of != models.end())
+                    room.models = of->second;
                 std::lock_guard<std::mutex> hold(lock);
                 held.clear(); // (its Room's address may move)
                 rooms[name] = std::move(room);

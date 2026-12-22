@@ -128,6 +128,7 @@ def main() -> int:
     p.add_argument("--across", type=int, default=1, help="pairs a row")
     p.set_defaults(run=command_sheets)
     args = ap.parse_args()
+    args.out = args.out.resolve()  # each game runs in a folder of its own
     return args.run(args)
 
 

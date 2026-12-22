@@ -800,6 +800,46 @@ inline bool read_hidden_pieces(std::istream &words, NamedPieces &named)
     return word == "at" && read_places(words, named.at);
 }
 
+// `hang_piece <piece> <shape> <from x y z> <to x y z> <turn degrees> <tilt degrees> <scale> tex <n> ...`: a placed
+// piece of the map's (BOB, by number) drawn with those pictures alone, turned about y, then x, and sized about `from`,
+// which goes to `to`; as see-through as that shape of the game's room model now is (eh18's heart moon where Days hangs
+// its own, which fades in: docs/KH2_MAPS.md)
+struct HungPiece final {
+    int piece = -1;
+    std::string shape;
+    std::array<float, 3> from{}, to{};
+    float turn = 0.0F, tilt = 0.0F, scale = 1.0F;
+    std::vector<int> textures;
+
+    bool takes(int texture) const
+    {
+        return std::find(textures.begin(), textures.end(), texture) != textures.end();
+    }
+    // The matrix (column-major) that moves a place of the map's so
+    std::array<float, 16> move() const
+    {
+        constexpr float kRadians = 3.14159265358979F / 180.0F;
+        const float c = std::cos(turn * kRadians) * scale, s = std::sin(turn * kRadians) * scale;
+        const float ct = std::cos(tilt * kRadians), st = std::sin(tilt * kRadians);
+        std::array<float, 16> m{c, s * st, -s * ct, 0, 0, scale * ct, scale * st, 0, s, -c * st, c * ct, 0, 0, 0, 0, 1};
+        for (std::size_t r = 0; r < 3; ++r)
+            m[12 + r] = to[r] - (m[r] * from[0] + m[4 + r] * from[1] + m[8 + r] * from[2]);
+        return m;
+    }
+};
+
+inline bool read_hung_piece(std::istream &words, HungPiece &hung)
+{
+    std::string word;
+    if (!(words >> hung.piece >> hung.shape >> hung.from[0] >> hung.from[1] >> hung.from[2] >> hung.to[0] >>
+          hung.to[1] >> hung.to[2] >> hung.turn >> hung.tilt >> hung.scale >> word) ||
+        hung.piece < 0 || !(hung.scale > 0.0F) || word != "tex")
+        return false;
+    for (int n = 0; words >> n;)
+        hung.textures.push_back(n);
+    return !hung.textures.empty() && words.eof();
+}
+
 // A collision's `drop_faces` lines before its `move_faces`: a face both name is left out
 inline std::vector<NamedPieces> dropped_first(std::vector<NamedPieces> named)
 {

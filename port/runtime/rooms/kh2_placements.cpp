@@ -189,6 +189,14 @@ KhdaysRef stage_machine = 0;
 // archive), -1 none: read with the game's own collision while the cutscene runs (core/rom.cpp)
 int stage_member = -1;
 
+// The running event's script machine, 0 with none
+KhdaysRef event_machine()
+{
+    const KhdaysRef root =
+        khdays_overlay_loaded(kEventOverlay) != 0 && khdays_game_ram(kEventRoot + 8) ? rd32(kEventRoot + 4) : 0;
+    return root != 0 ? root + kEventMachine : 0;
+}
+
 // The text of a string operand of the step the machine runs now: the machine's state (+0x124 its depth, its entries
 // from +4, 0x48 bytes each, +0xc the start of the running script's steps, 4 bytes past its first word, the offset of
 // its data), the operand's value an offset into that data (scene_trace.c; ev/EV_*.p2's bare scripts)
@@ -361,6 +369,20 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
                        "the room's frame, the game's own collision");
         }
     }
+    // a scene that loads no stage but a room's model as an actor (0.27: EV_S 179's flashbacks, EV_DP's): its own room
+    if (cmd[0] == 0 && cmd[1] == 0x1b && machine != nullptr && khdays_kh2_cutscene() == 0 &&
+        KHDAYS_REF(machine) == kp::event_machine()) {
+        kp::Slot model;
+        std::memcpy(&model, static_cast<const unsigned char *>(step) + 4 + 8, sizeof(model));
+        const std::string text = model.mode == 2 ? kp::operand_text(KHDAYS_REF(machine), model.value) : "";
+        if (text.size() > 2 && text[0] == '2' && text[1] == ':') { // the world archive's member
+            kp::stage_machine = KHDAYS_REF(machine);
+            kp::stage_member = -1; // (no collision loaded)
+            khdays_log("kh2 placements: a cutscene loads the room model `%s` and no stage: its places its own, the map "
+                       "drawn in that model's room's frame",
+                       text.c_str());
+        }
+    }
     const kp::StepLayout *layout = khdays::assets::days::step_places(cmd[0], cmd[1]);
     if (layout == nullptr)
         return;
@@ -478,14 +500,10 @@ extern "C" int khdays_kh2_cutscene(void)
     // same machine, is not taken for one)
     if (kp::stage_machine == 0)
         return 0;
-    const KhdaysRef root = khdays_overlay_loaded(kp::kEventOverlay) != 0 && khdays_game_ram(kp::kEventRoot + 8)
-                               ? rd32(kp::kEventRoot + 4)
-                               : 0;
-    if (root == 0) {
+    const KhdaysRef machine = kp::event_machine();
+    if (machine == 0)
         kp::stage_machine = 0;
-        return 0;
-    }
-    return root + kp::kEventMachine == kp::stage_machine ? 1 : 0;
+    return machine != 0 && machine == kp::stage_machine ? 1 : 0;
 }
 
 extern "C" int khdays_kh2_stage_member(void)
@@ -498,10 +516,7 @@ extern "C" void khdays_kh2_mark(void)
     // F12 (host/app/window.c): the running event's current camera as Game_UpdateObjectMotion commits it (the event
     // block, its script machine's +0x128; four cameras of 0x104 bytes from +0x30, +0x488 the current; a camera's +0xf8
     // its state: 1 an ev/ecam.p2 animation, its block at +0x4c, else at +4; a block's +0x14 the target, +0x20 the eye)
-    const KhdaysRef root = khdays_overlay_loaded(kp::kEventOverlay) != 0 && khdays_game_ram(kp::kEventRoot + 8)
-                               ? rd32(kp::kEventRoot + 4)
-                               : 0;
-    const KhdaysRef state = root != 0 ? root + kp::kEventMachine : 0;
+    const KhdaysRef state = kp::event_machine();
     const KhdaysRef event = state != 0 && khdays_game_ram(state + 0x12c) ? rd32(state + 0x128) : 0;
     khdays_kh2_body_mark(); // (the player's last moves)
     khdays_kh2_camera_mark();

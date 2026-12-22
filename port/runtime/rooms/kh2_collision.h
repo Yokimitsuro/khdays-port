@@ -31,9 +31,10 @@ std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fit
 // The move of the room the world `world` (a ModelGroup: GetTrackEntryBase's) holds when it is one of ours and moved.
 // Game thread.
 std::shared_ptr<const khdays::assets::days::RoomMove> held_move(std::uint32_t world);
-// Where map `map` stands in its room (its settings' `map_frame`): the room's the game took up last on that map, else the
-// first's; none when no room is made from it.
-std::optional<khdays::assets::days::MapFrame> map_frame(const std::string &map);
+// Where map `map` stands in the room of the model `model` drawn as it (its path's `/wd_<code>#<member>/`; its settings'
+// `map_frame`): of rooms with that model a cutscene's stage's, else the one the game took up last, else the first's; a
+// model in no room's table, any room on that map; none when no room is made from it.
+std::optional<khdays::assets::days::MapFrame> map_frame(const std::string &map, const std::string &model);
 
 // A room of ours as KH2's body pass reads it (kh2_body.cpp): its faces in the room model's space (Days's units, y up),
 // with their keys; what a place adds to be in that space.

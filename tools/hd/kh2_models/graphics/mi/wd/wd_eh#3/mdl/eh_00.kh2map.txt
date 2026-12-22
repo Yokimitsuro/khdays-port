@@ -6,9 +6,9 @@
 map kh2map/eh00.map
 # The whole map is group 0.
 groups 1
-# The map into the room: 0.84 its size, turned 180 degrees about x (y and z reversed; the maintainer's, seen in game:
-# the comparison above is of the room model's own corners, which the game evidently draws so turned).
-map_frame 0.84 0.84 0.84 0 180 0 0 0 0
+# The map into the room: 0.84 its size, as it stands, its walls going down from the floor's rim as eh_00's do (until
+# 2026-12-22 turned 180 degrees about x: no floor from above, its walls up round the camera; filmed beside Days's).
+map_frame 0.84 0.84 0.84 0 0 0 0 0 0
 # eh00's 13 chairs (its shell's chairs of different heights, 264 triangles each) left out: Days's cutscenes bring their
 # own chairs (event models, placed at the collision's markers chair01 to chair13, which stand inside these boxes). A
 # box a chair (eh00's units, a little round it): together they take out its 3432 triangles and no other. Their
@@ -27,3 +27,7 @@ hide_faces 2.86 -0.01 -8.54 5.31 19.80 -6.38
 hide_faces 5.83 -0.01 -6.15 8.11 14.80 -3.71
 hide_faces 7.45 -0.01 -2.36 9.06 17.45 0.22
 # No glow: eh00's arif record (03system.bin, world 18 area 0) has flags 0x2, not bit 4 (YS::AREAINFO::IsGlow)
+# KH2's own scenes here do not keep the map's fog (0 to 165.33: from above, where Days's camera starts, the floor is
+# all fog) but set it between 185 and 200: command 0x49 of 4 of the 6 events of ard/us/eh00.ard, 501, 502, 504 and 505
+# (docs/KH2_MAPS.md, "The colours and the fog").
+fog_limits 185 200

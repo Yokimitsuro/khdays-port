@@ -20,6 +20,8 @@ room_frame 0.855548 -0.158 0.3582 -0.0450 0.2865   # (with map) the room left wh
                       # into its frame by this fit (the room's onto the map's) undone
 map_frame 1.1 1.1 1.2 0 0 0 0.4 0 -0.3   # (with room_frame) the map put by this frame in its place, in every mode
                       # (scale x y z, yaw pitch roll degrees, place: days::MapFrame; the studio's Map fit saves it)
+fog_limits 185 200    # the map's fog kept between these (0 to 255, how much of its own colour a thing keeps) in place
+                      # of the map's own: what KH2's own events in the room set (The World That Never Was's room 0)
 hide_faces -4.1 31.45 -19.35 4.1 35.1 -18.85 0 0 -1  # the background's triangles wholly in this box (the map's
                       # units), facing within 60 degrees of the direction when one is given, not drawn in this
                       # model's place: taken out as the map loads, for every shot (The World That Never Was's room 0's chairs);
@@ -279,6 +281,10 @@ copy_pieces <map> <from x y z> <to x y z> <turn> [scale <x> <y> <z>] [tilt <x> <
                       # map (this one or another, its own units) drawn once more so, whatever `groups` says of them:
                       # a yard put together from a map's things (Halloween Town's rooms 2 and 3)
 hide_pieces [tex <n> ...] at <x y z> ...   # pieces told so not drawn, or those pictures of theirs alone: a ground laid anew
+hang_piece <piece> <shape> <from x y z> <to x y z> <turn> <tilt> <scale> tex <n> ...   # a KH2 map's placed piece (BOB,
+                      # by number; its group in `groups`) drawn with those pictures alone, turned about y, then x, and
+                      # sized about a place that goes to another (the map's units); as solid as that shape of the room's
+                      # model is now, its glare with it, and gone while the game does not draw it (eh18's heart moon)
 add_points <x> <y> <z> <s> <t> <r> <g> <b> ...   # points for the next setting, numbered from 0 over all such lines
 add_point_faces <texture> [paved] <i> <j> <k> ...   # triangles of those points, as `add_face`'s: a floor of many that share
                       # them, with no seam. `paved`: the `pave_` settings lay its picture. With `prop_faces`: `while <game
@@ -404,22 +410,28 @@ The World That Never Was's room 0 (`wd_eh#3` `eh_00`, collision `#2`), the round
 is drawn as eh00 (`kh2_fifth`) over Days's own collision. Days built `eh_00`
 from eh00 at 0.84 times its size, unturned and centred: its wall rings at y -8.4, -19.23 and -25.2 are eh00's at -10,
 -22.9 and -30 (1.1905 each), its dais 3.01 high is eh00's 3.56, and its 13 chair shadows lie on eh00's at the same
-angles, 6.93 from the centre against 8.26. That scale alone did not lay the map on the room in game: it also needs
-turning 180 degrees about x, `map_frame 0.84 0.84 0.84 0 180 0 0 0 0` (the maintainer's, seen in game; the fit
-compared the room model's own corners, which the game evidently draws so turned: not checked in the decomp). eh00's 13 chairs (264 triangles each, all
+angles, 6.93 from the centre against 8.26, so `map_frame 0.84 0.84 0.84 0 0 0 0 0 0`. Both rooms' walls go down from
+the floor's rim. From 2026-12-02 to 2026-12-22 the map was turned 180 degrees about x, as had seemed right in game:
+its floor then faced down (gone from above in EV_S 175) and its walls stood up round the thrones, the camera of EV_S
+116 behind them; filmed beside Days's room, the map as it stands matches shot for shot. Its fog is the one KH2's own
+scenes there use (`fog_limits`, "The colours and the fog"). eh00's 13 chairs (264 triangles each, all
 in group 0 with the room) are left out by a `hide_faces` box each, which together take out their 3,432 triangles and
 no others: Days's cutscenes bring their own chairs as event models, standing at the collision's markers `chair01` to
 `chair13`, each inside one of those boxes. The chairs' shadows stay, as in Days's room. eh00 does not glow (world 18
 area 0, flags 0x2).
 
-The World That Never Was's room 16 (`wd_eh#36` `eh_18`, collision `#35`) is also used only by cutscenes. It is drawn
-as eh18 (`kh2_fifth`) over Days's own collision. From above, Days's room is
-eh18's centre platform and stairs, unturned and in place, at 0.95 times its size: at `room_frame 1.05 0 0 0 0` its
-upright faces and collision walls lie on eh18's a median 0.087 units apart, 87% within 0.25. The platform's rim is 7.1
-against eh18's 7.45, and the stairs drop to -3.96 at z 14.84 against eh18's -4.2 at z 15.6. Only group 0 is drawn
-(`groups 1`). Days's room has none of the rest: group 1 is the great door floating at z -33, group 2 the see-through
-way out to it, and groups 10 and 12 are the map's two pieces (BOB 0 and 1), the heart moon's cards far off at -z, each
-with a shell spiralling round the room. eh18 glows (world 18 area 18, flags 0x10).
+The World That Never Was's room 16 (`wd_eh#36` `eh_18`, collision `#35`) is also used only by cutscenes. It is drawn as
+eh18 (`kh2_fifth`) over Days's own collision. From above, Days's room is eh18's centre platform and stairs, unturned and
+in place, at 0.95 times its size: at `room_frame 1.05 0 0 0 0` its upright faces and collision walls lie on eh18's a
+median 0.087 units apart, 87% within 0.25. The platform's rim is 7.1 against eh18's 7.45, and the stairs drop to -3.96
+at z 14.84 against eh18's -4.2 at z 15.6. Drawn are groups 0, the room, and 10, the heart moon's first stage (`groups
+401`; most of eh18.ard's map programs set 0x409, the others 0x1007 or 0x1009). Left out, the maintainer's choice: group
+1, the great door floating at z -33, and group 2, the see-through way out to it; group 12 is the heart's last stage. The
+two stages are the map's pieces (BOB 0 and 1), each a heart of four sheets before a glow card, far off at -z, and the
+tower's underside. KH2's heart stands higher and over twice as large in the sky as Days's, whose room has its own (shape
+`kh`), and EV_S 55 is filmed about that one ("There hangs the heart of all hearts"): KH2's heart hangs in its place, as
+large, and fades in as it does (`hang_piece`; the scene's step 1.67 starts the room model's animation, which takes that
+shape from not drawn to solid). eh18 glows (world 18 area 18, flags 0x10).
 
 The World That Never Was's room 17 (`wd_eh#38` `eh_3x`, collision `#37`, one flat ground) is used only by cutscenes.
 It is the top of the spire of eh03's central tower, drawn as eh03 (room 1's map) over Days's own collision. From above
@@ -2069,6 +2081,14 @@ what the game draws through an orthographic projection (`MTX_OrthoW`), flagged `
 panel (`Ov002_SceneStepPanel`'s `Camera_CommitMatricesEx`: the counters, the markers, `ba/ef/mi_&`'s widget) and the
 room change's wipe (`Ov002_ResetViewToDefault`, `Ov002_UpdateSceneFrame`). Fogged, the wipe's quad was grey inside its
 black bands and the panel's 3D took the room's fog colour (fixed 2026-12-01).
+
+KH2's events set the fog themselves with command 0x49 (12 bytes: a frame u16, the fog's min and max u8 each, a 32-bit
+near, the colour's three bytes, one more). Read from the data, not from code: of the 951 events in the 288 `ard/us`
+files looked at, 19 distinct uses, most of them a map's own numbers put back (tt18's 179 and 195, tt23's 118 and 156,
+tt14's 0, 255 and near 1000, each with the map's colour); no far is among them, taken as the map's. Four of the six
+events in eh00 (501, 502, 504, 505) hold the round room's fog between 185 and 200 from frame 0, where the map's own is
+0 to 165.33 over 3000 units: Days's scenes there take the events' limits by `fog_limits 185 200` in the room model's
+settings.
 
 Two of Days's shots are not KH2's cameras, and the fog is measured for them (2026-12-05, the port's choice, not KH2's).
 A lens narrower than 10 degrees (the projection's y scale over 11.43) fogs by how near it shows things: the fog's
