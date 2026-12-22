@@ -841,31 +841,21 @@ static SDL_Window *open_window(const KhdaysProfile *profile)
             (SDL_getenv("KHDAYS_WINDOW_HIDDEN") != NULL || khdays_lab_hidden() ? SDL_WINDOW_HIDDEN : 0));
 }
 
-/* The window's thread: opens everything, then handles SDL's events until the
- * window closes. */
-/* The event lab's window: its keys and the mouse's orbit; the paused frame drawn again from the new view. */
-static int khdays_lab_window_event(const SDL_Event *event, SDL_Window *window, SDL_Renderer *renderer)
+/* The event lab's window: its keys, its state in the title. */
+static int khdays_lab_window_event(const SDL_Event *event, SDL_Window *window)
 {
     char status[160];
-    int took = 0;
-    if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
-        took = khdays_lab_key((int)event->key.scancode, (event->key.mod & SDL_KMOD_SHIFT) != 0);
-    } else if (event->type == SDL_EVENT_MOUSE_MOTION && (event->motion.state & SDL_BUTTON_LMASK)) {
-        khdays_lab_orbit_drag(event->motion.xrel, event->motion.yrel, 0);
-        took = 1;
-    } else if (event->type == SDL_EVENT_MOUSE_WHEEL) {
-        khdays_lab_orbit_drag(0.0f, -event->wheel.y * 8.0f, 1);
-        took = 1;
+    if (event->type != SDL_EVENT_KEY_DOWN || event->key.repeat ||
+        !khdays_lab_key((int)event->key.scancode, (event->key.mod & SDL_KMOD_SHIFT) != 0)) {
+        return 0;
     }
-    if (took) {
-        khdays_lab_status(status, sizeof(status));
-        SDL_SetWindowTitle(window, status);
-        khdays_present_lab_refresh();
-        redraw(window, renderer);
-    }
-    return took;
+    khdays_lab_status(status, sizeof(status));
+    SDL_SetWindowTitle(window, status);
+    return 1;
 }
 
+/* The window's thread: opens everything, then handles SDL's events until the
+ * window closes. */
 static int host_thread(void *unused)
 {
     SDL_Window *window;
@@ -1079,7 +1069,7 @@ static int host_thread(void *unused)
                  * run of the other screen's goes to the presenting, so its situation still follows the game) */
                 static int passed;
                 const int taken = SDL_SetAtomicInt(&mailbox, spare_slot) & 3;
-                if (passed < 2 && khdays_present_passes_over(packages[taken])) {
+                if (!khdays_lab_on() && passed < 2 && khdays_present_passes_over(packages[taken])) {
                     ++passed;
                     spare_slot = taken; /* the other screen's 3D: the shown package kept, smoothed between */
                     khdays_present_passed_over();
@@ -1175,7 +1165,7 @@ static int host_thread(void *unused)
             }
             continue;
         }
-        if (khdays_lab_interactive() && khdays_lab_window_event(&event, window, renderer)) {
+        if (khdays_lab_interactive() && khdays_lab_window_event(&event, window)) {
             continue;
         }
         if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F12) {
@@ -1358,7 +1348,6 @@ void khdays_host_frame_publish(KhdaysFramePackage *package)
     if (package != packages[game_slot]) {
         return;
     }
-    khdays_lab_frame_sealed(package->frame); /* the event lab: this frame's diagnostics go with it */
     game_slot = SDL_SetAtomicInt(&mailbox, game_slot | FRESH) & 3;
     if (SDL_GetAtomicInt(&started) && SDL_SetAtomicInt(&frame_pending, 1) == 0) {
         SDL_Event event;

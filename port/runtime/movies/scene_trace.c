@@ -276,78 +276,6 @@ static void test_scene(void *st)
     }
 }
 
-/* KHDAYS_LAB_SWAP=<path>=<path>, the two of a length: an entity's resource named in the scene's strings becomes another,
- * for a model no event scene loads (r_axe_hb, named by mission scripts alone). */
-static void lab_swap_model(uint32_t commands)
-{
-    const char *v = getenv("KHDAYS_LAB_SWAP");
-    const char *eq = v != NULL ? strchr(v, '=') : NULL;
-    uint8_t *start;
-    uint32_t pool, size;
-    size_t len;
-    if (eq == NULL) {
-        return;
-    }
-    len = (size_t)(eq - v);
-    start = (uint8_t *)KHDAYS_W(commands - 4u);
-    memcpy(&pool, start, 4);
-    size = pool + 0x2000u;
-    for (uint32_t at = pool; at + len < size; ++at) {
-        if (memcmp(start + at, v, len) == 0) {
-            memcpy(start + at, eq + 1, len);
-            fprintf(stderr, "scene: the lab: %.*s drawn as %s\n", (int)len, v, eq + 1);
-            return;
-        }
-    }
-    khdays_lab_finish(5, "the scene names no such resource to swap");
-}
-
-/* KHDAYS_LAB_CLIP=<entity>:<entry>[:own]: every motion the scene's script starts on that entity (commands 1.10 and 1.27 naming a
- * motion archive: Ov023_ResolveSpeakerOperands) plays that entry of the same archive: a clip no scene uses, played by the
- * production path in a real room. */
-static void lab_isolated_clip(uint32_t commands)
-{
-    const char *v = getenv("KHDAYS_LAB_CLIP");
-    int entity = -1, entry = -1, changed = 0;
-    const int own = v != NULL && strstr(v, ":own") != NULL; /* the model's own animation, no archive */
-    uint8_t *start;
-    uint32_t pool;
-    if (v == NULL || sscanf(v, "%d:%d", &entity, &entry) != 2) {
-        return;
-    }
-    start = (uint8_t *)KHDAYS_W(commands - 4u);
-    memcpy(&pool, start, 4);
-    for (uint32_t at = 4u; at + 4u <= pool;) {
-        const uint32_t words = (uint32_t)(start[at + 2] | start[at + 3] << 8) & 0x7ffu;
-        if (words == 0u) {
-            break;
-        }
-        if (start[at] == 1u && (start[at + 1] == 10u || start[at + 1] == 27u) && words >= 9u) {
-            /* operands from +4, 8 bytes each: a type, then the value at +4 */
-            int32_t who;
-            int16_t kind_a, kind_b;
-            memcpy(&who, start + at + 4 + 4, 4);
-            memcpy(&kind_a, start + at + 4 + 16, 2);
-            memcpy(&kind_b, start + at + 4 + 24, 2);
-            if (who == entity && kind_a == 2 && kind_b == 1) {
-                memcpy(start + at + 4 + 24 + 4, &entry, 4);
-                if (own) {
-                    const int16_t immediate = 1;
-                    const int32_t none = -1;
-                    memcpy(start + at + 4 + 16, &immediate, 2);
-                    memcpy(start + at + 4 + 16 + 4, &none, 4);
-                }
-                ++changed;
-            }
-        }
-        at += words * 4u;
-    }
-    fprintf(stderr, "scene: the lab: %d motions of entity %d now play entry %d\n", changed, entity, entry);
-    if (changed == 0) {
-        khdays_lab_finish(5, "the harness scene starts no motion from an archive on that entity");
-    }
-}
-
 /* The lab's scene (KHDAYS_LAB_SCENE, EV_TT#1): 0 before it runs, 1 while a script entry of the event's machine is that
  * scene, by its bytes, whether or not it has a skip target; 2 once it no longer is. */
 int khdays_scene_lab_phase(void)
@@ -372,8 +300,6 @@ int khdays_scene_lab_phase(void)
                        strcmp(key, wanted) == 0) {
                 found = begin;
                 here = 1;
-                lab_isolated_clip(begin);
-                lab_swap_model(begin);
             }
         }
     }

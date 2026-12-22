@@ -4,16 +4,12 @@ Plays an event scene in the production runtime, in its own map, and captures wha
 animation, pose, attachment, skinning, cloth, room and renderer code as play. It is the cutscene sweep: every event scene
 played and pictured, to find scenes that never start, never end, crash or draw wrong. It is off unless `KHDAYS_LAB` is
 set. Its output is the user's own game rendered: keep it out of the repository (CONTRIBUTING.md, "Prohibited content").
-The default folder is `C:\dev\khdays-event-lab`, or `KHDAYS_LAB_HOME`.
-
-It was first built with the event retargeting (shelved 2026-11-06; `.claude/notes/event-retargeting`, local) and was
-restored without it on 2026-12-14: no pose solver feeds it focus points, landmarks or metrics now, so only the game's own
-camera (`own`) is pictured and the diagnostics layers draw nothing.
+The default folder is `khdays-event-lab` beside the repository, or `KHDAYS_LAB_HOME`.
 
 ## Commands
 
 ```bash
-py tools/hd/event_manifest.py C:/dev/khdays-event-lab/manifest.json
+py tools/hd/event_manifest.py ../khdays-event-lab/manifest.json
 ```
 
 ```bash
@@ -21,7 +17,7 @@ py tools/hd/event_lab.py list --search rox_951
 ```
 
 ```bash
-py tools/hd/event_lab.py run "EV_NM#1" --out C:/dev/khdays-event-lab/one --capture 0:999999:60
+py tools/hd/event_lab.py run "EV_NM#1" --out ../khdays-event-lab/one --capture 0:999999:60
 ```
 
 ```bash
@@ -29,11 +25,11 @@ py tools/hd/event_lab.py view "EV_S#6" --at 2160
 ```
 
 ```bash
-py tools/hd/event_lab.py sweep --variant installed --views own --jobs 4
+py tools/hd/event_lab.py sweep --jobs 4
 ```
 
 ```bash
-py tools/hd/event_lab.py report --variant installed
+py tools/hd/event_lab.py report
 ```
 
 | Command | What it does |
@@ -42,8 +38,8 @@ py tools/hd/event_lab.py report --variant installed
 | `list` | Scenes, by model or text |
 | `run` | One scene, hidden, on the virtual clock. Options: `--capture from:to:step[,...]`, `--scale`, `--run-to`, `--end-at`, `--mods`, `--timeout`, `--days-rooms` (KH2's maps off) |
 | `view` | One scene in a window, to inspect by hand (the only command with sound) |
-| `sweep` | Every scene (or those named), a few at a time. `--variant installed` plays the port's own mods (`mods/` beside the executable). Resumable: a scene is skipped only if its `summary.json` came from the same executable, settings, manifest and capture |
-| `report` | Coverage counts and `report_<variant>.html`, with a reproduce command per scene |
+| `sweep` | Every scene (or those named), a few at a time. `--mods` another mods folder than the port's own (`mods/` beside the executable; give it its own `--root`). Resumable: a scene is skipped only if its `summary.json` came from the same executable, settings, manifest and capture |
+| `report` | Coverage counts and `report.html`, with a reproduce command per scene |
 
 `KHDAYS_LAB_EXE` names the executable (a copy, so the port can be built meanwhile; its `.pdb` beside it: the input walk
 finds its anchors by name). A run's folder holds `result.json`, `run.log` and its pictures `f<frame>_own.png` (`sweep`
@@ -68,11 +64,11 @@ the cutscene's own: `hide_shot` and the model settings' cutscene lines (docs/KH2
 room as it was.
 
 ```bash
-py tools/hd/cutscene_compare.py run EV_AW --member 2 --out C:/dev/khdays-event-lab/compare/aw0
+py tools/hd/cutscene_compare.py run EV_AW --member 2 --out ../khdays-event-lab/compare/aw0
 ```
 
 ```bash
-py tools/hd/cutscene_compare.py sheets --out C:/dev/khdays-event-lab/compare/aw0
+py tools/hd/cutscene_compare.py sheets --out ../khdays-event-lab/compare/aw0
 ```
 
 ## How a scene is reached
@@ -98,7 +94,6 @@ game's start to the frame asked for (`KHDAYS_LAB_RUN_TO`); on the virtual clock 
 | `KHDAYS_LAB_TURBO` | The clock is the game's alone (`clock.c`): moved by what it waits for, so a run is the same however fast the PC |
 | `KHDAYS_LAB_HIDDEN` | The window is never shown and takes no focus |
 | `KHDAYS_LAB_CAPTURE` | `from:to:step,...` in scene frames. Each frame due is captured once |
-| `KHDAYS_LAB_VIEWS` | `own` (the game's camera); other views need focus points nothing provides now |
 | `KHDAYS_LAB_RUN_TO`, `KHDAYS_LAB_END_AT`, `KHDAYS_LAB_TIMEOUT` | Nothing drawn before this frame; end at this frame; seconds of the PC's a run may take |
 | `KHDAYS_LAB_INTERACTIVE`, `KHDAYS_LAB_PAUSED`, `KHDAYS_LAB_LOOP` | The window's controls, starting paused, a range replayed (`from:to`) |
 

@@ -43,8 +43,6 @@ void khdays_present_resized(void);
 
 /* The newest frame: from a package, or (khdays_host_present) the upper and
  * the lower screen one after the other, 256x192 each. */
-/* The event lab's window: the frame shown drawn again from the view it chose. */
-void khdays_present_lab_refresh(void);
 void khdays_present_package(const KhdaysFramePackage *package);
 /* On one screen with the 3D on both screens: whether the package's 3D is the other screen's, so it makes no picture
  * and the window keeps the one it shows (window.c takes it into its spare package), smoothing between the shown

@@ -1,7 +1,7 @@
 """Days's cutscenes in its own rooms against the same cutscenes drawn over a KH2 or KH1 map, shot for shot.
 
-    python tools/hd/cutscene_compare.py run EV_AW --member 2 --out C:/dev/khdays-event-lab/compare/aw0
-    python tools/hd/cutscene_compare.py sheets --out C:/dev/khdays-event-lab/compare/aw0
+    python tools/hd/cutscene_compare.py run EV_AW --member 2 --out ../khdays-event-lab/compare/aw0
+    python tools/hd/cutscene_compare.py sheets --out ../khdays-event-lab/compare/aw0
 
 `run` plays each scene (a key, or a world's prefix such as EV_AW for all its scenes in the lab's manifest) with KH2's
 maps on, keeping the session log, which names the stage the scene loads (`a cutscene's stage is \\`2:<member>\\``);
