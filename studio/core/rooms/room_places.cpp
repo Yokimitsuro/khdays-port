@@ -490,7 +490,10 @@ bool collect_room_places(const fs::path& nitrofs, const fs::path& mod_dir, const
                             static const char* const box3[] = {"half width", "half height", "half depth"};
                             for (std::size_t k = 0; k < 3; ++k)
                                 if (lens[k] >= 0)
-                                    length(place.what == "trigger" ? box3[k] : names3[k], lens[k]);
+                                    length(place.what == "trigger" ? box3[k]
+                                           : place.what == "lift"  ? "speed"  // (Ov016_ScriptOpCreateLift)
+                                                                   : names3[k],
+                                           lens[k]);
                             for (std::size_t k = 0; k < 2; ++k)
                                 if (l->heights[k] >= 0)
                                     length(k == 0 ? "top" : "bottom", l->heights[k]);
@@ -790,9 +793,12 @@ bool save_room_places(const fs::path& nitrofs, const fs::path& mod_dir, const Ro
                     for (const int h : r.heights) {
                         if (h < 0 || rise == 0)
                             continue;
-                        const OperandSlot o = slot_of(st, h);
-                        if (literal(o))
-                            set_fx(st, static_cast<std::size_t>(h), fx(units(o) + rise));
+                        // (from where it was read: another place of the same step would raise it twice)
+                        const auto was = std::find_if(place.lengths.begin(), place.lengths.end(),
+                                                      [h](const PlaceLength& len) { return len.operand == h; });
+                        if (const OperandSlot o = slot_of(st, h); literal(o))
+                            set_fx(st, static_cast<std::size_t>(h),
+                                   fx((was != place.lengths.end() ? was->was : units(o)) + rise));
                     }
                     // its lengths and layout as changed (after the heights' rise: a height given by hand is the user's)
                     if (r.offset == std::array<double, 3>{})

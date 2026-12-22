@@ -243,9 +243,22 @@ bool write_kh2_room_frame(const Kh2RoomSettings& s, const khdays::assets::days::
             *why = "the room has no KH2 settings to hold its frame: add its collision.kh2map.txt first";
         return false;
     }
+    // (its lines as they stand now: it may have been edited by hand since the room was read)
+    Kh2RoomSettings now;
+    std::string reason;
+    const auto bytes = read_file(s.file);
+    if (!parse_kh2_room_settings(std::string(bytes.begin(), bytes.end()), &now, &reason) || now.lines.empty()) {
+        if (why != nullptr) {
+            const auto name = s.file.u8string();
+            *why = std::string(name.begin(), name.end()) + ": " + (reason.empty() ? "could not be read" : reason) +
+                   "; put it right, then save again";
+        }
+        return false;
+    }
+    now.drawn_only = s.drawn_only;
     fs::copy_file(s.file, fs::path(s.file).concat(".bak"), fs::copy_options::overwrite_existing, ec);
     std::ofstream o(s.file, std::ios::binary);
-    const std::string text = kh2_room_settings_with_frame(s, frame);
+    const std::string text = kh2_room_settings_with_frame(now, frame);
     o.write(text.data(), static_cast<std::streamsize>(text.size()));
     if (!o) {
         if (why != nullptr) {
@@ -324,6 +337,12 @@ bool load_kh2_map_geometry(const std::vector<Mod>& mods, const std::string& map,
     if (file.empty()) {
         if (why != nullptr)
             *why = map + " is in none of the mods: run the HD tool (it installs the KH2 maps into HD PACK/kh2map)";
+        return false;
+    }
+    if (map.ends_with(".bin")) {
+        if (why != nullptr)
+            *why = map + " is a KINGDOM HEARTS map: this window shows KINGDOM HEARTS II's only; the room is shown as "
+                         "Days's";
         return false;
     }
     return kh2_map_geometry(read_file(file), groups, out, why);

@@ -876,7 +876,6 @@ enum class S {
     rp_choose_mod,
     rp_saved,
     rp_gizmo_help,
-    rp_stop,
     rp_shapes_all,
     rp_making,
     rp_sizes,

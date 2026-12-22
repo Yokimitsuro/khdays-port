@@ -68,11 +68,11 @@ struct View {
     std::string world = "tt";
     int room = 0;
     std::vector<std::string> worlds;
-    int room_count = 0;
     // what was read
     bool loaded = false;
     std::string error;
     std::future<Loaded> reading;
+    bool saved_reading = false;  // read again after saving: the view kept
     RoomPlaces places;
     std::vector<RoomModel> models;
     std::map<std::string, Texture> textures;
@@ -285,23 +285,23 @@ void load_room_models(App& app) {
     std::string why;
     const Mod* mod = app.current_mod();
     std::error_code ec;
-    const fs::path own = mod != nullptr ? mod->dir / "files" / path_u8(world_path(v.world)) : fs::path();
+    const fs::path own = mod != nullptr ? mod->dir / "files" / path_u8(world_path(v.places.world)) : fs::path();
     bool read = false;
     if (!own.empty() && fs::is_regular_file(own, ec)) {
         std::ifstream in(own, std::ios::binary);
-        read = parse_world({std::istreambuf_iterator<char>(in), {}}, v.world, &w, &why);
+        read = parse_world({std::istreambuf_iterator<char>(in), {}}, v.places.world, &w, &why);
     } else {
-        read = load_world(nitrofs(), v.world, &w, &why);
+        read = load_world(nitrofs(), v.places.world, &w, &why);
     }
     if (!read || w.rooms.empty())
         return;
-    v.room_count = static_cast<int>(w.rooms.size());
-    if (v.room < 0 || v.room >= v.room_count)
+    // (the room read: the boxes above may name another by now)
+    if (v.places.room < 0 || v.places.room >= static_cast<int>(w.rooms.size()))
         return;
     const fs::path dump = resolve(app.settings, app.settings.graphics_dump);
-    for (const auto& o : w.rooms[static_cast<std::size_t>(v.room)].objects) {
+    for (const auto& o : w.rooms[static_cast<std::size_t>(v.places.room)].objects) {
         v.object_members.push_back(o.member);
-        const std::string prefix = world_path(v.world) + "#" + std::to_string(o.member) + "/mdl/";
+        const std::string prefix = world_path(v.places.world) + "#" + std::to_string(o.member) + "/mdl/";
         for (const auto& it : app.catalog.items) {
             if (it.kind != Kind::model || it.key.rfind(prefix, 0) != 0)
                 continue;
@@ -370,9 +370,9 @@ void adopt_kh2_model() {
 
 // The room's KH2 settings: its collision's, else (a map only drawn over the room) one of its models'
 bool find_room_kh2_settings(App& app, Kh2RoomSettings* out, std::string* why) {
-    if (find_kh2_room_settings(app.mods, v.world, v.places.collision_member, out, why))
+    if (find_kh2_room_settings(app.mods, v.places.world, v.places.collision_member, out, why))
         return !out->map.empty();
-    return why->empty() && find_kh2_drawn_settings(app.mods, v.world, v.object_members, out, why);
+    return why->empty() && find_kh2_drawn_settings(app.mods, v.places.world, v.object_members, out, why);
 }
 
 void load_kh2(App& app) {
@@ -440,13 +440,14 @@ void take_read(App& app) {
     v.error = l.error;
     if (!l.error.empty())
         return;
-    const bool same = v.places.world == l.places.world && v.places.room == l.places.room;
+    const bool same =
+        std::exchange(v.saved_reading, false) && v.places.world == l.places.world && v.places.room == l.places.room;
     v.places = std::move(l.places);
     v.loaded = true;
     for (const RoomPlace& p : v.places.places)
         v.kinds.emplace(p.what, true);
     if (same)
-        return;  // read again after saving: the view kept
+        return;
     load_room_models(app);
     load_kh2(app);
     if (!v.has_kh2)
@@ -483,7 +484,7 @@ std::array<float, 3> kind_colour(const std::string& what) {
         return {0.5f, 1.0f, 0.4f};
     if (what == "thorn" || what == "light wall" || what == "shutter" || what == "gate part")
         return {1.0f, 0.55f, 0.15f};
-    if (what == "arrival" || what == "marker")
+    if (what == "arrival")
         return {0.85f, 0.85f, 0.85f};
     return {0.4f, 0.9f, 1.0f};
 }
@@ -627,7 +628,6 @@ std::vector<Shape> place_shapes(const RoomPlace& p) {
             line(c, {c[0], c[1] + value("height"), c[2]}, area, "", false);
     } else if (p.what == "lift" && p.length("top") != nullptr && p.length("bottom") != nullptr) {
         line({c[0], value("bottom"), c[2]}, {c[0], value("top"), c[2]}, area, "", false);
-        circle(c, value("radius"), area, "radius", false);
     } else {
         circle(c, value("radius"), area, "radius", false);
     }
@@ -1031,8 +1031,8 @@ void draw_view(App& app, ImVec2 size) {
         const P3 place_shown = shown(p);
         const auto on_screen = [&](const P3& q, ImVec2* out) {
             P3 d = q;
-            if (kh2_frame())
-                d[1] = place_shown[1] + (q[1] - p.at[1]);
+            for (std::size_t c = 0; c < 3; ++c)
+                d[c] += place_shown[c] - p.at[c];
             return project(d, out);
         };
         for (const Shape& sh : place_shapes(p)) {
@@ -1177,6 +1177,10 @@ void draw_view(App& app, ImVec2 size) {
             v.handle_length = handle_shape.length;
             v.handle_diameter = handle_shape.diameter;
             v.handle_centre = handle_shape.centre;
+            const RoomPlace& held = v.places.places[static_cast<std::size_t>(near_handle)];
+            const P3 held_shown = shown(held);
+            for (std::size_t c = 0; c < 3; ++c)
+                v.handle_centre[c] += held_shown[c] - held.at[c];
         } else if (hot != Drag::none) {
             begin_drag(hot, ray);
         } else if (io.KeyShift) {
@@ -1682,8 +1686,8 @@ void draw_fit_view(App& app, ImVec2 size) {
 void draw_map_fit(App& app) {
     const Language lang = app.language;
     ImGui::SetNextWindowSize(ImVec2(1200, 780), ImGuiCond_FirstUseEver);
-    const std::string title =
-        std::string(tr(lang, S::fit_title)) + " - " + v.world + " " + std::to_string(v.room) + "###map_fit";
+    const std::string title = std::string(tr(lang, S::fit_title)) + " - " + v.places.world + " " +
+                              std::to_string(v.places.room) + "###map_fit";
     if (!ImGui::Begin(title.c_str(), &v.fit_open)) {
         ImGui::End();
         return;
@@ -1798,7 +1802,7 @@ void draw_room_places(App& app, bool* open) {
     v.room = std::max(0, v.room);
     ImGui::SameLine();
     const bool reading = v.reading.valid();
-    ImGui::BeginDisabled(reading);
+    ImGui::BeginDisabled(reading || v.making.valid());  // (a map's model still being made: another would wait for it)
     if (ImGui::Button(tr(lang, S::rp_load)))
         start_reading(app);
     ImGui::EndDisabled();
@@ -1849,8 +1853,8 @@ void draw_room_places(App& app, bool* open) {
     ImGui::Checkbox(tr(lang, S::rp_keep_floor), &v.keep_floor);
     if (v.making.valid())
         ImGui::TextDisabled("%s", tr(lang, S::rp_making));
-    else if (v.has_kh2 && !v.kh2_note.empty())
-        ImGui::TextDisabled("%s", v.kh2_note.c_str());
+    else if (!v.kh2_note.empty())
+        ImGui::TextWrapped("%s", v.kh2_note.c_str());
     // the mission
     const std::string all = tr(lang, S::rp_all_missions);
     if (ImGui::BeginCombo(tr(lang, S::rp_mission), v.mission < 0 ? all.c_str() : std::to_string(v.mission).c_str())) {
@@ -1885,7 +1889,8 @@ void draw_room_places(App& app, bool* open) {
         ImGui::TextWrapped("%s",
                            fmt(lang, S::rp_unsaved, {std::to_string(moved), std::to_string(missions.size())}).c_str());
     const Mod* mod = app.current_mod();
-    ImGui::BeginDisabled(moved == 0 || mod == nullptr);
+    ImGui::BeginDisabled(moved == 0);
+    ImGui::BeginDisabled(mod == nullptr);
     if (ImGui::Button(tr(lang, S::rp_save))) {
         std::vector<std::string> written;
         std::string why;
@@ -1895,17 +1900,22 @@ void draw_room_places(App& app, bool* open) {
             for (const std::string& f : written)
                 if (said.insert(f).second)
                     files += (files.empty() ? "" : ", ") + f;
-            v.message = fmt(lang, S::rp_saved, {files});
+            v.world = v.places.world, v.room = v.places.room;
             start_reading(app);  // what was written read back
+            v.message = fmt(lang, S::rp_saved, {files});
+            v.saved_reading = true;
         } else {
             v.message = why;
         }
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button(tr(lang, S::rp_revert)))
         for (RoomPlace& p : v.places.places) {
             p.at = p.was;
             p.heading = p.was_heading;
+            for (PlaceLength& l : p.lengths)
+                l.value = l.was;
         }
     ImGui::EndDisabled();
     if (mod == nullptr)
