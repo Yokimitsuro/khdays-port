@@ -766,7 +766,11 @@ std::vector<MapWarp::Face> MapWarp::pieces(const Face& face, bool at_fade) const
     std::vector<Face> out{face};
     const auto split = [&out](std::size_t on, float at) {
         std::vector<Face> next;
-        for (const Face& f : out)
+        for (const Face& f : out) {
+            if (std::all_of(f.begin(), f.end(), [&](const auto& c) { return std::fabs(c[on] - at) <= kOn; })) {
+                next.push_back(f);  // (lies in the cut)
+                continue;
+            }
             for (const float side : {1.0F, -1.0F}) {
                 std::vector<std::array<float, 3>> poly;
                 bool any = false;
@@ -784,6 +788,7 @@ std::vector<MapWarp::Face> MapWarp::pieces(const Face& face, bool at_fade) const
                 for (std::size_t i = 1; any && i + 1 < poly.size(); ++i)
                     next.push_back({poly[0], poly[i], poly[i + 1]});
             }
+        }
         out = std::move(next);
     };
     for (const auto& knot : knots)
@@ -1505,7 +1510,7 @@ void transform_collision(RoomCollision* c, const RoomMove& m) {
     for (int l = 0; l < 3; ++l) {
         for (RoomFace& face : c->faces[static_cast<std::size_t>(l)]) {
             face.bounds = bounds_of(face);
-            compute_planes(l, &face);
+            compute_planes(&face);
         }
     }
     auto ms = markers(*c);
@@ -1517,8 +1522,7 @@ void transform_collision(RoomCollision* c, const RoomMove& m) {
     set_markers(c, ms);
 }
 
-void compute_planes(int list, RoomFace* f) {
-    (void)list;
+void compute_planes(RoomFace* f) {
     f->planes.fill(0);
     put_plane(f, 0, face_normal(*f), f->v[0]);
 }
@@ -1865,7 +1869,7 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
             if (tri.kind >= 0)
                 f.slots[3] = static_cast<std::uint8_t>(tri.kind);
         }
-        compute_planes(list, &f);
+        compute_planes(&f);
         c.faces[static_cast<std::size_t>(list)].push_back(f);
         sources[static_cast<std::size_t>(list)].push_back(piece.sources);
     }
@@ -1923,7 +1927,7 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
                 for (std::size_t a = 0; a < 3; ++a)
                     g.v[k][a] += shift->second[a];
             g.bounds = bounds_of(g);
-            compute_planes(l, &g);
+            compute_planes(&g);
         }
         bool copied = false;
         for (const auto& h : c.faces[static_cast<std::size_t>(l)])

@@ -1,7 +1,7 @@
 // A drawn-out map's paving laid again (`pave_disc`, `pave_rings`, `pave_path`, docs/KH2_MAPS.md): KH1 lays a court's
 // stones in circles, which bent with the court no relaying lays true (kh2_map_relay.h: a circle's rows turn all the
 // way round), and a path's in rows across it, which a bent path's relaying leaves waving. A bank's edge stones run along
-// its edge (`pave_edge`), and a wall's in level rows along it (`pave_wall`), smeared where the bank is drawn out wider.
+// its edge (`pave_edge`).
 #pragma once
 
 #include <algorithm>
@@ -15,7 +15,7 @@
 
 namespace khdays::kh2_map {
 
-enum class PavingKind { disc, rings, path, edge, wall };
+enum class PavingKind { disc, rings, path, edge };
 
 struct Paving final {
     PavingKind kind = PavingKind::rings;
@@ -59,12 +59,11 @@ inline bool read_plan(std::istream &words, const char *stop, std::vector<std::ar
 // The words after `pave_disc`: `<x> <z> <turn degrees> <size> <inner> <beside> <below> <far> in <x z> ...`, after
 // `pave_rings`: `<x> <z> <across> <along> <texture> ... in <x z> ...`, after `pave_path`: `<along the path> <across it>
 // <texture> ... line <x z> <x z> ... in <x z> ...`, after `pave_edge`: `<along> <s at the edge> <s past the strip>
-// <width> <texture> ... line <x z> <x z> ... in <x z> ...`, its strip on the line's side of growing x where it runs to -z, after
-// `pave_wall`: as `pave_path`'s, the second size the picture's up the wall
+// <width> <texture> ... line <x z> <x z> ... in <x z> ...`, its strip on the line's side of growing x where it runs to -z
 inline bool read_paving(std::istream &words, PavingKind kind, Paving &p)
 {
     p.kind = kind;
-    const bool lined = kind == PavingKind::path || kind == PavingKind::edge || kind == PavingKind::wall;
+    const bool lined = kind == PavingKind::path || kind == PavingKind::edge;
     if (!lined && !(words >> p.x >> p.z))
         return false;
     if (kind == PavingKind::disc) {
@@ -99,61 +98,6 @@ inline bool paving_holds(const Paving &p, double x, double z)
             in = !in;
     }
     return in;
-}
-
-// A wall's triangle (its corners' x y z) cut where its line turns (`pave_wall`): its picture along the line and upright
-inline std::vector<PavingPiece> pave_wall(const Paving &p, const std::array<std::array<double, 3>, 3> &t)
-{
-    using Share = std::array<double, 3>;
-    const auto place = [&](const Share &s) {
-        std::array<double, 3> at{};
-        for (std::size_t k = 0; k < 3; ++k)
-            at[k] = s[0] * t[0][k] + s[1] * t[1][k] + s[2] * t[2][k];
-        return at;
-    };
-    std::vector<PavingPiece> out;
-    std::vector<Share> rest{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-    double gone = 0.0;
-    for (std::size_t i = 0; i + 1 < p.line.size() && rest.size() >= 3; ++i) {
-        const auto &a = p.line[i], &b = p.line[i + 1];
-        const double l = std::max(std::hypot(b[0] - a[0], b[1] - a[1]), 1e-9);
-        const std::array<double, 2> way{(b[0] - a[0]) / l, (b[1] - a[1]) / l};
-        // (to the line halving its turn at `b`, the last part on past the end)
-        std::array<double, 2> over{};
-        const bool last = i + 2 == p.line.size();
-        if (!last) {
-            const auto &c = p.line[i + 2];
-            const double m = std::max(std::hypot(c[0] - b[0], c[1] - b[1]), 1e-9);
-            over = {way[0] + (c[0] - b[0]) / m, way[1] + (c[1] - b[1]) / m};
-        }
-        std::vector<Share> here, past;
-        for (std::size_t k = 0; k < rest.size(); ++k) {
-            const Share &u = rest[k], &v = rest[(k + 1) % rest.size()];
-            const auto off = [&](const Share &s) {
-                const auto at = place(s);
-                return last ? -1.0 : over[0] * (at[0] - b[0]) + over[1] * (at[2] - b[1]);
-            };
-            const double du = off(u), dv = off(v);
-            (du <= 0.0 ? here : past).push_back(u);
-            if ((du < 0.0 && dv > 0.0) || (du > 0.0 && dv < 0.0)) {
-                const double f = du / (du - dv);
-                const Share cut{u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f, u[2] + (v[2] - u[2]) * f};
-                here.push_back(cut), past.push_back(cut);
-            }
-        }
-        for (std::size_t k = 1; k + 1 < here.size(); ++k) {
-            PavingPiece &made = out.emplace_back();
-            const std::array<Share, 3> triangle{here[0], here[k], here[k + 1]};
-            for (std::size_t n = 0; n < triangle.size(); ++n) {
-                const auto at = place(triangle[n]);
-                const double along = way[0] * (at[0] - a[0]) + way[1] * (at[2] - a[1]);
-                made.corners[n] = {triangle[n], {(gone + along) / p.across, -at[1] / p.along}};
-            }
-        }
-        rest = std::move(past);
-        gone += l;
-    }
-    return out;
 }
 
 // A triangle (its corners' x z) cut where the paving's pictures join, each piece with its picture places

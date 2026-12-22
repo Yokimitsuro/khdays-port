@@ -514,6 +514,8 @@ Room room_model(const std::uint8_t* data, std::size_t size, const std::string& n
         std::string picture;  // its HD picture's name
         bool repeat_u = false, repeat_v = false;
     };
+    if (size < 0x10 + textures * kTextureSize)
+        throw std::runtime_error("an .mvbl cut short in its textures");
     std::vector<Texture> list(textures);
     std::map<std::pair<bool, std::uint32_t>, std::vector<std::size_t>> pages;
     for (std::size_t i = 0; i < textures; ++i) {
@@ -593,6 +595,8 @@ Room room_model(const std::uint8_t* data, std::size_t size, const std::string& n
         }
         const auto count = r.get<std::uint32_t>(at + 0x14);
         std::array<std::uint8_t, kTextureSize> words{};
+        if (size < kTextureSize + 0x20 || at > size - kTextureSize - 0x20)
+            throw std::runtime_error("a mesh past the .mvbl's end");
         std::memcpy(words.data(), data + at + 0x20, kTextureSize);
         const auto texture = std::find_if(list.begin(), list.end(), [&](const Texture& t) { return t.words == words; });
         if (texture == list.end()) {
@@ -804,7 +808,7 @@ bool piece_entry(const std::uint8_t* ard, std::size_t size, int item, std::size_
     if (item < 0 || static_cast<std::size_t>(item) >= items.size() || items[static_cast<std::size_t>(item)].size == 0)
         return false;
     const auto parts = container(r, items[static_cast<std::size_t>(item)].offset);
-    if (parts.empty() || parts[0].size < 0x20)
+    if (parts.empty() || parts[0].size < 0x20 || parts[0].offset > size || parts[0].size > size - parts[0].offset)
         return false;
     const auto entries = bin_entries(ard + parts[0].offset, parts[0].size);
     if (entries.size() <= entry || entries[entry].size == 0)
@@ -980,6 +984,8 @@ constexpr std::uint32_t kMmtn = 0x4e544d4d;
 constexpr float kPi = 3.1415927F;
 
 float wrap_turn(float a) {
+    if (!(std::fabs(a) < 1000.0F))  // (a file's nonsense: not turned back round by round)
+        return std::isfinite(a) ? std::remainder(a, 2.0F * kPi) : 0.0F;
     while (a > kPi)
         a -= 2.0F * kPi;
     while (a < -kPi)

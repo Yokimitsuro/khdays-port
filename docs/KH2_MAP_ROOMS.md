@@ -245,8 +245,8 @@ dialog in the field) leaves the map where gameplay has it; the cutscene is forgo
 the game's own collisions. Its 1.0 loads the group in its handler: `ParseSlotQuantityId` makes an archive handle of
 `2:<member>` (the world archive kept in world slot 2), `Entity_LoadAndAttach` -> `Archive_LoadFile` reads that member
 from the card at its own place and waits for it (the port's reads are synchronous: `CARDi_ReadRomSyncCore`'s hook). A
-world's archive is kept twice, with KH2's maps' collisions and without (`rom.cpp`), and every read between the stage's
-1.0 and the next step met (`khdays_kh2_stage_loading`) is served the game's own: the stage's member, nothing else (the
+world's archive is kept twice, with KH2's maps' collisions and without (`rom.cpp`), and while the
+cutscene runs every read of the stage's member (`khdays_kh2_stage_member`) is served the game's own, nothing else (the
 field's rooms loaded during a cutscene keep KH2's). Choosing at a read from the archive's start (tried first) missed the
 stage, read at its member's place, and gave the field's own load the game's collisions when it came during a cutscene.
 The two keep one layout (`added.cpp`): each replaced collision member takes the larger of its two collisions' room in

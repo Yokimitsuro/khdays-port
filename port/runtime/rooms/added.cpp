@@ -835,7 +835,7 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     }
     const auto found = made_packed.find(world);
     const bool remade = found != made_packed.end() && !found->second.empty();
-    if (found != made_packed.end())
+    if (found != made_packed.end()) {
         for (const auto &[member, packed] : found->second) {
             if (member >= p.entries.size())
                 continue;
@@ -847,6 +847,9 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
             p.entries[member].resize(room, 0);
             p.descs[member] = static_cast<unsigned>(room) | (p.descs[member] & 0x80000000u);
         }
+        if (kh2_maps == 0)
+            made_packed.erase(found); // (both made)
+    }
     // the rooms whose collision a fitted one is (a record's +3: its collision member): their heights put on the map's
     // floor as the game reads them (kh2_placements.h)
     std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fitted;

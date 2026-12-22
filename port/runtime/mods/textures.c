@@ -9,6 +9,7 @@
 #include "../core/rom.h"
 #include "../core/vram.h"
 #include "../display/texture_banks.h"
+#include "../rooms/kh2_maps_switch.h"
 #include "../../gpu/texdecode.h"
 #include "../../host/app/host.h"
 #include "../../host/render/png_io.h"
@@ -127,8 +128,19 @@ typedef struct Seen {
     int banks[2];    /* the banks it was looked up in (-1: none) */
     u32 changes[2];  /* and their change counts then */
     int hd;          /* whether replacements were looked for */
+    LONG worn;       /* the pictures worn then (worn_state) */
     int replacement; /* the texture drawn instead, or -1 */
 } Seen;
+
+/* The pictures KH2's maps put on objects (khdays_textures_wear): how many, each a texture named before it is looked up
+ * again; 0 while the maps are off, when none is worn. */
+static volatile LONG nworn;
+
+static LONG worn_state(void)
+{
+    const LONG n = InterlockedCompareExchange(&nworn, 0, 0);
+    return n != 0 && khdays_kh2_maps_live() ? n : 0;
+}
 
 /* Whether what `s` was looked up in has changed since. */
 static int stale(const Seen *s)
@@ -137,7 +149,7 @@ static int stale(const Seen *s)
         if (s->banks[k] >= 0 && khdays_origin_bank_changes(s->banks[k]) != s->changes[k])
             return 1;
     }
-    return s->hd != hd_on();
+    return s->hd != hd_on() || s->worn != worn_state();
 }
 
 static Seen *seen;
@@ -261,14 +273,67 @@ static Replacement *new_entry(int n, const char *name)
     return e->name != NULL ? e : NULL;
 }
 
-/* The index of the replacement named `name`, or -1. */
-static int find_entry(const char *name, int n)
+static unsigned name_hash(const char *name)
 {
-    for (int i = 0; i < n; ++i) {
-        if (strcmp(entry(i)->name, name) == 0)
-            return i;
+    unsigned h = 2166136261u;
+    while (*name != '\0')
+        h = (h ^ (unsigned char)*name++) * 16777619u;
+    return h;
+}
+
+/* The replacements by name: open addressing, each slot an id + 1 (0 empty), doubled before half full. `indexed` of
+ * them are in it: those added since are put in as one is looked for. */
+static int *by_name;
+static unsigned by_name_size;
+static int indexed;
+static SRWLOCK by_name_lock = SRWLOCK_INIT;
+
+static void index_entry(int id)
+{
+    unsigned i = name_hash(entry(id)->name) & (by_name_size - 1);
+    while (by_name[i] != 0)
+        i = (i + 1) & (by_name_size - 1);
+    by_name[i] = id + 1;
+}
+
+/* (`by_name_lock` held) */
+static int find_indexed(const char *name, int n)
+{
+    if (2u * (unsigned)n >= by_name_size) {
+        unsigned size = by_name_size ? by_name_size : 1024u;
+        int *grown;
+        while (2u * (unsigned)n >= size)
+            size *= 2u;
+        grown = (int *)calloc(size, sizeof(int));
+        if (grown == NULL) { /* (no memory: one by one) */
+            for (int i = 0; i < n; ++i) {
+                if (strcmp(entry(i)->name, name) == 0)
+                    return i;
+            }
+            return -1;
+        }
+        free(by_name);
+        by_name = grown;
+        by_name_size = size;
+        indexed = 0;
+    }
+    while (indexed < n)
+        index_entry(indexed++);
+    for (unsigned i = name_hash(name) & (by_name_size - 1); by_name[i] != 0; i = (i + 1) & (by_name_size - 1)) {
+        if (strcmp(entry(by_name[i] - 1)->name, name) == 0)
+            return by_name[i] - 1;
     }
     return -1;
+}
+
+/* The index of the first replacement named `name` of the `n` there are, or -1. */
+static int find_entry(const char *name, int n)
+{
+    int id;
+    AcquireSRWLockExclusive(&by_name_lock);
+    id = find_indexed(name, n);
+    ReleaseSRWLockExclusive(&by_name_lock);
+    return id;
 }
 
 int khdays_textures_replacements(void)
@@ -291,14 +356,6 @@ const KhdaysTextureReplacement *khdays_textures_replacement(int id)
 static char **missing;
 static unsigned missing_size, missing_count;
 static SRWLOCK missing_lock = SRWLOCK_INIT;
-
-static unsigned name_hash(const char *name)
-{
-    unsigned h = 2166136261u;
-    while (*name != '\0')
-        h = (h ^ (unsigned char)*name++) * 16777619u;
-    return h;
-}
 
 static int is_missing(const char *name)
 {
@@ -408,17 +465,35 @@ static int replacement_for(const char *name, u32 param)
     return n;
 }
 
-/* A picture the port made in place of `name` for the map the room is drawn as (kh2_map.cpp, `wear`): drawn with HD
- * graphics off too, as the map is; else -1. */
-static int worn(const char *name)
+/* What is drawn in place of the texture `name`: the picture KH2's maps put on its object (khdays_textures_wear) while
+ * they are on, HD graphics or not, as the maps are; else a mod's with `hd`; else -1. */
+static int drawn_for(const char *name, u32 param, int hd)
 {
-    const int n = find_entry(name, (int)InterlockedCompareExchange(&nreplacements, 0, 0));
-    return n >= 0 && (entry(n)->texture.info & KHDAYS_REPLACEMENT_KH2) != 0 ? n : -1;
+    if (worn_state() != 0) {
+        char worn[200];
+        int n;
+        snprintf(worn, sizeof(worn), KHDAYS_WORN "%s", name);
+        n = find_entry(worn, (int)InterlockedCompareExchange(&nreplacements, 0, 0));
+        if (n >= 0)
+            return n;
+    }
+    return hd ? replacement_for(name, param) : -1;
 }
 
 int khdays_textures_mod_replacement(const char *name, uint32_t param)
 {
-    return replacement_for(name, param);
+    return drawn_for(name, param, 1);
+}
+
+int khdays_textures_known(const char *name)
+{
+    const int n = find_entry(name, (int)InterlockedCompareExchange(&nreplacements, 0, 0));
+    return n >= 0 && (entry(n)->texture.rgba != NULL || entry(n)->texture.blocks != NULL) ? n : -1;
+}
+
+void khdays_textures_worn(void)
+{
+    InterlockedIncrement(&nworn);
 }
 
 int khdays_textures_add(const char *name, int width, int height, const uint8_t *rgba)
@@ -433,10 +508,9 @@ static int add(const char *name, int width, int height, const uint32_t *texels, 
                const KhdaysTextureBlocks *levels, uint32_t key)
 {
     const int n = (int)InterlockedCompareExchange(&nreplacements, 0, 0);
-    const int known = find_entry(name, n);
     Replacement *e;
-    if (known >= 0)
-        return entry(known)->texture.rgba != NULL || entry(known)->texture.blocks != NULL ? known : -1;
+    if (find_entry(name, n) >= 0)
+        return khdays_textures_known(name);
     e = new_entry(n, name);
     if (e == NULL) {
         fprintf(stderr, "textures: no memory for %s: it is not drawn\n", name);
@@ -684,7 +758,8 @@ void khdays_textures_shown(const KhdaysG3dList *list)
         }
         s->named = name_of(param, pltt, name, sizeof(name), s->banks);
         s->hd = hd_on();
-        s->replacement = !s->named ? -1 : s->hd ? replacement_for(name, param) : worn(name);
+        s->worn = worn_state();
+        s->replacement = !s->named ? -1 : drawn_for(name, param, s->hd);
         if (trace) {
             if (s->named) {
                 fprintf(stderr, "textures: %s (param %08x pltt %04x)\n", name, param, pltt);

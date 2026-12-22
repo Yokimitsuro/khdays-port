@@ -185,10 +185,6 @@ constexpr KhdaysRef kEventRoot = 0x0208a784; // data_ov023_0208a784: +4 the even
 constexpr unsigned kEventMachine = 0x4b88;   // the event's script machine, from its root (scene_trace.c)
 constexpr int kEventOverlay = 23;
 KhdaysRef stage_machine = 0;
-// A cutscene's stage loading now: from its 1.0 for actor 0 to the next step met. Ov023_CmdLoadActor loads the group
-// in its handler (Entity_LoadAndAttach -> Archive_LoadFile, which reads the member from the card and waits for it),
-// so every read of the card between the two is the stage's (rom.cpp serves it the game's own collision).
-bool stage_loading = false;
 // The world archive's member the stage is (its 1.0's group, `2:<member>`: ParseSlotQuantityId's slot 2, the world's
 // archive), -1 none: read with the game's own collision while the cutscene runs (core/rom.cpp)
 int stage_member = -1;
@@ -348,12 +344,10 @@ extern "C" void khdays_kh2_script_step(void *machine, void *step)
     if (step == nullptr)
         return;
     const auto *cmd = static_cast<const unsigned char *>(step);
-    kp::stage_loading = false;                              // (the step before has run: its loads are done)
     if (cmd[0] == 1 && cmd[1] == 0 && machine != nullptr) { // a cutscene loading its stage (actor 0)
         kp::Slot actor;
         std::memcpy(&actor, static_cast<const unsigned char *>(step) + 4, sizeof(actor));
-        kp::stage_loading = actor.mode == 1 && actor.value == 0;
-        if (kp::stage_loading) { // its group: `2:<member>` names the world archive's member
+        if (actor.mode == 1 && actor.value == 0) { // its group: `2:<member>` names the world archive's member
             kp::Slot group;
             std::memcpy(&group, static_cast<const unsigned char *>(step) + 4 + 8, sizeof(group));
             const std::string text = group.mode == 2 ? kp::operand_text(KHDAYS_REF(machine), group.value) : "";
@@ -492,11 +486,6 @@ extern "C" int khdays_kh2_cutscene(void)
         return 0;
     }
     return root + kp::kEventMachine == kp::stage_machine ? 1 : 0;
-}
-
-extern "C" int khdays_kh2_stage_loading(void)
-{
-    return kp::stage_loading ? 1 : 0;
 }
 
 extern "C" int khdays_kh2_stage_member(void)

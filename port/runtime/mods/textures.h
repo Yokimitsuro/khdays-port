@@ -111,6 +111,14 @@ int khdays_textures_add(const char *name, int width, int height, const uint8_t *
 /* The same for texels of any kind, with what they are (`info`). */
 int khdays_textures_add_info(const char *name, int width, int height, const uint32_t *texels, uint32_t info);
 
+/* The id already added under `name` (its texels then need not be made again), or -1. */
+int khdays_textures_known(const char *name);
+
+/* A picture KH2's maps put on an object's texture (kh2_map.cpp, `wear`), added under KHDAYS_WORN and the texture's own
+ * name: drawn in its place while the maps are on. khdays_textures_worn says one was added. */
+#define KHDAYS_WORN "worn:"
+void khdays_textures_worn(void);
+
 /* `blocks` (kept, never freed; one may serve several names) as a 3D texture drawn instead under `name`, sampled from
  * the card's atlases (KHDAYS_REPLACEMENT_ATLAS | ON_DEMAND | KH2 with `info`), tested as `key` says. */
 int khdays_textures_add_blocks(const char *name, const KhdaysTextureBlocks *blocks, uint32_t info, uint32_t key);

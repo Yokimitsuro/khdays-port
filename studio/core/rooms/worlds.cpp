@@ -227,7 +227,7 @@ bool check_all_worlds(const fs::path& nitrofs, const std::function<void(const st
             for (int l = 0; l < 3; ++l) {
                 for (const auto& f : c.faces[static_cast<std::size_t>(l)]) {
                     RoomFace g = f;
-                    compute_planes(l, &g);
+                    compute_planes(&g);
                     bool off = false;
                     for (int slot = 0; slot < 5; ++slot) {
                         const std::uint8_t* a = f.planes.data() + 12 * slot;

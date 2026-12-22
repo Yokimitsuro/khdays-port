@@ -5,7 +5,6 @@
 #include "kh2_map_fog.h"
 #include "kh2_map_parts.h"
 #include "kh2_map_seat.h"
-#include "kh2_map_floors.h"
 #include "kh2_map_paving.h"
 #include "kh2_map_relay.h"
 #include "kh2_map_shapes.h"
@@ -112,13 +111,11 @@ struct Triangle final {
     std::array<int, 2> even{-1, -1};
     int still = -1;          // (and where its picture was, of a `stretch_still` part)
     std::uint8_t hold = 0;   // (the axes whose lines leave it, a bit each: `stretch_hold`)
-    std::int16_t relit = -1; // (lit anew where it ends: its `stretch_light`; kFillsGround a `fill_ground`'s)
+    std::int16_t relit = -1; // (lit anew where it ends: its `stretch_light`)
     bool paved = false;      // (no paving's any more: a `pave_edge`'s strip)
     std::uint32_t shots = 0; // the `hide_shot` lines that hold it, a bit each
     std::int16_t seat = -1;  // (its `move_pieces ... seat` line, until its foot is on the laid ground)
 };
-
-constexpr std::int16_t kFillsGround = -2; // Triangle::relit
 
 // One packet of a model (a chain: one texture), ready to draw.
 struct Packet final {
@@ -231,15 +228,6 @@ bool read_pictures(std::istream &words, const std::string &word, std::vector<int
 struct MapHide final {
     std::array<float, 6> box{};
     std::array<float, 3> facing{}; // 0: any way
-    std::vector<int> textures;
-};
-
-// A `stretch_beside <box> tex <n> ...` line (the map's units before its stretches): its pictures' triangles whose
-// corners stood in the box laid after the stretches as the face of their picture beside them in their plane that did
-// not (a warp's fade moves the corners of a tile's edge within the wall but not its picture: the tile beside them has
-// it)
-struct MapBeside final {
-    std::array<float, 6> box{};
     std::vector<int> textures;
 };
 
@@ -412,7 +400,6 @@ struct Map final {
     bool map_framed = false;
     khdays::assets::days::MapFrame frame;
     std::vector<MapHide> hides;     // `hide_faces`
-    std::vector<MapBeside> besides; // `stretch_beside`
     std::vector<MapShot> shots;     // `hide_shot`
     std::vector<SceneRise> rises;   // `scene_rise`
     std::vector<ShotRise> climbs;   // `shot_rise`
@@ -460,8 +447,6 @@ struct Map final {
     std::vector<Paving> pavings;          // `pave_disc`, `pave_rings`, `pave_path`
     std::array<bool, 2> sky_off{};        // `hide_sky`: a KH1 room's skies its script turns off
     std::array<bool, 2> sky_ends{};       // `sky_ends`: those whose pictures' top and bottom do not run into each other
-    std::vector<GroundFill> ground_fills; // `fill_ground`, `light_ground` (kh2_map_floors.h)
-    std::vector<FloorPlan> ground_lights;
     std::vector<std::vector<std::pair<int, int>>> mesh_tiles;
     std::vector<double> mesh_tile_sizes; // (each family's: how many times the pictures' own size)
     std::vector<bool> mesh_tile_turns;   // (and whether its floors' rows may turn: RelayTriangle::turns)
@@ -529,8 +514,6 @@ struct Map final {
     std::string last_state;  // its texture state as last said in the session log
     std::string file;        // `map <file>`: the map, from the mods' root
     std::uint64_t groups = ~0ULL;
-    bool groups_said = false; // `groups` given (else `program`'s, else all)
-    int program = -1;         // `program <id>`: its groups the BgFlag the area's map program sets (kh2map/<name>.ard)
     bool loaded = false, failed = false;
     std::vector<Packet> background;
     kh2::DrawOctree octree;
@@ -661,7 +644,7 @@ struct Map final {
     unsigned ticks_frame = 0;                  // the game frame they were last counted at
     unsigned traced_draws = 0;                 // KHDAYS_TRACE_KH2_PLACES: its draws, every 60th told
     Packet posed;                              // a piece's packet posed this frame (kept: not made again each one)
-    std::vector<Packet> actor_posed;           // (a `kh1_actor`'s, all its packets: lit together)
+    std::vector<std::vector<Packet>> actor_posed; // (each `kh1_actor` place's, all its packets: lit together)
     std::vector<std::vector<Mat>> posed_bones; // each place's bones this frame
 };
 
@@ -694,7 +677,6 @@ unsigned rise_frame = 0;
 // the camera a map was last drawn with: its eye in Days's world (the game's camera matrix inverted), the game frame
 std::array<float, 3> drawn_eye{};
 unsigned drawn_eye_frame = 0;
-std::vector<std::uint32_t> ik_seen;   // (ik_ray's)
 constexpr float kColorCell = 1000.0F; // KH2 units
 constexpr std::uint32_t kSurfaceWater = 5U; // dk::ATTR_BIT's KIND_WATER
 
@@ -1026,16 +1008,6 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 khdays_log("kh2 map: %s line %d: write `hide_faces <x0> <y0> <z0> <x1> <y1> <z1> [<facing x y z>] [tex "
                            "<n> ...]` (the map's units); nothing hidden by it",
                            path.c_str(), number);
-        } else if (word == "stretch_beside") {
-            MapBeside b;
-            std::string next;
-            if (read_box(words, b.box) && words >> next && next == "tex" && read_pictures(words, next, b.textures) &&
-                !b.textures.empty())
-                map->besides.push_back(b);
-            else
-                khdays_log("kh2 map: %s line %d: write `stretch_beside <x0> <y0> <z0> <x1> <y1> <z1> tex <n> ...` (the "
-                           "map's units before its stretches); laid as stretched",
-                           path.c_str(), number);
         } else if (word == "hide_shot") {
             MapShot shot;
             bool good = read_box(words, shot.camera) && read_box(words, shot.box);
@@ -1268,16 +1240,8 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                            "aw05, one area a map)",
                            path.c_str(), number);
             }
-        } else if (word == "program" && (words >> value)) {
-            char *end = nullptr;
-            map->program = static_cast<int>(std::strtol(value.c_str(), &end, 16));
-            if (end == value.c_str() || *end != '\0' || map->program < 0)
-                khdays_log("kh2 map: %s line %d: write `program <id>` in hexadecimal (an area map program)",
-                           path.c_str(), number),
-                    map->program = -1;
         } else if (word == "groups" && (words >> value)) {
             char *end = nullptr;
-            map->groups_said = true;
             map->groups = std::strtoull(value.c_str(), &end, 16);
             if (end == value.c_str() || *end != '\0')
                 khdays_log("kh2 map: %s line %d: write `groups <mask>` in hexadecimal (bit n group n); all shown",
@@ -1630,15 +1594,6 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 khdays_log("kh2 map: %s line %d: write `add_point_faces <texture> [paved] [while <game texture>] "
                            "<i> <j> <k> ...`, three `add_points` named before it a triangle, from 0; left out",
                            path.c_str(), number);
-        } else if (word == "fill_ground") {
-            GroundFill fill;
-            std::string in;
-            if (words >> fill.texture >> in && fill.texture >= 0 && in == "in" && read_floor_plan(words, fill.in))
-                map->ground_fills.push_back(std::move(fill));
-            else
-                khdays_log("kh2 map: %s line %d: write `fill_ground <texture> in <x> <z> <x> <z> <x> <z> ...` (three "
-                           "corners or more, the map's units); the gaps in its floor left",
-                           path.c_str(), number);
         } else if (word == "hide_sky") {
             int sky = 0;
             if (words >> sky && (sky == 1 || sky == 2) && (words >> std::ws).eof())
@@ -1655,22 +1610,12 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 khdays_log("kh2 map: %s line %d: write `sky_ends 1` or `sky_ends 2` (a KH1 room's first or second "
                            "sky); its pictures repeat up as along",
                            path.c_str(), number);
-        } else if (word == "light_ground") {
-            FloorPlan plan;
-            if (read_floor_plan(words, plan))
-                map->ground_lights.push_back(std::move(plan));
-            else
-                khdays_log("kh2 map: %s line %d: write `light_ground <x> <z> <x> <z> <x> <z> ...` (three corners or "
-                           "more, the map's units); the floor there lit as the map's",
-                           path.c_str(), number);
-        } else if (word == "pave_disc" || word == "pave_rings" || word == "pave_path" || word == "pave_edge" ||
-                   word == "pave_wall") {
+        } else if (word == "pave_disc" || word == "pave_rings" || word == "pave_path" || word == "pave_edge") {
             Paving paving;
             if (read_paving(words,
                             word == "pave_disc"    ? PavingKind::disc
                             : word == "pave_rings" ? PavingKind::rings
                             : word == "pave_edge"  ? PavingKind::edge
-                            : word == "pave_wall"  ? PavingKind::wall
                                                    : PavingKind::path,
                             paving))
                 map->pavings.push_back(std::move(paving));
@@ -1678,7 +1623,7 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 khdays_log(
                     "kh2 map: %s line %d: write `pave_disc <x> <z> <turn degrees> <size> <inner> <beside> <below> "
                     "<far texture> in <x> <z> ...`, `pave_rings <x> <z> <size across> <size along> <texture> "
-                    "... in <x> <z> ...`, `pave_path` or `pave_wall <size along> <size across> <texture> ... line <x> <z> "
+                    "... in <x> <z> ...`, `pave_path <size along> <size across> <texture> ... line <x> <z> "
                     "<x> <z> ... in <x> <z> ...` or `pave_edge <size along> <s at it> <s past it> <width> <texture> "
                     "... line <x> <z> <x> <z> ... in <x> <z> ...` (the map's units; three corners or more); paved as the map is",
                     path.c_str(), number);
@@ -1690,6 +1635,8 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                 std::pair<int, int> tile;
                 if (item == "size" && words >> size && size > 0.0)
                     continue;
+                if (!(size > 0.0))
+                    size = 1.0;
                 if (item == "turn") {
                     map->mesh_tile_turns.back() = true;
                     continue;
@@ -1722,11 +1669,11 @@ std::unique_ptr<Map> read_settings(const std::string &name)
                     path.c_str(), number);
         } else if (word == "repaint") {
             MapRepaint r;
-            if (read_box(words, r.box) && words >> r.from >> r.to)
+            if (read_box(words, r.box) && words >> r.from >> r.to && r.from != r.to)
                 map->repaints.push_back(r);
             else
                 khdays_log("kh2 map: %s line %d: write `repaint <x0> <y0> <z0> <x1> <y1> <z1> <texture> <to>` (the "
-                           "map's units, KH1's texture numbers); drawn as it is",
+                           "map's units, two of KH1's texture numbers); drawn as it is",
                            path.c_str(), number);
         } else if (word == "stretch_repeat") {
             MapRepeat r;
@@ -1873,6 +1820,8 @@ std::unique_ptr<Map> read_settings(const std::string &name)
 int register_picture(const std::string &key, const khdays::assets::DecodedTexture &picture, int vertex_alpha,
                      bool mark = false)
 {
+    if (const int known = khdays_textures_known(key.c_str()); known >= 0)
+        return known;
     const auto w = static_cast<std::uint32_t>(picture.width), h = static_cast<std::uint32_t>(picture.height);
     const std::size_t bytes = picture.rgba.size();
     auto *texels = static_cast<std::uint8_t *>(std::malloc(bytes + std::size_t{khdays_mips_words(w, h)} * 4U));
@@ -1915,6 +1864,20 @@ void read_map_picture(const char *found, const KhdaysTextureBlocks *&levels, khd
     levels = khdays_texture_levels_dds(found, nullptr, 0);
     if (levels == nullptr)
         texture = khdays::assets::read_dds(u8(found));
+}
+
+// Each HD picture's glare of the map at `stem` (collection_archive.py's assets.txt: `-<n>.dds <word>`, bits 29-30);
+// false when it is not there
+bool read_glares(const std::string &stem, std::unordered_map<int, int> &glare)
+{
+    std::string path;
+    const auto listing = read_mod_file(stem + "/assets.txt", path);
+    std::istringstream lines(std::string(listing.begin(), listing.end()));
+    std::string name, word;
+    while (lines >> name >> word)
+        if (name.size() > 5 && name[0] == '-')
+            glare[std::atoi(name.c_str() + 1)] = static_cast<int>((std::strtoul(word.c_str(), nullptr, 16) >> 29) & 3U);
+    return !listing.empty();
 }
 
 // A model of the map (the background or a sky) made into packets: its triangles at the room's size, each
@@ -2002,7 +1965,8 @@ std::vector<Packet> make_packets(const std::vector<std::uint8_t> &data, const kh
             if (pic.levels != nullptr || pic.texture.width > 0) {
                 const auto [slot, added] = pic.ids.try_emplace(picture_key, -1);
                 const std::string name = pictures + "/-" + std::to_string(group.texture) + "@" + part.name +
-                                         std::to_string(number) + "#" + std::to_string(picture_key);
+                                         std::to_string(number) + "#" + std::to_string(picture_key) +
+                                         (pic.glare == 3 ? "g" : "");
                 if (added)
                     slot->second = pic.levels != nullptr
                                        ? register_levels(name, pic.levels, picture_key, pic.glare == 3)
@@ -2061,7 +2025,6 @@ std::vector<Packet> make_packets(const std::vector<std::uint8_t> &data, const kh
     return packets;
 }
 
-// A KINGDOM HEARTS FINAL MIX room (`map kh1map/<room>.bin`, docs/KH2_MAPS.md "KH1 rooms") made into the map's
 // A KH1 strip's triangles (khdays::assets::kh1::strip_triangles) added to `packet`, upright in the map's units; one
 // side only where the PC culls it (a room's: kh1::strip_one_sided; an object's always), else both
 void add_kh1_strips(const std::vector<khdays::assets::kh1::RawVertex> &vertices, Packet &packet, bool two_sided = true)
@@ -2286,15 +2249,18 @@ void load_kh1_skies(Map &map, const std::vector<std::uint8_t> &bin, const std::s
             char picture[32];
             std::snprintf(picture, sizeof(picture), "/bin/-%x.dds", group.picture);
             char found[512];
-            if (khdays_mods_find((stem + picture).c_str(), found, static_cast<int>(sizeof(found)))) {
+            try {
+                if (!khdays_mods_find((stem + picture).c_str(), found, static_cast<int>(sizeof(found))))
+                    throw std::runtime_error("no mod has it");
                 const KhdaysTextureBlocks *levels = nullptr;
                 khdays::assets::DecodedTexture texels;
                 read_map_picture(found, levels, texels);
                 const std::string key = stem + picture + "#sky";
                 packet.replacement =
                     levels != nullptr ? register_levels(key, levels, 0) : register_picture(key, texels, 0);
-            } else {
-                khdays_log("kh1 map: no %s%s; its sky drawn in its vertex colours", stem.c_str(), picture);
+            } catch (const std::exception &why) {
+                khdays_log("kh1 map: %s%s (%s); its sky drawn in its vertex colours", stem.c_str(), picture,
+                           why.what());
             }
             add_kh1_strips(group.vertices, packet);
             if (map.sky_ends[k]) // (a blended triangle's picture always repeats: kept a 256th inside its ends)
@@ -2309,18 +2275,15 @@ void load_kh1_skies(Map &map, const std::vector<std::uint8_t> &bin, const std::s
     }
 }
 
-// packets and draw entries as the PC exe draws it (khdays::assets::kh1::read_room): a packet a strip, one entry a mesh
-// (its group, its box in KH1's axes, which are KH2's world axes); the alpha pass the blended slot's meshes and the
-// strips whose PRIM blends (bit 6), in the file's order over one another, their depth not written (ZMSK in
-// unk_1404DD160, which sub_140182250 queues before them). An opaque strip's
-// picture is cut at kRoomCut and made solid. Its pictures: kh1map/<room>/-<n>.dds (the .img's),
-// kh1map/<room>/bin/-<n>.dds (the .bin's); its model kh1map/<room>/bin/-<entry 1's offset>.mvbl.
 // A KH1 model's picture 0 with its face patch (`kh1_face`): frame `frame` of its strip (-<model + 0x200>.dds, frames
 // two thirds as tall as it is wide, from its top) over the picture's lower left, where its eyes are (the Doorknob's:
 // the strip 192 wide, the eyes in xa_aw_1090's -1c0 0..192 by 128..256; inferred from the pictures, KH1's copy not
 // read)
 int kh1_face_picture(const std::string &base, const std::string &strip, int frame)
 {
+    const std::string key = base + "#face" + std::to_string(frame);
+    if (const int known = khdays_textures_known(key.c_str()); known >= 0)
+        return known;
     char found[512], found_strip[512];
     try {
         if (!khdays_mods_find(base.c_str(), found, static_cast<int>(sizeof(found))) ||
@@ -2337,7 +2300,7 @@ int kh1_face_picture(const std::string &base, const std::string &strip, int fram
                         &texels.rgba[(static_cast<std::size_t>(texels.height - fh + y) * texels.width) * 4]);
         for (std::size_t i = 3; i < texels.rgba.size(); i += 4)
             texels.rgba[i] = texels.rgba[i] > 0 ? 255 : 0;
-        return register_picture(base + "#face" + std::to_string(frame), texels, 0);
+        return register_picture(key, texels, 0);
     } catch (const std::exception &e) {
         khdays_log("kh1 map: %s's face %d from %s (%s); drawn as it is", base.c_str(), frame, strip.c_str(), e.what());
     }
@@ -2375,15 +2338,17 @@ constexpr int kPieceCut = 253;
 // was.
 int kh1_picture(const std::string &relative, bool blended, int cut = 0, float hue = 0.0F)
 {
+    const std::string key = relative +
+                            (blended   ? "#blend"
+                             : cut > 0 ? "#cut" + std::to_string(cut)
+                                       : "#solid") +
+                            (hue != 0.0F ? "#hue" + std::to_string(std::lround(hue)) : std::string());
+    if (const int known = khdays_textures_known(key.c_str()); known >= 0)
+        return known;
     char found[512];
     try {
         if (!khdays_mods_find(relative.c_str(), found, static_cast<int>(sizeof(found))))
             throw std::runtime_error("no mod has it");
-        const std::string key = relative +
-                                (blended   ? "#blend"
-                                 : cut > 0 ? "#cut"
-                                           : "#solid") +
-                                (hue != 0.0F ? "#hue" + std::to_string(std::lround(hue)) : std::string());
         const KhdaysTextureBlocks *levels = nullptr;
         khdays::assets::DecodedTexture texels;
         if (blended && hue == 0.0F)
@@ -2404,13 +2369,9 @@ int kh1_picture(const std::string &relative, bool blended, int cut = 0, float hu
     return -1;
 }
 
-// A KH1 room's `objects` (kh1::read_actors, pose_object): each posed where its program places it, one draw entry shown
-// whatever the groups, its strips packets of its pictures (kh1map/<area>/-<model + 0x100 + texture>.dds), moved whole
-// by the stretches as far as its place is (a group of its own past the map's 64, `stretch_whole group` there)
 // A `kh1_play` object made a piece standing where its actor does, its corners on their joints, posed each frame by
 // its motion (0, or `kh1_motion`'s; kh1_joints). False, its reason in the report, when its kind has no such motion or
-// this can't pose
-// it (a vertex weighted over joints, a joint aimed or bent by IK): drawn at rest then.
+// this can't pose it (a vertex weighted over joints, a joint aimed or bent by IK): drawn at rest then.
 bool play_kh1_object(Map &map, const std::function<bool(int, khdays::assets::kh1::ObjectMotion *)> &read_motion,
                      const std::vector<std::uint8_t> &cvbl, const khdays::assets::kh1::ObjectModel &model,
                      const khdays::assets::kh1::Actor &actor, float turn,
@@ -2630,8 +2591,8 @@ Kh1Receivers kh1_receivers(const std::vector<std::uint8_t> &bin)
 }
 
 // A packet of KH1's as packets of its runs of triangles on (or off) a face its shadows fall on (`no_shadow` the
-// others), in its order, each added to the map with its group (an alpha run's first triangle counted on)
-void add_kh1_receiving_runs(Packet packet, const Kh1Receivers &receivers, int group, Map &map,
+// others), in its order, each put in `packets` with its group (an alpha run's first triangle counted on)
+void add_kh1_receiving_runs(Packet packet, const Kh1Receivers &receivers, int group, std::vector<Packet> &packets,
                             std::vector<int> &packet_group, std::uint32_t &alpha_triangles, kh2::DrawOctreeEntry &entry)
 {
     std::vector<Triangle> all = std::move(packet.triangles);
@@ -2648,9 +2609,9 @@ void add_kh1_receiving_runs(Packet packet, const Kh1Receivers &receivers, int gr
             run.first = alpha_triangles;
             alpha_triangles += static_cast<std::uint32_t>(run.triangles.size());
         }
-        entry.packets.push_back(static_cast<int>(map.background.size()));
+        entry.packets.push_back(static_cast<int>(packets.size()));
         packet_group.push_back(group);
-        map.background.push_back(std::move(run));
+        packets.push_back(std::move(run));
         start = end;
     }
 }
@@ -2673,6 +2634,9 @@ void follow_eyes(Map &map, Map::Kh1Eyes &eyes, const std::string &folder, const 
     report += " its eyes following the game's (" + std::to_string(eyes.packets.size()) + " strips);";
 }
 
+// A KH1 room's `objects` (kh1::read_actors, pose_object): each posed where its program places it, one draw entry shown
+// whatever the groups, its strips packets of its pictures (kh1map/<area>/-<model + 0x100 + texture>.dds), moved whole
+// by the stretches as far as its place is (a group of its own past the map's 64, `stretch_whole group` there)
 void load_kh1_objects(Map &map, std::vector<int> &packet_group, std::uint32_t &alpha_triangles, std::string &report)
 {
     namespace kh1 = khdays::assets::kh1;
@@ -2956,8 +2920,8 @@ void load_kh1_objects(Map &map, std::vector<int> &packet_group, std::uint32_t &a
             } else {
                 const std::size_t before = map.background.size();
                 for (Packet &packet : packets)
-                    add_kh1_receiving_runs(std::move(packet), receivers, group, map, packet_group, alpha_triangles,
-                                           entry);
+                    add_kh1_receiving_runs(std::move(packet), receivers, group, map.background, packet_group,
+                                           alpha_triangles, entry);
                 if (how != nullptr && !how->on.empty() && map.prop) {
                     for (std::size_t p = before; p < map.background.size(); ++p)
                         map.background[p].on = static_cast<int>(map.prop_shapes.size());
@@ -2980,7 +2944,7 @@ void load_kh1_objects(Map &map, std::vector<int> &packet_group, std::uint32_t &a
         for (std::size_t i = 0; i < relaid_objects.size(); ++i) {
             Relaid &held = relaid_objects[i];
             for (Packet &packet : relays[i].packets)
-                add_kh1_receiving_runs(std::move(packet), held.receivers, held.group, map, packet_group,
+                add_kh1_receiving_runs(std::move(packet), held.receivers, held.group, map.background, packet_group,
                                        alpha_triangles, held.entry);
             map.octree.entries.push_back(std::move(held.entry));
             map.wholes.push_back(held.whole);
@@ -3123,26 +3087,8 @@ Kh1Model kh1_model(const std::string &file, const std::vector<std::uint8_t> &bin
                 packet.scroll_t = settings.scroll[slot - 1][1] * kTexels;
             }
             add_kh1_strips(item.vertices, packet, !kh1::strip_one_sided(item.vertices));
-            // a packet of each run of its triangles on (or off) a face its shadows fall on, in its order
-            std::vector<Triangle> all = std::move(packet.triangles);
-            for (std::size_t start = 0; start < all.size();) {
-                const bool receives = on_kh1_receiver(receivers, all[start]);
-                std::size_t end = start + 1;
-                while (end < all.size() && on_kh1_receiver(receivers, all[end]) == receives)
-                    ++end;
-                Packet run = packet;
-                run.triangles.assign(all.begin() + static_cast<std::ptrdiff_t>(start),
-                                     all.begin() + static_cast<std::ptrdiff_t>(end));
-                run.no_shadow = !receives;
-                if (run.alpha) {
-                    run.first = alpha_triangles;
-                    alpha_triangles += static_cast<std::uint32_t>(run.triangles.size());
-                }
-                entry.packets.push_back(static_cast<int>(out.packets.size()));
-                out.packet_group.push_back(mesh.group);
-                out.packets.push_back(std::move(run));
-                start = end;
-            }
+            add_kh1_receiving_runs(std::move(packet), receivers, mesh.group, out.packets, out.packet_group,
+                                   alpha_triangles, entry);
         }
         out.entries.push_back(std::move(entry));
     }
@@ -3187,6 +3133,8 @@ void load_kh1_colours(Map &map, const std::vector<std::uint8_t> &bin, std::strin
     }
 }
 
+// A KINGDOM HEARTS FINAL MIX room (`map kh1map/<room>.bin`, docs/KH2_MAPS.md "KH1 rooms") made into the map's packets
+// and draw entries as the PC exe draws it (kh1_model), its objects, skies, effects and colours with them
 void load_kh1(Map &map, const std::vector<std::uint8_t> &bin, std::vector<int> &packet_group, std::string &report)
 {
     const std::string stem = map.file.substr(0, map.file.size() - 4);
@@ -3266,9 +3214,6 @@ std::vector<kh2::Mat4> rest_pose(const kh2::MotionSkeleton &skeleton)
     return out;
 }
 
-// The map's pieces (BOB) and the placement table's rows (`out`), as kh2_room.cpp places them: a row in KH2's world
-// axes (x, -y, -z of the models', turns x, -y, -z), its piece's bones and motion in the model's already; a row with
-// no motion at y 1,000,000 waits for an event (left out)
 int color_index_at(const Map &map, const std::array<float, 3> &p);
 
 std::array<float, 3> stretched_place(const Map &map, std::array<float, 3> p);
@@ -3301,6 +3246,8 @@ std::array<float, 3> stretched_place(const Map &map, std::array<float, 3> p)
         v = static_cast<float>(st.apply(v * kDaysPerKh2) / kDaysPerKh2);
     }
     for (const khdays::assets::days::MapWarp &wp : map.warps) {
+        if (wp.drawing_only()) // (its pictures' alone: what stands there stays)
+            continue;
         const auto q = wp.apply({p[0] * kDaysPerKh2, p[1] * kDaysPerKh2, p[2] * kDaysPerKh2});
         p[0] = static_cast<float>(q[0] / kDaysPerKh2), p[2] = static_cast<float>(q[2] / kDaysPerKh2);
         p[1] = wp.rise || wp.axis == 1 ? static_cast<float>(q[1] / kDaysPerKh2) : p[1];
@@ -3316,48 +3263,9 @@ std::array<float, 3> stretched_place(const Map &map, std::array<float, 3> p)
     return p;
 }
 
-// The groups the area's map program `map.program` shows, from its BgFlag (YS::AREADATA::SETINDEX::parse_code: code
-// 1, a 64-bit mask in two words) in the area's `map` entry (a BAR entry of type 0x0d: programs of a u16 id and a u16
-// size, its bytes header and all, holding commands of a u16 code, a u16 count of words and the words)
-void area_groups(Map &map, const std::string &area, std::string &report)
-{
-    std::string path;
-    const auto data = read_mod_file(area, path);
-    try {
-        if (data.empty())
-            throw std::runtime_error(area + " not in the mods (the HD tool copies it)");
-        for (const kh2::BarEntry &e : kh2::bar_entries(data.data(), data.size(), 0)) {
-            if (e.type != 0x0d || e.name.rfind("map", 0) != 0)
-                continue;
-            const auto u16 = [&](std::size_t at) { return static_cast<unsigned>(data[at] | data[at + 1] << 8); };
-            const auto u32 = [&](std::size_t at) {
-                return static_cast<std::uint32_t>(u16(at) | static_cast<std::uint32_t>(u16(at + 2)) << 16);
-            };
-            for (std::size_t p = e.offset; p + 4 <= e.offset + e.size;) {
-                const unsigned id = u16(p), size = u16(p + 2);
-                if (id == 0xffff || size < 4 || p + size > e.offset + e.size)
-                    break;
-                for (std::size_t c = p + 4; id == static_cast<unsigned>(map.program) && c + 4 <= p + size;) {
-                    const unsigned code = u16(c), words = u16(c + 2);
-                    if (code == 1 && words >= 2) {
-                        map.groups = u32(c + 4) | static_cast<std::uint64_t>(u32(c + 8)) << 32;
-                        char said[64];
-                        std::snprintf(said, sizeof(said), " program %x's groups %llx;", id,
-                                      static_cast<unsigned long long>(map.groups));
-                        report += said;
-                        return;
-                    }
-                    c += 4 + 4 * static_cast<std::size_t>(words);
-                }
-                p += size;
-            }
-        }
-        throw std::runtime_error("its map entry has no program " + std::to_string(map.program) + " setting BgFlag");
-    } catch (const std::exception &x) {
-        report += std::string(" program not read (") + x.what() + "): all groups shown;";
-    }
-}
-
+// The map's pieces (BOB) and the placement table's rows (`out`), as kh2_room.cpp places them: a row in KH2's world
+// axes (x, -y, -z of the models', turns x, -y, -z), its piece's bones and motion in the model's already; a row with
+// no motion at y 1,000,000 waits for an event (left out)
 void load_pieces(Map &map, const std::vector<std::uint8_t> &data, const kh2::MapFile &file, const std::string &stem,
                  std::string &report)
 {
@@ -3573,9 +3481,11 @@ void move_piece(const MapPiece &piece, std::vector<Triangle> &triangles)
             std::swap(t.corners[1], t.corners[2]);
         for (Corner &c : t.corners) {
             const auto at = piece.apply({c.x, c.y, c.z});
-            const auto n = piece.normal({c.nx, c.ny, c.nz}, {c.x, c.y, c.z});
+            if (c.nx != 0.0F || c.ny != 0.0F || c.nz != 0.0F) { // (a specular packet's alone have one)
+                const auto n = piece.normal({c.nx, c.ny, c.nz}, {c.x, c.y, c.z});
+                c.nx = static_cast<float>(n[0]), c.ny = static_cast<float>(n[1]), c.nz = static_cast<float>(n[2]);
+            }
             c.x = static_cast<float>(at[0]), c.y = static_cast<float>(at[1]), c.z = static_cast<float>(at[2]);
-            c.nx = static_cast<float>(n[0]), c.ny = static_cast<float>(n[1]), c.nz = static_cast<float>(n[2]);
             const float shade = piece.shade(c.x, c.y, c.z);
             c.r *= shade, c.g *= shade, c.b *= shade;
         }
@@ -3597,7 +3507,15 @@ std::vector<std::size_t> joined(const std::vector<Triangle *> &triangles)
             i = root[i] = root[root[i]];
         return i;
     };
-    std::map<std::array<long, 3>, std::size_t> at;
+    struct Hash {
+        std::size_t operator()(const std::array<long, 3> &k) const
+        {
+            const auto part = [](long v) { return static_cast<std::size_t>(static_cast<unsigned long>(v)); };
+            return part(k[0]) * 73856093U ^ part(k[1]) * 19349663U ^ part(k[2]) * 83492791U;
+        }
+    };
+    std::unordered_map<std::array<long, 3>, std::size_t, Hash> at;
+    at.reserve(triangles.size());
     for (std::size_t i = 0; i < triangles.size(); ++i) {
         root[i] = i;
         for (const Corner &c : triangles[i]->corners) {
@@ -3664,11 +3582,11 @@ std::vector<Triangle> take_piece(const MapPiece &piece, const Packet &packet)
     return kept;
 }
 
+void light_laid(const Map &map, std::size_t before, std::vector<Triangle> &kept);
+
 // `copy ... laid`: the map's own faces copied before its parts move and its stretches, into the draw entry and group of
 // the packet they are taken from, so that the stretches lay them as the faces about where they are put (a hole shut
 // with the wall's own tiles takes the wall's re-laid picture; a copy made after them keeps KH1's)
-void light_laid(const Map &map, std::size_t before, std::vector<Triangle> &kept);
-
 void copy_laid(Map &map, std::vector<int> &packet_group, std::string &report)
 {
     const std::size_t before = map.background.size(); // (the map's own packets: what a `light` copy is lit from)
@@ -4040,166 +3958,6 @@ void lay_backs(Map &map, std::string &report)
         report += " " + std::to_string(laid) + " back corners laid as their fronts;";
 }
 
-// `stretch_beside`, before the stretches: its pictures' corners keep their places (cuts carry them into their pieces)
-void keep_beside_places(Map &map)
-{
-    for (Packet &p : map.background)
-        if (std::any_of(map.besides.begin(), map.besides.end(),
-                        [&](const MapBeside &b) { return takes(b.textures, p.texture); }))
-            for (Triangle &t : p.triangles)
-                if (t.still < 0)
-                    for (Corner &c : t.corners)
-                        c.ox = c.x, c.oy = c.y, c.oz = c.z;
-}
-
-// `stretch_beside`, after them: each triangle that stood in the box laid (s and t, affine on its plane) as the face of
-// its packet in its plane sharing the most corners with it that stood out of it, or was laid so already
-void lay_beside(Map &map, std::string &report)
-{
-    struct Plane final {
-        std::array<float, 3> n{};
-        float offset = 0;
-        bool good = false;
-    };
-    const auto plane = [](const Triangle &t) {
-        const Corner &a = t.corners[0], &b = t.corners[1], &c = t.corners[2];
-        Plane p;
-        p.n = {(b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y),
-               (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z),
-               (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)};
-        const float len = std::sqrt(p.n[0] * p.n[0] + p.n[1] * p.n[1] + p.n[2] * p.n[2]);
-        if (len < 1e-7F)
-            return p;
-        for (float &v : p.n)
-            v /= len;
-        p.offset = p.n[0] * a.x + p.n[1] * a.y + p.n[2] * a.z;
-        p.good = true;
-        return p;
-    };
-    const auto near = [](const Corner &a, const Corner &b) {
-        return std::fabs(a.x - b.x) < 1e-3F && std::fabs(a.y - b.y) < 1e-3F && std::fabs(a.z - b.z) < 1e-3F;
-    };
-    const auto at = [](const Corner &c, std::size_t k) { return k == 0 ? c.x : k == 1 ? c.y : c.z; };
-    constexpr float kSpread = 1e-4F; // (twice a source's least area over the plane, the map's units squared)
-    std::size_t laid = 0, left = 0;
-    for (const MapBeside &b : map.besides)
-        for (Packet &p : map.background) {
-            if (!takes(b.textures, p.texture))
-                continue;
-            const auto stood = [&](const Corner &c) {
-                return c.ox >= std::min(b.box[0], b.box[3]) && c.ox <= std::max(b.box[0], b.box[3]) &&
-                       c.oy >= std::min(b.box[1], b.box[4]) && c.oy <= std::max(b.box[1], b.box[4]) &&
-                       c.oz >= std::min(b.box[2], b.box[5]) && c.oz <= std::max(b.box[2], b.box[5]);
-            };
-            std::vector<std::size_t> todo;
-            std::vector<char> source(p.triangles.size(), 1);
-            for (std::size_t i = 0; i < p.triangles.size(); ++i) {
-                const Triangle &t = p.triangles[i];
-                if (t.still < 0 && !t.held && plane(t).good && std::all_of(t.corners.begin(), t.corners.end(), stood)) {
-                    todo.push_back(i);
-                    source[i] = 0;
-                }
-            }
-            // (rounds by shared corners until none more is laid, then one by the nearest face, and again)
-            for (bool progress = true, progress_round = true; (progress || progress_round) && !todo.empty();) {
-                progress_round = progress;
-                progress = false;
-                for (auto it = todo.begin(); it != todo.end();) {
-                    Triangle &t = p.triangles[*it];
-                    const Plane own = plane(t);
-                    // the face's laying over its plane (seen along its normal's largest axis)
-                    const std::size_t drop =
-                        std::fabs(own.n[1]) >= std::fabs(own.n[0]) && std::fabs(own.n[1]) >= std::fabs(own.n[2]) ? 1
-                        : std::fabs(own.n[0]) > std::fabs(own.n[2])                                              ? 0
-                                                                                                                 : 2;
-                    const std::size_t ua = drop == 0 ? 1 : 0, va = drop == 2 ? 1 : 2;
-                    // (a source too small to give a laying, folded flat by the stretches, not taken)
-                    const auto spread = [&](const Triangle &f) {
-                        return std::fabs((at(f.corners[1], ua) - at(f.corners[0], ua)) *
-                                             (at(f.corners[2], va) - at(f.corners[0], va)) -
-                                         (at(f.corners[2], ua) - at(f.corners[0], ua)) *
-                                             (at(f.corners[1], va) - at(f.corners[0], va)));
-                    };
-                    int best = -1, best_shared = 0;
-                    for (std::size_t j = 0; j < p.triangles.size() && own.good; ++j) {
-                        if (!source[j] || spread(p.triangles[j]) < kSpread)
-                            continue;
-                        const Triangle &f = p.triangles[j];
-                        const Plane fp = plane(f);
-                        if (!fp.good || fp.n[0] * own.n[0] + fp.n[1] * own.n[1] + fp.n[2] * own.n[2] < 0.999F ||
-                            std::fabs(fp.offset - own.offset) > 0.003F)
-                            continue;
-                        int shared = 0;
-                        for (const Corner &c : t.corners)
-                            shared += std::any_of(f.corners.begin(), f.corners.end(),
-                                                  [&](const Corner &k) { return near(c, k); })
-                                          ? 1
-                                          : 0;
-                        if (shared > best_shared)
-                            best = static_cast<int>(j), best_shared = shared;
-                    }
-                    // none shares a corner (those beside it folded flat by the stretches): the nearest in its plane,
-                    // once every face that can be laid by a shared corner is
-                    if (best < 0 && !progress_round && own.good) {
-                        float nearest = 1e30F;
-                        const auto middle = [](const Triangle &x) {
-                            return std::array<float, 3>{(x.corners[0].x + x.corners[1].x + x.corners[2].x) / 3.0F,
-                                                        (x.corners[0].y + x.corners[1].y + x.corners[2].y) / 3.0F,
-                                                        (x.corners[0].z + x.corners[1].z + x.corners[2].z) / 3.0F};
-                        };
-                        const std::array<float, 3> m = middle(t);
-                        for (std::size_t j = 0; j < p.triangles.size(); ++j) {
-                            const Plane fp = plane(p.triangles[j]);
-                            if (!source[j] || !fp.good || spread(p.triangles[j]) < kSpread ||
-                                fp.n[0] * own.n[0] + fp.n[1] * own.n[1] + fp.n[2] * own.n[2] < 0.999F ||
-                                std::fabs(fp.offset - own.offset) > 0.003F)
-                                continue;
-                            const std::array<float, 3> o = middle(p.triangles[j]);
-                            const float d = (o[0] - m[0]) * (o[0] - m[0]) + (o[1] - m[1]) * (o[1] - m[1]) +
-                                            (o[2] - m[2]) * (o[2] - m[2]);
-                            if (d < nearest)
-                                nearest = d, best = static_cast<int>(j);
-                        }
-                    }
-                    float det = 0;
-                    if (best >= 0) {
-                        const Triangle &f = p.triangles[static_cast<std::size_t>(best)];
-                        det = (at(f.corners[1], ua) - at(f.corners[0], ua)) *
-                                  (at(f.corners[2], va) - at(f.corners[0], va)) -
-                              (at(f.corners[2], ua) - at(f.corners[0], ua)) *
-                                  (at(f.corners[1], va) - at(f.corners[0], va));
-                    }
-                    if (std::fabs(det) < 1e-9F) {
-                        ++it;
-                        continue;
-                    }
-                    const Triangle f = p.triangles[static_cast<std::size_t>(best)];
-                    const Corner &q0 = f.corners[0], &q1 = f.corners[1], &q2 = f.corners[2];
-                    const float du1 = at(q1, ua) - at(q0, ua), dv1 = at(q1, va) - at(q0, va);
-                    const float du2 = at(q2, ua) - at(q0, ua), dv2 = at(q2, va) - at(q0, va);
-                    for (Corner &c : t.corners) {
-                        const float pu = at(c, ua) - at(q0, ua), pv = at(c, va) - at(q0, va);
-                        for (float Corner::*m : {&Corner::s, &Corner::t}) {
-                            const float f1 = q1.*m - q0.*m, f2 = q2.*m - q0.*m;
-                            c.*m = q0.*m + (f1 * dv2 - f2 * dv1) / det * pu + (du1 * f2 - du2 * f1) / det * pv;
-                        }
-                    }
-                    source[*it] = 1;
-                    ++laid;
-                    it = todo.erase(it);
-                    progress = true;
-                }
-            }
-            left += todo.size();
-        }
-    if (laid != 0)
-        report += " " + std::to_string(laid) + " triangles laid as the faces beside them;";
-    if (left != 0)
-        report += " " + std::to_string(left) +
-                  " `stretch_beside` triangles with no face of their picture beside them "
-                  "(make its box hold only what the stretches drew out, not the whole of a face);";
-}
-
 // The distance from `p` to a triangle (the model's units of the room)
 float triangle_distance(const Triangle &t, const std::array<float, 3> &p)
 {
@@ -4230,6 +3988,8 @@ std::size_t effects_on_named(Map &map, const std::vector<Triangle *> &all, const
                              const std::vector<int> &line)
 {
     constexpr float kOnIt = 1.0F, kSame = 0.1F; // (as near the ground as its lamp: the lamp's)
+    if (std::all_of(line.begin(), line.end(), [](int n) { return n < 0; }))
+        return 0;
     std::size_t taken = 0;
     for (Kh1EffectStart &s : map.kh1_effects) {
         const std::array<float, 3> p{s.place[0] * kDaysPerKh2, -s.place[1] * kDaysPerKh2, -s.place[2] * kDaysPerKh2};
@@ -5200,6 +4960,8 @@ void put_pictures_back(Map &map, const StillPictures &still)
                     std::llround(c.x * 1000.0), std::llround(c.y * 1000.0), std::llround(c.z * 1000.0)}]
                     .push_back(&c);
         }
+    if (at.empty())
+        return;
     // (and where one not laid so, a part's or another's, meets them: its picture, kept)
     std::map<std::array<long long, 7>, const Corner *> fixed;
     for (Packet &p : map.background)
@@ -5700,11 +5462,9 @@ std::map<int, std::size_t> solid_packets(const Map &map, bool floors = false)
 // with the solid packet drawing the picture of the quarter they fall in
 void lay_paving(Map &map, std::string &report)
 {
-    const std::map<int, std::size_t> floor_packet_of = solid_packets(map, true), wall_packet_of = solid_packets(map);
+    const std::map<int, std::size_t> packet_of = solid_packets(map, true);
     for (const Paving &paving : map.pavings) {
         const bool disc = paving.kind == PavingKind::disc;
-        const std::map<int, std::size_t> &packet_of =
-            paving.kind == PavingKind::wall ? wall_packet_of : floor_packet_of;
         if (std::any_of(paving.textures.begin(), disc ? paving.textures.end() : paving.textures.begin() + 1,
                         [&](int t) { return packet_of.count(t) == 0; })) {
             report += " a paving names a texture the map draws nothing in;";
@@ -5725,14 +5485,13 @@ void lay_paving(Map &map, std::string &report)
                     at[c] = {t.corners[c].x, t.corners[c].y, t.corners[c].z};
                     plan[c] = {at[c][0], at[c][2]};
                 }
-                if (t.held || t.paved || level(at) == (paving.kind == PavingKind::wall) ||
+                if (t.held || t.paved || !level(at) ||
                     !paving_holds(paving, (plan[0][0] + plan[1][0] + plan[2][0]) / 3.0,
                                   (plan[0][1] + plan[1][1] + plan[2][1]) / 3.0)) {
                     out.push_back(t);
                     continue;
                 }
-                const std::vector<PavingPiece> pieces =
-                    paving.kind == PavingKind::wall ? pave_wall(paving, at) : pave(paving, plan);
+                const std::vector<PavingPiece> pieces = pave(paving, plan);
                 if (pieces.empty()) {
                     out.push_back(t);
                     continue;
@@ -5760,126 +5519,8 @@ void lay_paving(Map &map, std::string &report)
         report += " " + std::to_string(laid) +
                   (disc                               ? " triangles paved as a disc;"
                    : paving.kind == PavingKind::rings ? " triangles paved in rings;"
-                   : paving.kind == PavingKind::wall  ? " triangles of a wall laid in rows;"
                    : paving.kind == PavingKind::edge  ? " triangles paved along an edge;"
                                                       : " triangles paved along a path;");
-    }
-}
-
-// The map's floors a paving may lay, its ground's pictures (`lay_ground ... tex`), each given to `use`
-template <typename Use> void each_floor(Map &map, const Use &use)
-{
-    for (Packet &p : map.background)
-        if (!p.alpha && takes(map.lay.textures, p.texture))
-            for (Triangle &t : p.triangles)
-                if (!t.held && t.relit != kFillsGround && level(places(t)))
-                    use(t);
-}
-
-void add_floor(Floors &floors, const Triangle &t)
-{
-    FloorFace &f = floors.faces.emplace_back();
-    f.place = places(t);
-    for (std::size_t k = 0; k < 3; ++k)
-        f.colour[k] = {t.corners[k].r, t.corners[k].g, t.corners[k].b, t.corners[k].a};
-}
-
-// A floor's polygon cut on a grid of so many units, each cell's part given to `use`
-template <typename Use> void each_cell(const std::vector<Corner> &whole, float size, const Use &use)
-{
-    std::vector<std::vector<Corner>> pieces{whole};
-    for (const int axis : {0, 2}) {
-        std::vector<std::vector<Corner>> next;
-        for (std::vector<Corner> &poly : pieces) {
-            float lo = INFINITY, hi = -INFINITY;
-            for (Corner c : poly)
-                lo = std::fmin(lo, on_axis(c, axis)), hi = std::fmax(hi, on_axis(c, axis));
-            for (float at = std::floor(lo / size + 1.0F) * size; at < hi - 1e-4F && poly.size() >= 3; at += size) {
-                if (at <= lo + 1e-4F)
-                    continue;
-                if (std::vector<Corner> below = cut(poly, axis, at, true); below.size() >= 3)
-                    next.push_back(std::move(below));
-                poly = cut(poly, axis, at, false);
-            }
-            if (poly.size() >= 3)
-                next.push_back(std::move(poly));
-        }
-        pieces = std::move(next);
-    }
-    for (const std::vector<Corner> &poly : pieces)
-        use(poly);
-}
-
-constexpr double kSameFloor = 0.12;  // a floor this near a place in height is there already
-constexpr float kUnderFloor = 0.06F; // a filling's corner on the map's own floor
-constexpr float kUnder = 0.15F;      // the ground under all of it (past `kSameFloor`: a floor that sags hides it)
-
-// `fill_ground`: the room's ground (`lay_ground_face`) in each one's polygon a little under the map's floors (a crack
-// between two of them shows it), and small pieces of it at its own height where the map has none, for the paving to
-// lay with the map's own: each corner on one of the map's let down under it, so that no two are drawn in one plane
-void fill_ground(Map &map, std::string &report)
-{
-    if (map.ground_fills.empty())
-        return;
-    constexpr float kCell = 1.0F, kUnderCell = 3.0F; // (small enough to take the light about them)
-    constexpr double kHidden = 4.0;                  // (what lies this near under a floor is not seen)
-    Floors floors;
-    each_floor(map, [&](const Triangle &t) { add_floor(floors, t); });
-    const auto packet_of = solid_packets(map);
-    for (const GroundFill &fill : map.ground_fills) {
-        const auto to = packet_of.find(fill.texture);
-        if (to == packet_of.end()) {
-            report += " `fill_ground " + std::to_string(fill.texture) + "`: the map draws nothing solid in it;";
-            continue;
-        }
-        Packet &packet = map.background[to->second];
-        std::size_t under = 0, gaps = 0;
-        for (const auto &f : map.lay.faces) {
-            if (!on_floor_plan(fill.in, (f[0][0] + f[1][0] + f[2][0]) / 3.0, (f[0][2] + f[1][2] + f[2][2]) / 3.0))
-                continue;
-            // (its upper side drawn: clockwise seen from above, as KH1's floors are)
-            const double turn = (f[1][0] - f[0][0]) * (f[2][2] - f[0][2]) - (f[2][0] - f[0][0]) * (f[1][2] - f[0][2]);
-            Triangle t;
-            t.relit = kFillsGround;
-            for (std::size_t k = 0; k < 3; ++k) {
-                const auto &at = f[turn > 0.0 ? (3 - k) % 3 : k];
-                Corner &c = t.corners[k];
-                c.x = static_cast<float>(at[0]), c.y = static_cast<float>(at[1]), c.z = static_cast<float>(at[2]);
-                c.s = c.x / 4.0F * kTexels, c.t = c.z / 4.0F * kTexels; // (a picture four units wide)
-            }
-            const std::vector<Corner> whole(t.corners.begin(), t.corners.end());
-            t.paved = true;
-            each_cell(whole, kUnderCell, [&](std::vector<Corner> poly) {
-                for (Corner &c : poly)
-                    c.y -= kUnder;
-                fan(poly, t, packet.triangles);
-            });
-            t.paved = false;
-            ++under;
-            each_cell(whole, kCell, [&](std::vector<Corner> poly) {
-                const auto has = [&](const Corner &c) { return floors.at(c.x, c.y, c.z, kSameFloor, kHidden); };
-                Corner middle = poly[0];
-                middle.x = middle.y = middle.z = 0.0F;
-                for (const Corner &c : poly) {
-                    const auto share = 1.0F / static_cast<float>(poly.size());
-                    middle.x += c.x * share, middle.y += c.y * share, middle.z += c.z * share;
-                }
-                bool open = !has(middle);
-                for (Corner &c : poly)
-                    if (has(c))
-                        c.y -= kUnderFloor;
-                    else
-                        open = true;
-                if (!open)
-                    return;
-                fan(poly, t, packet.triangles);
-                ++gaps;
-            });
-        }
-        if (under > 0)
-            packet.repeat_s = packet.repeat_t = true;
-        report += " " + std::to_string(under) + " of the room's ground faces under the floor, " + std::to_string(gaps) +
-                  " pieces in its gaps;";
     }
 }
 
@@ -5923,49 +5564,6 @@ void add_floors(Map &map, std::string &report)
     }
     if (added > 0)
         report += " " + std::to_string(added) + " floor faces added;";
-}
-
-// `light_ground`: the floors in those polygons lit as the ones about them; then `fill_ground`'s, from the floors by them
-void light_floors(Map &map)
-{
-    // a corner lit by those floors, once for all the triangles that share it
-    struct Light {
-        Floors floors;
-        std::map<std::array<float, 3>, std::optional<std::array<float, 4>>> had;
-        void on(Corner &c)
-        {
-            const auto [at, fresh] = had.try_emplace({c.x, c.y, c.z});
-            if (std::array<float, 4> to{}; fresh && floors.light(c.x, c.y, c.z, to))
-                at->second = to;
-            if (at->second)
-                c.r = (*at->second)[0], c.g = (*at->second)[1], c.b = (*at->second)[2], c.a = (*at->second)[3];
-        }
-    };
-    if (!map.ground_lights.empty()) {
-        const auto in_patch = [&](const Corner &c) {
-            return std::any_of(map.ground_lights.begin(), map.ground_lights.end(),
-                               [&](const FloorPlan &p) { return on_floor_plan(p, c.x, c.z); });
-        };
-        Light about;
-        each_floor(map, [&](const Triangle &t) {
-            if (std::none_of(t.corners.begin(), t.corners.end(), in_patch))
-                add_floor(about.floors, t);
-        });
-        each_floor(map, [&](Triangle &t) {
-            for (Corner &c : t.corners)
-                if (in_patch(c))
-                    about.on(c);
-        });
-    }
-    if (map.ground_fills.empty())
-        return;
-    Light all;
-    each_floor(map, [&](const Triangle &t) { add_floor(all.floors, t); });
-    for (Packet &p : map.background)
-        for (Triangle &t : p.triangles)
-            if (t.relit == kFillsGround)
-                for (Corner &c : t.corners)
-                    all.on(c);
 }
 
 // `stretch_mesh`: each triangle no part took cut along the mesh's edges and put where it goes, then the pictures named
@@ -6044,7 +5642,8 @@ void lay_mesh(Map &map, std::string &report)
 // `stretch_even` part is drawn out evenly along its axis, its picture with it.
 void stretch_background(Map &map, std::string &report, const std::vector<int> &packet_group)
 {
-    if (map.stretches.empty() && map.warps.empty() && map.plan.empty() && map.lays.empty() && map.lay.faces.empty())
+    if (map.stretches.empty() && map.warps.empty() && map.plan.empty() && map.lays.empty() && map.lay.faces.empty() &&
+        map.repaints.empty())
         return;
     // a group's part: its bounds as its box (its middle what it follows)
     for (khdays::assets::days::StretchWhole &w : map.wholes) {
@@ -6331,7 +5930,7 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
                 const Corner &a = before.corners[0], &b = before.corners[1], &c = before.corners[2];
                 const float e1[3] = {b.x - a.x, b.y - a.y, b.z - a.z}, e2[3] = {c.x - a.x, c.y - a.y, c.z - a.z};
                 const float d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), det = d11 * d22 - d12 * d12;
-                if (!(tiles_s || tiles_t) || before.held || std::fabs(det) < 1e-12F)
+                if (!(tiles_s || tiles_t) || before.held || !(det > 1e-6F * d11 * d22))
                     continue;
                 for (int k = 0; k < 3; ++k) {
                     if (!moved[k])
@@ -6355,10 +5954,8 @@ void stretch_background(Map &map, std::string &report, const std::vector<int> &p
     lay_ground(map, report);
     seat_named(map, report);
     put_pictures_back(map, still);
-    fill_ground(map, report);
     add_floors(map, report);
     lay_paving(map, report);
-    light_floors(map);
     // (each lit one cut on a grid of the room's places first: two beside each other then have corners at the same
     // places along their edge, and the light bends alike on both sides of it)
     constexpr float kLightGrid = 0.375F;
@@ -6502,9 +6099,6 @@ void stretch_face(const Map &map, kh2::CollisionFace &f)
         }
 }
 
-// `copy`: parts of maps (this one's own among them, as its file has it) drawn with this one, each in an entry of its
-// own (group 0), after this map's stretch. A map is read from the mods as installed for its own room (its pictures from
-// kh2map/<name>/), once for all the parts copied from it.
 // A map's model as packets: a KH2 map's MAP part (its packets the pieces `wanted` take), a KH1 room's (`.bin`) strips
 std::vector<Packet> model_packets(const std::string &file, const std::vector<std::uint8_t> &data, std::string &report,
                                   const std::vector<const MapPiece *> &wanted)
@@ -6521,6 +6115,7 @@ std::vector<Packet> model_packets(const std::string &file, const std::vector<std
     for (const kh2::MapPart &part : map.parts)
         if (part.name == "MAP") {
             std::unordered_map<int, int> glare;
+            read_glares(stem, glare);
             for (Packet &p : make_packets(data, map, part, stem, report, 0, &glare, wanted))
                 packets.push_back(std::move(p));
         }
@@ -6558,27 +6153,31 @@ public:
                     for (const std::size_t copy : *takers[static_cast<std::size_t>(n)])
                         if (auto &have = of_piece[piece_of[i]]; std::find(have.begin(), have.end(), copy) == have.end())
                             have.push_back(copy);
-        for (std::size_t i = 0; i < all.size(); ++i)
-            if (const auto found = of_piece.find(piece_of[i]); found != of_piece.end())
-                for (const std::size_t copy : found->second)
-                    in_[copy].insert(all[i]);
+        std::size_t i = 0;
+        for (const Packet &p : packets)
+            for (std::size_t k = 0; k < p.triangles.size(); ++k, ++i)
+                if (const auto found = of_piece.find(piece_of[i]); found != of_piece.end())
+                    for (const std::size_t copy : found->second)
+                        in_[{copy, &p}].push_back(k);
     }
     // A packet's triangles of copy `n`'s pieces, moved
     std::vector<Triangle> take(std::size_t n, const MapPiece &piece, const Packet &packet) const
     {
         std::vector<Triangle> kept;
-        if (const auto mine = in_.find(n); mine != in_.end())
-            for (const Triangle &t : packet.triangles)
-                if (mine->second.contains(&t))
-                    kept.push_back(t);
+        if (const auto mine = in_.find({n, &packet}); mine != in_.end())
+            for (const std::size_t k : mine->second)
+                kept.push_back(packet.triangles[k]);
         move_piece(piece, kept);
         return kept;
     }
 
 private:
-    std::unordered_map<std::size_t, std::unordered_set<const Triangle *>> in_;
+    std::map<std::pair<std::size_t, const Packet *>, std::vector<std::size_t>> in_;
 };
 
+// `copy`: parts of maps (this one's own among them, as its file has it) drawn with this one, each in an entry of its
+// own (the settings' group), after this map's stretch. A map is read from the mods as installed for its own room (its
+// pictures from kh2map/<name>/), once for all the parts copied from it.
 void load_copies(Map &map, std::string &report)
 {
     // (`light`: the room's own surface, as stretched, for the colours where a copy is put)
@@ -6850,7 +6449,6 @@ void load_prop(Map &map, const char *game_file, u32 offset)
     }
 }
 
-// The `keep ... dark`, `tex` and `tint` shapes read from the room's own model (its pictures from the ROM, or the map's)
 // A kept shape's `lay` (KeptShape::lay): an upright triangle's picture laid anew into `out` (false, left as it is,
 // when not upright). Along the face's outward side right to left, downwards from each multiple of `up`; with a part
 // of the picture (`from` < `to`), cut into columns `along` wide, each laid over that part alone.
@@ -6908,6 +6506,7 @@ bool lay_upright(const Triangle &t, const std::array<float, 4> &lay, std::vector
     return true;
 }
 
+// The `keep ... dark`, `tex` and `tint` shapes read from the room's own model (its pictures from the ROM, or the map's)
 void load_marks(Map &map, const char *game_file, u32 offset)
 {
     for (const KeptShape &kept : map.keep) {
@@ -7383,30 +6982,22 @@ void load(Map &map)
             copy_laid(map, packet_group, report);
             shut_holes(map, report);
             lay_backs(map, report);
-            keep_beside_places(map);
             move_parts(map, report);
             stretch_background(map, report, packet_group);
             add_faces(map, report);
-            lay_beside(map, report);
             cut_holes(map, report);
             for (const Packet &p : map.background)
                 triangles += p.triangles.size();
         } else {
             const auto file = kh2::read_map(data.data(), data.size());
             const std::string stem = map.file.substr(0, map.file.find('.', map.file.rfind('/') + 1));
-            // each HD picture's glare (collection_archive.py's assets.txt: `-<n>.dds <word>`, bits 29-30)
-            {
-                std::string listing_path;
-                const auto listing = read_mod_file(stem + "/assets.txt", listing_path);
-                std::istringstream lines(std::string(listing.begin(), listing.end()));
-                std::string name, word;
-                while (lines >> name >> word)
-                    if (name.size() > 5 && name[0] == '-')
-                        map.glare[std::atoi(name.c_str() + 1)] =
-                            static_cast<int>((std::strtoul(word.c_str(), nullptr, 16) >> 29) & 3U);
-                if (map.glow && listing.empty())
-                    report += " no " + stem + "/assets.txt: its glare not drawn (run the HD tool again);";
-            }
+            if (!read_glares(stem, map.glare) && map.glow)
+                report += " no " + stem + "/assets.txt: its glare not drawn (run the HD tool again);";
+            if (file.draw_octree) // (first: what is added to the map below gets entries of its own)
+                map.octree = kh2::read_draw_octree(data.data(), data.size(), file.entries[*file.draw_octree].offset,
+                                                   file.entries[file.parts[0].model_entry].offset);
+            const bool listed = std::any_of(map.octree.entries.begin(), map.octree.entries.end(),
+                                            [](const kh2::DrawOctreeEntry &e) { return !e.packets.empty(); });
             for (const kh2::MapPart &part : file.parts) {
                 if (part.name == "MAP") {
                     map.background = make_packets(data, file, part, stem, report, 0, &map.glare);
@@ -7414,12 +7005,9 @@ void load(Map &map)
                     mark_shots(map, report);
                     // (the packets' groups, for `stretch_whole group`: the draw octree's entries name them)
                     std::vector<int> packet_group;
-                    if (file.draw_octree && !map.stretches.empty()) {
-                        const auto octree =
-                            kh2::read_draw_octree(data.data(), data.size(), file.entries[*file.draw_octree].offset,
-                                                  file.entries[file.parts[0].model_entry].offset);
+                    if (listed) {
                         packet_group.assign(map.background.size(), -1);
-                        for (const kh2::DrawOctreeEntry &e : octree.entries)
+                        for (const kh2::DrawOctreeEntry &e : map.octree.entries)
                             for (int pk : e.packets)
                                 if (pk >= 0 && static_cast<std::size_t>(pk) < packet_group.size())
                                     packet_group[static_cast<std::size_t>(pk)] = e.group;
@@ -7427,11 +7015,9 @@ void load(Map &map)
                     copy_laid(map, packet_group, report);
                     shut_holes(map, report);
                     lay_backs(map, report);
-                    keep_beside_places(map);
                     move_parts(map, report);
                     stretch_background(map, report, packet_group);
                     add_faces(map, report);
-                    lay_beside(map, report);
                     cut_holes(map, report);
                 } else if (part.name.rfind("SK", 0) == 0) {
                     map.skies.push_back(make_packets(data, file, part, stem, report, 0, &map.glare));
@@ -7441,8 +7027,6 @@ void load(Map &map)
             load_pieces(map, data, file, stem, report);
             for (RideObject &o : map.ride_objects)
                 load_ride_object(o, report);
-            if (map.program >= 0 && !map.groups_said)
-                area_groups(map, stem + ".ard", report);
             if (file.map_color)
                 map.color = kh2::read_map_color(data.data(), data.size(), file.entries[*file.map_color].offset);
             if (file.pax) {
@@ -7489,15 +7073,8 @@ void load(Map &map)
                           std::to_string(static_cast<int>(map.color.fog_max)) + ";";
             for (const Packet &p : map.background)
                 triangles += p.triangles.size();
-            if (file.draw_octree) {
-                map.octree = kh2::read_draw_octree(data.data(), data.size(), file.entries[*file.draw_octree].offset,
-                                                   file.entries[file.parts[0].model_entry].offset);
-            }
             // without an octree (or one whose entries list no packet): one entry of every packet, group 0
-            std::size_t listed = 0;
-            for (const auto &e : map.octree.entries)
-                listed += e.packets.size();
-            if (listed == 0) {
+            if (!listed) {
                 map.octree = {};
                 kh2::DrawOctreeEntry all;
                 for (std::size_t p = 0; p < map.background.size(); ++p)
@@ -7944,8 +7521,6 @@ float shadow_light_alpha_of(std::uintptr_t owner, const float feet[3]);
 
 } // namespace
 
-Mat affine_inverse(const Mat &m);
-
 bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, std::array<float, 3> &hit)
 {
     const unsigned now = khdays_link_frame();
@@ -7964,7 +7539,7 @@ bool ik_ray(const std::array<float, 3> &from, const std::array<float, 3> &to, st
     const std::array<float, 3> d = point({to[0] - from[0], to[1] - from[1], to[2] - from[2]}, 0.0F);
     float best = 2.0F;
     const float xs[2] = {a[0], a[0] + d[0]}, zs[2] = {a[2], a[2] + d[2]};
-    std::vector<std::uint32_t> &seen = ik_seen;
+    static std::vector<std::uint32_t> seen;
     seen.clear();
     for (int x = static_cast<int>(std::floor(std::min(xs[0], xs[1]) / kColorCell));
          x <= static_cast<int>(std::floor(std::max(xs[0], xs[1]) / kColorCell)); ++x)
@@ -8259,7 +7834,6 @@ bool step(int action, const std::array<float, 3> &body, const std::array<float, 
     return true;
 }
 
-Mat affine_inverse(const Mat &m);
 Mat draw_to_world();
 
 float light_step()
@@ -8614,7 +8188,7 @@ void begin(const char *file, u32 offset, float ride)
         }
     }
     // `scene_rise`, `shot_rise`: the map's height in this cutscene, or in its shot
-    if (drawing != nullptr && khdays_kh2_cutscene() != 0) {
+    if (drawing != nullptr && drawing->group < 0 && !drawing->hide && khdays_kh2_cutscene() != 0) {
         const Mat placed = mul(draw_to_world(), begun_game);
         const float by = risen(*drawing, placed, drawn_eye, drawn_eye_frame == khdays_link_frame());
         rise_by = by;
@@ -8714,8 +8288,6 @@ bool kept_move(const std::array<float, 3> &shift, Mat &m)
     return true;
 }
 
-// A `prop` drawn: its part of the map by the game object's own matrix, as the map's own triangles are drawn (KH2's
-// vertex colours alone, the room's fog), its polygons see-through as the game's material has them
 // pppKeLnsLpTOtFunc's test (kh2_effect.cpp flare_seen): the part of an 8 x 4 grid over the rectangle at `at` (the
 // effects' view, `view` with its scale taken out into `scale`) that the eye sees past the map's opaque triangles drawn
 // this frame. Its characters, pieces and see-through pass not in it (KH2 reads its depth buffer, all of them in it)
@@ -8848,6 +8420,12 @@ void pose_prop_objects(Map &map)
     }
 }
 
+// The map the room is drawn as now (this frame or the last); null in a room of Days's own
+const Map *room_now()
+{
+    return map_frame != 0 && khdays_link_frame() - map_frame <= 1U ? lit_map : nullptr;
+}
+
 // The colour a character is drawn in where a `kh1_actor` stands (its place's origin, in the world as the model's draw
 // puts it): in a KH1 room KH1's (`light`), else Days's; white with none; each change said in the session log
 std::array<float, 3> ground_light(Map &map, std::size_t r, const Mat &world, const std::vector<Packet> &posed)
@@ -8868,16 +8446,16 @@ std::array<float, 3> ground_light(Map &map, std::size_t r, const Mat &world, con
         at[k] = (world[k] * mid[0] + world[4 + k] * mid[1] + world[8 + k] * mid[2]) / n + world[12 + k];
     float rgb[3] = {1.0F, 1.0F, 1.0F};
     bool found = false;
-    if (lit_map != nullptr && lit_map->kh1) { // (the room's characters' own colour, as light() gives it)
+    if (const Map *in = room_now(); in != nullptr && in->kh1) { // (its characters' own colour, as light() gives it)
         const Mat back = affine_inverse(room_world);
         std::array<float, 3> q{};
         for (std::size_t k = 0; k < 3; ++k)
             q[k] = static_cast<float>(back[k] * at[0] + back[4 + k] * at[1] + back[8 + k] * at[2] + back[12 + k]) /
                    kDaysPerKh2;
-        const int under = standing_colour(*lit_map, {q[0], q[1] + 100.0F, q[2]});
+        const int under = standing_colour(*in, {q[0], q[1] + 100.0F, q[2]});
         found = under >= 0;
         for (std::size_t k = 0; found && k < 3; ++k)
-            rgb[k] = static_cast<float>(lit_map->color.on_colors[static_cast<std::size_t>(under)][k]) / 128.0F;
+            rgb[k] = static_cast<float>(in->color.on_colors[static_cast<std::size_t>(under)][k]) / 128.0F;
     } else {
         found = khdays::kh2_collision::ground_colour_under(at, rgb);
     }
@@ -8898,7 +8476,8 @@ std::array<float, 3> ground_light(Map &map, std::size_t r, const Mat &world, con
 void light_actor(std::vector<Packet> &posed, const Mat &view, const KhdaysG3dMaterial &material,
                  const std::array<float, 3> &ground)
 {
-    if ((material.attr & 0xfu) == 0 || (lit_map != nullptr && lit_map->kh1)) { // (KH1's: that colour alone)
+    const Map *in = room_now();
+    if ((material.attr & 0xfu) == 0 || (in != nullptr && in->kh1)) { // (KH1's: that colour alone)
         for (Packet &p : posed)
             for (Triangle &t : p.triangles)
                 for (Corner &k : t.corners) {
@@ -8968,6 +8547,8 @@ void light_actor(std::vector<Packet> &posed, const Mat &view, const KhdaysG3dMat
             }
 }
 
+// A `prop` drawn: its part of the map by the game object's own matrix, as the map's own triangles are drawn (KH2's
+// vertex colours alone, the room's fog), its polygons see-through as the game's material has them
 void draw_prop(Map &map, const KhdaysG3dMaterial &material)
 {
     pose_prop_objects(map);
@@ -8977,7 +8558,7 @@ void draw_prop(Map &map, const KhdaysG3dMaterial &material)
                 for (const std::size_t p : eyes.packets)
                     map.pieces[static_cast<std::size_t>(eyes.piece)].packets[p].replacement = picture;
     // (`room *` in a room of Days's own: its fog and its depth test, not those of the map drawn before it)
-    const Map *in = map_frame != 0 && khdays_link_frame() - map_frame <= 1U ? lit_map : nullptr;
+    const Map *in = room_now();
     const bool fogged = in != nullptr && in->color.fog_on();
     khdays_g3d_mod_kh2_fog(fogged ? 1 : 0);
     khdays_g3d_mod_kh2_map(in != nullptr ? 1 : 0);
@@ -8986,6 +8567,7 @@ void draw_prop(Map &map, const KhdaysG3dMaterial &material)
     sender.view = position;
     sender.attr = (fogged ? material.attr & ~0x8000u : material.attr) & ~0x30u;
     sender.glow = in != nullptr && in->glow;
+    sender.ticks = map.ticks;
     sender.cull = (khdays_host_graphics_flags() & KHDAYS_HOST_NO_CULLING) == 0 &&
                   khdays_g3d_mod_cull_sides(&sender.kx, &sender.ky) != 0;
     // (`while`: the faces of the texture the game model shows now, one of theirs, else the first's)
@@ -9035,18 +8617,20 @@ void draw_prop(Map &map, const KhdaysG3dMaterial &material)
     };
     const Mat world = mul(draw_to_world(), position);
     const std::array<float, 3> material_light = sender.light;
+    map.actor_posed.resize(map.places.size());
     for (std::size_t r = 0; r < map.places.size(); ++r) {
         const auto &packets = map.pieces[static_cast<std::size_t>(map.places[r].piece)].packets;
         if (map.posed_bones[r].empty())
             continue;
         own_shadow(r, true);
         if (map.places[r].actor) { // (lit whole, both passes: its normals over all its packets)
-            map.actor_posed.resize(packets.size());
+            std::vector<Packet> &posed = map.actor_posed[r];
+            posed.resize(packets.size());
             for (std::size_t k = 0; k < packets.size(); ++k)
-                pose_packet(packets[k], map.posed_bones[r], map.places[r].mirrored, map.actor_posed[k]);
-            light_actor(map.actor_posed, position, material, ground_light(map, r, world, map.actor_posed));
+                pose_packet(packets[k], map.posed_bones[r], map.places[r].mirrored, posed[k]);
+            light_actor(posed, position, material, ground_light(map, r, world, posed));
             sender.light = {63.0F, 63.0F, 63.0F};
-            for (const Packet &p : map.actor_posed)
+            for (const Packet &p : posed)
                 if (!p.alpha)
                     sender.send(p);
             sender.light = material_light;
@@ -9076,7 +8660,7 @@ void draw_prop(Map &map, const KhdaysG3dMaterial &material)
             continue;
         if (map.places[r].actor) {
             sender.light = {63.0F, 63.0F, 63.0F};
-            for (const Packet &p : map.actor_posed)
+            for (const Packet &p : map.actor_posed[r])
                 if (p.alpha)
                     sender.send_alpha(p);
             sender.light = material_light;
@@ -9181,6 +8765,14 @@ void end(const KhdaysG3dMaterial &material)
     }
     map->groups_now = groups;
 
+    // (come back to: its area loaded again, its effects started anew, not run through all the time away)
+    constexpr unsigned kAway = 60; // game frames without it, more than any shot of a scene's own stage leaves it out
+    if (map->ticks_frame != 0 && now >= map->ticks_frame && now - map->ticks_frame > kAway) {
+        map->effect_runs.clear();
+        map->effect_groups = 0;
+        map->kh1_effects_started = false;
+    }
+
     // the map's effects: a group's elements started as it is shown (dk::Map::create, dk::Map::setVisibleGroup:
     // ryj::PAX::start_group), placed as their records say (KH2's world axes the room's as a piece's, in its
     // centimetres); a group hidden stops its own
@@ -9190,7 +8782,7 @@ void end(const KhdaysG3dMaterial &material)
                                 stopped = map->effect_groups & ~groups;
             const auto &elements = map->effects->elements();
             for (MapEffect &e : map->effect_runs)
-                if (elements[e.element].has_record && elements[e.element].group < 64 &&
+                if (e.file == map->effects.get() && elements[e.element].has_record && elements[e.element].group < 64 &&
                     ((stopped >> elements[e.element].group) & 1U) != 0)
                     e.run.stop();
             for (std::size_t i = 0; i < elements.size(); ++i) {
@@ -9534,6 +9126,12 @@ void end(const KhdaysG3dMaterial &material)
     posed_bones.resize(map->places.size());
     for (std::size_t r = 0; r < map->places.size(); ++r) {
         PiecePlace &place = map->places[r];
+        place.spotted = false;
+        // (its group's hidden: its polygons counted, not made)
+        if (place.kh1 == nullptr && (place.group < 0 || place.group >= 64 || ((groups >> place.group) & 1U) == 0)) {
+            sender.skip(map->pieces[static_cast<std::size_t>(place.piece)].opaque_triangles);
+            continue;
+        }
         const std::vector<kh2::Mat4> *joints = &place.rest;
         if (place.kh1 != nullptr) {
             try {
@@ -9556,12 +9154,6 @@ void end(const KhdaysG3dMaterial &material)
         if (bones.empty())
             bones.push_back(place.place);
         const Piece &piece = map->pieces[static_cast<std::size_t>(place.piece)];
-        place.spotted = false;
-        // its group's hidden: its polygons counted, not made; lit by its place's colour (row flag 2)
-        if (place.kh1 == nullptr && (place.group < 0 || place.group >= 64 || ((groups >> place.group) & 1U) == 0)) {
-            sender.skip(piece.opaque_triangles);
-            continue;
-        }
         // seen through about the player (row flag 1): its origin's depth, calcObjZ's, nearer than the feet's
         place.spotted = place.spot && player_w > 0.0F && mul(sender.m, place.place)[15] < player_w;
         if (place.spotted && !map->spot_said) {
@@ -9573,6 +9165,7 @@ void end(const KhdaysG3dMaterial &material)
         }
         any_spotted = any_spotted || place.spotted;
         khdays_g3d_mod_kh2_spot(place.spotted ? 1 : 0, spot_order);
+        // (lit by its place's colour: row flag 2)
         const std::array<float, 3> light = sender.light;
         for (std::size_t k = 0; k < 3; ++k)
             sender.light[k] = light[k] * place.light[k];
@@ -9859,10 +9452,10 @@ static void wear_object(Map &map, const char *file)
                        w.texture.c_str());
             continue;
         }
-        const std::string name = map.object.substr(0, map.object.rfind("/mdl/")) + "/tex/" + w.texture +
+        const std::string name = KHDAYS_WORN + map.object.substr(0, map.object.rfind("/mdl/")) + "/tex/" + w.texture +
                                  (picture.palette_name ? "@" + *picture.palette_name : std::string());
-        if (wear_picture(map, w.texture, rocks, picture))
-            register_picture(name, picture, 0);
+        if (wear_picture(map, w.texture, rocks, picture) && register_picture(name, picture, 0) >= 0)
+            khdays_textures_worn();
     }
 }
 

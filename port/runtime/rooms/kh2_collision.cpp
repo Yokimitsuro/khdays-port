@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -20,6 +21,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 
@@ -109,10 +111,7 @@ std::vector<unsigned char> read_mod_file(const std::string &relative, std::strin
 // or `ceilings` those naming nothing; `y <y0> <y1>` those between the heights; `shift <x> <y> <z>` after it moves them
 // on the map; `except <x0> <z0> <x1> <z1>` not those wholly in that box), `catch <x0> <z0> <x1> <z1> [y <y0> <y1>]` (the grounds there a ledge may be caught on: catch_grounds),
 // `bank_drawn <picture> <groups> [whole <y> <x0> <z0> <x1> <z1>] [by <x> <y> <z>] <x> <z> ...` (kh1_drawn_ground.h),
-// `pin <x> <z> <map x> <map z>` (a point of the room's floor plan and where it is on the map, both the
-// room's units: what `fit` misses),
 // `place <x> <y> <z> <map x> <map y> <map z>` (a place read exactly at that point of the room put there on the map),
-// `grow <x> <y> <z> <factor>` (a place read exactly there: its lengths times the factor, not the move's own scale),
 // `drop <x0> <z0> <x1> <z1> [<y0> <y1>]` (the map's faces wholly in that box of the map, the room's units, between
 // the heights when said, left out, the camera's too: a wall the map puts across a way the room keeps open;
 // `bodies` at the end: not what stops attacks alone; `camera`: the camera's alone; `camera_walls <over>`:
@@ -568,7 +567,8 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
                 (!m.pieces || piece.joined)) {
                 m.piece = piece;
                 out.parts.push_back(m);
-            } else if (part >> m.box.plan.x0 >> m.box.y0 >> m.box.plan.z0 >> m.box.plan.x1 >> m.box.y1 >>
+            } else if (!m.pieces &&
+                       part >> m.box.plan.x0 >> m.box.y0 >> m.box.plan.z0 >> m.box.plan.x1 >> m.box.y1 >>
                            m.box.plan.z1 >> m.by[0] >> m.by[1] >> m.by[2] &&
                        !(part >> rest))
                 out.parts.push_back(m);
@@ -998,7 +998,14 @@ void kh1_piece_faces(const Settings &s, std::vector<kh2::CollisionFace> &body, s
         whole.at = {placed.position[0] * kDaysPerKh2, -placed.position[2] * kDaysPerKh2};
         const auto shift = whole.shift(s.stretches);
         std::size_t taken = 0;
-        for (kh1::CollisionFace f : kh1::read_piece_collision(ard.data(), ard.size(), placed, turn)) {
+        std::vector<kh1::CollisionFace> faces;
+        try {
+            faces = kh1::read_piece_collision(ard.data(), ard.size(), placed, turn);
+        } catch (const std::exception &e) {
+            report += " " + name + ": its collision not read (" + e.what() + ");";
+            continue;
+        }
+        for (kh1::CollisionFace &f : faces) {
             // (`knots`: the map's places, as the drawing's, its corners upright already; a knotted piece is not
             // turned) moved whole as far as the stretches move its place, as the drawing moves it (its `wholes`)
             for (auto &corner : f.corners) {
@@ -1345,10 +1352,11 @@ void close_t_junctions(std::vector<kh2::CollisionFace> &faces)
 std::size_t fill_floor_cracks(days::CollisionSource &source, days::CollisionRules &rules)
 {
     using Point = std::array<float, 3>;
-    constexpr float kCell = 0.5F, kCrack = 0.08F, kHeight = 0.02F; // (the room's units)
-    const auto cell_of = [](float x, float z) {
-        return (static_cast<std::int64_t>(std::floor(x / kCell)) << 32) ^
-               static_cast<std::uint32_t>(static_cast<std::int32_t>(std::floor(z / kCell)));
+    // (the room's units; corners looked up on a fine grid, whole floors on a coarse one)
+    constexpr float kCell = 0.5F, kCover = 2.0F, kCrack = 0.08F, kHeight = 0.02F;
+    const auto cell_of = [](float x, float z, float size) {
+        return (static_cast<std::int64_t>(std::floor(x / size)) << 32) ^
+               static_cast<std::uint32_t>(static_cast<std::int32_t>(std::floor(z / size)));
     };
     const auto up = [](const Point &a, const Point &b, const Point &c) {
         const float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -1365,18 +1373,18 @@ std::size_t fill_floor_cracks(days::CollisionSource &source, days::CollisionRule
             continue;
         floors.push_back(i);
         for (const Point &c : t)
-            grid[cell_of(c[0], c[2])].push_back(c);
+            grid[cell_of(c[0], c[2], kCell)].push_back(c);
         const float lx = std::fmin(t[0][0], std::fmin(t[1][0], t[2][0])),
                     hx = std::fmax(t[0][0], std::fmax(t[1][0], t[2][0]));
         const float lz = std::fmin(t[0][2], std::fmin(t[1][2], t[2][2])),
                     hz = std::fmax(t[0][2], std::fmax(t[1][2], t[2][2]));
-        for (float cx = std::floor(lx / kCell); cx <= std::floor(hx / kCell); ++cx)
-            for (float cz = std::floor(lz / kCell); cz <= std::floor(hz / kCell); ++cz)
-                cover[cell_of(cx * kCell, cz * kCell)].push_back(i);
+        for (float cx = std::floor(lx / kCover); cx <= std::floor(hx / kCover); ++cx)
+            for (float cz = std::floor(lz / kCover); cz <= std::floor(hz / kCover); ++cz)
+                cover[cell_of(cx * kCover, cz * kCover, kCover)].push_back(i);
     }
     // whether a floor already holds that point (its plan, at its height)
     const auto covered = [&](const Point &q) {
-        const auto it = cover.find(cell_of(q[0], q[2]));
+        const auto it = cover.find(cell_of(q[0], q[2], kCover));
         if (it == cover.end())
             return false;
         for (const std::size_t j : it->second) {
@@ -1407,7 +1415,7 @@ std::size_t fill_floor_cracks(days::CollisionSource &source, days::CollisionRule
             const auto z1 = std::floor((std::fmax(a[2], b[2]) + kCrack) / kCell);
             for (float cx = x0; cx <= x1; ++cx)
                 for (float cz = z0; cz <= z1; ++cz) {
-                    const auto it = grid.find(cell_of(cx * kCell, cz * kCell));
+                    const auto it = grid.find(cell_of(cx * kCell, cz * kCell, kCell));
                     if (it == grid.end())
                         continue;
                     for (const Point &p : it->second) {
@@ -1729,7 +1737,7 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                     }
                     ++moved;
                 }
-            bool whole = f.level == kKh1Piece;          // left by the stretches
+            bool whole = kh1 && f.level == kKh1Piece;   // left by the stretches
             const auto kept_out = [&](const Moved &m) { // (`floors_stay`, `stay`: the part leaves the face)
                 if (m.floors_stay && rests(f) && std::all_of(t.begin(), t.end(), [&](const auto &c) {
                         return c[1] <= m.piece->box[1] + m.floors_within;
@@ -1778,7 +1786,7 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                     bool side = false;
                     for (std::size_t k = 0; k < 3; ++k)
                         side = side || std::fabs(c[k] - b[k]) < 0.02F || std::fabs(c[k] - b[k + 3]) < 0.02F;
-                    if (!side || !s.map.ends_with(".bin") || part->own_faces())
+                    if (!side || !kh1 || part->own_faces())
                         return *part->piece;
                     for (const Moved &m : s.parts) {
                         if (&m == &*part || !m.piece || m.own_faces())
@@ -1804,7 +1812,7 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                 for (auto &c : t)
                     for (std::size_t k = 0; k < 3; ++k)
                         c[k] += static_cast<float>(part->by[k]);
-            } else if (!whole && !fences && part == s.parts.end() && s.map.ends_with(".bin")) {
+            } else if (!whole && !fences && part == s.parts.end() && kh1) {
                 const auto on_box = [](const std::array<float, 3> &c, const std::array<float, 6> &b, bool &side) {
                     bool in = true;
                     side = false;
@@ -2075,7 +2083,6 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
     return source;
 }
 
-// A room made: its counts and first corners as the game holds it (Room::matches), and each face's key
 // What tells one room's collision from another's: its counts (grounds, walls, ceilings, named records: header +0x7c
 // ...) and each list's first face's first corner
 struct Print final {
@@ -2084,10 +2091,26 @@ struct Print final {
     bool operator==(const Print &) const = default;
 };
 
+// Whether a face of this key stops a caster (KHDAYS_KH2_CAST_*)
+bool stops(std::uint16_t key, int who)
+{
+    if ((key & kAlways) != 0)
+        return who != KHDAYS_KH2_CAST_CAMERA || (key & kCameraPasses) == 0;
+    switch (who) {
+    case KHDAYS_KH2_CAST_PLAYER: return (key & kh2::kStopsPlayer) != 0;
+    case KHDAYS_KH2_CAST_ATTACK:
+    case KHDAYS_KH2_CAST_GLOB: return (key & kh2::kStopsAttack) != 0;
+    case KHDAYS_KH2_CAST_CAMERA: return (key & (kCamera | kCameraToo)) != 0;
+    case KHDAYS_KH2_CAST_GAME: return false;
+    default: return (key & kh2::kStopsEnemy) != 0;
+    }
+}
+
 struct Room final {
     std::string name; // wd_<code> #<member>, for the log
     Print print;
     std::array<std::vector<std::uint16_t>, 3> keys;
+    std::array<std::vector<std::uint8_t>, 3> stops; // whom each stops, a bit a caster; 0xff the game's own faces
     bool camera_passes = false;                 // a face of the game's among them the camera passes
     std::shared_ptr<const days::RoomMove> move; // its heights onto the map's ground (`place`s, kept grounds)
     std::string map;                            // its settings' `map` (kh2map/<name>.map)
@@ -2190,6 +2213,10 @@ Room make_room(const std::string &name, const std::vector<unsigned char> &blob, 
             if (triangles.empty() && eye_passes(made, l, i))
                 key = static_cast<std::uint16_t>(key | kCameraPasses); // (its casts go past it themselves)
             r.keys[l].push_back(key);
+            std::uint8_t whom = 0;
+            for (int who = 0; who < 7; ++who)
+                whom = static_cast<std::uint8_t>(whom | (stops(key, who) ? 1U << who : 0U));
+            r.stops[l].push_back((key & kAlways) != 0 ? std::uint8_t{0xff} : whom);
         }
     }
     return r;
@@ -2225,23 +2252,7 @@ Held *find_held(KhdaysRef model)
     return &held.back();
 }
 
-bool stops(std::uint16_t key, int who)
-{
-    if ((key & kAlways) != 0)
-        return who != KHDAYS_KH2_CAST_CAMERA || (key & kCameraPasses) == 0;
-    switch (who) {
-    case KHDAYS_KH2_CAST_PLAYER: return (key & kh2::kStopsPlayer) != 0;
-    case KHDAYS_KH2_CAST_ATTACK:
-    case KHDAYS_KH2_CAST_GLOB: return (key & kh2::kStopsAttack) != 0;
-    case KHDAYS_KH2_CAST_CAMERA: return (key & (kCamera | kCameraToo)) != 0;
-    case KHDAYS_KH2_CAST_GAME: return false;
-    default: return (key & kh2::kStopsEnemy) != 0;
-    }
-}
 
-} // namespace
-
-namespace {
 // by world, member: each room's heights put on its map's floor
 std::map<std::string, std::map<std::size_t, std::shared_ptr<const days::RoomMove>>> made_fits;
 
@@ -2494,26 +2505,26 @@ replacements(const std::string &code, std::size_t members,
              const std::function<std::vector<unsigned char>(std::size_t)> &unpacked)
 {
     std::map<std::size_t, std::vector<unsigned char>> out;
-    for (std::size_t m = 1; m < members; ++m) {
+    const auto make = [&](std::size_t m) {
         Settings s;
         std::string path;
         const std::string relative = "graphics/mi/wd/wd_" + code + "#" + std::to_string(m) + "/collision.kh2map.txt";
-        if (!read_settings(relative, s, path))
-            continue;
-        if (s.map.empty()) {
-            khdays_log("kh2 collision: %s names no map; write `map kh2map/<name>.map`; the game's collision kept",
-                       path.c_str());
-            continue;
-        }
-        std::string map_path;
-        const auto data = read_mod_file(s.map, map_path);
-        if (data.empty()) {
-            khdays_log("kh2 collision: %s (from %s) not found in the mods: run the HD tool; the game's collision "
-                       "kept",
-                       s.map.c_str(), path.c_str());
-            continue;
-        }
         try {
+            if (!read_settings(relative, s, path))
+                return;
+            if (s.map.empty()) {
+                khdays_log("kh2 collision: %s names no map; write `map kh2map/<name>.map`; the game's collision kept",
+                           path.c_str());
+                return;
+            }
+            std::string map_path;
+            const auto data = read_mod_file(s.map, map_path);
+            if (data.empty()) {
+                khdays_log("kh2 collision: %s (from %s) not found in the mods: run the HD tool; the game's collision "
+                           "kept",
+                           s.map.c_str(), path.c_str());
+                return;
+            }
             days::RoomCollision original, made;
             std::string why, report;
             if (!days::parse_collision(unpacked(m), &original, &why))
@@ -2551,7 +2562,8 @@ replacements(const std::string &code, std::size_t members,
             days::CollisionReport built;
             if (!days::build_collision(source, original, rules, &made, &built, &why))
                 throw std::runtime_error(why);
-            out[m] = days::write_collision(made);
+            std::vector<unsigned char> blob = days::write_collision(made);
+            const std::size_t bytes = blob.size();
             {
                 const std::string name = "wd_" + code + " #" + std::to_string(m);
                 std::array<std::set<Corners>, 3> passed;
@@ -2564,7 +2576,7 @@ replacements(const std::string &code, std::size_t members,
                                 v[c][a] += by->second[a];
                     passed[static_cast<std::size_t>(l)].insert(v);
                 }
-                Room room = make_room(name, out[m], built, source, made, passed);
+                Room room = make_room(name, blob, built, source, made, passed);
                 room.move = move;
                 room.map = s.map;
                 room.frame = frame;
@@ -2573,18 +2585,32 @@ replacements(const std::string &code, std::size_t members,
                 rooms[name] = std::move(room);
                 if (move->grounded())
                     made_fits[code][m] = move;
+                out[m] = std::move(blob);
             }
             khdays_log("kh2 collision: wd_%s #%zu made from %s (%s): %zu grounds, %zu walls, %zu ceilings, %zu "
                        "bytes",
                        code.c_str(), m, s.map.c_str(), report.c_str(), built.faces[0], built.faces[1], built.faces[2],
-                       out[m].size());
+                       bytes);
             for (const days::RoomWarning &w : built.warnings)
                 khdays_log("kh2 collision: wd_%s #%zu: %s", code.c_str(), m, days::warning_text(w).c_str());
         } catch (const std::exception &e) {
             khdays_log("kh2 collision: wd_%s #%zu not made from %s (%s); the game's collision kept", code.c_str(), m,
                        s.map.c_str(), e.what());
         }
-    }
+    };
+    // (each room's from its own files alone: several at once, half the machine's threads at most)
+    std::atomic<std::size_t> next{1};
+    const auto work = [&] {
+        for (std::size_t m = next++; m < members; m = next++)
+            make(m);
+    };
+    std::vector<std::thread> others;
+    const unsigned count = std::clamp(std::thread::hardware_concurrency() / 2U, 1U, 8U);
+    for (unsigned k = 1; k < count && k + 1 < members; ++k)
+        others.emplace_back(work);
+    work();
+    for (std::thread &t : others)
+        t.join();
     return out;
 }
 
@@ -2651,27 +2677,37 @@ extern "C" void khdays_kh2_collision_model_ref(KhdaysRef model)
         restore_passed();
     else if (h->room->camera_passes)
         let_camera_pass(*h, model);
-    if (h->applied == who) {
-        if (h->off_list < 0)
-            return;
+    if (h->applied == who && h->off_list < 0)
+        return;
+    // (the faces still as they were left: only those that stop one of the two casters are turned)
+    bool left = false;
+    if (h->applied >= 0 && h->off_list >= 0) {
         const KhdaysRef off =
             checked_rd32(model + kc::kListAt[static_cast<std::size_t>(h->off_list)]) +
             static_cast<unsigned>(h->off_index) * kc::kFaceSize[static_cast<std::size_t>(h->off_list)] + kc::kFaceFlags;
-        if ((checked_rd16(off) & kc::kFaceOff) != 0)
+        left = (checked_rd16(off) & kc::kFaceOff) != 0;
+        if (left && h->applied == who)
             return;
     }
+    const unsigned bit = 1U << who, before = left ? 1U << h->applied : 0U;
     h->off_list = h->off_index = -1;
     for (std::size_t l = 0; l < 3; ++l) {
         const KhdaysRef list = checked_rd32(model + kc::kListAt[l]);
-        const auto &keys = h->room->keys[l];
-        for (std::size_t i = 0; i < keys.size(); ++i) {
-            if ((keys[i] & kc::kAlways) != 0)
+        const auto &whom = h->room->stops[l];
+        for (std::size_t i = 0; i < whom.size(); ++i) {
+            if (whom[i] == 0xffU)
                 continue;
+            const bool on = (whom[i] & bit) != 0;
+            if (left && on == ((whom[i] & before) != 0)) {
+                if (!on && h->off_list < 0)
+                    h->off_list = static_cast<int>(l), h->off_index = static_cast<int>(i);
+                continue;
+            }
             const KhdaysRef flags = list + static_cast<unsigned>(i) * kc::kFaceSize[l] + kc::kFaceFlags;
             if (!khdays_game_ram(flags))
                 break;
             const unsigned was = rd16(flags);
-            const unsigned now = kc::stops(keys[i], who) ? (was & ~unsigned{kc::kFaceOff}) : (was | kc::kFaceOff);
+            const unsigned now = on ? (was & ~unsigned{kc::kFaceOff}) : (was | kc::kFaceOff);
             if (now != was)
                 wr16(flags, now);
             if ((now & kc::kFaceOff) != 0 && h->off_list < 0) {

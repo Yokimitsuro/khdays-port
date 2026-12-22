@@ -11,7 +11,6 @@ extern "C" {
 #include "../runtime/rooms/kh1_drawn_ground.h"
 #include "../runtime/rooms/kh1_steps.h"
 #include "../runtime/rooms/kh2_collision.h"
-#include "../runtime/rooms/kh2_map_floors.h"
 #include "../runtime/rooms/kh2_map_parts.h"
 #include "../runtime/rooms/kh2_map_seat.h"
 #include "../runtime/rooms/kh2_map_paving.h"
@@ -907,62 +906,6 @@ static void floors_paved(void)
     }
 }
 
-// `pave_wall`: level rows along a wall, its picture running on past the line's turn, every piece of it once
-static void a_walls_rows_level(void)
-{
-    using namespace khdays::kh2_map;
-    const Paving wall = paving(PavingKind::wall, "5 4 2 line 0 0 10 0 10 10 in -1 -1 11 -1 11 11 -1 11");
-    const std::array<std::array<double, 3>, 3> round{{{6, 0, 0.2}, {10.2, 3, 4}, {6, 3, 0.2}}}; // over the turn
-    double whole = 0.0;
-    const auto pieces = pave_wall(wall, round);
-    for (const PavingPiece &piece : pieces) {
-        const auto &s = piece.corners;
-        std::array<double, 3> u{}, v{};
-        for (std::size_t k = 0; k < 3; ++k)
-            u[k] = s[1].share[k] - s[0].share[k], v[k] = s[2].share[k] - s[0].share[k];
-        whole += std::fabs(u[1] * v[2] - u[2] * v[1]); // (of the triangle's own area)
-        for (const PavingCorner &c : s) {
-            const double y = c.share[0] * round[0][1] + c.share[1] * round[1][1] + c.share[2] * round[2][1];
-            const double x = c.share[0] * round[0][0] + c.share[1] * round[1][0] + c.share[2] * round[2][0];
-            const double z = c.share[0] * round[0][2] + c.share[1] * round[1][2] + c.share[2] * round[2][2];
-            CHECK(std::fabs(c.uv[1] + y / 4) < 1e-9);
-            CHECK(std::fabs(c.uv[0] * 5 - x) < 1e-6 || std::fabs(c.uv[0] * 5 - 10 - z) < 1e-6);
-        }
-    }
-    CHECK(pieces.size() >= 2 && std::fabs(whole - 1.0) < 1e-9);
-    const auto flat = pave_wall(wall, {{{1, 0, 0}, {4, 0, 0}, {4, 2, 0}}}); // (one part: whole)
-    CHECK(flat.size() == 1 && std::fabs(flat[0].corners[1].uv[0] - 0.8) < 1e-9);
-}
-
-// `fill_ground`, `light_ground`: whether a floor is at a place, and how light what is laid there is to be
-static void floors_light_what_fills_them(void)
-{
-    using namespace khdays::kh2_map;
-    Floors floors;
-    const auto add = [&](double x, double y, float light) { // a square 2 wide
-        for (const auto &c :
-             {std::array<std::array<double, 2>, 3>{{{0, 0}, {2, 0}, {2, 2}}}, {{{0, 0}, {2, 2}, {0, 2}}}}) {
-            FloorFace &f = floors.faces.emplace_back();
-            for (std::size_t k = 0; k < 3; ++k)
-                f.place[k] = {x + c[k][0], y, c[k][1]}, f.colour[k] = {light, light, light, 1.0F};
-        }
-    };
-    add(0, 0, 0.2F), add(8, 0, 0.8F), add(8, 0.2, 0.5F), add(3, 4, 1.0F);
-    CHECK(floors.at(1, 0.1, 1, 0.2, 0.1) && !floors.at(1, 0.5, 1, 0.2, 0.1) && !floors.at(1, -0.2, 1, 0.2, 0.1));
-    CHECK(!floors.at(5, 0, 1, 0.2, 0.1));
-    std::array<float, 4> c{};
-    const auto near = [](float a, float b) { return std::fabs(a - b) < 0.02F; };
-    CHECK(floors.light(1, 0, 1, c) && near(c[0], 0.2F));           // the floor's own there
-    CHECK(floors.light(9, 0.18, 1, c) && near(c[0], 0.5F));        // the nearer of two in height
-    CHECK(floors.light(2.3, 0, 1, c) && c[0] < 0.25F);             // beside one: nearly its own ...
-    CHECK(floors.light(5, 0, 1, c) && c[0] > 0.2F && c[0] < 0.8F); // ... half way: between, the one over it not taken
-    CHECK(!floors.light(90, 0, 1, c) && !floors.light(1, 9, 90, c));
-    FloorPlan plan, odd;
-    std::istringstream good("0 0 4 0 4 4"), cut("0 0 4 0 4"), word("0 0 4 0 4 4 x");
-    CHECK(read_floor_plan(good, plan) && on_floor_plan(plan, 3, 1) && !on_floor_plan(plan, 1, 3));
-    CHECK(!read_floor_plan(cut, odd) && !read_floor_plan(word, odd));
-}
-
 // A camera's face through three corners, turned as they wind
 static khdays::kh2_collision::BodyFace camera_wall(const std::array<std::array<double, 3>, 3> &at, std::uint16_t key)
 {
@@ -1420,8 +1363,6 @@ int main(void)
     settings_include_others();
     a_rims_side_is_no_ground();
     floors_paved();
-    a_walls_rows_level();
-    floors_light_what_fills_them();
     ground_laid_on_the_rooms();
     a_quads_corners_on_its_plane();
     camera_meets_walls_where_they_stand();

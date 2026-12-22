@@ -742,7 +742,7 @@ inline std::vector<ShapeMesh> edge_strips(const std::vector<ShapeMesh> &meshes, 
     std::map<int, ShapeMesh> strips;
     for (Face &face : faces) {
         const Chain &chain = chains[static_cast<std::size_t>(face.own->chain)];
-        const float small = std::min(1.0F, chain.deep / chain.faces * 2.0F / want.tall);
+        const float small = std::clamp(chain.deep / chain.faces * 2.0F / want.tall, 1e-3F, 1.0F); // (0: no depth)
         float times = chain.length / (want.wide * small);
         if (chain.closed)
             times = std::max(std::round(times), 1.0F);

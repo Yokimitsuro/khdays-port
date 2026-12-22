@@ -40,7 +40,7 @@ bool parse_by_height(const std::string& words, std::size_t points,
     made.resize(points);
     std::size_t given = 0;
     for (std::size_t i = 0, n = 0; in >> i; ++given) {
-        if (!(in >> n) || n == 0 || i >= made.size())
+        if (!(in >> n) || n == 0 || n > 4096 || i >= made.size())
             return false;
         std::vector<std::array<double, N>> at(n);
         for (std::size_t k = 0; k < n; ++k) {

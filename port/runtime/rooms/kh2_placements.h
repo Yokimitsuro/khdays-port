@@ -29,10 +29,8 @@ void khdays_kh2_script_step(void *machine, void *step);
 /* Whether a cutscene runs: the running event loaded its own stage (1.0 for actor 0). Its places are the room's own
  * (not put on the map's ground; the game's own collision). */
 int khdays_kh2_cutscene(void);
-/* Whether a cutscene's stage is being loaded now (its 1.0 for actor 0 running): the card's reads are the stage's, and
- * a world's archive is read with the game's own collisions (core/rom.cpp). */
-int khdays_kh2_stage_loading(void);
-/* The world archive's member a cutscene's stage is (its 1.0's `2:<member>`), -1 none. */
+/* The world archive's member a cutscene's stage is (its 1.0's `2:<member>`), read with the game's own collision while the
+ * cutscene runs (core/rom.cpp); -1 none. */
 int khdays_kh2_stage_member(void);
 /* F12: the camera as the game last committed it, and the scene's state, said in the session log. */
 void khdays_kh2_mark(void);

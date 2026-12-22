@@ -596,8 +596,8 @@ static int s_met;
 
 static void log_line(int i)
 {
-    static const char *const names[] = {"nothing", "a face", "a ground of the game's", "a wall of the game's",
-                                        "a ceiling of the game's"};
+    static const char *const names[] = {"nothing", "a face of the map's own (no address)", "a ground of the game's",
+                                        "a wall of the game's", "a ceiling of the game's"};
     khdays_log("kh2 camera: mark: line %d from %.3f %.3f %.3f to %.3f %.3f %.3f met %s 0x%08x at %.4f (n %.3f %.3f "
                "%.3f), the eye left at %.3f %.3f %.3f",
                i, s_lines[i].from[0], s_lines[i].from[1], s_lines[i].from[2], s_lines[i].wanted[0],

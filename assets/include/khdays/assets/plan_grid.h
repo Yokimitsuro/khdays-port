@@ -20,6 +20,8 @@ public:
         if (count != count_)
             build(count, box);
         found_.clear();
+        if (count == 0)
+            return found_;
         const auto span = cells(at);
         for (std::size_t z = span[1]; z <= span[3]; ++z)
             for (std::size_t x = span[0]; x <= span[2]; ++x)

@@ -146,6 +146,8 @@ bool parse_collision(const std::vector<std::uint8_t>& d, RoomCollision* out, std
                 f.bounds[b] = static_cast<std::int32_t>(le32(d, o + 4 * b));
             f.flags = static_cast<std::uint16_t>(le16(d, o + 0x10));
             f.corners = static_cast<std::uint16_t>(le16(d, o + 0x12));
+            if (f.corners > f.v.size())
+                return fail("a face of more than four corners");
             std::copy(d.begin() + static_cast<std::ptrdiff_t>(o + 0x14),
                       d.begin() + static_cast<std::ptrdiff_t>(o + 0x50), f.planes.begin());
             for (std::size_t v = 0; v < 4; ++v) {

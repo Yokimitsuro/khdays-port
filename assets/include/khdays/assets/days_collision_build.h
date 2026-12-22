@@ -44,7 +44,7 @@ std::string compare_walks(const RoomCollision& a, const RoomCollision& b);
 // from (v1 - v0) x (v2 - v0) normalised to 4096 = 1, its distance at v0
 // (`RoomPoly_BuildPlanes`); the edges' planes zero, as on disk -- the game
 // makes them when it loads the room (`Coll_ResolveModelBlobPointers`).
-void compute_planes(int list, RoomFace* f);
+void compute_planes(RoomFace* f);
 
 // A collision model given as triangles in the game's units (1 = 4096 in
 // 20.12), each turned so that (b - a) x (c - a) points to the side a
@@ -334,9 +334,6 @@ public:
     // the points put on the map by hand (apply() takes each exactly there, unapply_grounded() back)
     void set_places(std::vector<Placed> places) {
         places_ = std::move(places);
-    }
-    const std::vector<Placed>& places() const {
-        return places_;
     }
     // the room's grounds and the map's given: the room's places put on the map's floor under them
     bool grounded() const {

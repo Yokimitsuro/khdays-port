@@ -119,8 +119,8 @@ struct GameFile {
     u32 size;
     std::vector<u8> bytes; // the port's wording of a file (text_patches.h), served from memory
     // a world's archive whose rooms KH2's maps stand in for: the same without them (rooms/kh2_maps_switch.h), both
-    // padded to one size; which one is served is chosen as the game starts reading it (at 0: the game loads a world's
-    // archive whole into its buffer, assumed so for any read from its start)
+    // padded to one size; which one is served is chosen as the game reads its start (its header, once a world's load; its
+    // members are read later, as each room's needed)
     std::vector<u8> without_kh2_maps;
     int serving_kh2_maps = -1; // 0 without, 1 with (`bytes`)
     // a cutscene's stage's member (its bytes' range): read with the game's own collision while the cutscene runs (its
@@ -261,9 +261,12 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
     case GAME_FILE: {
         GameFile &g = files[r.index];
         if (!g.without_kh2_maps.empty()) {
-            if (at == 0 || g.serving_kh2_maps < 0) {
+            // (only the game's own read of its start begins a load: names.cpp's readers read headers in a room's middle)
+            const bool game = &reader == &card_reader;
+            if ((game && at == 0) || g.serving_kh2_maps < 0) {
                 g.serving_kh2_maps = khdays_kh2_maps_wanted() != 0;
-                khdays_kh2_maps_served(g.serving_kh2_maps);
+                if (game)
+                    khdays_kh2_maps_served(g.serving_kh2_maps);
             }
             // a cutscene's stage (Ov023_CmdLoadActor -> Archive_LoadFile reads its member at its own place): the member
             // its 1.0 names (`2:<member>`), read with the game's own collision while the cutscene runs, whenever its
