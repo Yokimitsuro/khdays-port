@@ -792,8 +792,8 @@ static int reach_of(const KhdaysG3dList *list, int s, Box *box)
     box->hi[0] = hi[0] + pad;
     box->lo[2] = lo[2] - pad;
     box->hi[2] = hi[2] + pad;
-    box->lo[1] = entry_count ? -1e30f : flo - margin - 4.0f - band; /* (KH2's entries: any height) */
-    box->hi[1] = entry_count ? 1e30f : fhi + margin + band;
+    box->lo[1] = entry_count ? -1e4f : flo - margin - 4.0f - band; /* (KH2's entries: any height) */
+    box->hi[1] = entry_count ? 1e4f : fhi + margin + band;
     for (int k = 0; k < 3; ++k) { /* (beyond rounding) */
         const float e = 1e-3f * (fabsf(box->lo[k]) + fabsf(box->hi[k])) + 1e-3f;
         box->lo[k] -= e;

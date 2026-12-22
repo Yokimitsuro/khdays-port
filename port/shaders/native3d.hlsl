@@ -1,5 +1,5 @@
 // The 3D list drawn by the graphics card's own rasterizer (docs/RENDERING.md, "The native 3D"): each
-// polygon a fan of triangles, its pixels coloured by gpu3d.c's rules (g3d_polygon.hlsli) and kept in six
+// polygon a fan of triangles, its pixels coloured by gpu3d.c's rules (g3d_polygon.hlsli) and kept in seven
 // targets that native3d_pack.hlsl turns into raster3d.hlsl's two:
 //   0 RGBA8     the colour, each translucent pixel blended over what was there (rgb), and how much of the
 //               first translucent colour drawn over an empty pixel still shows (a): the DS gives an empty

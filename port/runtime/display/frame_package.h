@@ -177,7 +177,7 @@ typedef struct KhdaysFramePackage {
     uint32_t mission_2d_count, mission_2d_room;
 } KhdaysFramePackage;
 
-/* What KHDAYS_RECORD_FRAMES writes of a package (version 14): all of it but
+/* What KHDAYS_RECORD_FRAMES writes of a package (version 15): all of it but
  * the situation's inputs. */
 #define KHDAYS_FRAME_RECORDED offsetof(KhdaysFramePackage, situation)
 

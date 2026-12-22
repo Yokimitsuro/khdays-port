@@ -1,7 +1,7 @@
 /* The 3D list drawn by the graphics card's own rasterizer (gpu_native3d.h): each polygon a fan of
  * triangles, drawn in the list's order. The pipelines carry the DS's per-pixel rules a fragment shader
  * cannot: the depth test, the polygon IDs and shadow masks in the stencil, the blending into
- * native3d.hlsl's six targets, of which a picture writes only those its finishing reads; consecutive
+ * native3d.hlsl's seven targets, of which a picture writes only those its finishing reads; consecutive
  * polygons drawn alike are one draw. native3d_pack.hlsl then makes raster3d's two targets from them. */
 #include "gpu_native3d.h"
 #include "gpu_atlas.h"
@@ -144,7 +144,7 @@ static SDL_GPUComputePipeline *finish;
 static SDL_GPUGraphicsPipeline *batch_pipelines[KEYS];
 static SDL_GPUBuffer *mesh_buffer, *batch_buffer, *base_buffer, *posed_buffer; /* (posed: the list's, g3d.h) */
 static uint32_t mesh_buffer_size, batch_buffer_size, base_buffer_size, posed_buffer_size;
-static uint32_t meshes_uploaded, mesh_triangles, mesh_base[66];
+static uint32_t meshes_uploaded, mesh_base[66];
 static SDL_GPUTransferBuffer *batch_upload;
 static uint32_t batch_upload_size;
 static const KhdaysG3dList *batch_list;
@@ -162,12 +162,16 @@ typedef struct Member {
     int index;             /* the polygon's, or -1: batch slots */
     uint32_t first, slots; /* (batch slots) */
     int far;               /* (a polygon's) its depth the shader's: far_pixels */
+    int solid;             /* (batch slots) none of its pixels translucent: solid_batch */
 } Member;
 static Member *run;
 static int run_count, run_room;
 static int run_opaque_key, run_translucent_key; /* (their z bit clear: each member's its own) */
 static int run_near_z;                          /* a member without far pixels takes the rasterizer's depth */
 static uint8_t run_opaque_reference, run_translucent_reference;
+/* A KH2 map is drawn (khdays_native3d_prepare's frame): a pixel past z / w 0.999 takes its depth by its distance in
+ * the shader (g3d_polygon.hlsli polygon_depth), so such a polygon's depth is the shader's, not the rasterizer's. */
+static uint32_t far_depth;
 
 static SDL_GPUShader *make_shader(const unsigned char *dxil, unsigned dxil_size, const unsigned char *spirv,
                                   unsigned spirv_size, const unsigned char *msl, unsigned msl_size, const char *entry,
@@ -792,7 +796,7 @@ void khdays_native3d_close(void)
     mesh_buffer = batch_buffer = base_buffer = posed_buffer = NULL;
     batch_upload = NULL;
     mesh_buffer_size = batch_buffer_size = base_buffer_size = posed_buffer_size = batch_upload_size = 0;
-    meshes_uploaded = mesh_triangles = 0;
+    meshes_uploaded = 0;
     SDL_free(bases);
     bases = NULL;
     bases_room = 0;
@@ -1058,18 +1062,22 @@ static int batch_draw(int key, uint8_t reference, int which, int pixels, uint32_
  * member's depth decides only that, not the run (the card finds a batch slot's: native3d_batch.hlsl). */
 static int flush_run(const KhdaysG3dList *list)
 {
+    const int split = run_near_z && far_depth != 0u; /* (else no member has far pixels) */
     for (int pass = 0; pass < 2; ++pass) {
         const int pixels = pass ? PIXELS_TRANSLUCENT : PIXELS_OPAQUE;
         const uint8_t reference = pass ? run_translucent_reference : run_opaque_reference;
-        for (int far = 0; far < 1 + run_near_z; ++far) {
+        for (int far = 0; far < 1 + split; ++far) {
             const int key = (pass ? run_translucent_key : run_opaque_key) | (run_near_z && !far ? Z_BIT : 0);
             for (int k = 0; k < run_count; ++k) {
                 const Member *m = &run[k];
                 if (m->index < 0) {
-                    if (!batch_draw(key, reference, run_near_z ? 1 + far : 3, pixels, m->first, m->slots)) {
+                    if (pass && m->solid) {
+                        continue;
+                    }
+                    if (!batch_draw(key, reference, split ? 1 + far : 3, pixels, m->first, m->slots)) {
                         return 0;
                     }
-                } else if (!run_near_z || m->far == far) {
+                } else if (!split || m->far == far) {
                     if (!add_polygon(&list->polys[m->index], m->index, pixels, key, reference, 0)) {
                         return 0;
                     }
@@ -1083,8 +1091,9 @@ static int flush_run(const KhdaysG3dList *list)
 
 /* Polygon `index` (or, -1, `slots` batch slots from `first`) into the run, drawn alike (keys without their z bit)
  * or after it */
-static int add_to_run(const KhdaysG3dList *list, int index, uint32_t first, uint32_t slots, int far, int near_z,
-                      int opaque_key, uint8_t opaque_reference, int translucent_key, uint8_t translucent_reference)
+static int add_to_run(const KhdaysG3dList *list, int index, uint32_t first, uint32_t slots, int solid, int far,
+                      int near_z, int opaque_key, uint8_t opaque_reference, int translucent_key,
+                      uint8_t translucent_reference)
 {
     if (run_count > 0 && (opaque_key != run_opaque_key || opaque_reference != run_opaque_reference ||
                           translucent_key != run_translucent_key ||
@@ -1093,7 +1102,7 @@ static int add_to_run(const KhdaysG3dList *list, int index, uint32_t first, uint
             return 0;
         }
     }
-    if (index < 0 && run_count > 0 && run[run_count - 1].index < 0 &&
+    if (index < 0 && run_count > 0 && run[run_count - 1].index < 0 && run[run_count - 1].solid == solid &&
         run[run_count - 1].first + run[run_count - 1].slots == first) {
         run[run_count - 1].slots += slots; /* (the next batch's slots follow on) */
         return 1;
@@ -1111,6 +1120,7 @@ static int add_to_run(const KhdaysG3dList *list, int index, uint32_t first, uint
     run[run_count].first = first;
     run[run_count].slots = slots;
     run[run_count].far = far;
+    run[run_count].solid = solid;
     ++run_count;
     run_opaque_key = opaque_key;
     run_opaque_reference = opaque_reference;
@@ -1120,9 +1130,6 @@ static int add_to_run(const KhdaysG3dList *list, int index, uint32_t first, uint
     return 1;
 }
 
-/* A KH2 map is drawn (khdays_native3d_prepare's frame): a pixel past z / w 0.999 takes its depth by its distance in
- * the shader (g3d_polygon.hlsli polygon_depth), so such a polygon's depth is the shader's, not the rasterizer's. */
-static uint32_t far_depth;
 static int kh2_depth; /* the world's depth KH2's (Params kh2_depth) */
 /* ... a KH1 room's: the rasterizer's interpolation of it, as KH1's card's (frame_package.h kh2_depth_rasterized) */
 static int kh2_rasterized;
@@ -1154,6 +1161,15 @@ static int far_corners(const KhdaysG3dMeshTriangle *t)
         }
     }
     return 0;
+}
+
+/* Whether batch polygon `p` makes no translucent pixel: a KH2 map's opaque pass (g3d_polygon.hlsli hd_texel draws what
+ * its alpha test passes solid; its corners' alpha 1: khdays_g3d_batch_place), nothing of it faded. A spot's is no
+ * batch. Its second draw would shade every pixel of the room again to discard it. */
+static int solid_batch(const KhdaysG3dList *list, const KhdaysG3dPolygon *p)
+{
+    return KHDAYS_G3D_IS_KH2_MAP(p->flags) && list->batches[p->first].kind == 0 && ((p->attr >> 16) & 31u) == 31u &&
+           ((p->attr >> 4) & 3u) != 3u;
 }
 
 /* The draws of the first `count` polygons, by gpu3d.c plot's rules: which pixels a polygon may make
@@ -1246,8 +1262,8 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         }
         if (batched) {
             /* a batch's triangles: opaque mod polygons, in a run (whether a slot has far corners the card finds) */
-            if (!add_to_run(list, -1, bases[2 * p->first], list->batches[p->first].count, 0, near_z,
-                            KEY(depth_test, write_opaque, STENCIL_OPAQUE, blending, out, 0), opaque_reference,
+            if (!add_to_run(list, -1, bases[2 * p->first], list->batches[p->first].count, solid_batch(list, p), 0,
+                            near_z, KEY(depth_test, write_opaque, STENCIL_OPAQUE, blending, out, 0), opaque_reference,
                             KEY(depth_test, write_translucent, STENCIL_ANY_ID, blending, out, 0),
                             (uint8_t)(0x40u | id))) {
                 return 0;
@@ -1306,8 +1322,8 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         }
         if (mode != 3u && alpha == 31u &&
             ((p->flags & KHDAYS_G3D_MOD) || (textured && (format == 1u || format == 6u || p->replacement >= 0)))) {
-            if (!add_to_run(list, i, 0, 0, far, near_z, opaque_key & ~Z_BIT, opaque_reference, translucent_key & ~Z_BIT,
-                            (uint8_t)(0x40u | id))) {
+            if (!add_to_run(list, i, 0, 0, 0, far, near_z, opaque_key & ~Z_BIT, opaque_reference,
+                            translucent_key & ~Z_BIT, (uint8_t)(0x40u | id))) {
                 return 0;
             }
             continue;
@@ -1578,7 +1594,6 @@ static int finish_batches(SDL_GPUCommandBuffer *cmd, SDL_GPUBuffer *polys, SDL_G
         dst.size = mesh_bytes;
         SDL_UploadToGPUBuffer(copy, &src, &dst, false);
         meshes_uploaded = meshes;
-        mesh_triangles = total;
     }
     if (posed_bytes > 0) {
         src.offset = batch_bytes + base_bytes + mesh_bytes;
@@ -1736,7 +1751,9 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
         check = SDL_getenv("KHDAYS_CHECK_BATCH_FINISH") != NULL;
     if (check && batch_slots > 0 && batch_list != NULL)
         check_finish();
-    if (batch_slots > 0 && batch_list != NULL && !finish_batches(cmd, polys, verts, batch_poly_base, batch_vert_base)) {
+    const int finished =
+        batch_slots == 0 || batch_list == NULL || finish_batches(cmd, polys, verts, batch_poly_base, batch_vert_base);
+    if (!finished) { /* (their slots hold whatever was there: left out below) */
         static int said;
         if (!said) {
             said = 1;
@@ -1856,6 +1873,9 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
         }
         for (int i = 0; i < draw_count; ++i) {
             const Draw *d = &draws[i];
+            if (d->batch && !finished) {
+                continue;
+            }
             SDL_GPUGraphicsPipeline *pipeline = d->batch                ? batch_pipelines[canonical(d->key)]
                                                 : d->key >= 0           ? polygon_pipelines[canonical(d->key)]
                                                 : d->key == CLEAR_MASKS ? clear_masks

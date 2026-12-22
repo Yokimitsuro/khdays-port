@@ -60,6 +60,7 @@ static uint64_t most_bytes = MOST_BYTES; /* (lowered by the tests: khdays_gpu_hd
 #define NOWHERE 0xffffffffu
 #define QUEUED 0xfffffffeu /* (a place being found for it in this upload) */
 #define WHITE 0xffffffffu
+#define KEPT_UPLOAD (16u << 20) /* the most an upload's memory is kept at */
 
 static int on_demand(const KhdaysTextureReplacement *r)
 {
@@ -448,6 +449,7 @@ static int grow(SDL_GPUCopyPass *copy, uint32_t count, uint64_t need)
  * drawn while not on the card). */
 static uint32_t *wanted;
 static uint32_t nwanted, wanted_room;
+static int table_stale; /* an upload was given up: places on the card changed that its table does not have */
 
 static int want(uint32_t id)
 {
@@ -479,6 +481,7 @@ static int unwant(void)
         pinned_out += !on_demand(r);
     }
     nwanted = 0;
+    table_stale = 1;
     return 0;
 }
 
@@ -594,7 +597,7 @@ static int sync(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *polys, int32_
             }
         }
     }
-    if (count == known && nwanted == 0 && !white_pending) {
+    if (count == known && nwanted == 0 && !white_pending && !table_stale) {
         return sync_changed(cmd);
     }
     need = texel_end;
@@ -735,7 +738,13 @@ static int sync(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *polys, int32_
         }
     }
     SDL_EndGPUCopyPass(copy);
+    if (upload_size > KEPT_UPLOAD) { /* a room's pictures: its memory not kept for the few that come later */
+        SDL_ReleaseGPUTransferBuffer(device, upload); /* (released once the card is done with it) */
+        upload = NULL;
+        upload_size = 0;
+    }
     nwanted = 0;
+    table_stale = 0;
     known = entries;
     return sync_changed(cmd);
 }

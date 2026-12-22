@@ -58,7 +58,10 @@ extern "C" const KhdaysTextureBlocks *khdays_texture_levels_dds(const char *path
             std::snprintf(why, static_cast<std::size_t>(why_size), "%s", e.what());
         return nullptr; // (not remembered: the caller reads it again, as RGBA, and says why)
     }
-    if (k->levels.levels() < 1) {
+    // (what the card keeps whole: gpu_atlas.c's layers are 2048 a side, a BC3 level whole blocks; else read as RGBA)
+    const bool blocks = k->levels.format != khdays::assets::DdsLevels::Format::Bc3 ||
+                        (k->levels.width % 4 == 0 && k->levels.height % 4 == 0);
+    if (k->levels.levels() < 1 || k->levels.width > 2048 || k->levels.height > 2048 || !blocks) {
         if (why != nullptr && why_size > 0)
             std::snprintf(why, static_cast<std::size_t>(why_size), "not kept as it is");
         by_path.emplace(path, nullptr);

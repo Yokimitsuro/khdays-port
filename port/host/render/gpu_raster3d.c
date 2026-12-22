@@ -260,17 +260,6 @@ static SDL_GPUBuffer *make_buffer(Uint32 size)
     return SDL_CreateGPUBuffer(device, &info);
 }
 
-/* A buffer the compute shaders write and every stage reads (previous3d) */
-static SDL_GPUBuffer *make_written_buffer(Uint32 size)
-{
-    SDL_GPUBufferCreateInfo info;
-    SDL_zero(info);
-    info.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE |
-                 SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
-    info.size = size;
-    return SDL_CreateGPUBuffer(device, &info);
-}
-
 /* Whether the list has a KH2 map's polygon or sky (KHDAYS_G3D_KH2_MAP, KHDAYS_G3D_SKY_DISTANCE): then a pixel past
  * z / w 0.999 takes its depth by its distance (shaders/g3d_polygon.hlsli polygon_depth) */
 static int has_kh2_map(const KhdaysG3dList *list)
@@ -312,7 +301,7 @@ static void keep_picture(SDL_GPUCommandBuffer *cmd, int w, int h)
         if (previous3d != NULL) {
             SDL_ReleaseGPUBuffer(device, previous3d);
         }
-        previous3d = make_written_buffer((Uint32)w * (Uint32)h * 4u);
+        previous3d = make_buffer((Uint32)w * (Uint32)h * 4u);
         previous_w = previous3d != NULL ? w : 0;
         previous_h = previous3d != NULL ? h : 0;
         if (previous3d == NULL) {
@@ -350,7 +339,9 @@ static int shadow_masks_for(uint32_t n)
         return 0;
     }
     SDL_GPUBufferCreateInfo info = {0};
-    info.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE;
+    /* (the native 3D's pixel shaders read them too: khdays_native3d_draw) */
+    info.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE |
+                 SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
     info.size = (Uint32)bytes;
     SDL_GPUBuffer *raw = SDL_CreateGPUBuffer(device, &info);
     SDL_GPUBuffer *soft = raw != NULL ? SDL_CreateGPUBuffer(device, &info) : NULL;
@@ -1945,7 +1936,8 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         }
     }
     vram_valid = 1;
-    const uint32_t sequence_bytes = (uint32_t)sizeof(p->sequence3d_images);
+    /* (KH2's sequences: read by raster3d.hlsl alone) */
+    const uint32_t sequence_bytes = rest ? (uint32_t)sizeof(p->sequence3d_images) : 0u;
     size = poly_bytes + vert_bytes + tile_bytes + record_bytes + sequence_bytes + corner_bytes +
            (uint32_t)nchanged * KHDAYS_FRAME_VRAM_PAGE;
     if (size > upload_size) {
@@ -2059,7 +2051,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         rp.alpha_ref = io3d[0x40];
         rp.clear_color = frame.clear_color;
         rp.clear_depth = io32(io3d, 0x54);
-        rp.smooth = (uint32_t)(texture_smoothing != 0) | (stretched ? 2u : 0u) | (frame.smooth & 0x1f04u); /* above */
+        rp.smooth = frame.smooth;
         rp.origin_x = origin_x;
         rp.fine = (uint32_t)fine;
         rp.npolys = (uint32_t)list->npolys;

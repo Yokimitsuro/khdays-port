@@ -9,6 +9,7 @@
 #define SHAPES 8u  /* block sides 16 to 2048 */
 #define FIRST 4u   /* an array's layers when first made */
 #define NOWHERE 0xffffffffu
+#define KEPT_TRANSFER (16u << 20) /* the most an upload's memory is kept at */
 
 enum { BC3, RGBA8, ARRAYS };
 /* the most layers an array grows to (BC3's 64: about 360 MB with their levels; RGBA8's 16: about 350 MB); past
@@ -530,6 +531,11 @@ int khdays_gpu_atlas_upload(SDL_GPUCopyPass *copy)
         p->pending = 0;
     }
     SDL_UnmapGPUTransferBuffer(device, transfer);
+    if (transfer_size > KEPT_TRANSFER) { /* a room's pictures: its memory not kept for the few that come later */
+        SDL_ReleaseGPUTransferBuffer(device, transfer); /* (released once the card is done with it) */
+        transfer = NULL;
+        transfer_size = 0;
+    }
     return 1;
 }
 
@@ -539,9 +545,8 @@ void khdays_gpu_atlas_entry(int page, uint32_t info, uint32_t key, uint32_t entr
     entry[0] = p->at | (uint32_t)p->which << 26;
     entry[1] = (uint32_t)p->blocks->width;
     entry[2] = (uint32_t)p->blocks->height;
-    /* g3d_atlas.hlsli: KH2's flag, 0x100 an atlas page, its last level in bits 9-12, its key in 16-24 */
-    entry[3] =
-        (info & KHDAYS_REPLACEMENT_KH2) | 0x100u | ((uint32_t)(p->levels - 1u) & 15u) << 9 | (key & 0x1ffu) << 16;
+    /* g3d_atlas.hlsli: KH2's flag, 0x100 an atlas page, its last level in bits 9-12, its key in 16-23 */
+    entry[3] = (info & KHDAYS_REPLACEMENT_KH2) | 0x100u | ((uint32_t)(p->levels - 1u) & 15u) << 9 | (key & 0xffu) << 16;
 }
 
 /* --- Binding ------------------------------------------------------------------------- */

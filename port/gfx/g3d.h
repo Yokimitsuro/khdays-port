@@ -142,8 +142,6 @@ typedef struct KhdaysG3dPreInfo {
         uint64_t name##_slot;                                                                                          \
     }
 
-/* A list in drawing order: opaque, projected shadows, translucent (Y-sorted unless manual), then selection
- * markers in submission order. It holds its polygons and vertices in memory of its own. */
 /* A KH2 lens flare's test (pppKeLnsLpTOtFunc 0x5ac258, khdays_g3d_flare_test): the rectangle about its source in DS
  * pixels (x as the polygons', past 0..255 where widened), the source's z / w and w as a vertex's, its answer's key */
 typedef struct KhdaysG3dFlare {
@@ -152,6 +150,8 @@ typedef struct KhdaysG3dFlare {
 } KhdaysG3dFlare;
 #define KHDAYS_G3D_FLARES 8
 
+/* A list in drawing order: opaque, projected shadows, translucent (Y-sorted unless manual), then selection
+ * markers in submission order. It holds its polygons and vertices in memory of its own. */
 typedef struct KhdaysG3dList {
     int32_t npolys, nverts;
     uint32_t swap_params; /* the SwapBuffers bits it is drawn with */

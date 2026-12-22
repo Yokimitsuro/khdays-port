@@ -1486,9 +1486,6 @@ static void draw_frame(u32 frame, int want, int capture, KhdaysGpuInput *in, LAR
     }
 }
 
-/* The 3D engine renders during the next frame what it has now: in software, unless the window draws
- * the 3D itself from the list and nothing here needs the software's picture (no recording, check,
- * shot or trace). */
 /* Whether the 3D engine renders this frame in software (draw_3d_for_next): the window does not draw the 3D
  * itself from the list, or something here needs the software's picture (a recording, check, shot or trace). */
 static int software_3d_wanted(u32 frame, int want)
@@ -1497,6 +1494,7 @@ static int software_3d_wanted(u32 frame, int want)
              trace_2d == NULL && !shot_at(frame + 1));
 }
 
+/* The 3D engine renders during the next frame what it has now. */
 static void draw_3d_for_next(u32 frame, int want)
 {
     if (!software_3d_wanted(frame, want)) {
