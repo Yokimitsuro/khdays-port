@@ -1,7 +1,7 @@
 # The collection files the HD tools read (installer/setup_steps.py trace-inputs), each under the piece
 # whose tools read it ('# piece <name>'; an entry two pieces read is under both): '<archive> <entry>'
 # (its data and remastered assets) or 'movies <file>'.
-# tools 8b360360980c1da1e2f0ff41605b44a4979bc2b007bbc783d308fca6b2c0a8fc
+# tools 9acf246d4e683a22820d104533a863ca3cec0ad69bfafc16aa19a766b41dc7f5
 # piece menus
 Mare bg/artwork/tz000a.tm2
 Mare bg/artwork/tz000b.tm2
@@ -164,54 +164,22 @@ kh1_second aw00_03.bin
 kh1_second aw00_03.img
 kh1_second aw00_04.bin
 kh1_second aw00_04.img
-kh1_second aw00_05.bin
-kh1_second aw00_05.img
-kh1_second aw00_06.bin
-kh1_second aw00_06.img
-kh1_second aw00_07.bin
-kh1_second aw00_07.img
 kh1_second aw00_08.bin
 kh1_second aw00_08.img
 kh1_second al00_01.bin
 kh1_second al00_01.img
-kh1_second al00_02.bin
-kh1_second al00_02.img
-kh1_second al00_03.bin
-kh1_second al00_03.img
-kh1_second al00_04.bin
-kh1_second al00_04.img
-kh1_second al00_05.bin
-kh1_second al00_05.img
-kh1_second al00_06.bin
-kh1_second al00_06.img
 kh1_second al00_07.bin
 kh1_second al00_07.img
-kh1_second al00_08.bin
-kh1_second al00_08.img
-kh1_second al00_09.bin
-kh1_second al00_09.img
 kh1_third pp00_02.bin
 kh1_third nm00_01.bin
 kh1_third nm00_01.img
 kh1_third nm00_02.bin
 kh1_third nm00_02.img
-kh1_third nm00_03.bin
-kh1_third nm00_03.img
-kh1_third nm00_04.bin
-kh1_third nm00_04.img
 kh1_third nm00_05.bin
 kh1_third nm00_05.img
-kh1_third nm00_06.bin
-kh1_third nm00_06.img
-kh1_third nm00_07.bin
-kh1_third nm00_07.img
 kh1_third pp00_01.bin
 kh1_third pp00_01.img
 kh1_third pp00_02.img
-kh1_third pp00_03.bin
-kh1_third pp00_03.img
-kh1_third pp00_04.bin
-kh1_third pp00_04.img
 kh1_second aw01.ard
 kh1_second aw02.ard
 kh1_second aw03.ard
@@ -308,11 +276,8 @@ kh2_fifth obj/F_EH010.mdlx
 kh2_fifth obj/F_EH010.mset
 kh2_fifth obj/F_EH020.mdlx
 kh2_fifth obj/F_EH040.mdlx
-kh2_fifth ard/us/tt37.ard
 kh2_fifth map/tt37.map
-kh2_fifth ard/us/tt36.ard
 kh2_fifth map/tt36.map
-kh2_fifth ard/us/tt18.ard
 kh2_fifth map/tt18.map
 kh2_fifth obj/B_EX390.a.us
 kh2_fifth obj/B_EX390.mdlx
@@ -355,15 +320,6 @@ kh2_first obj/W_EX010_RX.mset
 kh2_first obj/W_EX010_W0.a.us
 kh2_first obj/W_EX010_W0.mdlx
 kh2_first radar.tm2
-kh2_first ard/us/tt02.ard
-kh2_first ard/us/tt03.ard
-kh2_first ard/us/tt04.ard
-kh2_first ard/us/tt06.ard
-kh2_first ard/us/tt07.ard
-kh2_first ard/us/tt08.ard
-kh2_first ard/us/tt13.ard
-kh2_first ard/us/tt14.ard
-kh2_first ard/us/tt23.ard
 kh1_fourth xa_aw_1090.mdls
 kh1_fourth xa_aw_1090.mset
 kh2_first map/tt02.map

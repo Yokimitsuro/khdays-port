@@ -87,8 +87,6 @@ SOURCES = {
     "W_EX200.mdlx": SIXTH,
     "W_EX200.mset": SIXTH,
 }
-# Each Days model replaced: its place in the mod, its name there, the KH2 model it is (its HD pictures in a folder
-# of that name beside it, where import_mdlx reads them) and the other files its motions.txt names.
 # KH2's effect files (docs/KH2_MODELS.md, "KH2 effects"): each copied as the collection holds it into the mod's kh2fx/,
 # its HD pages into kh2fx/<its name up to the first dot>/, where a model's .kh2fx.txt names it (obj/W_EX010.a.us: a
 # BAR whose PAX, entry type 0x12, holds the Kingdom Key's hits; KH2's resident pictures, kh2fx/texcommon.dpd, come
@@ -153,13 +151,9 @@ EFFECT_PAGES = {"../map/al00.map": range(114, 117), "../limit/us/riku.bar": rang
 # An effect file whose HD pages are named otherwise (a Limit's BAR's, by the BAR: riku.bar's US_riku_bar0-12 its PAX's
 # 13 pages in order, matched by size; 13 and 14 the BAR's other pictures).
 EFFECT_PAGE_NAMES = {"../limit/us/riku.bar": "US_riku_bar{}.dds"}
-# KH2's HD pictures in place of Days's textures (the mods' graphics/<file>/tex/<texture>@<palette>.png): the file
-# under obj/, its HD picture, its archive, the quarter turns clockwise it takes and the textures it replaces. The
-# thorn that bars a world's closed rooms (mi/wd/wd_<world>, the entry before each lightwall) is KH2's Xemnas's
-# B_EX170_LAST_LV99's -10.dds turned a quarter clockwise, 64 x 128 for Days's 32 x 64 (the maintainer's choice)
 # KH2's maps drawn in place of Days's rooms (port/runtime/rooms/kh2_map.h, docs/KH2_MAPS.md): each map/<name>.map
-# with its HD pictures and its area's ard/us/<name>.ard, into the mod's kh2map/ (the pictures under kh2map/<name>/),
-# by the archive holding them
+# with its HD pictures into the mod's kh2map/ (the pictures under kh2map/<name>/), by the archive holding it. Its area
+# (ard/us/<name>.ard) is not read: the settings name the groups shown (`groups`)
 MAPS = {
     "tt02": FIRST,  # Twilight Town's Usual Spot, for wd_tt's room 0
     "tt03": FIRST,  # Twilight Town's Back Alley, for wd_tt's room 1
@@ -173,58 +167,30 @@ MAPS = {
     "tt37": FIFTH,  # Twilight Town's (its exits to tt03, tt07, tt08 and tt36), for wd_tt's room 11
     "tt36": FIFTH,  # Twilight Town's (south of tt37), for wd_tt's room 10
     "tt18": FIFTH,  # Twilight Town's (its reflections copies of the room), for wd_tt's room 13 (cutscenes only)
-    "bb00": FIFTH,  # Beast's Castle's entrance hall, for wd_bb's room 4 (its area file in kh2_fourth: AREALESS)
-    "bb02": FIFTH,  # Belle's room, for wd_bb's room 11 (cutscenes only; its area file in kh2_fourth: AREALESS)
-    "bb03": FIFTH,  # Beast's room, for wd_bb's room 12 (cutscenes only; its area file in kh2_fourth: AREALESS)
-    "bb04": FIFTH,  # Beast's Castle's ballroom, for wd_bb's room 5 (its area file in kh2_fourth: AREALESS)
-    "bb06": FIFTH,  # Beast's Castle's courtyard, for wd_bb's room 0 (its area file in kh2_fourth: AREALESS)
-    "bb07": FIFTH,  # Beast's Castle's, for wd_bb's room 7 (its area file in kh2_fourth: AREALESS)
-    "bb08": FIFTH,  # Beast's Castle's west hall, for wd_bb's rooms 2 and 3 (its area file in kh2_fourth: AREALESS)
-    "bb09": FIFTH,  # Beast's Castle's, for wd_bb's room 6 (its area file in kh2_fourth: AREALESS)
-    "bb11": FIFTH,  # Beast's Castle's, for wd_bb's room 9 (its area file in kh2_fourth: AREALESS); rooms 2 and 3 copy its mop
-    "bb12": FIFTH,  # Beast's Castle's, for wd_bb's room 8 (its area file in kh2_fourth: AREALESS)
-    "bb13": FIFTH,  # Beast's Castle's bridge, for wd_bb's room 1 (all group 0, no area file read: AREALESS)
-    "eh00": FIFTH,  # The World That Never Was's round room, for wd_eh's room 0 (cutscenes only; area file not read: AREALESS)
-    "eh18": FIFTH,  # The World That Never Was's, for wd_eh's room 16 (cutscenes only; area file not read: AREALESS)
-    "eh02": FIFTH,  # The World That Never Was's (Days built wd_eh's room 7 from it; its area file in kh2_fourth: AREALESS)
-    "eh03": FIFTH,  # The World That Never Was's (Days built wd_eh's room 1 from it; its area file in kh2_fourth: AREALESS)
-    "eh06": FIFTH,  # The World That Never Was's (Days built wd_eh's room 6 from it; its area file in kh2_fourth: AREALESS)
-    "eh07": FIFTH,  # The World That Never Was's lift at its top (wd_eh's room 9; area file in kh2_fourth: AREALESS)
-    "eh08": FIFTH,  # The World That Never Was's lift at its foot (wd_eh's room 10; area file in kh2_fourth: AREALESS)
-    "eh09": FIFTH,  # The World That Never Was's (wd_eh's room 8 is it, in its place; its area file in kh2_fourth: AREALESS)
-    "eh10": FIFTH,  # The World That Never Was's (wd_eh's room 2 is it, both floors; its area file in kh2_fourth: AREALESS)
-    "eh12": FIFTH,  # The World That Never Was's (wd_eh's room 3 is it; its area file in kh2_fourth: AREALESS)
-    "he00": FIFTH,  # Olympus Coliseum's arena, for wd_he's rooms 0 and 3 to 11 (area file in kh2_fourth: AREALESS)
-    "he01": FIFTH,  # Olympus Coliseum's lobby, for wd_he's room 1 (its area file in kh2_fourth: AREALESS)
-    "he04": FIFTH,  # Olympus Coliseum's, for wd_he's room 2 (its area file in kh2_fourth: AREALESS)
-}
-# Maps whose area file (ard/us) is not copied: it is in an archive the tool does not read, and their settings name
-# their groups (`groups`; the port reads the area only for `program`)
-AREALESS = {
-    "bb00",
-    "bb02",
-    "bb03",
-    "bb04",
-    "bb06",
-    "bb07",
-    "bb08",
-    "bb09",
-    "bb11",
-    "bb12",
-    "bb13",
-    "eh00",
-    "eh18",
-    "eh02",
-    "eh03",
-    "eh06",
-    "eh07",
-    "eh08",
-    "eh09",
-    "eh10",
-    "eh12",
-    "he00",
-    "he01",
-    "he04",
+    "bb00": FIFTH,  # Beast's Castle's entrance hall, for wd_bb's room 4
+    "bb02": FIFTH,  # Belle's room, for wd_bb's room 11 (cutscenes only)
+    "bb03": FIFTH,  # Beast's room, for wd_bb's room 12 (cutscenes only)
+    "bb04": FIFTH,  # Beast's Castle's ballroom, for wd_bb's room 5
+    "bb06": FIFTH,  # Beast's Castle's courtyard, for wd_bb's room 0
+    "bb07": FIFTH,  # Beast's Castle's, for wd_bb's room 7
+    "bb08": FIFTH,  # Beast's Castle's west hall, for wd_bb's rooms 2 and 3
+    "bb09": FIFTH,  # Beast's Castle's, for wd_bb's room 6
+    "bb11": FIFTH,  # Beast's Castle's, for wd_bb's room 9; rooms 2 and 3 copy its mop
+    "bb12": FIFTH,  # Beast's Castle's, for wd_bb's room 8
+    "bb13": FIFTH,  # Beast's Castle's bridge, for wd_bb's room 1 (all group 0)
+    "eh00": FIFTH,  # The World That Never Was's round room, for wd_eh's room 0 (cutscenes only)
+    "eh18": FIFTH,  # The World That Never Was's, for wd_eh's room 16 (cutscenes only)
+    "eh02": FIFTH,  # The World That Never Was's (Days built wd_eh's room 7 from it)
+    "eh03": FIFTH,  # The World That Never Was's (Days built wd_eh's room 1 from it)
+    "eh06": FIFTH,  # The World That Never Was's (Days built wd_eh's room 6 from it)
+    "eh07": FIFTH,  # The World That Never Was's lift at its top (wd_eh's room 9)
+    "eh08": FIFTH,  # The World That Never Was's lift at its foot (wd_eh's room 10)
+    "eh09": FIFTH,  # The World That Never Was's (wd_eh's room 8 is it, in its place)
+    "eh10": FIFTH,  # The World That Never Was's (wd_eh's room 2 is it, both floors)
+    "eh12": FIFTH,  # The World That Never Was's (wd_eh's room 3 is it)
+    "he00": FIFTH,  # Olympus Coliseum's arena, for wd_he's rooms 0 and 3 to 11
+    "he01": FIFTH,  # Olympus Coliseum's lobby, for wd_he's room 1
+    "he04": FIFTH,  # Olympus Coliseum's, for wd_he's room 2
 }
 # The KH2 objects maps' settings draw (`ride_object`, docs/KH2_MAPS.md): obj/<file> into the mod's kh2map/, a model's
 # HD pictures into kh2map/<its name up to the first dot>/. eh07's and eh08's lift's, as its scripts play them:
@@ -236,6 +202,8 @@ MAP_OBJECTS = {
     "F_EH020.mdlx": FIFTH,  # the shaft round the platform, faded in as the lift starts
     "F_EH040.mdlx": FIFTH,  # the hall's shaft at the lift's end, faded in after its scenery (one part hidden)
 }
+# The thorn that bars a world's closed rooms (mi/wd/wd_<world>, the entry before each light wall): KH2's Xemnas's
+# B_EX170_LAST_LV99's (the maintainer's choice)
 THORN_ROOMS = ("al#30", "aw#26", "bb#48", "eh#39", "he#15", "nm#21", "pp#14", "tt#45", "tw#5", "zz#6")
 # KH2's HD pictures as Days's textures: the file whose picture it is (under remastered/), the picture, its archive, the
 # part of it taken (shares of its width and height; None: all), its quarter turns clockwise, and the textures
@@ -269,6 +237,8 @@ TEXTURES = (
         ("graphics/mi/wd/wd_bb#3/tex/bb_06_00g@bb_06_00g_pl.png",),
     ),
 )
+# Each Days model replaced (MODELS): its place in the mod, its name there, the KH2 model it is (its HD pictures in a
+# folder of that name beside it, where import_mdlx reads them) and the other files its motions.txt names.
 PLAYER_FILES = ("P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset", "W_EX010.mdlx", "W_EX010_RX.mset")
 DUAL_FILES = ("B_EX390.mset", "P_EX110.mset", "P_EX110.mdlx", "GAMEOVER.mset")
 RIKU_FILES = ("P_EH000.mset", "P_EH000.mdlx", "W_EH000.mset", "W_EH000.mdlx")
@@ -574,10 +544,10 @@ KH1_PICTURES = {
 # Installed as kh1map/<room>.bin and .img (the originals), kh1map/<room>/-<n>.dds (the .img's HD pictures) and
 # kh1map/<room>/bin/ (the .bin's remastered assets: its .mvbl model, .gvbl skies and extra pages).
 KH1_MAPS = {
-    **{f"aw00_{n:02}": "kh1_second" for n in range(1, 9)},  # Wonderland
-    **{f"al00_{n:02}": "kh1_second" for n in range(1, 10)},  # Agrabah
-    **{f"nm00_{n:02}": "kh1_third" for n in range(1, 8)},  # Halloween Town
-    **{f"pp00_{n:02}": "kh1_third" for n in range(1, 5)},  # Neverland
+    **{f"aw00_{n:02}": "kh1_second" for n in (1, 2, 3, 4, 8)},  # Wonderland
+    **{f"al00_{n:02}": "kh1_second" for n in (1, 7)},  # Agrabah
+    **{f"nm00_{n:02}": "kh1_third" for n in (1, 2, 5)},  # Halloween Town
+    **{f"pp00_{n:02}": "kh1_third" for n in (1, 2)},  # Neverland
 }
 # The KH1 areas whose objects the rooms draw (`objects <area> ...`, docs/KH2_MAPS.md "KH1 objects"): each area's
 # archive. Installed as kh1map/<area>.ard (the original: its programs and object models) and kh1map/<area>/ (its
@@ -795,8 +765,6 @@ def make(
             put(page, mod / "kh2fx" / file.split(".")[0] / page.name)
     for name, archive in MAPS.items():
         put(archives[archive] / "original" / "map" / f"{name}.map", mod / "kh2map" / f"{name}.map")
-        if name not in AREALESS:
-            put(archives[archive] / "original" / "ard" / "us" / f"{name}.ard", mod / "kh2map" / f"{name}.ard")
         pages = archives[archive] / "remastered" / "map" / f"{name}.map"
         found = sorted(pages.glob("-*.dds")) if pages.is_dir() else []
         if not found:
