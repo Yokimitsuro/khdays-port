@@ -187,8 +187,8 @@ static void dump_memory(void)
 }
 
 /* KHDAYS_STALL_SAMPLES=N: before the stall report, N samples of the game thread's stack a millisecond
- * apart, and the functions found on them most often; KHDAYS_STALL_FOCUS=NAME: the functions called by the first
- * named with NAME in it on each, by the samples each was on. */
+ * apart, and the functions found on them most often; with KHDAYS_STALL_FOCUS=NAME also those the first
+ * function with NAME in its name called, by the samples each was on. */
 static void sample_stacks(int samples)
 {
     enum { MAX_FUNCTIONS = 512 };

@@ -53,10 +53,7 @@ void khdays_clock_hold(unsigned reason, int on);
 /* Whether a reason holds the time now. */
 int khdays_clock_held(unsigned reason);
 
-/* Blocks until the given cycle. */
-void khdays_clock_sleep_until(u64 cycle);
-
-/* The same, ending early when another thread calls khdays_clock_wake (the
+/* Blocks until the given cycle, ending early when another thread calls khdays_clock_wake (the
  * sound bridge, with a reply for the game's thread). */
 void khdays_clock_sleep_until_or_woken(u64 cycle);
 void khdays_clock_wake(void);

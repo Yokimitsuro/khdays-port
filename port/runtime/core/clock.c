@@ -245,7 +245,7 @@ void khdays_clock_wake(void)
     SetEvent(wake_event);
 }
 
-static void sleep_until(u64 cycle, int wakeable)
+void khdays_clock_sleep_until_or_woken(u64 cycle)
 {
     if (turbo_now()) {
         const LONG64 now = InterlockedAdd64(&virtual_cycles, 0);
@@ -254,9 +254,7 @@ static void sleep_until(u64 cycle, int wakeable)
         }
         return;
     }
-    if (wakeable) {
-        InitOnceExecuteOnce(&wake_once, create_wake_event, NULL, NULL);
-    }
+    InitOnceExecuteOnce(&wake_once, create_wake_event, NULL, NULL);
     for (;;) {
         const u64 now = khdays_clock_cycles();
         u64 ms;
@@ -265,38 +263,18 @@ static void sleep_until(u64 cycle, int wakeable)
         }
         if (paused) {
             /* the time stands still: nothing to wait for yet */
-            if (!wakeable) {
-                Sleep(10);
-            } else if (WaitForSingleObject(wake_event, 10) == WAIT_OBJECT_0) {
+            if (WaitForSingleObject(wake_event, 10) == WAIT_OBJECT_0) {
                 return;
             }
             continue;
         }
         ms = (cycle - now) * 1000 / KHDAYS_CLOCK_HZ;
         /* Sleep coarsely, then spin the last millisecond. */
-        if (ms > 1) {
-            if (wakeable) {
-                if (WaitForSingleObject(wake_event, (DWORD)(ms - 1)) == WAIT_OBJECT_0) {
-                    return;
-                }
-            } else {
-                Sleep((DWORD)(ms - 1));
-            }
-        } else {
-            if (wakeable && WaitForSingleObject(wake_event, 0) == WAIT_OBJECT_0) {
-                return;
-            }
+        if (WaitForSingleObject(wake_event, ms > 1 ? (DWORD)(ms - 1) : 0) == WAIT_OBJECT_0) {
+            return;
+        }
+        if (ms <= 1) {
             YieldProcessor();
         }
     }
-}
-
-void khdays_clock_sleep_until(u64 cycle)
-{
-    sleep_until(cycle, 0);
-}
-
-void khdays_clock_sleep_until_or_woken(u64 cycle)
-{
-    sleep_until(cycle, 1);
 }

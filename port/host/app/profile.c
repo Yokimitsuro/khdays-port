@@ -1546,7 +1546,6 @@ static void add_bindings(Text *t, const KhdaysProfile *p, int device, int layer,
 int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice notice)
 {
     static const char *const roles[] = {"none", "dpad", "camera"};
-    SDL_AddAtomicInt(&settings_saves, 1); /* khdays_settings_game_language reads the file again */
     const KhdaysEnhancements *e = &p->enh;
     Text t = {0};
     char tmp[512], dir[512];
@@ -1780,6 +1779,7 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
     if (!ok) {
         say(notice, "settings: %s could not be written: %s", path, SDL_GetError());
     }
+    SDL_AddAtomicInt(&settings_saves, 1); /* khdays_settings_game_language reads the file again */
     SDL_free(t.data);
     return ok ? 0 : -1;
 }

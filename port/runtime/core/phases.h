@@ -37,7 +37,6 @@ typedef enum KhdaysPhase {
     KHDAYS_PHASE_COUNT
 } KhdaysPhase;
 
-/* Whether KHDAYS_PROFILE is set. */
 /* Marks the calling thread as the game's: the report tags each phase by where it ran (events.c). */
 void khdays_phases_game_thread(void);
 /* The phases' counter ticks since the start on the game's thread (`others` 0) or on others (frame_trace.c). */
@@ -46,7 +45,7 @@ void khdays_phases_totals(int others, long long out[KHDAYS_PHASE_COUNT]);
 unsigned long khdays_phases_game_thread_id(void);
 unsigned long khdays_phases_window_thread(void);
 const char *khdays_phase_name(int phase);
-int khdays_phases_on(void);
+int khdays_phases_on(void); /* KHDAYS_PROFILE is set */
 /* The counter now (0 when off): the start of a phase. */
 unsigned long long khdays_phase_start(void);
 /* Counts the time from `started` to now as one run of `phase`; _more adds it to the run already counted. */
