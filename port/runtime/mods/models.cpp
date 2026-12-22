@@ -44,6 +44,12 @@ struct KeptPlace {
 using KeptShapes = std::map<std::uint32_t, KeptPlace>;
 std::map<std::string, KeptShapes> kh2_kept_by_model;
 const KeptShapes *kh2_kept = nullptr;
+// The draw is an object's model its settings `shift` while the room is drawn as a map (kh2_map::object_shift): the
+// game's shapes each moved by it in the frame the draw began with
+bool object_shifted = false;
+bool object_tinted = false; // it is one its settings `tint` (kh2_map::object_tint)
+std::array<float, 3> object_shift{};
+float object_base[16];
 
 const KeptShapes &kept_of_map(const char *file, u32 offset)
 {
@@ -305,6 +311,22 @@ int draw_kept(const KeptPlace &kept, const void *list, unsigned int size)
     khdays_g3d_command(0x11, nullptr); // MTX_PUSH
     khdays_g3d_command(0x18, words);   // MTX_MULT_4x4
     send_list(kept, list, size);
+    khdays_g3d_command(0x12, &one); // MTX_POP 1
+    return 1;
+}
+
+// A shape of a shifted object (object_shifted): the game's, its matrix pushed, multiplied by the move, popped
+int draw_shifted(const void *list, unsigned int size)
+{
+    float move[16];
+    khdays::kh2_map::object_shift_move(object_base, object_shift, move);
+    std::uint32_t words[16];
+    for (std::size_t k = 0; k < 16; ++k)
+        words[k] = static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lrint(move[k] * 4096.0F)));
+    const std::uint32_t one = 1;
+    khdays_g3d_command(0x11, nullptr); // MTX_PUSH
+    khdays_g3d_command(0x18, words);   // MTX_MULT_4x4
+    khdays_g3d_words(static_cast<const std::uint32_t *>(list), size / 4U);
     khdays_g3d_command(0x12, &one); // MTX_POP 1
     return 1;
 }
@@ -1569,8 +1591,7 @@ void draw(Model &m)
     if (const auto w = watched_joints.find(m.name); w != watched_joints.end()) {
         w->second.model = &m;
         auto &own = w->second.draws;
-        auto d =
-            std::find_if(own.begin(), own.end(), [&](const WatchedDraw &e) { return e.placed == m.held_carried; });
+        auto d = std::find_if(own.begin(), own.end(), [&](const WatchedDraw &e) { return e.placed == m.held_carried; });
         if (d == own.end())
             d = own.insert(own.end(), WatchedDraw{{}, m.held_carried});
         d->skin = skin;
@@ -1847,6 +1868,53 @@ bool room_of_replaced_world(const std::string &name, const char *path)
                                        ec);
 }
 
+// The texture `render_obj`'s texture pattern animation (anmMat, a BTP0's NNSG3dResTexPatAnm: docs/FORMATS.md) shows
+// on its first material now: that material's last key at or before its frame (NNSi_G3dGetTexPatAnmFV finds the same
+// whole frame's); "" with none playing. A key: u16 frame, u8 texture, u8 palette; the names 16 bytes each.
+std::string pattern_texture(const void *render_obj)
+{
+    std::string shown;
+    if (render_obj == nullptr)
+        return shown;
+    u32 mat = 0;
+    std::memcpy(&mat, static_cast<const unsigned char *>(render_obj) + 0x08, 4);
+    each_linked(mat, 0x10U, 0x14U, [&](KhdaysRef at) {
+        u32 anm = 0;
+        s32 frame = 0;
+        std::memcpy(&anm, KHDAYS_W(at + 8U), 4);
+        std::memcpy(&frame, KHDAYS_W(at), 4);
+        if (anm == 0 || !khdays_game_ram(anm) || !khdays_game_ram(anm + 0x20U))
+            return true;
+        const auto *a = static_cast<const unsigned char *>(KHDAYS_W(anm));
+        if (std::memcmp(a, "M\0PT", 4) != 0)
+            return true;
+        u16 names = 0, entries = 0;
+        std::memcpy(&names, a + 8, 2);
+        std::memcpy(&entries, a + 12 + 6, 2);               // the materials' dictionary at +12: its entries' offset
+        const unsigned char *record = a + 12 + entries + 4; // (the first material's record past their header)
+        u16 keys = 0, offset = 0;
+        std::memcpy(&keys, record, 2);
+        std::memcpy(&offset, record + 6, 2);
+        if (a[12 + 1] == 0 || keys == 0 || !khdays_game_ram(anm + offset + 4U * keys))
+            return true;
+        const s32 now = frame >> 12;
+        int texture = a[offset + 2];
+        for (u16 k = 1; k < keys; ++k) {
+            u16 f = 0;
+            std::memcpy(&f, a + offset + 4U * k, 2);
+            if (f > now)
+                break;
+            texture = a[offset + 4U * k + 2];
+        }
+        if (texture >= a[6] || !khdays_game_ram(anm + names + 16U * (texture + 1U)))
+            return true;
+        const char *name = reinterpret_cast<const char *>(a + names + 16U * texture);
+        shown.assign(name, strnlen(name, 16));
+        return false;
+    });
+    return shown;
+}
+
 // The joint animations `render_obj` plays: NNSG3dRenderObj anmJnt (+0x10), each NNSG3dAnmObj's
 // frame (+0, fx32), ratio (+4, fx32), resAnm (+8: its J0AC) and next (+0x10).
 void read_playing(const void *render_obj)
@@ -1919,22 +1987,36 @@ extern "C" void khdays_walk_model_draw_end(void);
 // effect's)
 namespace {
 bool lit = false;
-float light_room[3], light_objects[3];
+float light_room[3], light_objects[3], light_effects[3]; // (the last: the objects' without the map's colour)
 
 void light_tint(const float rgb[3])
 {
     khdays_g3d_set_tint(rgb[0], rgb[1], rgb[2]);
 }
 
-// Each object's KH2 map colour as it moves to the one under it (YS::OBJ::move_at_bg: at most 16 of 0x80 a channel each
-// KH2 tick, 60 a second of the game's time); a new object, or one unseen for half a second, takes it at once
+// Each object's map colour as it moves to the one under it (KH2's YS::OBJ::move_at_bg: at most 16 of 0x80 a channel each
+// tick, 60 a second of the game's time; KH1's 4: light_step); a new object, or one unseen for half a second, takes it
+// at once
 struct FadedLight {
     float rgb[3] = {1.0F, 1.0F, 1.0F};
     unsigned frame = 0;
 };
 std::unordered_map<const void *, FadedLight> faded_lights;
 
-void fade_light(const void *object, float rgb[3])
+// Whether a model of the game's is an effect: ba/ef's, one named ef_ (mi/ob's and the cutscenes': Tinker Bell's glow is
+// 69.z's ef_tink), a weapon's trail or hit
+bool effect_model(const char *file, u32 offset)
+{
+    if (std::strncmp(file, "ba/ef/", 6) == 0)
+        return true;
+    char name[160];
+    if (khdays_names_model(file, offset, name, sizeof(name)) == 0)
+        return false;
+    const std::string_view n(name), model = n.substr(n.rfind('/') + 1);
+    return model.starts_with("ef_") || model.ends_with("_trace") || model.ends_with("_hit");
+}
+
+void fade_light(const void *object, float rgb[3], bool keep)
 {
     const unsigned now = khdays_link_frame();
     if (faded_lights.size() > 1024)
@@ -1944,8 +2026,8 @@ void fade_light(const void *object, float rgb[3])
     FadedLight &f = it->second;
     const double ticks = static_cast<double>(now - f.frame) * khdays_link_frame_seconds() * 60.0;
     const bool snap = fresh || now < f.frame || ticks > 30.0;
-    const float step = static_cast<float>(ticks) * 16.0F / 128.0F;
-    for (int c = 0; c < 3; ++c)
+    const float step = static_cast<float>(ticks) * khdays::kh2_map::light_step();
+    for (int c = 0; c < 3 && (fresh || !keep); ++c)
         f.rgb[c] = snap ? rgb[c] : f.rgb[c] + std::clamp(rgb[c] - f.rgb[c], -step, step);
     f.frame = now;
     std::copy(f.rgb, f.rgb + 3, rgb);
@@ -1968,9 +2050,11 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         float on[3], at[3];
         light_index_now = -1;
         if (khdays::kh2_map::light(on, &light_index_now, at)) {
-            fade_light(render_obj != nullptr ? render_obj : resource, on);
+            fade_light(render_obj != nullptr ? render_obj : resource, on,
+                       light_index_now == khdays::kh2_map::kNoGroundUnder);
             for (int c = 0; c < 3; ++c) {
                 light_room[c] = lit ? light_room[c] : 1.0F;
+                light_effects[c] = lit ? light_objects[c] : 1.0F;
                 light_objects[c] = (lit ? light_objects[c] : 1.0F) * on[c];
             }
             lit = true;
@@ -2073,6 +2157,10 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
     if (lit && (of_map || std::strstr(file, "mi/wd/wd_") != nullptr))
         light_tint(light_room); /* (the room's colour, not an object's: a part of the map drawn in an object's place
                                    too, its own vertex colours KH2's light on it already) */
+    if (lit && light_index_now >= 0 && !khdays::kh2_map::lights_effects() && effect_model(file, offset)) {
+        light_tint(light_effects);
+        std::copy(light_effects, light_effects + 3, tint_now);
+    }
     if (of_map) {
         kh2_map_drawn = true;
         shapes = 0; /* its own: the room's material taken at its first shape, not the last mod model's left over */
@@ -2084,7 +2172,21 @@ extern "C" void khdays_models_draw_begin(const void *resource, const void *rende
         const float last = played.frames - 1.0F;
         khdays::kh2_map::begin(file, offset,
                                last > 0.0F ? std::fmin(1.0F, std::fmax(0.0F, played.frame / last)) : -1.0F);
+        khdays::kh2_map::eyes(pattern_texture(render_obj)); /* (a `kh1_eyes` face follows the game model's eyes) */
+        khdays::kh2_map::clip(played.name, played.frames > 0.0F ? played.frame : -1.0F); /* (and `kh1_follow`) */
         return; /* a KH2 map drawn in the room model's place, with or without HD graphics */
+    }
+    khdays_g3d_unfogged(khdays::kh2_map::object_unfogged(file, offset) ? 1 : 0); /* (the game's model as it is) */
+    if (std::array<float, 3> own{}; khdays::kh2_map::object_tint(file, offset, own)) {
+        std::copy(own.begin(), own.end(), tint_now);
+        light_tint(own.data());
+        lit = object_tinted = true;
+    }
+    if (khdays::kh2_map::object_shift(file, offset, object_shift)) {
+        object_shifted = true;
+        float vector[16], projection[16];
+        khdays_g3d_matrices(object_base, vector, projection);
+        return; /* the game's model, moved onto the map (khdays_models_shape) */
     }
     // HD off: only a mission world's rooms and the mods' characters (their own folders, ba/ch/c<number>/)
     if (!hd && std::strstr(file, "mi/wd/wd_") == nullptr && std::strncmp(file, "ba/ch/c", 7) != 0) {
@@ -2455,15 +2557,19 @@ extern "C" int khdays_models_shape(const void *list, unsigned int size)
                 khdays_g3d_material(&material); /* the room's: the map is drawn with it */
             KhdaysG3dMaterial now;
             khdays_g3d_material(&now);
-            khdays::kh2_map::shape(now); /* (a map's group model: its state as this shape is drawn) */
-            if (kh2_kept != nullptr && model_start != nullptr && list != nullptr) {
-                const auto at = static_cast<std::uint32_t>(static_cast<const unsigned char *>(list) - model_start);
+            const bool found = model_start != nullptr && list != nullptr;
+            const auto at =
+                found ? static_cast<std::uint32_t>(static_cast<const unsigned char *>(list) - model_start) : 0U;
+            khdays::kh2_map::shape(now, at); /* (a map's group model: its state as this shape is drawn) */
+            if (kh2_kept != nullptr && found) {
                 const auto kept = kh2_kept->find(at);
                 if (kept != kh2_kept->end())
                     return draw_kept(kept->second, list, size); /* a `keep` shape: the game's, on the map */
             }
             return matrices_only(list, size);
         }
+        if (object_shifted && depth == 1 && list != nullptr)
+            return draw_shifted(list, size);
         if (!(corridor_drawn || effect_drawn) || depth != 1)
             return 0; /* the game's own (or a draw inside the oval's) */
         if (corridor_drawn)
@@ -2684,6 +2790,11 @@ extern "C" void khdays_models_draw_end(void)
     room_hidden = false;
     kh2_map_drawn = false;
     kh2_kept = nullptr;
+    object_shifted = false;
+    if (object_tinted)
+        khdays::kh2_map::object_tint_end();
+    object_tinted = false;
+    khdays_g3d_unfogged(0);
     effect_drawn = false;
 }
 

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "khdays/assets/days_collision.h"
+#include "khdays/assets/plan_grid.h"
 
 #include <algorithm>
 #include <array>
@@ -12,6 +13,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace khdays::assets::days {
@@ -108,6 +110,9 @@ struct MapStretch {
     // `over <length>`: drawn out evenly over that much past `at` on `by`'s side, not opened at the line (a forecourt
     // made deeper, its sides' bends kept: Twilight Town's room 9); 0 a line
     double over = 0.0;
+    // `squeeze` (with `over`): that stretch of the map made `by` shorter in place of longer, what lies past it moved
+    // back toward the line (a KH1 room wider than Days's: Wonderland's room 0's landing); `by` under `over`
+    bool squeeze = false;
     // `drawn`: its faces' pictures drawn out with them, never carried on (a stretch whose every corner moves, an
     // `over`'s, slides a carried picture by the least of its corners' moves; a `stretch_scale` is always drawn)
     bool drawn = false;
@@ -123,7 +128,7 @@ struct MapStretch {
         if (factor > 0.0)
             return at + (x - at) * factor;
         if (over > 0.0)
-            return x + by * std::clamp((by < 0.0 ? at - x : x - at) / over, 0.0, 1.0);
+            return x + (squeeze ? -by : by) * std::clamp((by < 0.0 ? at - x : x - at) / over, 0.0, 1.0);
         return moves(x) ? x + by : on_line(x) ? x + by / 2.0 : x;
     }
     // The place apply() puts at `x` (the line itself for one in the gap it opens)
@@ -131,8 +136,8 @@ struct MapStretch {
         if (factor > 0.0)
             return at + (x - at) / factor;
         if (over > 0.0) {
-            const double past = by < 0.0 ? at - x : x - at, length = over + std::fabs(by);
-            return past <= 0.0 ? x : past >= length ? x - by : at + (x - at) * over / length;
+            const double past = by < 0.0 ? at - x : x - at, length = over + (squeeze ? -1.0 : 1.0) * std::fabs(by);
+            return past <= 0.0 ? x : past >= length ? x - (squeeze ? -by : by) : at + (x - at) * over / length;
         }
         return moves(x - by) ? x - by : moves(x) ? at : x;
     }
@@ -147,30 +152,123 @@ bool parse_map_scale(const std::string& words, MapStretch* out);
 // the knots (from -> to; the ends' shifts held past them), wholly where its `across` coordinate is within lo..hi and
 // fading to none `falloff` beyond. A function of place, so corners shared by faces move alike and nothing cracks: a
 // doorway widened in its wall, the wall beside it pressed, what meets it bent a little (Beast's Castle's room 7).
+// `axis` may be y: heights remapped (a window's hole in one wall made its window's height, its neighbours' bands kept).
 struct MapWarp {
     int axis = 2, across = 0;
     double lo = 0.0, hi = 0.0, falloff = 0.0;
     std::vector<std::array<double, 2>> knots;  // sorted by `from`
     // `y <lo> <hi>` after the knots: only corners this high (an end wall's window, not its vault: Beast's Castle's room 7)
     double y_lo = -1e30, y_hi = 1e30;
+    // `x|z <lo> <hi>` there too: only corners within these on that axis (a height warp kept to one doorway's hole)
+    int side = -1;
+    double side_lo = -1e30, side_hi = 1e30;
+    // `tex <n> ...` last (before `cut`): only the drawing's triangles of these pictures, the collision (having none)
+    // leaving the warp out; `tex not <n> ...`: all but these, the collision taking it (a timber's foot moved, the
+    // hearth's edging and the floor at its very corner not: Bizarre Room)
+    std::vector<int> textures;
+    bool textures_not = false;
+    bool takes(int texture) const;  // whether the warp moves the drawing's triangles of this picture
+    bool drawing_only() const {
+        return !textures.empty() && !textures_not;
+    }
     // `cut` at the end (drawing only): the triangles cut at the knots first, so that each follows the remap exactly (a
     // wall behind a vault's arch, its corners beside the arch's: Beast's Castle's west hall)
     bool cut = false;
     // `stretch_rise`: the corners' heights moved in place of their coordinate on `axis`, each knot (a place on it, how far
     // up there): a floor's slope put on the room's (Twilight Town's room 5's low passage)
     bool rise = false;
+    // `whole` at the end (before `cut`): no fade; each triangle (face) warped wholly or not at all, by its middle on
+    // `across`, its corners on the edge going with it (a door's height warp beside wall tiles that share its frame's
+    // edge: the Bizarre Room's south door, no sheared strip)
+    bool whole = false;
+    // `stretch_pins`: in place of knots, the plan bent so that each pin (a place x z, where it goes) lands there and
+    // what is between follows smoothly (a thin plate through them, `bend` its weights); on the sides of `plan` (x0 z0
+    // x1 z1) nothing leaves them, eased to that over `ease`, so a room's walls stay flat
+    std::vector<std::array<double, 4>> pins;
+    std::vector<std::array<double, 2>> bend;  // one a pin, then the plane's three (1, x, z)
+    std::array<double, 4> plan{};
+    double ease = 1.0;
+    std::array<double, 2> bent(double x, double z) const;  // how far the pins move a place
+    // `stretch_corners`: in place of knots, the map's corners at each place (x z) put at x z and so far up (x, z, to x,
+    // up, to z), every other corner left: a floor's strip sunk to the room's (the Tea Party Garden's path)
+    std::vector<std::array<double, 5>> corners;
+    // `stretch_ground`: in place of knots, how far up the map is put over a grid of the plan (its first place x z, its
+    // step, its columns; rows along x, z rising), even between its places and nothing past them: an uneven floor and
+    // what stands on it put on the room's heights (the desert before the Cave of Wonders)
+    std::vector<double> ups;
+    std::array<double, 2> grid{};
+    double step = 1.0;
+    std::size_t columns = 0;
+    double raised(double x, double z) const;  // how far up the grid puts a place
+    bool by_places() const {                  // pins, corners or a grid: no knots, no reach across
+        return !pins.empty() || !corners.empty() || !ups.empty();
+    }
     double weight(double a) const;
+    bool within(const std::array<double, 3>& p) const;  // inside the heights and the side's limits
     double remap(double v) const;
     std::array<double, 3> apply(const std::array<double, 3>& p) const;
-    // A rise's collision triangle, wholly within its heights, cut at its knots (one as it is when it does not reach it)
+    // A `whole` warp's: whether a triangle (face) whose middle on `across` is this is warped
+    bool takes_whole(double middle) const {
+        return middle >= lo && middle <= hi;
+    }
+    // `apply` with the full weight (a `whole` warp's triangle taken): only the heights and the side's limits asked
+    std::array<double, 3> apply_full(const std::array<double, 3>& p) const;
+    // A collision triangle cut: a rise's wholly within its heights at its knots, and with `at_fade` (a floor's) where
+    // the weight fades, so that a corner on a neighbour's edge stays on it (one as it is when it does not reach it)
     using Face = std::array<std::array<float, 3>, 3>;
-    std::vector<Face> pieces(const Face& face) const;
+    std::vector<Face> pieces(const Face& face, bool at_fade = false) const;
 };
-// The words after `stretch_warp` (then optionally `y <lo> <hi>`, then `cut`); false when one is missing or fewer than
-// two knots are given.
+// The words after `stretch_warp` (then optionally `y <lo> <hi>` and `x|z <lo> <hi>`, then `whole`, `cut`); false when
+// one is missing or fewer than two knots are given.
 bool parse_map_warp(const std::string& words, MapWarp* out);
 // The words after `stretch_rise`, as `stretch_warp`'s; its drawn triangles are always cut at the knots.
 bool parse_map_rise(const std::string& words, MapWarp* out);
+// The words after `stretch_pins`: `<x0> <z0> <x1> <z1> <ease> [y <lo> <hi>] <x> <z> <to x> <to z> ...`; false when one
+// is missing, fewer than three pins are given, or they lie on one line or twice on one place.
+bool parse_map_pins(const std::string& words, MapWarp* out);
+// The words after `stretch_corners`: `[y <lo> <hi>] <x> <z> <to x> <up> <to z> ...`; false when one is missing.
+bool parse_map_corners(const std::string& words, MapWarp* out);
+// The words after `stretch_ground`: `[y <lo> <hi>] <x0> <z0> <step> <columns> <up> ...`, two whole rows or more (`y`:
+// the corners between those heights alone); false otherwise.
+bool parse_map_ground(const std::string& words, MapWarp* out);
+// `lay_ground`: the map's own ground laid on the room's: cut along the edges of the faces given (the room's ground on
+// the map, its heights) and put on them, after the stretches, as exactly as they are given (a ground bent at its own
+// corners alone, as the stretches bend it, stands off the room's between them, and a figure's feet off it).
+struct GroundLay {
+    using Point = std::array<double, 3>;
+    using Plan = std::vector<std::array<double, 2>>;  // a polygon of the floor plan, x z
+    double reach = 0.5;                               // a corner further above or below the faces than this is left
+    double fade = 0.0;          // past the `walk` polygon: how far out its ground is the map's own again
+    std::vector<int> textures;  // the drawing's pictures that are ground (a collision knows its own)
+    Plan walk;
+    Plan bare;  // in there (something of the map's stands on it) the map's own again, `kBareIn` in
+    // where another ground covers it: what is under the faces there is left (the pit the sand is drawn over)
+    Plan pit;
+    // `flat`: what is steeper than `kFlat` (a rim's side, its top's picture on it) is no ground: not laid, but where it
+    // meets the ground laid it goes with it, cut along the same edges (what the drawing does: follow_ground)
+    bool flat = false;
+    static constexpr double kFlat = 0.5;      // the least of its normal that is up
+    std::vector<std::array<Point, 3>> faces;  // `lay_ground_face`
+    double weight(double x, double z) const;  // 1 on the faces, 0 the map's own
+    Point put(const Point& p) const;
+    // A triangle cut along the faces' edges: triangles whose corners are shares of its three, every corner on another's
+    // side one of both (a pixel falls between else); none when no face reaches it
+    std::vector<std::array<Point, 3>> cut(const std::array<Point, 3>& t) const;
+    // Where the corner of a piece at that share of the triangle is put: the same for each triangle it is a corner of
+    Point corner(const std::array<Point, 3>& t, const Point& share) const;
+    bool takes(const std::array<Point, 3>& t) const;  // whether it is ground by `flat`
+    // Where the faces' sides cross a side of the ground: the same places `cut` cuts it at, rising from 0 to 1
+    std::vector<double> crossings(const Point& a, const Point& b) const;
+
+private:
+    std::vector<std::size_t> near(const PlanGrid::Box& at) const;  // the faces that may reach a box
+    PlanGrid grid;
+};
+// The words after `lay_ground`: `<reach> <fade> [flat] [tex <n> ...] walk <x> <z> ... [bare <x> <z>
+// ...] [pit <x> <z> ...]` (polygons of three corners or more); false when one is missing.
+bool parse_ground_lay(const std::string& words, GroundLay* out);
+// The words after `lay_ground_face`: `<x> <y> <z> <x> <y> <z> <x> <y> <z>`, not upright; false otherwise.
+bool parse_ground_face(const std::string& words, GroundLay* out);
 // A part kept whole as a map is stretched (`stretch_whole <x0> <y0> <z0> <x1> <y1> <z1>`, the room's units): its
 // triangles (faces) wholly in the box moved as one, as far as the box's middle moves (one centred on a stretch's line:
 // half its way). Beast's Castle's west hall's chandeliers and its north wall's emblem.

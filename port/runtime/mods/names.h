@@ -70,6 +70,9 @@ int khdays_graphics_dump(const char *directory);
 /* For the models (models.cpp): the BMD0 that holds the model at `offset`
  * into `file`'s data, read from the ROM, and the model's index in it. */
 bool khdays_names_model_bmd0(const char *file, u32 offset, std::vector<unsigned char> &bmd0, std::size_t &index);
+/* Where a model of the game's is, by the name the dump writes it under ("mi/wd/wd_pp#11/mdl/pp_05"): its file as
+ * origin.c names it and its data's offset there, as the two about it take them. */
+bool khdays_names_find_model(const std::string &label, std::string &file, u32 &offset);
 /* The texture `name` of `file`'s data as the game has it (with the palette the dump takes), from the ROM. */
 bool khdays_names_model_texture(const char *file, const std::string &name, khdays::assets::DecodedTexture &out);
 #endif

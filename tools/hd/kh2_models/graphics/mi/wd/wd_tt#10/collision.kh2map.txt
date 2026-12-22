@@ -13,3 +13,6 @@ map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
 # By exit 12 Days's collision closes the corner south of the gate and tt04's does not: one could step round the gate.
 # Days's collision is kept there (nothing is drawn for it).
 keep walls 29 -15 30 -13
+# Mission 106's shadow glob of group 3 (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the first four met: mapview/globs_fit.py): tt04's drawn wall there ends at 4.8, lower
+# than Days's: 1 lower, on it
+place 15 5.5 10 12.5 3.75 8.4375

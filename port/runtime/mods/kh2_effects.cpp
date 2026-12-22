@@ -29,6 +29,7 @@ extern "C" {
 #include "khdays_ds_symbols.h"
 #include "../scripts/game_link.h"
 }
+#include "../rooms/kh2_map.h" // claims: a model drawn as a room's prop (`prop`)
 #include "kh2_effects_fit.h"
 #include "kh2_fx_play.h"
 #include "model_parts.h" // read_playing: the animations a render object plays; setting_named
@@ -844,7 +845,10 @@ void start_due(Running &r, const fx::Place &p)
                     c->once = c->once || looped;
                 }
                 c->fx.set_upright(it->options.upright);
+                c->fx.set_kh1(from->relative().rfind("kh1fx/", 0) == 0); // (KH1's models: kh2_effect.h)
                 c->clock.skip = static_cast<unsigned>(it->options.skip);
+                c->clock.rate = it->options.rate;
+                c->fx.set_depth_pull(it->options.depth_pull);
                 c->owner = r.owner;
                 c->waiting_since = khdays_link_frame();
                 choose_placement(*c, el, r.owner != nullptr && r.owner->settings.world);
@@ -1110,6 +1114,8 @@ struct AnimationTrail final {
 std::map<std::uint64_t, AnimationTrail> animation_trails;
 std::uint64_t trail_serials = 0;
 void run_trail(Trail &t);
+// the shapes of the model whose draw is taken still drawn as the game's (`keep_shapes`: their lists)
+std::vector<std::uint32_t> shapes_kept;
 const void *trail_drawing = nullptr;               // the trail model whose draw is being taken, null none
 
 // The game's weapons as they are drawn (khdays_kh2_effects_trace_draw): a weapon's model is a model of a weapons'
@@ -2486,10 +2492,21 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
 {
     follow_screen(drawn_screen = screen_now());
     trail_drawing = nullptr;
+    shapes_kept.clear();
     if (resource == nullptr)
         return 0;
     const Model *m = model_of(resource);
     if (m == nullptr || (m->setting >= 0 && !khdays_hud_setting(m->setting)))
+        return 0;
+    // `prop`: the effect of the prop drawn in the model's place, so none where the game's own model is drawn
+    if (m->settings.prop) {
+        const char *file = nullptr;
+        u32 offset = 0, run = 0;
+        if (!khdays_origin_of_ram(KHDAYS_REF(resource), &file, &offset, &run) || !khdays::kh2_map::claims(file, offset))
+            return 0;
+    }
+    // `room`: the game's own effect elsewhere (a model its scenes share: the cutscenes' ef_bom)
+    if (!khdays::kh2_effects::in_rooms(m->settings.rooms, khdays::kh2_map::drawn_map()))
         return 0;
     if (m->settings.trail >= 0)
         return trail_begin(*m, render_obj != nullptr ? render_obj : resource, resource);
@@ -2610,7 +2627,7 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
         // its lines all `at` a frame: nothing drawn until the earliest's, nor the game's model unless `keep`
         if (const auto o = m->settings.options.find(animation);
             o != m->settings.options.end() && frame >= 0.0F && o->second.from > frame + 1e-3F)
-            return o->second.keep ? 0 : 1;
+            return o->second.keep || o->second.keep_before ? 0 : 1;
         // with `weapon` lines, the effect of the weapon it goes with: an element bound to a bone (its record's flag 1)
         // the one drawn in the last frames, else one a mod has until one is drawn (it may be drawn after this effect;
         // draw_bound), another the one drawn last this second; none, or `none`: the game's own effect. One of the
@@ -2732,7 +2749,10 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
                     r->once = r->once || looped;
                 }
                 r->fx.set_upright(o->second.upright);
+                r->fx.set_kh1(effects->relative().rfind("kh1fx/", 0) == 0); // (KH1's models: kh2_effect.h)
                 r->clock.skip = static_cast<unsigned>(o->second.skip);
+                r->clock.rate = o->second.rate;
+                r->fx.set_depth_pull(o->second.depth_pull);
             }
             r->element = adjusted(given, m, chosen_element, effects->relative());
             if (const auto o = m->settings.options.find(animation); o != m->settings.options.end()) {
@@ -2852,6 +2872,9 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
     // a bound one (or a body's, or one along a `node`) is drawn on its weapon as the list closes: the frame's own place
     if (!r.bound && !r.one_per_character && r.node.empty())
         draw_placed(r, r.place);
+    for (const auto &name : m->settings.keep_shapes)
+        if (const std::uint32_t list = shape_list(resource, name); list != 0U)
+            shapes_kept.push_back(list);
     // `keep`: the game's own model drawn as well
     const auto line = m->settings.options.find(animation);
     return line != m->settings.options.end() && line->second.keep ? 0 : 1;
@@ -2860,8 +2883,9 @@ extern "C" int khdays_kh2_effects_begin(const void *resource, const void *render
 extern "C" int khdays_kh2_effects_shape(const void *list)
 {
     follow_screen(drawn_screen = screen_now());
-    if (trail_drawing == nullptr)
-        return 1;
+    if (trail_drawing == nullptr) // (0: the game's own, a `keep_shapes` one's)
+        return list == nullptr || std::find(shapes_kept.begin(), shapes_kept.end(),
+                                            static_cast<std::uint32_t>(KHDAYS_REF(list))) == shapes_kept.end();
     const auto it = trail_models.find(trail_drawing);
     if (it == trail_models.end() || it->second.generation != generation)
         return 1;

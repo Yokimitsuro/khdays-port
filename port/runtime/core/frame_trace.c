@@ -152,6 +152,15 @@ static const RUNTIME_FUNCTION *function_of(const Module *m, DWORD64 pc)
     return NULL;
 }
 
+/* What reading another thread's stack can raise (a page gone or unmapped under it); anything else is not ours. */
+static int unreadable_stack(DWORD code)
+{
+    return code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR ||
+                   code == STATUS_GUARD_PAGE_VIOLATION || code == EXCEPTION_DATATYPE_MISALIGNMENT
+               ? EXCEPTION_EXECUTE_HANDLER
+               : EXCEPTION_CONTINUE_SEARCH;
+}
+
 /* The return addresses up a suspended thread's stack; `cut`: stopped at code no module holds. */
 static int walk(CONTEXT *c, DWORD64 *pc, u8 *cut)
 {
@@ -185,7 +194,7 @@ static int walk(CONTEXT *c, DWORD64 *pc, u8 *cut)
                 break;
             }
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (unreadable_stack(GetExceptionCode())) {
         *cut = 1;
     }
     return n;

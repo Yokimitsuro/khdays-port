@@ -1,0 +1,13 @@
+# The red pumpkin bomb the cutscenes' Lock and Barrel throw (mi/ob/49.z e_loc_bomb_297: EV_NM 13, 59, 67, 69, 70, 87)
+# drawn as KINGDOM HEARTS FINAL MIX's (nm04.ard's mo_pumpbom_0), as the missions' (mo/mo#68; docs/KH2_MAPS.md,
+# "Halloween Town's pumpkin bombs"). It goes with the shape pump00 on its joint, so with the throw's own motions and
+# the scenes' tumble (op 1.30 on E01). Placed in the model's rest pose, where that joint stands turned: KH1's, 1.116
+# across and 0.995 tall, sized to Days's 0.174 by 0.127 by 0.165, its foot on Days's and its face on Days's face.
+# Days's stem goes with it (KH1's has none).
+map kh1map/nm00_02.bin
+room *
+objects nm04 0
+prop_object mo_pumpbom_0
+prop_shape pump00
+prop_unraised  # (thrown and held: a scene that draws the room lower keeps it with its characters)
+kh1_place mo_pumpbom_0 -0.0804 0.3050 -0.1292 71.351 scale 0.1559 0.1273 0.1482 tilt 20.225 2.952

@@ -648,6 +648,7 @@ add_executable(khdays-native
     runtime/rooms/added.cpp            # ... and the rooms the mods add to them
     runtime/rooms/kh2_map.cpp          # ... and KH2's maps drawn in a room model's place
     runtime/rooms/kh2_collision.cpp    # ... and their collision made the room's
+    runtime/rooms/kh2_camera_cast.cpp  # ... met by the KH2 camera
     runtime/rooms/kh2_placements.cpp   # ... and the room's own places moved onto them
     runtime/rooms/kh2_maps_switch.c    # ... all of it on or off (settings, multiplayer)
     runtime/rooms/kh2_body.cpp         # ... and KH2's body collision in them
@@ -781,11 +782,13 @@ add_executable(khdays-native
     runtime/mods/tiles2d.c
     runtime/mods/sheet_colours.c        # the colours each 2D sheet is drawn with, for the studio
     runtime/core/files.c
+    runtime/core/load_watch.c
     runtime/core/session_log.c
     runtime/movies/video.c
     runtime/movies/video_mod.c
     runtime/movies/movie_hd.c             # an HD video in a movie's place
     runtime/movies/scene_trace.c          # KHDAYS_TRACE_SCENES: the field's event scripts
+    runtime/lab/event_lab.c               # KHDAYS_LAB: event scenes captured from the graphics card
     runtime/movies/scene_map.c            # the theater's HD scenes: the map
     runtime/movies/scenes.c               # its files, and the scene the event runs
     host/movies/movie_hd_win.c            # the HD video through Media Foundation
@@ -809,7 +812,9 @@ add_executable(khdays-native
     tools/kh2_object_export.cpp    # --kh2-object: a KH2 object made into a glTF model (the KH2 prizes mod)
     ../assets/src/kh2_map.cpp      # ... its model and textures
     ../assets/src/kh2_room.cpp     # ... as a scene
+    ../assets/src/kh1_map.cpp      # KINGDOM HEARTS FINAL MIX's rooms drawn in a room model's place
     ../assets/src/days_collision.cpp ../assets/src/days_collision_build.cpp # Days's room collision, made again
+    ../assets/src/plan_mesh.cpp # a map laid out again on the floor plan
     ../assets/src/days_step_places.cpp # the script steps that put something at a room's point
     ../assets/src/animation.cpp
     ui/kh2_reticles.cpp
@@ -1005,8 +1010,11 @@ if(KHDAYS_DECOMPRESSED)
 endif()
 add_test(NAME khdays-missions COMMAND khdays-missions-test "${KHDAYS_DECOMPRESSED_FIRST}")
 # The rooms the mods add (runtime/rooms/): a world's archive with them, their indices and models; the slots past 24.
-add_executable(khdays-rooms-test tests/rooms_test.cpp runtime/rooms/added.cpp runtime/rooms/slots.c
-               runtime/missions/worlds.c host/render/png_io.c ../assets/src/message.cpp)
+add_executable(khdays-rooms-test tests/rooms_test.cpp runtime/rooms/added.cpp
+               runtime/rooms/kh2_camera_cast.cpp runtime/rooms/slots.c
+               runtime/missions/worlds.c host/render/png_io.c ../assets/src/message.cpp
+               ../assets/src/days_collision.cpp ../assets/src/days_collision_build.cpp # a moved part's pins
+               ../assets/src/plan_mesh.cpp)
 target_include_directories(khdays-rooms-test PRIVATE ../assets/include "${stb_SOURCE_DIR}")
 target_link_libraries(khdays-rooms-test PRIVATE SDL3::SDL3)
 target_compile_options(khdays-rooms-test PRIVATE $<$<COMPILE_LANGUAGE:C>:/W4 /std:c17> $<$<COMPILE_LANGUAGE:CXX>:/W4 /std:c++20 /EHsc>)
@@ -1113,6 +1121,9 @@ add_executable(khdays-net-test tests/net_test.c runtime/net/net_session.c runtim
 target_link_libraries(khdays-net-test PRIVATE SDL3::SDL3 ws2_32 iphlpapi advapi32)
 target_compile_options(khdays-net-test PRIVATE /W4 /std:c17)
 add_test(NAME khdays-net COMMAND khdays-net-test)
+# It times its controls (500 ms at most): beside other tests its own loops wait for the CPU, not the session (its
+# network thread keeps a round trip under 2 ms with every core busy), so it runs alone.
+set_tests_properties(khdays-net PROPERTIES RUN_SERIAL TRUE)
 
 # The multiplayer's meeting point over the internet (# server/README.md): a program of its own, next to khdays-native.exe; the
 # same sources build on Linux with host/net/net_posix.c. Its test starts it and

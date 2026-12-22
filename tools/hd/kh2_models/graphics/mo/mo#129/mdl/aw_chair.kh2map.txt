@@ -1,0 +1,9 @@
+# Wonderland's armchair a mission puts against the Bizarre Room's west wall (mo/mo#129 aw_chair, a timed piece, 4.3:
+# mission 201 at -18.325 0 0.057 turned 90; its collision Days's switchable col_wall00, kept by the room's collision
+# settings). While the room is drawn as KINGDOM HEARTS FINAL MIX's aw00_02 it is drawn as KH1's own armchair (armchair
+# 1, its pictures -107100 and -117100: x -13.925 to -11.425, z 0.05 to 4.05, 5.025 tall), at the size the room's fit
+# gives KH1's armchairs on Days's (0.7994 0.8176 0.7789 of the map's, the map 1.436 1.45 1.469 in the room): 2.87 deep,
+# 4.58 wide and 5.96 tall, Days's chair's own 2.86, 4.58 and 5.95. Its back on the model's (z -1.43), facing its +z.
+map kh1map/aw00_02.bin
+room kh1map/aw00_02.bin
+prop -13.95 -0.05 0.04 -11.4 5.05 4.1 -13.925 0 2.05 0 0 -1.43 -90 scale 1.1479 1.1855 1.1442 tex 0 1

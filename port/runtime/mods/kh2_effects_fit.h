@@ -141,6 +141,10 @@ struct ElementOptions final {
     // `frame`: on the game model's own frame as the game draws it (object_frame: its heading and its roll about z,
     // Scene_DrawNode's angleY and angleX), as an element bound to its object
     bool frame = false;
+    // `keep before`: the game's own model (or its prop) drawn until the effect starts (its `at`), gone from then on
+    bool keep_before = false;
+    float rate = 1.0F;       // `rate <k>`: its steps k times as fast (KH2's 30 a second x k)
+    float depth_pull = 1.0F; // `depth <k>`: its layers' pull toward the camera times k (set_depth_pull)
     bool keep = false; // `keep`: the game's own model drawn as well, not left out (ef_miss's text under KH2's miss)
     // `node <name>`: along that node of a `weapon_model` line (motions.txt) as the port places it on the KH2 weapon, the
     // game's own scale of the node left out (models.h khdays_models_weapon_model_node); its record's binding not
@@ -224,6 +228,10 @@ struct Settings final {
     bool world = false; // `world`: unbound elements on KH2's world axes at the model's place, not facing the camera
     bool alpha_restart = false; // `alpha_restart`: started again when the game raises the model's alpha
     bool follow = false;        // `follow`: played out on the character at the model's place once the model is gone
+    // `keep_shapes <name>...`: those shapes of the game's model still drawn while its effect is
+    std::vector<std::string> keep_shapes;
+    bool prop = false;              // `prop`: only while the model is drawn as a room's prop (its .kh2map.txt)
+    std::vector<std::string> rooms; // `room <map>...`: only while the room is drawn as one of those (in_rooms)
     // `hidden_below <k>`: the model drawn with its smallest axis under k of the world's units counts as not drawn
     float hidden_below = 0.0F;
     bool coloured = false; // `colour <rrggbb>`: every effect of the file (its trail too) grey, times the colour / 128
@@ -294,10 +302,21 @@ inline void grey_texels(std::vector<std::uint8_t> &rgba)
 // A settings line's first word that is not an animation's.
 inline bool keyword(const std::string &w)
 {
-    static const std::set<std::string> words{"pax",  "switch", "trail",         "scale",  "weapon",   "otherwise",
-                                             "lift", "body",   "unless",        "world",  "unscaled", "colour",
-                                             "with", "top",    "alpha_restart", "follow", "hands",    "hidden_below"};
+    static const std::set<std::string> words{
+        "pax",           "switch", "trail", "scale",        "weapon", "otherwise",   "lift",
+        "body",          "unless", "world", "unscaled",     "colour", "with",        "top",
+        "alpha_restart", "follow", "hands", "hidden_below", "prop",   "keep_shapes", "room"};
     return words.count(w) != 0;
+}
+
+// `room` lines: whether the map `drawn` ("" none) is one of `rooms`, a name ending in * by what comes before it.
+// Every room, drawn as a map or not, with no such line.
+inline bool in_rooms(const std::vector<std::string> &rooms, const std::string &drawn)
+{
+    return rooms.empty() || (!drawn.empty() && std::any_of(rooms.begin(), rooms.end(), [&](const std::string &room) {
+               return room.back() == '*' ? drawn.compare(0, room.size() - 1, room, 0, room.size() - 1) == 0
+                                         : drawn == room;
+           }));
 }
 
 // `w` as a whole number from 0, else -1.
@@ -342,6 +361,17 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
             s.alpha_restart = true;
         } else if (word.size() == 1 && a == "follow") {
             s.follow = true;
+        } else if (word.size() == 1 && a == "prop") {
+            s.prop = true;
+        } else if (a == "room") {
+            if (word.size() < 2)
+                problems.push_back(at + "write `room <map>...`: the maps (kh1map/nm00_01.bin, or kh1map/nm*) the room "
+                                        "is drawn as while the effect plays");
+            s.rooms.insert(s.rooms.end(), word.begin() + 1, word.end());
+        } else if (a == "keep_shapes") {
+            if (word.size() < 2)
+                problems.push_back(at + "write `keep_shapes <name>...`: the game's model's shapes to draw still");
+            s.keep_shapes.insert(s.keep_shapes.end(), word.begin() + 1, word.end());
         } else if (a == "hidden_below") {
             char *end = nullptr;
             const float k = word.size() == 2 ? std::strtof(b.c_str(), &end) : 0.0F;
@@ -657,9 +687,9 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
     const std::string &animation = word[0];
     const long element = whole_number(word[1]);
     static const std::set<std::string> option_words{
-        "after", "at",     "size",    "turn",  "place",   "times",       "along",  "kill", "once",
-        "loop",  "colour", "opacity", "root",  "upright", "unscaled",    "facing", "skip", "own",
-        "frame", "keep",   "node",    "until", "hand",    "spawn_until", "hide",   "bone", "fade"};
+        "after",  "at",      "size", "turn",        "place",    "times",  "along", "kill", "once",  "loop",
+        "colour", "opacity", "root", "upright",     "unscaled", "facing", "skip",  "own",  "frame", "keep",
+        "node",   "until",   "hand", "spawn_until", "hide",     "bone",   "fade",  "rate", "depth"};
     std::size_t i = 2;
     std::string pax;
     if (i < word.size() && option_words.count(word[i]) == 0)
@@ -749,7 +779,14 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
         } else if (k == "frame") {
             o.frame = true;
         } else if (k == "keep") {
-            o.keep = true;
+            o.keep_before = i < word.size() && word[i] == "before";
+            o.keep = !o.keep_before;
+            i += o.keep_before ? 1 : 0;
+        } else if (k == "rate" || k == "depth") {
+            float &to = k == "rate" ? o.rate : o.depth_pull;
+            if (!number(to) || !(to > 0.0F && to <= 10.0F))
+                bad = "`" + k + " <k>`, over 0 to 10 (times " +
+                      (k == "rate" ? "its speed)" : "its layers' own pull toward the camera)");
         } else if (k == "hand") {
             o.hand = true;
         } else if (k == "bone") {
@@ -803,7 +840,8 @@ inline void animation_line(Settings &s, const std::vector<std::string> &word, co
                 "`turn <x> <y> <z>`, `place <x> <y> <z>`, `times <n>`, `along`, `kill`, `once`, `loop [<from> <to>]`, "
                 "`colour <rrggbb>`, `opacity <k>`, `root [<suffix>]`, `upright`, `unscaled`, `facing`, "
                 "`skip <steps>`, `own`, `frame`, `keep`, `node <name>`, `until <frame>`, `hand`, "
-                "`spawn_until <frame>`, `hide <layer>`, `bone <n>`, `fade <frames>`";
+                "`spawn_until <frame>`, `hide <layer>`, `bone <n>`, `fade <frames>`, `keep before`, `rate <k>`, "
+                "`depth <k>`";
         }
     }
     if (bad.empty() && after >= 0 && frame >= 0.0F)

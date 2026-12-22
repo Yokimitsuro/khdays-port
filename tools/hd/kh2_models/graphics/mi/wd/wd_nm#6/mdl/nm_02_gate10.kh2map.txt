@@ -1,0 +1,16 @@
+# Halloween Town room 1's gate 10 (mi/wd/wd_nm #6, nm_02_gate10: the pointed white tomb, its two leaves shut in nm_02_gate10_1, opening
+# in _2 (15 frames), open in _3) as KH1's (nm00_02's, its door nm03.ard's mo_dr_4nm3), at Days's place and height; while Days's opens
+# KH1's plays its own opening (motion 1, 60 frames a second) (docs/KH2_MAPS.md, "Halloween Town rooms 1 and 7")
+map kh1map/nm00_02.bin
+prop 17.878 3.065 2.61 20.657 7.235 4.836 19.267 3.085 3.723 19.015 -0.04 -8.075 0 scale 1.024 1.024 1.024 tex 9 18 23
+objects nm03 0
+prop_object mo_dr_4nm3
+kh1_place mo_dr_4nm3 18.221 0.333 -8.112 0 scale 1.024 1.024 1.024
+kh1_play mo_dr_4nm3
+# (shut while Days plays none of its clips, as in the cutscenes)
+kh1_pose mo_dr_4nm3 1 0
+kh1_motion mo_dr_4nm3 1
+kh1_follow mo_dr_4nm3 nm_02_gate10_1 0
+kh1_follow mo_dr_4nm3 nm_02_gate10_dum 0
+kh1_follow mo_dr_4nm3 nm_02_gate10_2 0 2 4 6 8 10 12 14 16 18 20 22 24 26 30
+kh1_follow mo_dr_4nm3 nm_02_gate10_3 36

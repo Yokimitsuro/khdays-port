@@ -13,8 +13,10 @@
 #include "io.h"
 #include "rom.h"
 #include "runtime.h"
+#include "load_watch.h"
 #include "session_log.h"
 #include "../movies/scene_trace.h"
+#include "../lab/event_lab.h"
 #include "../characters/characters.h"
 #include "../characters/forms.h"
 #include "../plugins/actors.h"
@@ -132,8 +134,7 @@ static void trace_player(u32 frame)
 static void place_player(u32 frame)
 {
     static int read;
-    static u32 at, copies[32];
-    static int ncopies;
+    static u32 at;
     static s32 where[3];
     if (!read) {
         const char *v = getenv("KHDAYS_PLACE_PLAYER");
@@ -146,10 +147,17 @@ static void place_player(u32 frame)
             where[2] = (s32)(z * 4096.0);
         }
     }
-    if (at == ~0u || frame < at || frame >= at + 10u) {
-        return;
+    if (at != ~0u && frame >= at && frame < at + 10u) {
+        khdays_place_player(frame - at, where);
     }
-    if (frame == at) {
+}
+
+void khdays_place_player(unsigned int since, const int where[3])
+{
+    static u32 copies[32];
+    static int ncopies;
+    if (since == 0) {
+        ncopies = 0;
         const u32 base = *(const volatile u32 *)KHDAYS_W(0x020b2e7c);
         const u32 entry = in_game_ram(base) ? *(const volatile u32 *)KHDAYS_W(base + 4) : 0;
         const u32 actor = in_game_ram(entry) ? *(const volatile u32 *)KHDAYS_W(entry + 0x20) : 0;
@@ -480,8 +488,10 @@ void khdays_host_frame(void)
     }
     khdays_scene_trace_frame(frame);
     test_memories();
+    khdays_lab_frame(frame, khdays_scene_lab_phase());
     trace_player(frame);
     place_player(frame);
+    khdays_load_watch_frame(frame);
     trace_heap(frame);
     trace_mission(frame, scene[2] == 2);
     if (frame % 60 == 0) {

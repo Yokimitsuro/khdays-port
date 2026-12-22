@@ -53,6 +53,19 @@ and mask have been generated successfully. When a model mod replaces the NPC,
 the native shadow draw is retained for this decision; an imported legacy
 shadow plane is excluded once that native draw has been captured.
 
+A caster the game gives no shadow can have one of the port's own: between `khdays_shadow_own_begin(owner)` and
+`khdays_shadow_own_end` the polygons sent are that owner's, whatever caster is drawing, and the owner has a shadow
+with no volume of the game's. It is drawn only on a KH2 map's draw entries (KH2's shadow, black, as `add_receivers`
+draws it there), its band its own polygons'. A KH1 object a map's settings name `kh1_actor` (the Doorknob on its
+door, docs/KH2_MAPS.md) casts one so. The session log says that object's shadow each time it changes (drawn or not, its receivers, its
+alpha in eighths; the first 200): `kh2 map: <file>'s KH1 actor <n> shadow: outcome ...`, to follow a flicker.
+Its ground search takes no floor level in a KH1 map (`shadow_level_at` answers none there): KH1 takes the faces in
+the caster's box (`sub_1402BD6F0`), and a KH1 piece's faces carry the port's own piece mark as their level, so the
+Doorknob, standing on the door's ground, lost its floor on every other list (2026-12-16). That did not stop the
+flicker: an owned shadow has no flat shadow, so `reach_of` gave it no box, and a batched (card-drawn) map triangle was
+kept for it only when its batch's placing failed the affine test, which the moving camera's rounding flipped from
+frame to frame (outcome 0, then 6 with no receivers). Its box is now its own polygons' (2026-12-17).
+
 `port/gfx/character_shadow.c` captures pre-clipping geometry. It recovers world
 positions using the camera and projection saved by the existing NitroSystem
 flush hooks. This must use the saved projection: `NNS_G3dGlbFlushP` multiplies
@@ -133,7 +146,13 @@ The masks follow KH2's own shadow path (PS3 build, verified in IDA 2026-12-13):
   there. The alpha pass reaches the list as KH2 effect batches (`kh2_fx_draw.cpp` `send_flush`), so a batch is
   captured too while an entry is open (`khdays_shadow_record_batch`, as `shadow_record_body`'s effect polygons);
   bb04's floor at (-100, 2368), half packet 276 (opaque) and half 709 (alpha), cut the shadow in half while it was
-  not. Without a KH2 map, Days's receivers are found as above.
+  not. Without a KH2 map, Days's receivers are found as above. On a KH1 map the picked entries are cut at KH1's box
+  (`sub_1402BDA80`: its y reaches the body's height, Sora's 80, below the floor under the actor): no receiver lies
+  wholly lower than 0.8 under the ground beneath the caster (`khdays_shadow_set_depth`), so a body on the Bizarre
+  Room's table no longer shadows the floor under it, nor one upstairs the floor below. Nor is one wholly higher than
+  that over the feet (the box from the actor's y less its height), and the ground under the caster is searched from
+  that height (`sub_1402BD6F0`'s line down, not KH2's 2.0): a body under the table shadows the floor, not the top over
+  its head (KH1's own takes the faces of what it stands on alone).
 - **Soft pass.** KH2's `flush_Shadow` 0x117fb8 softens a shadow by drawing its texture over itself: three half-alpha
   copies moved by (0, -4), (-3, 2) and (3, 2) sixteenths of a texel inside the one-texel border, then one unmoved at
   full alpha, each kept where its alpha is over 0, the last kept source alpha the result (ADD ONE ZERO).
@@ -161,7 +180,8 @@ The masks follow KH2's own shadow path (PS3 build, verified in IDA 2026-12-13):
   packet 4, its vertex alpha 127).
   The port (`character_shadow.c`, picked entries only): receivers black, their attr's alpha 31 and fog bit cleared,
   the whole alpha in their vertices' (both shaders saturate the product). The object's alpha is the highest alpha of
-  the caster's own polygons, and the colour's comes from `kh2_map.cpp` `shadow_light_alpha_of` (the colour face from
+  the caster's own polygons, and the colour's comes from `kh2_map.cpp` `shadow_light_alpha_of` (on a KH1 map the
+  ground colour's alpha under the caster, from a metre over the feet; on a KH2 one the colour face from
   half a metre over the feet, eased as `models.cpp`'s `fade_light` eases the tint). A map polygon's vertex alpha
   comes from its mesh corners (`khdays_g3d_batch_corners` gives an opaque batch 1); the opaque pass's polygon
   fallback (batches off) draws with 1, so there it is 1. Added and subtracted alpha-pass parts take none. Not yet:

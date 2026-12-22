@@ -517,6 +517,37 @@ void test_primitive_order()
     }
 }
 
+// a model's depth from its pppKeZCrct, 100 before the eye (z 2 w - 10): pulled 60 nearer (Pos), z / w is that of 40;
+// pulled 120 the file's own is as it falls (past the eye), the settings' (set_depth_pull) held at a quarter, 25
+void test_depth_pull()
+{
+    const struct {
+        float pos, times, distance;
+    } cases[] = {{-60, 1, 40}, {-120, 1, -20}, {-30, 2, 40}, {-60, 2, 25}, {-60, 1.6F, 25}};
+    EffectCamera camera{identity(), identity(), identity()};
+    camera.projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 1, 0, 0, -10, 0};
+    for (const auto &c : cases) {
+        MadeLayer L;
+        L.commands = placed(0x57, 0, 0, 100, 0, 0);
+        L.commands.insert(L.commands.end() - 1, command(0x7c, 0x20, {0x60}, [&](auto &k) {
+                              put(k, 12, c.pos);
+                              for (std::size_t j = 0; j < 3; ++j)
+                                  put(k, 0x10 + 4 * j, 1.0F);
+                              put(k, 0x1c, std::uint8_t(1));
+                          }));
+        put(L.commands.back().keys[0], 0xc, std::uint8_t(1));
+        L.commands.back().slots[2] = 0x60;
+        EffectInstance fx(block_of(made_block({L}, {triangle(0, 0, 0)}, {}, 10, false)), 0, 1);
+        fx.set_depth_pull(c.times);
+        std::vector<EffectDraw> draws;
+        fx.tick(camera, &draws);
+        expect(!draws.empty() && !draws[0].triangles.empty(), "the pulled model drawn");
+        const auto &v = draws[0].triangles[0];
+        expect(near(v.w, 100), "drawn where it is");
+        expect(std::fabs(v.z / v.w - (2 * c.distance - 10) / c.distance) < 1e-4F, "its depth at the pulled distance");
+    }
+}
+
 // an instance's draws (pppPartDraw): the immediate ones (the model draw's key byte 8 bit 1: flag 4) in their order,
 // then the ordering table's (a model whole at its place's bucket) -- the first layer's table draw after the second's
 void test_ordering_table()
@@ -745,6 +776,38 @@ void test_screen_distortion_from_middle() {
            "a corner moved 10 away from the middle, at its own depth");
 }
 
+// pppRyjMegaBirthModelFilter (0xe5), a smoke's sheets about the camera: KH2's tested against the depth, KH1's
+// (sub_140343510) drawn over all there is, in the run's order
+void test_filter_untested_in_kh1()
+{
+    for (const bool kh1 : {false, true}) {
+        MadeLayer L;
+        L.commands.push_back(command(0xe5, 0xf8, {0x60, 0x50, 0x40}, [](auto &k) {
+            put(k, 4, std::int32_t(0));    // the model
+            put(k, 0xa, std::uint16_t(8)); // so many sheets, all born at once
+            put(k, 0xc, std::uint16_t(8));
+            put(k, 0x10, std::int16_t(-1)); // they do not age
+            k[0x34 + 3] = 0x40;             // their alpha: a random part of it
+            for (std::size_t j = 0; j < 3; ++j)
+                put(k, 0x68 + 4 * j, 1.0F); // size
+            put(k, 0xb8, 1.0F);             // their way
+            put(k, 0xd8, 500.0F);           // the ball
+            put(k, 0xd4, 1.0F);
+            put(k, 0xe0, 1.0F);
+        }));
+        EffectInstance fx(block_of(made_block({L}, {triangle(1, 2, 3)}, {}, 30, false)), 0, 1);
+        fx.set_kh1(kh1);
+        std::vector<EffectDraw> draws;
+        for (int t = 0; t < 4; ++t) {
+            draws.clear();
+            fx.tick(looking_from_100(), &draws);
+        }
+        expect(!draws.empty(), "some of the sheets drawn");
+        for (const EffectDraw &d : draws)
+            expect(d.depth_test == !kh1 && !d.depth_write && (d.ot < 0) == kh1, "a sheet's depth test and order");
+    }
+}
+
 int main()
 {
     try {
@@ -761,6 +824,7 @@ int main()
         test_vt_mime();
         test_textured_triangle();
         test_primitive_order();
+        test_depth_pull();
         test_ordering_table();
         test_back_faces_culled();
         test_vertex_list_counted_from_one();
@@ -771,6 +835,7 @@ int main()
         test_model_normals();
         test_screen_distortion_along_normals();
         test_screen_distortion_from_middle();
+        test_filter_untested_in_kh1();
     } catch (const std::exception &e) {
         std::fprintf(stderr, "kh2 effect: %s\n", e.what());
         return 1;

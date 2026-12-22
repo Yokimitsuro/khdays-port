@@ -87,6 +87,7 @@ add_library(
         src/cell.cpp
         src/days_collision.cpp
         src/days_collision_build.cpp
+        src/plan_mesh.cpp
         src/days_step_places.cpp
         src/dds.cpp
         src/fbx.cpp

@@ -460,10 +460,45 @@ void settings()
         problems.clear();
     }
     {
+        const Settings prop = read_settings("pax kh1fx/al01_pot.dpx\nprop\nal_crash_02 0 keep size 1.25\n", problems);
+        expect(problems.empty() && prop.prop && prop.options.at("al_crash_02").keep &&
+                   !read_settings("pax kh1fx/al01_pot.dpx\nal_crash_02 0 keep\n", problems).prop,
+               "`prop`: only while the model is drawn as a room's prop");
         const Settings faded = read_settings("pax kh2fx/B_EX390.a.us\nalpha_restart\nef_ro_air00 53\n", problems);
         expect(problems.empty() && faded.alpha_restart && faded.elements.at("ef_ro_air00") == 53 &&
                    !read_settings("pax kh2fx/B_EX390.a.us\nef_ro_air00 53\n", problems).alpha_restart,
                "`alpha_restart`: started again when the game raises the model's alpha");
+        problems.clear();
+    }
+    {
+        // the pumpkin bomb's blast (its prop until it starts, slowed, its pull with its size) and its timer's fuse
+        const Settings bomb = read_settings("pax kh1fx/nm04_bomb.dpx\nprop\nworld\npumpbom_red 4 at 2 keep before "
+                                            "place 0 -25 0 size 1.75 depth 1.75 rate 0.75\n",
+                                            problems);
+        const auto &blast = bomb.options.at("pumpbom_red");
+        expect(problems.empty() && blast.from == 2.0F && blast.keep_before && !blast.keep && blast.placed &&
+                   blast.depth_pull == 1.75F && blast.rate == 0.75F,
+               "`keep before`, `depth` and `rate`");
+        const Settings timer = read_settings("pax kh1fx/nm04_bomb.dpx\nkeep_shapes no_1\ncount 3 kill\n", problems);
+        expect(problems.empty() && timer.keep_shapes == std::vector<std::string>{"no_1"} &&
+                   timer.elements.at("count") == 3,
+               "`keep_shapes`: the game's shapes still drawn");
+        read_settings("pax kh1fx/nm04_bomb.dpx\ncount 3 rate 0\n", problems);
+        expect(problems.size() == 1, "`rate 0`: said");
+        problems.clear();
+        read_settings("pax kh1fx/nm04_bomb.dpx\nkeep_shapes\ncount 3\n", problems);
+        expect(problems.size() == 1, "`keep_shapes` without a name: said");
+        problems.clear();
+        // the cutscenes' explosion, shared by a scene in another world
+        using khdays::kh2_effects::in_rooms;
+        const Settings local =
+            read_settings("pax kh1fx/nm04_bomb.dpx\nroom kh1map/nm* kh2map/NM00.map\nef_bom 4\n", problems);
+        expect(problems.empty() && in_rooms(local.rooms, "kh1map/nm00_02.bin") &&
+                   in_rooms(local.rooms, "kh2map/NM00.map") && !in_rooms(local.rooms, "kh1map/aw00_08.bin") &&
+                   !in_rooms(local.rooms, "kh2map/NM001.map") && !in_rooms(local.rooms, "") && in_rooms({}, ""),
+               "`room`: only in the rooms drawn as those maps");
+        read_settings("pax kh1fx/nm04_bomb.dpx\nroom\nef_bom 4\n", problems);
+        expect(problems.size() == 1, "`room` without a map: said");
         problems.clear();
     }
     {

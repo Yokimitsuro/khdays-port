@@ -25,10 +25,12 @@ typedef struct Capture {
 typedef struct Shadow {
     uintptr_t owner;
     int sprite;
+    int own; /* the port's own (khdays_shadow_own_begin): no shadow of the game's, its band its polygons' */
 } Shadow;
 static Capture *captures;
 static int count, capacity, depth, enabled, volume = -1;
-static uintptr_t caster;
+static uintptr_t caster, own_outer; /* (own_outer: the caster an own shadow's polygons were drawn inside) */
+static int own_depth;
 static Shadow *shadows;
 static int shadow_count, shadow_capacity;
 /* by owner (khdays_shadow_outcome); one older than the last few lists is free for another owner, the
@@ -47,6 +49,8 @@ static int (*level_at)(const float feet[3]);
 static float (*light_alpha_of)(uintptr_t owner, const float feet[3]);
 static int (*size_of)(uintptr_t owner);
 static void (*limits_of)(uintptr_t owner, float limits[2]);
+static float shadow_depth, depth_bottom = -1e30f; /* (the KH1 depth's lowest receiver of the shadow made) */
+static float depth_top = 1e30f;                   /* (and its highest: KH1's box reaches as far over the feet) */
 static int receives(const Capture *r, const KhdaysG3dPolygon *p);
 static int casts(const Capture *r);
 /* How many points capture `r` has */
@@ -174,7 +178,8 @@ static int invert(const float *m, float *out)
 
 void khdays_shadow_reset(void)
 {
-    count = depth = enabled = shadow_count = entry_count = 0;
+    count = depth = enabled = shadow_count = entry_count = own_depth = 0;
+    own_outer = 0;
     volume = entry_now = -1;
     sprite = 0;
     caster = 0;
@@ -237,6 +242,33 @@ void khdays_shadow_volume_begin(uintptr_t owner, int on)
         return;
     shadows[volume].owner = owner;
     shadows[volume].sprite = 0;
+    shadows[volume].own = 0;
+}
+
+void khdays_shadow_own_begin(uintptr_t owner, int on)
+{
+    enabled |= on;
+    if (own_depth++ != 0)
+        return;
+    own_outer = caster;
+    if (!on || !owner)
+        return;
+    caster = owner;
+    for (int i = 0; i < shadow_count; ++i)
+        if (shadows[i].owner == owner)
+            return;
+    const int s = new_shadow();
+    if (s < 0)
+        return;
+    shadows[s].owner = owner;
+    shadows[s].sprite = 0;
+    shadows[s].own = 1;
+}
+
+void khdays_shadow_own_end(void)
+{
+    if (own_depth > 0 && --own_depth == 0)
+        caster = own_outer;
 }
 
 void khdays_shadow_volume_end(void)
@@ -453,6 +485,11 @@ void khdays_shadow_set_limits_of(void (*fn)(uintptr_t owner, float limits[2]))
     limits_of = fn;
 }
 
+void khdays_shadow_set_depth(float below)
+{
+    shadow_depth = below;
+}
+
 /* KHDAYS_PROFILE: timed (runtime/core/phases.h) */
 void khdays_shadow_record(const KhdaysG3dList *list)
 {
@@ -564,7 +601,8 @@ static int find_bounds(const KhdaysG3dList *list)
 static int reaches(int i, const float lo[3], const float hi[3], const char *picked)
 {
     const Bounds *b = &bounds[i];
-    if (picked ? !b->takes || !picked[captures[i].entry] : !b->receives)
+    if (picked ? !b->takes || !picked[captures[i].entry] || b->hi[1] < depth_bottom || b->lo[1] > depth_top
+               : !b->receives)
         return 0;
     for (int k = 0; k < 3; k += picked ? 2 : 1) {
         const float margin = 1e-3f * (fabsf(b->lo[k]) + fabsf(b->hi[k]) + fabsf(lo[k]) + fabsf(hi[k])) + 1e-6f;
@@ -738,6 +776,13 @@ static int reach_of(const KhdaysG3dList *list, int s, Box *box)
                     hi[k] = fmaxf(hi[k], r->points[v].world[k]);
                 }
         }
+    }
+    /* (the port's own has no flat shadow: its band its polygons'. Without a box its map triangles were kept only when
+     * the batch's placing failed the affine test, which the moving camera's rounding flipped: the Doorknob flickered) */
+    if (shadows[s].own && hi[0] >= lo[0] && fhi < flo) {
+        flo = lo[1];
+        fhi = hi[1];
+        width = fmaxf(hi[0] - lo[0], hi[2] - lo[2]);
     }
     if (hi[0] < lo[0] || fhi < flo)
         return 0;
@@ -1007,6 +1052,13 @@ static int shadow_finish_body(KhdaysG3dList *list)
                 ++sources;
             }
         }
+        if (shadows[s].own && sources && entry_count) {
+            /* (the port's own: KH2's shadow on its map's entries alone, as a KH2 object's -- its band and shade unused
+             * there, add_receivers drawing it black) */
+            floor_lo = lo[1];
+            floor_hi = fmaxf(hi[1], lo[1] + 1e-3f);
+            shade.attr = 31u << 16;
+        }
         if (shadows[s].sprite && floor_hi >= floor_lo) {
             float margin = fmaxf(.25f, sprite_width * .5f);
             floor_lo -= margin;
@@ -1044,7 +1096,7 @@ static int shadow_finish_body(KhdaysG3dList *list)
                 limits_of(shadows[s].owner, limits);
             const float feet[3] = {(lo[0] + hi[0]) * .5f, lo[1], (lo[2] + hi[2]) * .5f};
             const int level = level_at ? level_at(feet) : -1;
-            const float bottom = lo[1] - (hi[1] - lo[1]) - limits[0];
+            float bottom = lo[1] - (hi[1] - lo[1]) - limits[0];
             for (int e = 0; e < entry_count; ++e) {
                 const Entry *x = &entries[e];
                 pick[e] = x->lo[0] <= hi[0] && x->hi[0] >= lo[0] && x->lo[2] <= hi[2] && x->hi[2] >= lo[2] &&
@@ -1054,7 +1106,24 @@ static int shadow_finish_body(KhdaysG3dList *list)
             /* KH2's ShadowAlpha (YS::OBJ::draw 0x468fc8): times 1 - its height over the ground / the reach, none from
              * the reach up (a ground not found: height 0); then drawObjectAll 0xae130's, by its view depth: none past
              * the limit, fading over the 4 units before it */
-            const float ground = ground_under(list, feet, 2.0f, pick);
+            /* (on a KH1 map from its height over the feet: sub_1402BD6F0's line down from the actor's y less it,
+             * sub_140192C20; not a table top over the caster's head) */
+            const float ground = ground_under(list, feet, shadow_depth > 0 ? shadow_depth : 2.0f, pick);
+            /* on a KH1 map no floor further below than KH1's box: the table's shadow not on the floor under it too */
+            depth_bottom = -1e30f;
+            if (shadow_depth > 0 && ground > -1e29f && ground - shadow_depth > bottom)
+                depth_bottom = bottom = ground - shadow_depth;
+            /* nor the surface under that ground, the floor under a table the caster stands on (the miniature's: its
+             * table 0.64 over the floor, within KH1's box; KH1 takes the faces of what it stands on, sub_1402BD6F0) */
+            if (shadow_depth > 0 && ground > -1e29f) {
+                const float under[3] = {feet[0], ground - 0.02f, feet[2]};
+                const float below = ground_under(list, under, 0, pick);
+                if (below > -1e29f && below + 0.01f > bottom)
+                    depth_bottom = bottom = below + 0.01f;
+            }
+            /* and none wholly higher than that over the feet (sub_1402BDA80's box: from the actor's y less the height,
+             * KH1's y down, to the floor plus it): a table top over the caster's head takes no shadow */
+            depth_top = shadow_depth > 0 ? feet[1] + shadow_depth : 1e30f;
             const float height = ground > -1e29f ? feet[1] - ground : 0;
             const float rise = height >= limits[0] ? 0 : fminf(1 - height / limits[0], 1);
             float view = 0, distance = 1;

@@ -83,6 +83,17 @@ float kh2_depth_at(Polygon p, float z, float w)
     }
     return kh2_depth.y - kh2_depth.x / max(w, 1e-6f);
 }
+// Polygon `p`'s depth against a clip volume's (polygon_depth's measure): an effect's at the distance it is tested at
+// (kh2_depth_at's, KH2's line in 1 / w turned back), as its pull toward the eye (ZcrctPos) moves z alone and past the
+// eye takes z / w over 0.999, which polygon_depth has far out. Any other polygon's own `depth`.
+uint clip_depth(Polygon p, uint depth, float z, float w)
+{
+    if (((uint)p.flags & G3D_EFFECT) == 0u || kh2_depth_kind(p) != 1u || kh2_alpha_pass(p)) {
+        return depth;
+    }
+    const float tested = kh2_depth_at(p, z, w);
+    return polygon_depth(p, (tested - kh2_depth.z) / kh2_depth.w, kh2_depth.x / max(kh2_depth.y - tested, 1e-9f), 0u);
+}
 
 struct Corner {
     float4 position : SV_Position;
@@ -214,10 +225,11 @@ Targets ps_main(Corner i)
     const Polygon p = polygon_at(i.polygon & 0x3fffffffu);
     const uint depth = polygon_depth(p, i.z, i.w, (swap_params >> 1) & 1u);
     Targets o = (Targets)0;
-    if (clip_count != 0u && ((uint)p.flags & G3D_UNCLIPPED) == 0u) {
+    if (clip_count != 0u && ((uint)p.flags & G3D_UNCLIPPED) == 0u &&
+        ((uint)p.flags & G3D_EFFECT_UNTESTED) != G3D_EFFECT_UNTESTED) {
         // inside a clip volume or behind it (its far wall, the coat's inside, covers it): raster3d.hlsl cs_main
         const uint2 c = clip3d.Load2(((uint)i.position.y * width + (uint)i.position.x) * 8u);
-        if (c.y >= 2u && depth > c.x) {
+        if (c.y >= 2u && clip_depth(p, depth, i.z, i.w) > c.x) {
             discard;
         }
     }

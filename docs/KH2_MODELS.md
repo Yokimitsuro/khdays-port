@@ -1586,6 +1586,13 @@ ef_brzr_1 2 kh2fx/BLIZZARD_2.mag along 360 kill   # turned the way its model mov
 hexa 5 frame               # on the game model's own frame as the game draws it (its heading and its roll), as a
                            # bound object's: `along` takes the model's +z alone
 ef_miss 14 keep            # the game's own model drawn as well (by default the effect is drawn in its place)
+pumpbom_red 4 at 2 keep before   # the game's own model (or its prop) until the effect starts, gone from then on
+pumpbom_red 4 rate 0.75    # its steps three quarters as fast (over 0, to 10); between them it follows the camera
+pumpbom_red 4 size 1.75 depth 1.75   # its layers' own pull toward the camera (ZcrctPos, pppKeZCrct's Pos) times 1.75,
+                           # to a quarter of its distance at most: at the near plane or past the eye it was clipped
+room kh1map/nm*            # only while the room is drawn as one of these map files (a trailing * a prefix), else the
+                           # game's own
+keep_shapes no_1           # those shapes of the game's model still drawn with the effect, the others not
 B13E011_001 4 node EF_B13E01   # along that `weapon_model` node as the port places it (the game's own scale of the
                                # node left out); one effect through every animation drawn along the same node
 B13E0010_01 0 until 30         # its loop closed (its ends played out) once the game's animation reaches frame 30
@@ -1599,6 +1606,8 @@ xe_rifrect_00 11 fade 4        # at its end not played out: running on, its alph
 hidden_below 0.03              # drawn with its smallest axis under 0.03 of the world's units: as not drawn (its
                                # effect closes, KH2's own fade; a new one starts when it grows back)
 alpha_restart              # started again when the game raises the model's alpha while it is drawn (a fade restarted)
+prop                       # only while the model is drawn as a room's prop (its .kh2map.txt, docs/KH2_MAPS.md), not
+                           # where the game's own is; `keep` on the lines draws the prop beside the effect
 follow                     # once the model is gone, played out moving with the character that stood at its place
 world                      # unbound elements on KH2's world axes at the model's place, not facing the camera
 lift 0 87.5                # element 0 raised 87.5 of KH2's centimetres (on the world's or the model's axes)
@@ -1622,7 +1631,7 @@ in the HD PACK), with their HD pages `kh2fx/<file's name up to its first dot>/-<
 collection's are PNGs, N_HB040_BTL's) and `kh2fx/texcommon/`.
 Re:Chain of Memories' effects, under `recomfx/`, draw from that game's resident pictures instead,
 `recomfx/texcommon.dpd` and `recomfx/texcommon/` (docs/FORMATS.md; the HD tool's `--recom`), and KINGDOM HEARTS's,
-under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD tool's `--kh1`). The same run
+under `kh1fx/`, from KH1's, `kh1fx/texcommon.dpd` and `kh1fx/texcommon/` (the HD tool's `--kh1`); a `kh1fx/` effect's one-sided models are culled by a clockwise front, KH1's winding (docs/KH2_MAPS.md, "KH1 effects"). The same run
 copies the KH1 HD pictures maps' settings draw on Days's shapes (`KH1_PICTURES`) to `kh1map/<file>/-<page>.dds`
 (docs/KH2_MAPS.md, Olympus Coliseum's platforms).
 
@@ -2047,6 +2056,40 @@ at its own size, on KH2's world axes turned to the game model's +z (`world`, `al
 game turns its splash model by where the character crossed the water, and the splash turns with it (camera-facing it
 kept one turn); 10 cm up (`place 0 -10 0`), as its ring lies flat at its origin and went partly through the ground: a crown of water and a flat ring spreading over the ground to
 about 2.6 metres across, with two small sprays, all from its own pictures (tbp 0x3820-0x3940); gone by frame 30.
+
+**A clay pot breaking.** `mo/mo#41/mdl/al_crash`, Agrabah's pot, is its own break effect: `Ov016_BreakableBreakStep`
+plays its second 30-frame track `al_crash_02`, where the pot fades and six billboarded quads (`Plane01` ...) show dust
+and shards. In a room that draws the pot as KH1's (docs/KH2_MAPS.md, "Agrabah's pots"; the settings' `prop`), KH1's own
+break plays instead, with the pot's prop still drawn, fading (`keep`). KH1's `mo_al_pot` carries a `.dpx` of three
+elements (al01.ard's object kind 9, part 3, at 0x113c00; `kh1fx/al01_pot.dpx`, the HD tool's `KH1_OBJECT_EFFECTS`).
+Breaking it (`sub_1402C49F0`) starts element 0 at the middle of the pot (56 above its foot), neither turned nor sized,
+and removes the pot at once: clay shards thrown about 4 metres with brown dust, 45 steps, all from the file's own two
+pictures. Elements 1 and 2 are flashes; what starts them is not traced. The element is drawn on the world's axes
+(`world`), raised and sized as the pot is (`place 0 -63 0`: 56 x 1.124; `size 1.25`, the mean of 1.313, 1.124 and
+1.313), so the shards keep KH1's size against the pot. It runs 15 frames past the game's track, played out where it is.
+
+**The pumpkin bombs.** `mo/mo#68` `pumpbom_red`, `#69` `pumpbom_ice` and their timer `#70` `count` (docs/KH2_MAPS.md,
+"Halloween Town's pumpkin bombs"). `Ov015_ChestUpdate` holds a bomb at its one animation's frame 0; once hit or lit
+the timer plays its 152 frames over it (the seconds 5 to 1, a stem burning down, its spark), then the bomb plays frames
+2 to 52, its explosion: a flash 4.8 in radius at frames 4 to 6, fire of 2.4 to 3.6, smoke seen to 4.25 at frame 30 (the
+ice one's mist to 4.5), gone by about 46. What it hits is further out than what Days shows: the radius
+`Ov015_ChestPushNearbyPlayers` is given grows to 5.0 from frame 5 to 35. KH1's `mo_pumpbom` has its own `.dpx` (nm04.ard's object kind 11, part 3; `kh1fx/nm04_bomb.dpx`):
+
+- Element 4, the explosion (`sub_1402C58F0`, at the body's middle, the object removed at once): ten layers, a
+  flash 2.8 in radius, a cloud of 2.0, rocks, over in 32 steps. Played from frame 2, in place of the bomb (`keep before`), in
+  two lines of one element: its cloud (layers 0 and 1) 2.75 times as large at 0.65 of its speed, the rest 1.75 times at
+  0.75, each with its depth pull (`depth`: scaled without it, the ground hid more of it than KH1's). Whole at 1.75 the
+  flash was Days's but the cloud stopped near 3, well inside the hit; now it is seen to 4.5 to 5.0 and ends with
+  Days's. The ice one's is `colour 3070c0`.
+- Element 3, the lit fuse (`sub_1402C5B90`; KH1's burns 300 60ths of a second, Days's 152 30ths): repeating while the
+  timer is drawn, removed as it ends (`kill`), on the bomb's top. Of Days's timer the seconds stay (`keep_shapes no_1`).
+  Both bombs share the timer's model, so the ice one's fuse is KH1's orange too.
+- KH1 also pulses a lit bomb red, faster as its time runs out (the actor's colour): not done.
+- The cutscenes' (docs/KH2_MAPS.md): `mi/ob/4A.z` `e_loc_bomb_F_297`, the thrown bomb's spark, attached to
+  `bomb_dummy` at the end of Days's stem, plays element 3 on that node's frame, the node's scale divided out, lowered
+  to KH1's pumpkin's top (KH1's has no stem). `mi/ob/54.z` `ef_bom`, the explosion, grows from 0.8 to 2.4 in 10 frames and is
+  gone by 25: element 4's cloud x 1.4 and the rest x 0.85, at 1.45 of its speed. EV_S 162 blows Xigbar up with
+  `ef_bom` in Wonderland, so its settings have `room kh1map/nm*` and that scene keeps Days's.
 
 **Hexagons.** `ba/ef/hx.p.z/mdl/hexa` (its one 24-frame animation `hexa`: seven flat 0.6-unit quads in a hexagonal
 cluster 1.42 units across, lying at its origin, each an 8x8 light-blue hexagon picture whose alpha its BMA0 fades in

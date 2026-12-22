@@ -1,0 +1,14 @@
+# Halloween Town room 1's gate 9 (mi/wd/wd_nm #24, nm_02_gate09: the tomb hut in the south wall, its door shut in nm_02_gate09_1 and
+# open in _2) as KH1's (nm00_02's, its door nm03.ard's mo_dr_4nm6), at Days's place and height; the door stands as KH1's own opening
+# (motion 1) begins and ends (docs/KH2_MAPS.md, "Halloween Town rooms 1 and 7")
+map kh1map/nm00_02.bin
+prop 6.982 3.112 17.513 8.9 8.407 18.803 7.941 3.132 18.158 7.35 -0.05 6.84 0 scale 1.043 1.043 1.043 tex 5 6 36 46 51
+objects nm03 0
+prop_object mo_dr_4nm6
+kh1_place mo_dr_4nm6 7.888 -0.042 6.58 0 scale 1.043 1.043 1.043
+kh1_play mo_dr_4nm6
+# (shut while Days plays none of its clips, as in the cutscenes)
+kh1_pose mo_dr_4nm6 1 0
+kh1_motion mo_dr_4nm6 1
+kh1_follow mo_dr_4nm6 nm_02_gate09_1 0
+kh1_follow mo_dr_4nm6 nm_02_gate09_2 24

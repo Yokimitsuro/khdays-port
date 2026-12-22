@@ -8,8 +8,16 @@ extern "C" {
 #include "../runtime/missions/worlds.h"
 }
 #include "../runtime/rooms/added.h"
+#include "../runtime/rooms/kh1_drawn_ground.h"
+#include "../runtime/rooms/kh1_steps.h"
 #include "../runtime/rooms/kh2_collision.h"
+#include "../runtime/rooms/kh2_map_floors.h"
 #include "../runtime/rooms/kh2_map_parts.h"
+#include "../runtime/rooms/kh2_map_seat.h"
+#include "../runtime/rooms/kh2_map_paving.h"
+#include "../runtime/rooms/kh2_map_relay.h"
+#include "../runtime/rooms/kh2_map_shapes.h"
+#include "../runtime/rooms/kh2_map_waves.h"
 #include "../runtime/rooms/slots.h"
 
 extern "C" {
@@ -24,6 +32,7 @@ extern "C" {
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -59,6 +68,15 @@ replacements(const std::string &, std::size_t, const std::function<std::vector<u
 std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fits(const std::string &)
 {
     return {};
+}
+/* the faces' keys: 1 the camera's, 2 the game's own (a gate's) */
+bool camera_face(std::uint16_t key)
+{
+    return (key & 1) != 0;
+}
+bool game_face(std::uint16_t key)
+{
+    return (key & 2) != 0;
 }
 } // namespace khdays::kh2_collision
 /* nor moves a room's places (runtime/rooms/kh2_placements.h) */
@@ -450,9 +468,963 @@ static void a_tree_of_several(void)
     CHECK(!khdays::kh2_map::read_piece(none, nobody));
 }
 
+// `stretch_corners`: the corners named put where they go, heights too, every other left, whole faces uncut
+static void corners_put_where_named(void)
+{
+    using khdays::assets::days::MapWarp;
+    MapWarp w;
+    CHECK(khdays::assets::days::parse_map_corners("y -0.1 0.1 1 2 1.5 -0.3 2.5 4 4 4 -0.3 4", &w));
+    CHECK(w.corners.size() == 2 && w.by_places() && w.rise && !w.cut);
+    const auto at = [&](double x, double y, double z, double tx, double ty, double tz) {
+        const auto p = w.apply({x, y, z});
+        return std::fabs(p[0] - tx) < 1e-9 && std::fabs(p[1] - ty) < 1e-9 && std::fabs(p[2] - tz) < 1e-9;
+    };
+    CHECK(at(1.01, 0.05, 2.0, 1.5, -0.25, 2.5)); // named (near enough), as far down as said
+    CHECK(at(1.0, 0.5, 2.0, 1.0, 0.5, 2.0));     // over the heights
+    CHECK(at(1.1, 0.0, 2.0, 1.1, 0.0, 2.0));     // another corner
+    const MapWarp::Face face{{{1, 0, 2}, {4, 0, 4}, {1, 0, 4}}};
+    CHECK(w.pieces(face, true).size() == 1);
+    MapWarp two; // two named within reach of one another: each its own, the nearest
+    CHECK(khdays::assets::days::parse_map_corners("1 2 1.5 0 2.5 1.012 2 1.6 0 2.5", &two));
+    CHECK(std::fabs(two.apply({1.0, 0, 2})[0] - 1.5) < 1e-9 && std::fabs(two.apply({1.012, 0, 2})[0] - 1.6) < 1e-9);
+    CHECK(!khdays::assets::days::parse_map_corners("1 2 1.5 -0.3", &w)); // a number missing
+    CHECK(!khdays::assets::days::parse_map_corners("", &w));
+}
+
+// `stretch_ground`: every place raised by the grid's even height there, nothing past its sides
+static void ground_put_by_a_grid(void)
+{
+    using khdays::assets::days::parse_map_ground;
+    khdays::assets::days::MapWarp w;
+    CHECK(parse_map_ground("10 20 2 3 0 1 0 0 -1 0.5", &w));
+    CHECK(w.by_places() && w.rise && !w.cut && w.ups.size() == 6);
+    const auto up = [&](double x, double z) { return w.apply({x, 5.0, z})[1] - 5.0; };
+    CHECK(std::fabs(up(12, 20) - 1.0) < 1e-9 && std::fabs(up(12, 22) + 1.0) < 1e-9); // its places
+    CHECK(std::fabs(up(11, 20) - 0.5) < 1e-9 && std::fabs(up(12, 21)) < 1e-9);       // between them
+    CHECK(std::fabs(up(14, 22) - 0.5) < 1e-9 && up(14.1, 22) == 0.0 && up(9.9, 20) == 0.0 && up(12, 22.1) == 0.0);
+    CHECK(w.apply({13, 1, 21})[0] == 13.0 && w.apply({13, 1, 21})[2] == 21.0); // straight up
+    CHECK(parse_map_ground("y -1 2 10 20 2 3 0 1 0 0 -1 0.5", &w) && w.ups.size() == 6);
+    CHECK(w.apply({12, 2, 20})[1] == 3.0 && w.apply({12, 2.1, 20})[1] == 2.1); // nothing over its heights
+    CHECK(!parse_map_ground("y 2 -1 10 20 2 3 0 1 0 0 -1 0.5", &w));
+    CHECK(!parse_map_ground("10 20 2 3 0 1 0 0 -1", &w));     // a row cut short
+    CHECK(!parse_map_ground("10 20 2 3 0 1 0", &w));          // one row
+    CHECK(!parse_map_ground("10 20 0 3 0 1 0 0 -1 0.5", &w)); // no step
+}
+
+// `stretch_mesh`: places taken with their triangle, what crosses an edge cut there, an upright wall on an edge too
+static void mesh_lays_the_plan_again(void)
+{
+    using namespace khdays::assets::days;
+    PlanMesh m; // a square two wide, its right half drawn out to twice and raised by 1 at its far side
+    CHECK(parse_mesh_points("0 0 0 0 0 1 0 1 0 0 2 0 3 1 0", &m) &&
+          parse_mesh_points("0 2 0 0 2 1 2 1 0 2 2 2 3 1 2", &m));
+    CHECK(parse_mesh_faces("0 1 4 0 4 3 1 2 5 1 5 4", &m));
+    CHECK(!parse_mesh_faces("0 1 6", &m) && !parse_mesh_faces("0 1 2", &m) && !parse_mesh_faces("0 1", &m));
+    CHECK(!parse_mesh_points("0 0 0 0", &m) && m.points.size() == 6 && m.faces.size() == 4);
+    const auto at = [&](double x, double y, double z, double tx, double ty, double tz) {
+        const auto p = m.put({x, y, z});
+        return std::fabs(p[0] - tx) < 1e-9 && std::fabs(p[1] - ty) < 1e-9 && std::fabs(p[2] - tz) < 1e-9;
+    };
+    CHECK(at(0.5, 5, 1, 0.5, 5, 1) && at(1.5, 0, 0.5, 2, 0.5, 0.5) &&
+          at(2.5, 0, 1, 4, 1.5, 1));                                       // (past it: its nearest)
+    CHECK(m.cut({{{0.2, 0, 0.1}, {0.8, 0, 0.1}, {0.8, 0, 0.5}}}).empty()); // in one face
+    const auto area = [&](const std::array<PlanMesh::Point, 3> &t, const std::vector<PlanMesh::Shares> &pieces) {
+        double sum = 0.0;
+        for (const auto &s : pieces) {
+            std::array<PlanMesh::Point, 3> c;
+            for (std::size_t k = 0; k < 3; ++k)
+                c[k] = PlanMesh::corner(t, s[k]);
+            const double u[3]{c[1][0] - c[0][0], c[1][1] - c[0][1], c[1][2] - c[0][2]};
+            const double v[3]{c[2][0] - c[0][0], c[2][1] - c[0][1], c[2][2] - c[0][2]};
+            sum += std::hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2.0;
+        }
+        return sum;
+    };
+    const std::array<PlanMesh::Point, 3> floor{{{0, 0, 0}, {2, 0, 0}, {0, 0, 2}}};
+    CHECK(std::fabs(area(floor, m.cut(floor)) - 2.0) < 1e-3);
+    const std::array<PlanMesh::Point, 3> across{{{0, 0, 1}, {2, 0, 1}, {0, 3, 1}}}; // upright, over every face
+    CHECK(std::fabs(area(across, m.cut(across)) - 3.0) < 1e-3);
+    const std::array<PlanMesh::Point, 3> on_edge{{{1, 0, 0}, {1, 0, 2}, {1, 3, 0}}}; // upright on two faces' side: once
+    CHECK(m.cut(on_edge).empty());
+    CHECK(parse_mesh_levels("0 2 -1 0 1 0.5 3 1 0 0", &m) && at(0, -2, 0, 0, -2, 0) && at(0, 0, 0, 0, 0.25, 0));
+    CHECK(at(0, 4, 0, 0, 4.5, 0) && at(0.5, 4, 0, 0.5, 4.25, 0)); // (the next point's own above)
+    CHECK(!parse_mesh_levels("0 2 1 0 1 0", &m) && !parse_mesh_levels("9 1 0 0", &m) &&
+          !parse_mesh_levels("0 2 1", &m));
+    CHECK(parse_mesh_leans("0 2 0 0 0 2 1 -0.5", &m) && at(0, 0, 0, 0, 0.25, 0) && at(0, 1, 0, 0.5, 1.5, -0.25) &&
+          at(0, 4, 0, 1, 4.5, -0.5) && at(0.5, 4, 0, 1, 4.25, -0.25)); // (leans by height; the next point's upright)
+    CHECK(!parse_mesh_leans("0 2 0 0 0 0 1 1", &m) && !parse_mesh_leans("0 1 0 0", &m));
+}
+
+// `stretch_mesh_tile`: a wall drawn out takes more of its bricks, their size and courses kept, two pictures still
+// meeting at a whole one; a wall only turned keeps its own
+static void pictures_laid_at_their_size(void)
+{
+    using khdays::kh2_map::RelayTriangle;
+    const auto wall = [](double x0, double x1, double to0, double to1, double u0, double u1, int picture) {
+        RelayTriangle a, b;
+        a.picture = b.picture = picture;
+        const std::array<double, 3> w[4]{{x0, 0, 0}, {x1, 0, 0}, {x1, 1, 0}, {x0, 1, 0}};
+        const std::array<double, 3> n[4]{{to0, 0, 0}, {to1, 0, 0}, {to1, 1, 0}, {to0, 1, 0}};
+        const std::array<double, 2> uv[4]{{u0, 0}, {u1, 0}, {u1, 1}, {u0, 1}};
+        a.was = {w[0], w[1], w[2]}, a.now = {n[0], n[1], n[2]}, a.uv = {uv[0], uv[1], uv[2]};
+        b.was = {w[0], w[2], w[3]}, b.now = {n[0], n[2], n[3]}, b.uv = {uv[0], uv[2], uv[3]};
+        return std::array<RelayTriangle, 2>{a, b};
+    };
+    std::vector<RelayTriangle> t;
+    for (const auto &w : {wall(0, 1, 0, 2.9, 0, 1, 2), wall(1, 2, 2.9, 5.2, 0.004, 0.996, 4)}) // (KH1's places short)
+        t.insert(t.end(), w.begin(), w.end());
+    khdays::kh2_map::relay_pictures(t);
+    CHECK(std::fabs(t[0].uv[1][0] - t[0].uv[0][0] - 2.9) < 1e-2); // as many bricks as it is long
+    const double met = t[0].uv[1][0] - std::round(t[0].uv[1][0]), start = t[2].uv[0][0] - std::round(t[2].uv[0][0]);
+    CHECK(std::fabs(met) < 1e-2 && std::fabs(start) < 1e-2);
+    CHECK(std::fabs(t[2].uv[1][0] - t[2].uv[0][0] - 2.3) < 0.05);
+    for (const RelayTriangle &r : t)
+        for (std::size_t c = 0; c < 3; ++c)
+            CHECK(std::fabs(r.uv[c][1] - r.was[c][1]) < 2e-2); // its courses where they were
+    auto turned = wall(0, 1, 0, 1, 0, 1, 2);
+    std::vector<RelayTriangle> one(turned.begin(), turned.end());
+    for (RelayTriangle &r : one)
+        for (auto &p : r.now)
+            p = {0, p[1], -p[0]};
+    khdays::kh2_map::relay_pictures(one);
+    CHECK(std::fabs(one[0].uv[1][0] - 1.0) < 1e-3 && std::fabs(one[0].uv[2][1] - 1.0) < 1e-3);
+}
+
+// `stretch_mesh_tile size`: a floor of a map drawn larger takes fewer of its stones, as much larger; `turn`: its rows
+// free to turn with the floor, at their own size whichever way they lie
+static void a_floors_stones_at_the_maps_size(void)
+{
+    using khdays::kh2_map::RelayTriangle;
+    const auto floor = [](double times, double size, bool turns, bool sheared) {
+        std::vector<RelayTriangle> t(2);
+        const std::array<double, 3> w[4]{{0, 0, 0}, {1, 0, 0}, {1, 0, 1}, {0, 0, 1}};
+        const std::size_t corner[2][3]{{0, 1, 2}, {0, 2, 3}};
+        for (std::size_t i = 0; i < 2; ++i)
+            for (std::size_t c = 0; c < 3; ++c) {
+                const auto &p = w[corner[i][c]];
+                t[i].was[c] = p, t[i].uv[c] = {p[0], p[2]};
+                t[i].now[c] = {times * (p[0] + (sheared ? p[2] : 0.0)), 0, times * p[2]};
+                t[i].size = size, t[i].turns = turns;
+            }
+        khdays::kh2_map::relay_pictures(t);
+        return t;
+    };
+    const auto along = [](const std::vector<RelayTriangle> &t) { return std::fabs(t[0].uv[1][0] - t[0].uv[0][0]); };
+    CHECK(std::fabs(along(floor(4, 1, false, false)) - 4.0) < 1e-2);
+    CHECK(std::fabs(along(floor(4, 2, false, false)) - 2.0) < 1e-2);
+    for (const RelayTriangle &r : floor(3, 1, true, true)) { // as many stones as it has room for, sheared or not
+        const double u[2]{r.uv[1][0] - r.uv[0][0], r.uv[1][1] - r.uv[0][1]};
+        const double v[2]{r.uv[2][0] - r.uv[0][0], r.uv[2][1] - r.uv[0][1]};
+        CHECK(std::fabs(std::fabs(u[0] * v[1] - u[1] * v[0]) - 9.0) < 0.2);
+    }
+}
+
+// `move_pieces`, `move_faces`, `drop_faces`: pieces told by a corner, the first line naming it, a dropped face dropped
+// whatever else names it; and an actor told from the others of its name
+static void pieces_told_by_a_corner(void)
+{
+    using namespace khdays::kh2_map;
+    NamedPieces moved, again, dropped;
+    std::istringstream one("1 0 2 11 5 12 90 scale 2 2 2 at 1 0 2 3 0 4"), two("0 0 0 1 0 0 0 at 3 0 4");
+    CHECK(read_named_pieces(one, moved) && read_named_pieces(two, again) && moved.at.size() == 2);
+    const auto to = moved.piece.apply({1, 0, 2}), off = moved.piece.apply({2, 1, 2});
+    CHECK(std::fabs(to[0] - 11) < 1e-4 && std::fabs(to[1] - 5) < 1e-4 && std::fabs(to[2] - 12) < 1e-4);
+    CHECK(std::fabs(off[0] - 11) < 1e-4 && std::fabs(off[1] - 7) < 1e-4 &&
+          std::fabs(std::fabs(off[2] - 12) - 2) < 1e-4);
+    for (const char *wrong : {"1 0 2 11 5 12 90", "1 0 2 11 5 12 90 at", "1 0 2 11 5 12 90 at 1 0",
+                              "1 0 2 11 5 at 1 0 2", "1 0 2 11 5 12 90 at 1 0 2 x"}) {
+        std::istringstream words(wrong);
+        NamedPieces n;
+        CHECK(!read_named_pieces(words, n));
+    }
+    const NamedCorners corners({moved, again});
+    CHECK(corners.line({1.005F, 0, 2}) == 0 && corners.line({3, 0, 4}) == 0 && corners.line({1.02F, 0, 2}) == -1);
+    dropped.piece.gone = true, dropped.at = {{3, 0, 4}};
+    const auto sorted = dropped_first({moved, again, dropped});
+    const NamedCorners faces(sorted);
+    CHECK(sorted.size() == 3 && sorted[0].piece.gone && faces.line({3, 0, 4}) == 0 && faces.line({1, 0, 2}) == 1);
+
+    struct Actor final {
+        std::string name;
+        int id;
+    };
+    const std::vector<Actor> actors{{"item1", 1}, {"item2", 2}, {"item1", 3}};
+    CHECK(named_actor(actors, "item1")->id == 1 && named_actor(actors, "item1:2")->id == 3);
+    CHECK(named_actor(actors, "item1:3") == actors.end() && named_actor(actors, "item3") == actors.end());
+}
+
+// `move_pieces ... seat <reach>`: a piece's open foot carried down into the ground under it, its top and sides left
+static void a_foot_seated_on_the_ground(void)
+{
+    using namespace khdays::kh2_map;
+    NamedPieces named, bad;
+    std::istringstream one("1 0 2 11 5 12 0 seat 1.5 at 1 0 2"), wrong("1 0 2 11 5 12 0 seat 0 at 1 0 2");
+    CHECK(read_named_pieces(one, named) && named.seat == 1.5F && !read_named_pieces(wrong, bad));
+
+    const std::vector<FootSeat::Face> wall{{{{0, 1, 0}, {4, 1, 0}, {4, 3, 0}}}, {{{0, 1, 0}, {4, 3, 0}, {0, 3, 0}}}};
+    const auto slope = [](double x, double, double y, double reach) {
+        const double g = 1.0 - x / 4.0; // (level with the foot at one end, 1 below it at the other)
+        return std::fabs(g - y) <= reach ? g : NAN;
+    };
+    const auto seated = FootSeat::lowered(wall, 1.5, slope);
+    CHECK(seated.size() == 2);
+    CHECK(std::fabs(seated.at(FootSeat::key({0, 1, 0})) - 0.95) < 1e-9);
+    CHECK(std::fabs(seated.at(FootSeat::key({4, 1, 0})) + 0.05) < 1e-9);
+    const auto hump = [](double x, double, double, double) { return x > 1.9 && x < 2.1 ? 0.5 : 1.0; };
+    CHECK(FootSeat::lowered(wall, 1.5, hump).at(FootSeat::key({4, 1, 0})) < 0.46); // (a hollow midway)
+    const auto none = [](double, double, double, double) { return static_cast<double>(NAN); };
+    const auto over = [](double, double, double, double) { return 2.0; };
+    CHECK(FootSeat::lowered(wall, 1.5, none).empty() && FootSeat::lowered(wall, 1.5, over).empty());
+}
+
+// `hide_pieces`: pieces so named not drawn, or those pictures of theirs alone; `add_point_faces`: triangles of the
+// points named before it
+static void a_ground_drawn_anew(void)
+{
+    using namespace khdays::kh2_map;
+    NamedPieces all, some;
+    std::istringstream one("at 1 0 2 3 0 4"), two("tex 5 12 at 1 0 2");
+    CHECK(read_hidden_pieces(one, all) && all.piece.gone && all.piece.textures.empty() && all.at.size() == 2);
+    CHECK(read_hidden_pieces(two, some) && some.piece.textures == std::vector<int>({5, 12}) && some.at.size() == 1);
+    for (const char *wrong : {"1 0 2", "at", "at 1 0", "tex x at 1 0 2", "tex -1 at 1 0 2", "tex 5"}) {
+        std::istringstream words(wrong);
+        NamedPieces n;
+        CHECK(!read_hidden_pieces(words, n));
+    }
+    PointFaces plain, paved;
+    std::istringstream three("7 0 1 2 2 1 3"), four("7 paved 3 1 0");
+    CHECK(read_point_faces(three, 4, plain) && plain.texture == 7 && !plain.paved && plain.points.size() == 6);
+    CHECK(read_point_faces(four, 4, paved) && paved.paved && paved.points == std::vector<std::size_t>({3, 1, 0}));
+    PointFaces state;
+    std::istringstream five("2 while nm03_hole.2 0 1 2");
+    CHECK(read_point_faces(five, 4, state) && state.during == "nm03_hole.2" && state.points.size() == 3);
+    CHECK(plain.during.empty() && !state.paved);
+    for (const char *wrong : {"7", "7 0 1", "7 0 1 4", "7 0 1 -1", "-1 0 1 2", "7 pave 0 1 2", "7 0 1 2 x", "7 while",
+                              "7 while a", "7 while a while b 0 1 2"}) {
+        std::istringstream words(wrong);
+        PointFaces f;
+        CHECK(!read_point_faces(words, 4, f));
+    }
+}
+
+// A KH1 room's step effects: a motion's action as the bits it asks for, the element with them all, the water's ground
+// by its depth, and the rings of one standing still
+static void a_kh1_step_finds_its_effect(void)
+{
+    using namespace khdays::kh1_steps;
+    CHECK(event_bits(1) == 0x80000002U && event_bits(10) == 0x40000004U && event_bits(18) == 0x20000004U);
+    CHECK(water_ground(1.4F) == kShallow && water_ground(44.0F) == kWading && water_ground(50.0F) == kDeep);
+    CHECK(is_water(0x290150U) && ground_kind(0x290150U) == 10 && !is_water(0x10U) && !is_water(0x56U));
+    // nm00_02.dpx's masks: a walk's rings, a run's splash, its wake, the plunge of Sora and of others
+    std::vector<khdays::assets::kh2::EffectElement> e(5);
+    const std::uint32_t masks[5][3] = {{0x1800, 0x80000002, 0x3ff},
+                                       {0x800, 0xc0000005, 0x3ff},
+                                       {0x800, 0x20000004, 0x3ff},
+                                       {0x800, kSplash, 0x3fbfe},
+                                       {0x800, kSplash, 1}};
+    for (std::size_t i = 0; i < 5; ++i)
+        e[i].grounds = masks[i][0], e[i].events = masks[i][1], e[i].characters = masks[i][2];
+    CHECK(find(e, kWading, event_bits(1)) == 0 && find(e, kWading, event_bits(2)) == 1);
+    CHECK(find(e, kWading, event_bits(8)) == 1 && find(e, kWading, event_bits(18)) == 2);
+    CHECK(find(e, kWading, kSplash) == 4); // (the fourth is not Sora's)
+    CHECK(find(e, kWading, event_bits(11)) == 5 && find(e, 1, event_bits(1)) == 5);
+    CHECK(events_of(0).size() == 1 && events_of(2).size() == 5 && events_of(3).size() == 3 && events_of(8).empty());
+    CHECK(idle_foot(0, 2) == 0 && idle_foot(2, 4) == -1 && idle_foot(8, 10) == 1 && idle_foot(120, 122) == 0);
+}
+
+// `bank_drawn`: a hill's drawn faces taken once each, turned to their front, laid by the mesh and cut off at the plan;
+// what hangs out over the plan's edge kept whole
+static void a_drawn_hill_walked_on(void)
+{
+    using khdays::kh2_map::DrawnGround;
+    DrawnGround g;
+    std::istringstream bad("1 ef 0 0 1 0"), words("1 ef whole 4 0 0 9 9 0 0 2 0 2 2 0 2");
+    CHECK(!khdays::kh2_map::parse_drawn_ground(bad, g)); // a plan of two points is refused
+    g = {};
+    CHECK(khdays::kh2_map::parse_drawn_ground(words, g) && g.picture == 1 && g.groups == 0xEF && g.wholes &&
+          g.high == 4.0 && g.in.size() == 4); // a drawn bank read
+    khdays::assets::days::PlanMesh mesh;      // (everything 1 up)
+    CHECK(khdays::assets::days::parse_mesh_points("-9 -9 -9 1 -9 9 -9 9 1 -9 9 9 9 1 9 -9 9 -9 1 9", &mesh) &&
+          khdays::assets::days::parse_mesh_faces("0 1 2 0 2 3", &mesh)); // the mesh read
+    // a square 4 wide twice over, its halves turned each its own way; a face in the air past the plan
+    const std::vector<DrawnGround::Face> faces{{{{0, 0, 0}, {4, 0, 0}, {4, 0, 4}}},
+                                               {{{0, 0, 0}, {4, 0, 4}, {0, 0, 4}}},
+                                               {{{0, 0, 0}, {4, 0, 4}, {4, 0, 0}}},
+                                               {{{5, 5, 5}, {6, 5, 5}, {6, 5, 6}}}};
+    const auto made = khdays::kh2_map::drawn_ground(faces, mesh, {}, g);
+    double low = 0.0, high = 0.0;
+    bool up = true, laid = true;
+    for (const DrawnGround::Face &f : made) {
+        const double area = khdays::kh2_map::upward(f) / 2.0;
+        up = up && area > 0.0;
+        (f[0][1] > 4.0 ? high : low) += area;
+        for (const DrawnGround::Point &p : f)
+            laid = laid && (std::fabs(p[1] - 1.0) < 1e-9 || std::fabs(p[1] - 6.0) < 1e-9);
+    }
+    CHECK(up);                           // each looks up
+    CHECK(laid);                         // each laid 1 up
+    CHECK(std::fabs(low - 4.0) < 1e-6);  // the ground cut off at the plan, taken once
+    CHECK(std::fabs(high - 0.5) < 1e-6); // what hangs out taken whole
+    DrawnGround moved;
+    std::istringstream by("1 ef whole 4 0 0 9 9 by 1 2 3 0 0 2 0 2 2 0 2");
+    CHECK(khdays::kh2_map::parse_drawn_ground(by, moved) && moved.in.size() == 4); // `by` read before the plan
+    const auto there = khdays::kh2_map::drawn_ground(faces, mesh, {}, moved);
+    bool follows = there.size() == made.size();
+    for (std::size_t i = 0; follows && i < made.size(); ++i)
+        for (std::size_t c = 0; c < 3; ++c)
+            for (std::size_t a = 0; a < 3; ++a)
+                follows = follows && std::fabs(there[i][c][a] - made[i][c][a] - moved.by[a]) < 1e-9;
+    CHECK(follows); // the same faces, each moved so
+}
+
+// `include`: another file's lines in its place, its own files too; one missing or within itself told and left out
+static void settings_include_others(void)
+{
+    const std::map<std::string, std::string> files{{"graphics/a.txt", "one\n  include b.txt\nthree\n"},
+                                                   {"graphics/b.txt", "two\n"},
+                                                   {"graphics/round.txt", "x\ninclude round.txt\n"}};
+    std::vector<std::string> missing;
+    const auto read = [&](const std::string &f) { return files.contains(f) ? files.at(f) : std::string(); };
+    const auto miss = [&](const std::string &f) { missing.push_back(f); };
+    using khdays::kh2_map::with_includes;
+    CHECK(with_includes("zero\ninclude a.txt\n# include b.txt\n", read, miss) ==
+          "zero\none\ntwo\nthree\n# include b.txt\n");
+    CHECK(missing.empty() && with_includes("include c.txt\nlast", read, miss) == "last\n");
+    CHECK(missing == std::vector<std::string>{"c.txt"});
+    CHECK(with_includes("include round.txt\n", read, miss) == "x\nx\nx\nx\n" && missing.size() == 2);
+}
+
+// `lay_ground ... flat`: a rim's side is no ground, but cut where the ground it meets is
+static void a_rims_side_is_no_ground(void)
+{
+    namespace days = khdays::assets::days;
+    days::GroundLay g;
+    CHECK(days::parse_ground_lay("1 0 flat tex 8 walk 0 0 4 0 4 4 0 4", &g) && g.flat && g.textures.size() == 1);
+    CHECK(days::parse_ground_face("0 0 0 4 0 0 4 0 4", &g) && days::parse_ground_face("0 0 0 4 0 4 0 0 4", &g));
+    CHECK(g.takes({{{0, 0, 0}, {1, 0.5, 0}, {0, 0, 1}}}) && !g.takes({{{0, 0, 0}, {1, 3, 0}, {0, 0, 1}}}));
+    CHECK(g.takes({{{0, 0, 0}, {0, 0, 1}, {1, 0.5, 0}}})); // (whichever way it faces)
+    const auto at = g.crossings({0, 0, 1}, {4, 0, 1});     // the faces' shared side, x = z
+    CHECK(std::any_of(at.begin(), at.end(), [](double s) { return std::fabs(s - 0.25) < 1e-3; }));
+    g.flat = false;
+    CHECK(g.takes({{{0, 0, 0}, {1, 3, 0}, {0, 0, 1}}}));
+}
+
+// The floor plan's area of a paving's pieces, each checked against `laid`: its corners' places and picture places
+template <typename Laid>
+static double paved(const khdays::kh2_map::Paving &p, const std::array<std::array<double, 2>, 3> &t, const Laid &laid)
+{
+    double area = 0.0;
+    for (const auto &piece : khdays::kh2_map::pave(p, t)) {
+        std::array<std::array<double, 2>, 3> c{}, uv{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            for (std::size_t i = 0; i < 3; ++i)
+                for (std::size_t a = 0; a < 2; ++a)
+                    c[k][a] += piece.corners[k].share[i] * t[i][a];
+            uv[k] = piece.corners[k].uv;
+        }
+        area += std::fabs((c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) - (c[1][1] - c[0][1]) * (c[2][0] - c[0][0])) / 2.0;
+        laid(piece, c, uv);
+    }
+    return area;
+}
+
+static khdays::kh2_map::Paving paving(khdays::kh2_map::PavingKind kind, const char *words)
+{
+    khdays::kh2_map::Paving p;
+    std::istringstream in(words);
+    CHECK(khdays::kh2_map::read_paving(in, kind, p));
+    return p;
+}
+
+// `pave_disc`, `pave_rings`, `pave_path`, `pave_edge`: a floor's triangle cut where the pictures join, all of it once,
+// its stones at their size
+static void floors_paved(void)
+{
+    using namespace khdays::kh2_map;
+    using Two = std::array<std::array<double, 2>, 3>;
+    const Two t{{{-3, -2}, {5, -1}, {0, 6}}}; // 30.5 of the plan
+    const auto near = [](double a, double b, double by) { return std::fabs(a - b) < by; };
+
+    const Paving disc = paving(PavingKind::disc, "0 0 0 2 43 22 19 15 in -9 -9 9 -9 9 9 -9 9");
+    CHECK(near(paved(disc, t,
+                     [&](const PavingPiece &piece, const Two &c, const Two &uv) {
+                         const double x = (c[0][0] + c[1][0] + c[2][0]) / 3, z = (c[0][1] + c[1][1] + c[2][1]) / 3;
+                         const int want = disc.textures[(std::fabs(x) > 2 ? 1U : 0U) + (std::fabs(z) > 2 ? 2U : 0U)];
+                         CHECK(piece.texture == want);
+                         for (std::size_t k = 0; k < 3 && std::fabs(x) < 2 && std::fabs(z) < 2;
+                              ++k) // the middle at s 1 t 0
+                             CHECK(near(uv[k][0], 1 - std::fabs(c[k][0]) / 2, 5e-3) &&
+                                   near(uv[k][1], std::fabs(c[k][1]) / 2, 5e-3));
+                     }),
+               30.5, 1e-3));
+
+    const Paving rings = paving(PavingKind::rings, "1 1 2 2 8 30 in -9 -9 9 -9 9 9 -9 9");
+    CHECK(near(paved(rings, t,
+                     [&](const PavingPiece &, const Two &c, const Two &uv) {
+                         double lo = 1e9, hi = -1e9;
+                         for (std::size_t k = 0; k < 3; ++k) {
+                             CHECK(near(uv[k][0] * 2, std::hypot(c[k][0] - 1, c[k][1] - 1),
+                                        0.02)); // rows run round the middle
+                             lo = std::min(lo, uv[k][0]), hi = std::max(hi, uv[k][0]);
+                         }
+                         CHECK(std::floor(lo + 1e-4) >= std::ceil(hi - 1e-4) - 1); // in one ring
+                     }),
+               30.5, 1e-3));
+
+    const Paving path = paving(PavingKind::path, "4 2 8 line -9 0 9 0 in -9 -9 9 -9 9 9 -9 9");
+    CHECK(near(paved(path, t,
+                     [&](const PavingPiece &, const Two &c, const Two &uv) {
+                         for (std::size_t k = 0; k < 3; ++k)
+                             CHECK(near(uv[k][0], (c[k][0] + 9) / 4, 1e-6) && near(uv[k][1], c[k][1] / 2, 1e-6));
+                     }),
+               30.5, 1e-3));
+
+    const Paving edge = paving(PavingKind::edge, "3 .5 1 2 30 line -9 0 9 0 in -9 -9 9 -9 9 9 -9 9");
+    double strip = 0.0;
+    CHECK(near(paved(edge, t,
+                     [&](const PavingPiece &piece, const Two &c, const Two &uv) {
+                         for (std::size_t k = 0; k < 3 && piece.laid; ++k) {
+                             CHECK(c[k][1] > -1e-3 && c[k][1] < 2 + 1e-3); // its strip two wide
+                             CHECK(near(uv[k][0], .5 + c[k][1] / 4, 1e-6) && near(uv[k][1], (c[k][0] + 9) / 3, 1e-6));
+                         }
+                         strip += piece.laid ? std::fabs((c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) -
+                                                         (c[1][1] - c[0][1]) * (c[2][0] - c[0][0])) /
+                                                   2.0
+                                             : 0.0;
+                     }),
+               30.5, 1e-3));
+    CHECK(strip > 8.0 && strip < 16.0);
+    CHECK(pave(edge, {{{0, 3}, {1, 3}, {0, 4}}}).empty()); // clear of it: as it was
+    CHECK(paving_holds(edge, 0, 0) && !paving_holds(edge, 10, 0));
+    for (const auto &[kind, words] : {std::pair{PavingKind::disc, "0 0 0 2 43 22 19 in 0 0 1 0 1 1"},
+                                      {PavingKind::rings, "0 0 2 2 in 0 0 1 0 1 1"},
+                                      {PavingKind::rings, "0 0 2 2 8 in 0 0 1 0 1"},
+                                      {PavingKind::path, "4 2 8 line 0 0 in 0 0 1 0 1 1"},
+                                      {PavingKind::edge, "3 0 1 0 8 line 0 0 1 0 in 0 0 1 0 1 1"}}) {
+        Paving p;
+        std::istringstream in(words);
+        CHECK(!read_paving(in, kind, p));
+    }
+}
+
+// `pave_wall`: level rows along a wall, its picture running on past the line's turn, every piece of it once
+static void a_walls_rows_level(void)
+{
+    using namespace khdays::kh2_map;
+    const Paving wall = paving(PavingKind::wall, "5 4 2 line 0 0 10 0 10 10 in -1 -1 11 -1 11 11 -1 11");
+    const std::array<std::array<double, 3>, 3> round{{{6, 0, 0.2}, {10.2, 3, 4}, {6, 3, 0.2}}}; // over the turn
+    double whole = 0.0;
+    const auto pieces = pave_wall(wall, round);
+    for (const PavingPiece &piece : pieces) {
+        const auto &s = piece.corners;
+        std::array<double, 3> u{}, v{};
+        for (std::size_t k = 0; k < 3; ++k)
+            u[k] = s[1].share[k] - s[0].share[k], v[k] = s[2].share[k] - s[0].share[k];
+        whole += std::fabs(u[1] * v[2] - u[2] * v[1]); // (of the triangle's own area)
+        for (const PavingCorner &c : s) {
+            const double y = c.share[0] * round[0][1] + c.share[1] * round[1][1] + c.share[2] * round[2][1];
+            const double x = c.share[0] * round[0][0] + c.share[1] * round[1][0] + c.share[2] * round[2][0];
+            const double z = c.share[0] * round[0][2] + c.share[1] * round[1][2] + c.share[2] * round[2][2];
+            CHECK(std::fabs(c.uv[1] + y / 4) < 1e-9);
+            CHECK(std::fabs(c.uv[0] * 5 - x) < 1e-6 || std::fabs(c.uv[0] * 5 - 10 - z) < 1e-6);
+        }
+    }
+    CHECK(pieces.size() >= 2 && std::fabs(whole - 1.0) < 1e-9);
+    const auto flat = pave_wall(wall, {{{1, 0, 0}, {4, 0, 0}, {4, 2, 0}}}); // (one part: whole)
+    CHECK(flat.size() == 1 && std::fabs(flat[0].corners[1].uv[0] - 0.8) < 1e-9);
+}
+
+// `fill_ground`, `light_ground`: whether a floor is at a place, and how light what is laid there is to be
+static void floors_light_what_fills_them(void)
+{
+    using namespace khdays::kh2_map;
+    Floors floors;
+    const auto add = [&](double x, double y, float light) { // a square 2 wide
+        for (const auto &c :
+             {std::array<std::array<double, 2>, 3>{{{0, 0}, {2, 0}, {2, 2}}}, {{{0, 0}, {2, 2}, {0, 2}}}}) {
+            FloorFace &f = floors.faces.emplace_back();
+            for (std::size_t k = 0; k < 3; ++k)
+                f.place[k] = {x + c[k][0], y, c[k][1]}, f.colour[k] = {light, light, light, 1.0F};
+        }
+    };
+    add(0, 0, 0.2F), add(8, 0, 0.8F), add(8, 0.2, 0.5F), add(3, 4, 1.0F);
+    CHECK(floors.at(1, 0.1, 1, 0.2, 0.1) && !floors.at(1, 0.5, 1, 0.2, 0.1) && !floors.at(1, -0.2, 1, 0.2, 0.1));
+    CHECK(!floors.at(5, 0, 1, 0.2, 0.1));
+    std::array<float, 4> c{};
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 0.02F; };
+    CHECK(floors.light(1, 0, 1, c) && near(c[0], 0.2F));           // the floor's own there
+    CHECK(floors.light(9, 0.18, 1, c) && near(c[0], 0.5F));        // the nearer of two in height
+    CHECK(floors.light(2.3, 0, 1, c) && c[0] < 0.25F);             // beside one: nearly its own ...
+    CHECK(floors.light(5, 0, 1, c) && c[0] > 0.2F && c[0] < 0.8F); // ... half way: between, the one over it not taken
+    CHECK(!floors.light(90, 0, 1, c) && !floors.light(1, 9, 90, c));
+    FloorPlan plan, odd;
+    std::istringstream good("0 0 4 0 4 4"), cut("0 0 4 0 4"), word("0 0 4 0 4 4 x");
+    CHECK(read_floor_plan(good, plan) && on_floor_plan(plan, 3, 1) && !on_floor_plan(plan, 1, 3));
+    CHECK(!read_floor_plan(cut, odd) && !read_floor_plan(word, odd));
+}
+
+// A camera's face through three corners, turned as they wind
+static khdays::kh2_collision::BodyFace camera_wall(const std::array<std::array<double, 3>, 3> &at, std::uint16_t key)
+{
+    khdays::kh2_collision::BodyFace f;
+    f.list = 1, f.key = key, f.count = 3;
+    double e[2][3];
+    for (int k = 0; k < 3; ++k) {
+        const double a = at[0][k], b = at[1][k], c = at[2][k];
+        f.v[0][k] = a, f.v[1][k] = b, f.v[2][k] = c;
+        f.lo[k] = std::min({a, b, c}), f.hi[k] = std::max({a, b, c});
+        e[0][k] = b - a, e[1][k] = c - a;
+    }
+    const double n[3]{e[0][1] * e[1][2] - e[0][2] * e[1][1], e[0][2] * e[1][0] - e[0][0] * e[1][2],
+                      e[0][0] * e[1][1] - e[0][1] * e[1][0]};
+    const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    for (int k = 0; k < 3; ++k)
+        f.n[k] = n[k] / l;
+    f.d = f.n[0] * at[0][0] + f.n[1] * at[0][1] + f.n[2] * at[0][2];
+    return f;
+}
+
+// The KH2 camera's line and KH1's sphere: a leaning wall met where it stands (Days's cast met it where its plane
+// crosses height 0), never from behind, where a player past it was: the camera closed in on them
+static void camera_meets_walls_where_they_stand(void)
+{
+    using namespace khdays::kh2_collision;
+    BodyRoom room; // faces -x, leaning out by 0.5 a unit up: x 4 at height 0, 5 at height 2
+    room.faces.push_back(camera_wall({{{4, 0, -20}, {4, 0, 20}, {14, 20, 0}}}, 1));
+    CHECK(room.faces[0].n[0] < 0.0);
+    const double from[3]{0, 2, 0}, out[3]{10, 0, 0};
+    const auto hit = camera_line(room, from, out);
+    CHECK(hit && std::fabs(hit->fraction - 0.5) < 1e-9 && hit->face == &room.faces[0]);
+    const double behind[3]{9, 2, 0}, back[3]{-8, 0, 0}, away[3]{4, 0, 0}, short_of[3]{4.9, 0, 0};
+    CHECK(!camera_line(room, behind, back)); // the player past the wall: its back holds nothing off
+    CHECK(!camera_line(room, behind, away) && !camera_line(room, from, short_of));
+    const double over[3]{0, 25, 0};
+    CHECK(!camera_line(room, over, out)); // over its top
+    room.faces.push_back(camera_wall({{{3, 0, -20}, {3, 0, 20}, {3, 20, 0}}}, 3));
+    room.faces.push_back(camera_wall({{{2, 0, -20}, {2, 0, 20}, {2, 20, 0}}}, 0));
+    CHECK(std::fabs(camera_line(room, from, out)->fraction - 0.5) < 1e-9); // a gate's unasked for, another's
+    const auto up = [](const BodyFace &) { return false; };
+    const auto off = [](const BodyFace &) { return true; };
+    CHECK(std::fabs(camera_line(room, from, out, up)->fraction - 0.3) < 1e-9); // the gate's while it is up
+    CHECK(std::fabs(camera_line(room, from, out, off)->fraction - 0.5) < 1e-9);
+    // a floor of the game's stood nearly on edge (nm room 7's by the bridge): nothing past its ends
+    BodyRoom sliver;
+    sliver.faces.push_back(
+        camera_wall({{{-7.6553, -1.6904, -1.373}, {-7.6543, -0.7402, -1.373}, {-7.4639, -0.8203, -2.6123}}}, 3));
+    const double head[3]{-6.893, 1.141, -6.886}, eye[3]{2.796, 3.5, 4.145}, at_it[3]{-8.6, -1, -1.9}, east[3]{2, 0, 0};
+    CHECK(!camera_line(sliver, head, eye, up));
+    CHECK(camera_line(sliver, at_it, east, up).has_value());
+    room.faces.resize(1);
+    double near[3]{4.9, 2, 0}, past[3]{5.1, 2, 0};
+    CHECK(!camera_keep(room, near)); // a KH2 map's has no sphere
+    room.camera_reach = kCameraReach;
+    CHECK(camera_keep(room, near) && !camera_keep(room, past));
+    const BodyFace &f = room.faces[0];
+    CHECK(std::fabs(near[0] * f.n[0] + near[1] * f.n[1] + near[2] * f.n[2] - f.d - kCameraReach) < 1e-9);
+    // a wall of the game's own (al room 4's col_wall00, across its alcoves) while it is up alone
+    room.faces[0].key = 3;
+    double by[3]{4.9, 2, 0};
+    CHECK(!camera_keep(room, by) && !camera_keep(room, by, off) && by[0] == 4.9);
+    CHECK(camera_keep(room, by, up) && by[0] < 4.9);
+}
+
+// `lay_ground`: a ground cut where the room's creases and put on it, the map's own again past `fade`, in `bare` and
+// what a `pit`'s cover hides; whole where no face reaches
+static void ground_laid_on_the_rooms(void)
+{
+    using khdays::assets::days::GroundLay;
+    namespace days = khdays::assets::days;
+    GroundLay g;
+    CHECK(days::parse_ground_lay("1 2 tex 11 walk 0 0 8 0 8 8 0 8 bare 6 6 8 6 8 8 6 8 pit 1 5 2 5 2 6 1 6", &g));
+    CHECK(g.walk.size() == 4 && g.bare.size() == 4 && g.pit.size() == 4 && g.textures.size() == 1);
+    // a roof along x 4: 0 at its sides, 0.4 at its crease (wide past the walk)
+    CHECK(days::parse_ground_face("-4 -0.4 -4 4 0.4 -4 4 0.4 12", &g) &&
+          days::parse_ground_face("-4 -0.4 -4 4 0.4 12 -4 -0.4 12", &g));
+    CHECK(days::parse_ground_face("4 0.4 -4 12 -0.4 -4 12 -0.4 12", &g) &&
+          days::parse_ground_face("4 0.4 -4 12 -0.4 12 4 0.4 12", &g));
+    const auto up = [&](double x, double y, double z) { return g.put({x, y, z})[1]; };
+    CHECK(std::fabs(up(4, 0, 4) - 0.4) < 1e-9 && std::fabs(up(2, 0.1, 2) - 0.2) < 1e-9);
+    CHECK(std::fabs(up(4, 0, -1) - 0.2) < 1e-9 && up(4, 0, -2.5) == 0.0); // half way out, past it
+    GroundLay gap = g; // (two faces a hair apart at the crease, as short numbers leave them)
+    gap.faces[0][1][0] = gap.faces[0][2][0] = gap.faces[1][1][0] = 3.998;
+    CHECK(std::fabs(gap.put({3.999, 0, 4})[1] - 0.4) < 1e-3);
+    CHECK(up(4, 2, 4) == 2.0);                             // out of reach
+    CHECK(up(7, 0, 7) == 0.0 && up(1.5, 0.0, 5.5) == 0.0); // `bare`, the pit under its cover ...
+    CHECK(std::fabs(up(1.5, 0.3, 5.5) - 0.15) < 1e-9);     // ... the cover itself
+    const std::array<GroundLay::Point, 3> t{{{1, 0, 1}, {3, 0, 5}, {7, 0, 2}}};
+    const auto pieces = g.cut(t);
+    double area = 0.0;
+    for (const auto &piece : pieces) {
+        std::array<GroundLay::Point, 3> c{};
+        for (std::size_t k = 0; k < 3; ++k)
+            c[k] = g.corner(t, piece[k]);
+        area += (c[1][2] - c[0][2]) * (c[2][0] - c[0][0]) - (c[1][0] - c[0][0]) * (c[2][2] - c[0][2]);
+        // each on the roof wholly: its middle too, which a triangle across the crease has not
+        const double x = (c[0][0] + c[1][0] + c[2][0]) / 3.0, y = (c[0][1] + c[1][1] + c[2][1]) / 3.0;
+        CHECK(std::fabs(y - (0.4 - 0.1 * std::fabs(x - 4.0))) < 1e-3);
+    }
+    CHECK(pieces.size() == 3 && std::fabs(std::fabs(area) - 22.0) < 0.05); // all of it, once
+    // the same triangle named from another corner is cut into the same: a picture blended over it lies on the same
+    // planes
+    const auto made_of = [&g](const std::array<GroundLay::Point, 3> &whole) {
+        std::set<std::set<std::pair<long, long>>> made;
+        for (const auto &piece : g.cut(whole)) {
+            std::set<std::pair<long, long>> corners;
+            for (const auto &share : piece) {
+                const auto p = g.corner(whole, share);
+                corners.emplace(std::lround(p[0] * 1024), std::lround(p[2] * 1024));
+            }
+            made.insert(corners);
+        }
+        return made;
+    };
+    CHECK(made_of(t) == made_of({t[1], t[2], t[0]}) && made_of(t) == made_of({t[2], t[0], t[1]}));
+    CHECK(made_of(t) == made_of({t[0], t[2], t[1]}));
+    CHECK(g.cut({{{20, 0, 20}, {21, 0, 25}, {25, 0, 20}}}).empty());
+    CHECK(!days::parse_ground_lay("1 2 walk 0 0 8 0", &g) && !days::parse_ground_lay("0 2 walk 0 0 8 0 8 8", &g));
+    CHECK(!days::parse_ground_face("0 0 0 0 5 0 0 9 0", &g) && !days::parse_ground_face("0 0 0 1 0 0 0 0", &g));
+}
+
+// Two triangles of one plane joined into a quad whose first three corners lie near a line: the plane the game works
+// from those must still hold the fourth (al room 3's dune stood a figure 0.28 over its sand)
+static void a_quads_corners_on_its_plane(void)
+{
+    namespace days = khdays::assets::days;
+    using Point = std::array<float, 3>;
+    const Point a{12.8728F, 0.0271F, 7.0142F}, b{12.8298F, -0.1133F, 5.3169F}, c{12.7595F, -0.3408F, 2.5679F},
+        d{12.2791F, -0.2239F, 6.0718F};
+    days::CollisionSource source;
+    source.triangles = {{a, b, d}, {b, c, d}};
+    days::RoomCollision original, made;
+    original.header.assign(0xb0, 0);
+    days::CollisionReport report;
+    std::string why;
+    CHECK(days::build_collision(source, original, {}, &made, &report, &why));
+    CHECK(!made.faces[0].empty());
+    for (const days::RoomFace &f : made.faces[0]) {
+        double e[2][3], n[3]; // (RoomPoly_BuildPlanes: the cross of v1 - v0 and v2 - v0, each term (+ 0x800) >> 12)
+        for (std::size_t k = 0; k < 3; ++k) {
+            e[0][k] = f.v[1][k] - f.v[0][k];
+            e[1][k] = f.v[2][k] - f.v[0][k];
+        }
+        for (std::size_t k = 0; k < 3; ++k)
+            n[k] = std::floor((e[0][(k + 1) % 3] * e[1][(k + 2) % 3] - e[0][(k + 2) % 3] * e[1][(k + 1) % 3] + 2048.0) /
+                              4096.0);
+        const double l = std::hypot(n[0], n[1], n[2]);
+        CHECK(l > 0.0 && n[1] > 0.0);
+        for (std::size_t i = 0; i < f.corners; ++i) {
+            double off = 0.0;
+            for (std::size_t k = 0; k < 3; ++k)
+                off += (f.v[i][k] - f.v[0][k]) * n[k] / l;
+            CHECK(std::fabs(off) < 0.01 * 4096.0);
+        }
+    }
+}
+
+// A part's `pins`: each place put where its pin goes, what is between following, its heights kept
+static void a_part_bent_by_pins(void)
+{
+    using khdays::kh2_map::MapPiece;
+    const auto read = [](const char *line, MapPiece &piece) {
+        std::istringstream words(line);
+        piece = {};
+        return khdays::kh2_map::read_piece(words, piece);
+    };
+    MapPiece piece;
+    // (moved 10 along x first: the pins' places are the moved part's)
+    CHECK(read("0 0 0 4 4 4 0 0 0 10 0 0 0 pins 10 0 10 0 14 0 15 0 10 4 10 4 14 4 14 4 joined tex 5", piece));
+    CHECK(piece.joined && piece.takes(5) && !piece.takes(6));
+    const auto pinned = piece.apply({4.0, 3.0, 0.0}), kept = piece.apply({0.0, 1.0, 4.0});
+    CHECK(std::fabs(pinned[0] - 15.0) < 1e-6 && std::fabs(pinned[1] - 3.0) < 1e-9 && std::fabs(pinned[2]) < 1e-6);
+    CHECK(std::fabs(kept[0] - 10.0) < 1e-6 && std::fabs(kept[1] - 1.0) < 1e-9 && std::fabs(kept[2] - 4.0) < 1e-6);
+    const auto between = piece.apply({4.0, 0.0, 2.0});
+    CHECK(between[0] > 14.1 && between[0] < 14.9);
+    // an upright face keeps an upright normal, of length 1, square to the face as bent
+    const auto n = piece.normal({1.0, 0.0, 0.0}, {4.0, 1.0, 2.0});
+    const auto a = piece.apply({4.0, 1.0, 1.99}), b = piece.apply({4.0, 1.0, 2.01});
+    CHECK(std::fabs(n[1]) < 1e-9 && std::fabs(std::hypot(n[0], n[2]) - 1.0) < 1e-9 && n[0] > 0.9);
+    CHECK(std::fabs(n[0] * (b[0] - a[0]) + n[2] * (b[2] - a[2])) < 1e-4);
+    CHECK(!read("0 0 0 4 4 4 0 0 0 10 0 0 0 pins 10 0 10 0 14 0 15 0", piece));         // two pins
+    CHECK(!read("0 0 0 4 4 4 0 0 0 10 0 0 0 pins 10 0 10 0 14 0 15 0 10 4 10", piece)); // a number missing
+}
+
+// `game_shapes ... solid`: a card's painted rocks as bodies, their outline the picture's
+static void a_painted_rock_made_solid()
+{
+    using namespace khdays::kh2_map;
+    GameShapes line;
+    std::istringstream good("mi/wd/wd_pp:3/mdl/pp_2 0.5 90 1 2 3 box 5 0 0 1 4 4 but 1 0 0 2 1 1 "
+                            "solid skin c 8 both ground tint 1 .5 1 shapes a b");
+    CHECK(read_game_shapes(good, line) && line.solid && line.both && line.ground && line.boxed && line.box[0] == 1.0F);
+    CHECK(line.takes({{{1, 0, 0}, {3, 0, 0}, {1, 1, 1}}}) && !line.takes({{{1, 0, 0}, {2, 0, 0}, {1, 1, 1}}}));
+    CHECK(!line.takes({{{0, 0, 0}, {3, 0, 0}, {1, 1, 1}}}));
+    CHECK(line.place[1] == 90.0 && line.names("b") && !line.names("c") && line.skin == "c" && line.skin_size == 8.0F &&
+          line.model == "mi/wd/wd_pp#3/mdl/pp_2");
+    for (const char *bad :
+         {"m 0 0 0 0 0 shapes a", "m 1 0 0 0 0 shapes", "m 1 0 0 0 0 solid", "m 1 0 0 0 0 wide shapes a",
+          "m 1 0 0 0 0 foot 0.6 shapes a", "m 1 0 0 0 0 skin c 8 shapes a", "m 1 0 0 0 0 solid skin c 0 shapes a"}) {
+        GameShapes none;
+        std::istringstream words(bad);
+        CHECK(!read_game_shapes(words, none));
+    }
+    // two peaks on one foot, a lone texel beside them
+    const char *rows[] = {"................", "...#............", "..###.....#.....", "..###....###....",
+                          ".#####...####...", ".#####..#####..#", ".############...", "##############.."};
+    ShapeMask mask{16, 8, {}};
+    for (const char *row : rows)
+        for (int x = 0; x < 16; ++x)
+            mask.solid.push_back(row[x] == '#' ? 1 : 0);
+    const auto outlines = shape_outlines(mask, 0, 0, 16, 8);
+    CHECK(outlines.size() == 2 && outlines[0].rows.size() + outlines[1].rows.size() == 13);
+    // the card 16 by 8 units at z 2, its picture upright: the bodies as wide and as tall, their fronts outwards
+    const auto corner = [](float x, float y) {
+        return ShapeCorner{{x, y, 2.0F}, {x / 16.0F, 1.0F - y / 8.0F}, {1.0F, 1.0F, 1.0F}};
+    };
+    const ShapeTriangle first{corner(0, 0), corner(16, 0), corner(16, 8)};
+    const ShapeTriangle second{corner(0, 0), corner(16, 8), corner(0, 8)};
+    const auto body = solid_card(first, second, mask);
+    CHECK(!body.empty());
+    float low[3] = {1e9F, 1e9F, 1e9F}, high[3] = {-1e9F, -1e9F, -1e9F};
+    double volume = 0.0;
+    for (const ShapeTriangle &t : body) {
+        for (const ShapeCorner &c : t)
+            for (std::size_t k = 0; k < 3; ++k)
+                low[k] = std::min(low[k], c.at[k]), high[k] = std::max(high[k], c.at[k]);
+        const auto &a = t[0].at, &b = t[1].at, &c = t[2].at;
+        volume += static_cast<double>(a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) +
+                                      a[2] * (b[0] * c[1] - b[1] * c[0])) /
+                  6.0;
+    }
+    CHECK(std::fabs(low[0]) < 0.01F && std::fabs(high[0] - 14.0F) < 0.01F);
+    CHECK(std::fabs(low[1]) < 0.01F && std::fabs(high[1] - 7.0F) < 0.01F);
+    CHECK(low[2] < 1.0F && high[2] > 3.0F && volume > 0.0);
+    // the water's two layers come to it alone where nothing is mirrored
+    const auto over = reflect_layers(0.9F, 0.6F);
+    const float through = (1.0F - 0.9F * over[0]) * (1.0F - 0.9F * over[1]);
+    CHECK(std::fabs(through - 0.1F) < 1e-4F && std::fabs(1.0F - 0.9F * over[1] - 0.6F) < 1e-4F);
+    // a picture's foot as the rows over it, mirrored
+    std::vector<std::uint8_t> rows_of{1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 9, 9, 9, 255};
+    clear_foot(rows_of, 1, 4, 0.25F);
+    CHECK(rows_of[12] == 3 && rows_of[8] == 3);
+    clear_foot(rows_of, 1, 4, 0.5F);
+    CHECK(rows_of[12] == 1 && rows_of[8] == 2 && rows_of[4] == 2);
+    // the card leaning back: its body's foot level all the same, on the card's lowest row
+    const auto lean = [&](ShapeTriangle t) {
+        for (ShapeCorner &c : t)
+            c.at[2] += c.at[1] * 0.5F;
+        return t;
+    };
+    std::size_t foot = 0, off = 0;
+    for (const ShapeTriangle &t : solid_card(lean(first), lean(second), mask))
+        for (const ShapeCorner &c : t) {
+            foot += std::fabs(c.at[1]) < 1e-3F ? 1 : 0;
+            off += c.at[1] < 0.99F && std::fabs(c.at[1]) >= 1e-3F ? 1 : 0;
+        }
+    CHECK(foot >= 10 && off == 0);
+    // worn rock in place of the card's picture: as wide as asked, as dark as the card's rows, its own picture's colour
+    std::vector<std::uint8_t> card, rock{200, 100, 50, 255};
+    for (const char solid : mask.solid)
+        for (const int v : {100, 50, 25, solid != 0 ? 255 : 0})
+            card.push_back(static_cast<std::uint8_t>(v));
+    const ShapeSkin skin = shape_skin(card, 16, 8, rock, 1, 1, 2.0F);
+    const auto worn = solid_card(first, second, mask, 0.8F, &skin);
+    CHECK(worn.size() == body.size());
+    for (std::size_t i = 0; i < worn.size(); ++i)
+        for (std::size_t k = 0; k < 3; ++k) {
+            CHECK(std::fabs(worn[i][k].colour[0] - body[i][k].colour[0] * 0.5F) < 1e-3F);
+            CHECK(std::fabs(worn[i][k].uv[0] * 2.0F - worn[i][k].at[0]) < 1e-3F ||
+                  std::fabs(worn[i][k].uv[0] * 2.0F - worn[i][k].at[2]) < 1e-3F);
+        }
+    // another game's rock in a picture's place: as light as its rows, as clear as it, twice down it
+    const std::vector<std::uint8_t> two{100, 100, 100, 255, 100, 100, 100, 0}; // (one row)
+    const std::vector<std::uint8_t> grain{40, 40, 40, 255, 60, 60, 60, 255, 60, 60, 60, 255, 40, 40, 40, 255};
+    const auto wears = worn_picture(two, 2, 1, grain, 2, 2, 1, 2, false);
+    CHECK(wears.size() == 2U * 4U * 4U && wears[0] == 80 && wears[4] == 120 && wears[3] == 255 && wears[7] == 0);
+    CHECK(wears[8] == 120 && wears[16] == 80 && wears[20] == 120);
+    // (a rim along its top: not again where it comes a second time)
+    std::vector<std::uint8_t> rimmed(16U * 4U, 255), plain{100, 100, 100, 255};
+    for (std::size_t y = 1; y < 16; ++y)
+        std::fill_n(&rimmed[y * 4], 3, std::uint8_t{90});
+    const auto down = worn_picture(plain, 1, 1, rimmed, 1, 16, 1, 2, true);
+    CHECK(down.size() == 32U * 4U && down[0] > 200);
+    for (std::size_t y = 2; y < 32; ++y)
+        CHECK(down[y * 4] == down[8]);
+    const auto tiled = worn_picture(plain, 1, 1, grain, 2, 2, 2, 1, false); // (twice across)
+    CHECK(tiled.size() == 4U * 2U * 4U && tiled[0] == 80 && tiled[4] == 120 && tiled[8] == 80 && tiled[12] == 120);
+    // the clear texels take the nearest colour
+    std::vector<std::uint8_t> row{9, 8, 7, 255, 0, 0, 0, 0, 0, 0, 0, 0};
+    fill_clear(row, 3, 1);
+    CHECK(row[8] == 9 && row[10] == 7 && row[11] == 255);
+}
+
+// `edge`: a strip round a box's top, over its sides: from the picture's middle down, a whole number of times round
+static void a_tops_rock_over_its_edge()
+{
+    using namespace khdays::kh2_map;
+    std::istringstream words("cl02m.dds 3 8 rock00 rock02");
+    ShapeEdge want;
+    CHECK(read_shape_edge(words, want) && want.names("rock02") && !want.names("rock01"));
+    std::vector<ShapeMesh> rock(2);
+    rock[0].name = "rock00", rock[0].picture = 5, rock[1].name = "rock01";
+    const std::array<std::array<float, 3>, 4> ring{{{0, 10, 0}, {0, 10, 10}, {10, 10, 10}, {10, 10, 0}}};
+    const auto corner = [](std::array<float, 3> at, float y) {
+        ShapeCorner c;
+        c.at = {at[0], y, at[2]};
+        return c;
+    };
+    rock[0].triangles = {{corner(ring[0], 10), corner(ring[1], 10), corner(ring[2], 10)},
+                         {corner(ring[0], 10), corner(ring[2], 10), corner(ring[3], 10)}};
+    for (std::size_t k = 0; k < 4; ++k) {
+        const auto &a = ring[k], &b = ring[(k + 1) % 4];
+        rock[1].triangles.push_back({corner(a, 10), corner(a, 0), corner(b, 0)});
+        rock[1].triangles.push_back({corner(a, 10), corner(b, 0), corner(b, 10)});
+    }
+    const auto strips = edge_strips(rock, want);
+    CHECK(strips.size() == 1 && strips[0].picture == 5 && strips[0].triangles.size() == 12);
+    float widest = 0.0F;
+    for (const ShapeTriangle &t : strips.empty() ? std::vector<ShapeTriangle>{} : strips[0].triangles) {
+        float least = INFINITY, most = -INFINITY;
+        for (const ShapeCorner &c : t) {
+            CHECK(std::fabs(c.uv[1] - (0.5F + (10.0F - c.at[1]) / 8.0F)) < 2e-3F);
+            CHECK(c.at[0] < 0.001F || c.at[0] > 9.999F || c.at[2] < 0.001F || c.at[2] > 9.999F); // (out of its side)
+            CHECK(c.uv[1] < 0.981F);                                                             // (cut off at its end)
+            least = std::min(least, c.uv[0]), most = std::max(most, c.uv[0]);
+        }
+        widest = std::max(widest, most - least);
+    }
+    CHECK(std::fabs(widest - 13.0F / 4.0F) < 1e-3F); // (40 round, 3 wide: 13 times; a side a quarter)
+    // a shallow one's smaller: its feet (about 2 under the edge) where the picture ends
+    for (ShapeTriangle &t : rock[1].triangles)
+        for (ShapeCorner &c : t)
+            c.at[1] = c.at[1] < 5.0F ? 8.0F : c.at[1];
+    for (const ShapeMesh &strip : edge_strips(rock, want))
+        for (const ShapeTriangle &t : strip.triangles)
+            for (const ShapeCorner &c : t)
+                CHECK(std::fabs(c.uv[1] - (0.5F + (10.0F - c.at[1]) / 4.0F)) < 3e-3F);
+    // its picture in the top's colour, solid at the middle and clear at the end
+    std::vector<std::uint8_t> strip{50, 50, 50, 200, 50, 50, 50, 200, 50, 50, 50, 200, 50, 50, 50, 200};
+    edge_picture(strip, 1, 4, {100, 80, 60, 255}, 1, 1);
+    CHECK(strip[4] == 100 && strip[5] == 80 && strip[6] == 60 && strip[7] == 255 && strip[15] == 100);
+}
+
+// `waves`: a square rock 20 wide standing through water at 0: a ring round it on the water, and a strip on its walls
+static void waves_about_a_rock()
+{
+    using namespace khdays::kh2_map;
+    ShapeWaves want;
+    std::istringstream bad("56 9.5 1 5 8 2"), words("56 10 1 5 8 2 rock01");
+    CHECK(!read_shape_waves(bad, want));
+    want = {};
+    CHECK(read_shape_waves(words, want) && want.names("rock01") && !want.names("rock00"));
+    const std::array<std::array<float, 2>, 4> foot{{{0, 0}, {0, 20}, {20, 20}, {20, 0}}};
+    std::vector<ShapeMesh> rock(1);
+    rock[0].name = "rock01";
+    const auto corner = [](const std::array<float, 2> &at, float y) {
+        ShapeCorner c;
+        c.at = {at[0], y, at[1]};
+        return c;
+    };
+    for (std::size_t k = 0; k < 4; ++k) { // (looking outward)
+        const auto &a = foot[k], &b = foot[(k + 1) % 4];
+        rock[0].triangles.push_back({corner(a, 10), corner(a, -5), corner(b, -5)});
+        rock[0].triangles.push_back({corner(a, 10), corner(b, -5), corner(b, 10)});
+    }
+    const auto lines = water_lines(rock, want, 0.0F);
+    CHECK(lines.size() == 1 && lines[0].closed && std::fabs(lines[0].length - 80.0F) < 1e-3F);
+    const WaveEnds ends{{{0.5F, {0.4F, 0.4F, 0.4F}}, {0.0F, {0.2F, 0.2F, 0.2F}}}};
+    const auto outside = [](const std::array<float, 3> &p) {
+        return std::hypot(std::max({-p[0], p[0] - 20.0F, 0.0F}), std::max({-p[2], p[2] - 20.0F, 0.0F}));
+    };
+    for (const WaveTriangle &t : water_waves(lines, want, 0.0F, ends)) {
+        const float up = (t[1].at[2] - t[0].at[2]) * (t[2].at[0] - t[0].at[0]) -
+                         (t[1].at[0] - t[0].at[0]) * (t[2].at[2] - t[0].at[2]);
+        CHECK(std::fabs(up) > 1e-3F);
+        for (const WaveCorner &c : t) { // (2 out all round, its picture's middle at the rock, clear at its end)
+            const float off = outside(c.at);
+            CHECK(c.at[1] == 0.0F && (off < 1e-3F || std::fabs(off - 2.0F) < 0.02F));
+            CHECK(std::fabs(c.alpha - (1.0F - off / 2.0F)) < 0.02F &&
+                  std::fabs(c.across - 0.25F * (2.0F - off)) < 0.01F);
+        }
+    }
+    float area = 0.0F, most = 0.0F;
+    for (const WaveTriangle &t : hull_waves(rock, lines, want, 0.0F, ends, 0.5F)) {
+        const float along =
+            std::max({t[0].along, t[1].along, t[2].along}) - std::min({t[0].along, t[1].along, t[2].along});
+        CHECK(along < 0.41F); // (cut where the waves turn)
+        std::array<float, 3> e{}, f{};
+        for (std::size_t k = 0; k < 3; ++k)
+            e[k] = t[1].at[k] - t[0].at[k], f[k] = t[2].at[k] - t[0].at[k];
+        area += 0.5F * std::hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]);
+        for (const WaveCorner &c : t) {
+            CHECK(c.at[1] >= 0.0F && c.at[1] <= 0.501F && std::fabs(c.across - 0.5F * (1.0F - c.at[1])) < 1e-3F);
+            most = std::max(most, c.alpha);
+        }
+    }
+    CHECK(std::fabs(area - 40.0F) < 0.1F && most > 0.99F); // (all round, half a unit high)
+}
+
+// `seal_shapes`: a rock with no back (a box's front, sides and top, in two shapes) shut down to the water, no more
+static void a_rocks_back_sealed()
+{
+    using namespace khdays::kh2_map;
+    std::vector<ShapeMesh> rock(2);
+    const auto face = [](ShapeMesh &m, std::array<std::array<float, 3>, 4> p) {
+        std::array<ShapeCorner, 4> c;
+        for (std::size_t k = 0; k < 4; ++k)
+            c[k].at = p[k], c[k].uv = {k == 1 || k == 2 ? 1.0F : 0.0F, k > 1 ? 1.0F : 0.0F};
+        m.triangles.push_back({c[0], c[1], c[2]});
+        m.triangles.push_back({c[0], c[2], c[3]});
+    };
+    face(rock[0], {{{0, 0, 4}, {4, 0, 4}, {4, 4, 4}, {0, 4, 4}}});
+    face(rock[0], {{{0, 0, 0}, {0, 0, 4}, {0, 4, 4}, {0, 4, 0}}});
+    face(rock[0], {{{4, 0, 4}, {4, 0, 0}, {4, 4, 0}, {4, 4, 4}}});
+    face(rock[1], {{{0, 4, 4}, {4, 4, 4}, {4, 4, 0}, {0, 4, 0}}});
+    CHECK(std::fabs(picture_size(rock[0].triangles) - 4.0F) < 1e-3F);
+    CHECK(seal_shapes(rock, 0.5F) == 1 && rock[0].triangles.size() == 10 && rock[1].triangles.size() == 2);
+    for (std::size_t i = 6; i < 10; ++i) { // (flat at the back, looking out)
+        const auto &t = rock[0].triangles[i];
+        const float nz = (t[1].at[0] - t[0].at[0]) * (t[2].at[1] - t[0].at[1]) -
+                         (t[1].at[1] - t[0].at[1]) * (t[2].at[0] - t[0].at[0]);
+        CHECK(t[0].at[2] == 0.0F && t[1].at[2] == 0.0F && t[2].at[2] == 0.0F && nz < 0.0F);
+    }
+    CHECK(seal_shapes(rock, 0.5F) == 0); // (whole now)
+    // a picture painted from top to waterline keeps its height on the new face; one laid upside down is laid anew
+    CHECK(rock[0].triangles[6][0].uv[1] < 0.01F && rock[0].triangles[6][0].uv[1] > -1.01F);
+    std::vector<ShapeCorner> ring(4);
+    for (std::size_t k = 0; k < 4; ++k)
+        ring[k].at = {0, k < 2 ? 0.0F : 4.0F, 0}, ring[k].uv = {0, k < 2 ? 1.0F : 0.0F};
+    CHECK(laid_by_height(ring));
+    for (ShapeCorner &c : ring)
+        c.uv[1] = 1.0F - c.uv[1];
+    CHECK(!laid_by_height(ring));
+}
+
 int main(void)
 {
+    a_tops_rock_over_its_edge();
+    waves_about_a_rock();
+    a_rocks_back_sealed();
+    a_painted_rock_made_solid();
     a_part_mirrored();
+    a_part_bent_by_pins();
+    corners_put_where_named();
+    ground_put_by_a_grid();
+    mesh_lays_the_plan_again();
+    pictures_laid_at_their_size();
+    a_floors_stones_at_the_maps_size();
+    pieces_told_by_a_corner();
+    a_foot_seated_on_the_ground();
+    a_ground_drawn_anew();
+    a_drawn_hill_walked_on();
+    a_kh1_step_finds_its_effect();
+    settings_include_others();
+    a_rims_side_is_no_ground();
+    floors_paved();
+    a_walls_rows_level();
+    floors_light_what_fills_them();
+    ground_laid_on_the_rooms();
+    a_quads_corners_on_its_plane();
+    camera_meets_walls_where_they_stand();
     a_tree_of_several();
     a_part_laid_anew();
     a_picture_kept_in_its_place();

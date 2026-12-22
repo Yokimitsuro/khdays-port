@@ -517,6 +517,88 @@ static void kh2_alpha_and_none(int kind)
     CHECK(replaced > 0);
 }
 
+/* A KH1 map's shadow (khdays_shadow_set_depth): a caster standing on a table reaches no floor further below the
+ * table than KH1's box (sub_1402BDA80: its body's height under the floor beneath it); KH2's reach takes both */
+static void kh1_depth(float depth, float f)
+{
+    const float floor_[9] = {-.9f, f, -.9f, .9f, f, -.9f, 0, f, .9f}; /* (-0.6: 1.2 under the table) */
+    const float table[9] = {-.9f, .6f, -.9f, .9f, .6f, -.9f, 0, .6f, .9f};
+    const float volume[9] = {-.5f, .5f, -.5f, .5f, .7f, -.5f, 0, .7f, .5f};
+    const float pose[9] = {-.2f, .6f, -.2f, .2f, 1.1f, -.2f, 0, 1.6f, .2f}; /* on the table */
+    const float a_lo[3] = {-1, -1, -1}, a_hi[3] = {1, 1, 1};
+    khdays_g3d_reset();
+    khdays_g3d_frame_camera(projection, camera);
+    khdays_shadow_set_level_at(level_one);
+    khdays_shadow_set_depth(depth);
+    khdays_shadow_capture_begin(9, 1);
+    entry(1, a_lo, a_hi);
+    triangle(floor_, 0xc0u | (31u << 16) | (2u << 24), 0);
+    triangle(table, 0xc0u | (31u << 16) | (3u << 24), 0);
+    khdays_shadow_entry_end();
+    khdays_shadow_capture_end();
+    khdays_shadow_volume_begin(1, 1);
+    triangle(volume, 0xf0u | (10u << 16) | (63u << 24), 0);
+    khdays_shadow_volume_end();
+    khdays_shadow_capture_begin(1, 1);
+    triangle(pose, 0xc0u | (31u << 16) | (1u << 24), 0);
+    khdays_shadow_capture_end();
+    uint32_t zero = 0;
+    khdays_g3d_command(0x50, &zero);
+    khdays_g3d_vblank();
+    khdays_shadow_set_level_at(NULL);
+    khdays_shadow_set_depth(0);
+    const KhdaysG3dList *list = khdays_g3d_shown();
+    int on[8] = {0};
+    for (int i = 0; i < list->npre; ++i) {
+        const KhdaysG3dPolygon *p = &list->pre[i];
+        if (p->flags & KHDAYS_G3D_SHADOW_RECEIVER)
+            ++on[p->pltt & 7];
+    }
+    CHECK(on[3] > 0);
+    CHECK(depth > 0 ? on[2] == 0 : on[2] > 0);
+}
+
+/* And no receiver wholly higher than KH1's box over the caster's feet (sub_1402BDA80's from the actor's y less its
+ * height): a table top 1.2 over a caster on the floor takes no shadow, the floor does; KH2's reach takes both */
+static void kh1_above(float depth)
+{
+    const float floor_[9] = {-.9f, -.6f, -.9f, .9f, -.6f, -.9f, 0, -.6f, .9f};
+    const float table[9] = {-.9f, .6f, -.9f, .9f, .6f, -.9f, 0, .6f, .9f}; /* 1.2 over the floor */
+    const float volume[9] = {-.5f, -.7f, -.5f, .5f, -.5f, -.5f, 0, -.5f, .5f};
+    const float pose[9] = {-.2f, -.6f, -.2f, .2f, -.1f, -.2f, 0, .4f, .2f}; /* on the floor, its head under it */
+    const float a_lo[3] = {-1, -1, -1}, a_hi[3] = {1, 1, 1};
+    khdays_g3d_reset();
+    khdays_g3d_frame_camera(projection, camera);
+    khdays_shadow_set_level_at(level_one);
+    khdays_shadow_set_depth(depth);
+    khdays_shadow_capture_begin(9, 1);
+    entry(1, a_lo, a_hi);
+    triangle(floor_, 0xc0u | (31u << 16) | (2u << 24), 0);
+    triangle(table, 0xc0u | (31u << 16) | (3u << 24), 0);
+    khdays_shadow_entry_end();
+    khdays_shadow_capture_end();
+    khdays_shadow_volume_begin(1, 1);
+    triangle(volume, 0xf0u | (10u << 16) | (63u << 24), 0);
+    khdays_shadow_volume_end();
+    khdays_shadow_capture_begin(1, 1);
+    triangle(pose, 0xc0u | (31u << 16) | (1u << 24), 0);
+    khdays_shadow_capture_end();
+    uint32_t zero = 0;
+    khdays_g3d_command(0x50, &zero);
+    khdays_g3d_vblank();
+    khdays_shadow_set_level_at(NULL);
+    khdays_shadow_set_depth(0);
+    const KhdaysG3dList *list = khdays_g3d_shown();
+    int on[8] = {0};
+    for (int i = 0; i < list->npre; ++i) {
+        const KhdaysG3dPolygon *p = &list->pre[i];
+        if (p->flags & KHDAYS_G3D_SHADOW_RECEIVER)
+            ++on[p->pltt & 7];
+    }
+    CHECK(on[2] > 0);
+    CHECK(depth > 0 ? on[3] == 0 : on[3] > 0);
+}
+
 int main(void)
 {
     posed_body();
@@ -527,6 +609,11 @@ int main(void)
     kh2_alpha_and_none(3);
     kh2_alpha_and_none(4);
     kh2_alpha_and_none(5);
+    kh1_depth(0, -.6f);
+    kh1_depth(.8f, -.6f);
+    kh1_depth(.8f, .1f); /* (0.5 under it, within KH1's box: the floor under the table it stands on, still none) */
+    kh1_above(0);
+    kh1_above(.8f);
     many(0);
     many(1);
     sprite_over_floor(-.9f, 1); /* 0.95 under the shadow, past its band (0.7): the floor beneath takes it */

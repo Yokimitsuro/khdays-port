@@ -1,0 +1,11 @@
+# Wonderland's Doorknob in Days's events (mi/ch/48.z e_doo_hb; the missions' is mi/wd/wd_aw #28) drawn as KINGDOM HEARTS
+# FINAL MIX's (xa_aw_1090.mdls) in the model's place (docs/KH2_MAPS.md, "Wonderland's Bizarre Room"), as #28 has it on
+# KH1's little door. EV_AW 5 stands the model on Days's door02 at room 1.1458 -0.1392 -20.1828, 3.15 times its size,
+# unturned (KHDAYS_TRACE_KH2_PLACES): #28's place 1.304 0.2317 -20.1278 and size 1.9335 in the model's units.
+# Playing its motion, asleep.
+map kh1map/aw00_02.bin
+kh1_model doorknob kh1map/xa_aw_1090
+prop_object doorknob
+kh1_play doorknob
+kh1_face doorknob 5
+kh1_place doorknob 0.0502 0.1177 0.0175 0 scale 0.6138

@@ -1,0 +1,72 @@
+# Neverland's room 1 (mi/wd/wd_pp: collision #4, room model #5 pp_1: the captain's cabin) collides as KINGDOM HEARTS
+# FINAL MIX's pp00_01 (kh1_third), the Captain's Cabin of its ship's rooms. Written by mapview's cabin_fit.py.
+map kh1map/pp00_01.bin
+# The cabin is pp.wdt's area 6: its event faces of group 7 are on (sub_140191040).
+kh1_area 6
+# the carpet, as wide as Days's, laid on the floor
+move_part -3.8117 14.0707 24.1335 3.8117 14.1131 29.7099 0 0 0 0 0 0 0 joined gone
+# the table
+move_part -1.1294 14.0637 25.7217 1.1294 15.0208 27.3099 -1.1012 14.0919 25.757 -0.9176 14.0566 26.3923 0 scale 0.8333 0.8206 0.8443 joined
+# the map spread on it, which Days has in its scenes alone (their mi/ob/F3)
+move_part -0.727 15.0219 26.23 0.3318 15.1578 27.0558 0 0 0 0 0 0 0 joined gone
+# the books
+move_part -1.0235 15.0131 25.757 -0.4235 15.4825 26.11 -0.9882 15.0166 25.7712 -0.7976 14.8154 26.4064 0 scale 0.7532 0.75 0.913 joined
+# the pens
+move_part 0.6282 15.0131 25.8629 0.8717 15.306 26.1241 0.6706 15.0166 25.9123 0.5788 14.8154 26.5476 0 scale 0.7143 0.7895 0.6897 joined
+# the ink
+move_part 0.8753 14.9954 26.0394 1.0588 15.306 26.2511 0.8823 15.0166 26.0606 0.7412 14.8154 26.6817 0 scale 0.7895 0.9286 0.7895 joined
+# the piano
+move_part -7.4116 14.0284 26.8158 -5.8587 15.553 28.877 -7.3904 14.046 26.837 -7.3904 14.046 27.2323 0 scale 0.9052 0.8496 0.9056 joined
+# the sofa
+move_part -7.761 14.0284 21.1266 -6.3034 15.2919 26.117 -7.7575 14.046 21.1407 -7.8422 14.046 21.0207 0 scale 0.9706 0.8376 1.0057 joined
+# the crates
+move_part 6.4234 14.0284 26.2617 7.6022 14.6989 27.0982 6.4446 14.0566 26.2653 6.6281 14.0601 26.2582 0 scale 0.9506 0.9333 0.9573 joined
+# the bed's front
+move_part 5.7881 14.0284 21.1689 5.9822 14.9531 26.0394 5.7952 14.046 21.2183 5.8163 14.046 21.0066 0 scale 1 0.8314 1.0382 joined
+# the mattress, its highest fold under Days's flat top (0.53): the scene's map lands on it
+move_part 5.9575 14.5154 22.0654 7.8069 14.5895 25.1641 5.9646 14.5225 22.0724 5.9857 14.3954 21.8113 0 scale 1 1 1.0984 joined
+# the pillow
+move_part 6.2116 14.5331 22.4254 7.5386 14.6778 23.1453 5.9646 14.5366 22.0724 5.9857 14.4131 21.8113 0 scale 1 1.2105 1.0984 joined
+# the bed's head
+move_part 5.9646 14.4237 21.056 7.821 14.8825 22.0865 5.9716 14.046 21.063 5.9928 14.046 20.8654 0 scale 1 0.8314 0.9375 joined
+# the bed's foot
+move_part 5.9646 14.2472 25.1429 7.821 14.706 26.1523 5.9716 14.046 25.15 5.9928 14.046 25.1923 0 scale 1 0.8314 0.922 joined
+# the bed's end
+move_part 5.9716 14.0284 26.0817 7.8281 15.0378 26.2723 5.9787 14.046 26.0888 5.9928 14.046 26.0606 0 scale 1.0077 0.8244 1 joined
+# the little table's cloth, the goblets and their shadow
+move_part 2.3999 14.0284 21.663 3.2893 15.4825 22.6089 2.527 14.046 21.8042 2.4352 14.046 21.9948 0 scale 0.8261 0.9424 0.8557 joined
+# a lantern on its post
+move_part -5.9999 15.2989 25.6159 -5.6469 16.273 26.0323 -5.9857 15.6872 25.6865 -5.9787 15.6554 25.6794 0 scale 0.8537 0.8272 0.8261 joined
+# the other
+move_part 5.6469 15.2989 25.6159 5.9999 16.273 26.0323 5.6963 15.6872 25.6865 5.7316 15.6554 25.6794 0 scale 0.8537 0.8272 0.8261 joined
+# the speaking pipe, down to the cabin below
+move_part 1.6235 9.9767 18.5572 2.6117 16.4354 20.3219 1.8847 14.046 19.2348 1.8282 14.046 19.1925 0 scale 0.8889 0.8378 0.8121 joined
+# Area 6 has the right trapdoor open (no ground on its lid: flags bits 0-2); both lids are drawn shut, so Days's own
+# level floor is kept, and the ladder's top under it left out.
+keep grounds -11.7 -9.4 11.7 8 y -0.3 0.15
+drop 3.3 21.2 4.8 21.5 8.9 14.5
+# What KH1's collision lacks, as Days's own: the chair at the table and the piano's stool, their sloping tops, then their
+# sides (walls for bodies alone: Days's are not the camera's, part `nocam`).
+keep grounds -0.6 3.7 0.6 5.4 y 1 2.2
+keep grounds -8.3 4 -7.3 5 y 0.8 1.3
+fence 14.0178 14.8931 0.3416 27.6346 0.3416 27.8393 bodies
+fence 14.0178 15.0413 0.3416 27.8393 0.3416 28.0511 bodies
+fence 14.0178 15.1966 0.3416 28.0511 0.3416 28.2629 bodies
+fence 14.0178 15.3519 0.3416 28.2629 0.3416 28.4676 bodies
+fence 14.0178 15.5001 0.3416 28.4676 0.3416 28.6723 bodies
+fence 14.0178 14.8931 -0.3416 27.8393 -0.3416 27.6346 bodies
+fence 14.0178 15.0413 -0.3416 28.0511 -0.3416 27.8393 bodies
+fence 14.0178 15.1966 -0.3416 28.2629 -0.3416 28.0511 bodies
+fence 14.0178 15.3519 -0.3416 28.4676 -0.3416 28.2629 bodies
+fence 14.0178 15.5001 -0.3416 28.6723 -0.3416 28.4676 bodies
+fence 14.0178 15.5919 0.3416 28.6723 -0.3416 28.6723 bodies
+fence 14.0178 14.6742 -5.7952 27.8111 -5.2234 27.8111 -5.2234 28.3617 -5.7952 28.3617 -5.7952 27.8111 bodies
+# KH1's invisible ramps before the north wall and over the piano, which held the camera off what is drawn behind them
+drop 2.15 18.9 6.1 20 13.9 15.5 camera
+drop -7.6 26.6 -5.8 29.2 14.9 17 camera
+# The door's sill, 0.14 high and 0.08 before Days's exit (gate 3), left out: it kept everyone from the exit.
+drop -3.75 19.15 -2.15 19.25 13.9 14.2
+# Days's cabin is the Captain's Cabin 17/12 its size, unturned, its floor (14.05) at Days's -0.06, its beams and ceiling
+# then at Days's (4.54, 5.5): the door at x -5.23..-3.10, z -8.25 (Days's gate 3: -5.32..-3.13, -8.19), the posts at x
+# 7.9, z -5.4 and 1.74 (Days's 7.9, -5.5, 1.7), the front wall at 6.93 (Days's 7.17).
+map_frame 1.4167 1.4167 1.4167 0 0 0 0 -19.959 -35.29

@@ -37,7 +37,7 @@ Place place_now();
 // 60 Hz frame); the game's frames are 1, 2 or 3 V-blanks (game_link.h). Its steps a game's frame, and the whole steps
 // `frames` of them make with the part step `owed` carries (the part left in it).
 double steps_per_frame();
-unsigned steps_for(unsigned frames, double &owed);
+unsigned steps_for(unsigned frames, double &owed, double rate = 1.0);
 
 // A mod's file (from the mods' root), empty with `why` when no mod has it or it cannot be read.
 std::vector<std::uint8_t> read_mod_file(const char *relative, std::string &why);
@@ -92,6 +92,7 @@ struct Clock final {
     bool started = false;
     double owed = 0.0; // a part step carried
     unsigned skip = 0; // steps run undrawn at the first advance (`skip`)
+    float rate = 1.0F; // its steps this many times as fast (`rate`)
     // `cull`: out of view (its last drawn tick's box, `low` to `high` in the camera's world space, off the view's
     // sides or behind the eye) it runs undrawn, drawn again each kRedrawn steps to keep the box current
     bool cull = false, bounded = false;

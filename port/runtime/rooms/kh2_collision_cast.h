@@ -17,8 +17,9 @@ enum {
     KHDAYS_KH2_CAST_CAMERA = 3, /* CH_'s faces alone */
     KHDAYS_KH2_CAST_GAME = 4,   /* none of KH2's, the game's own alone (a gate's, a col_wall's): Days's casts beside
                                    KH2's body collision (kh2_body.cpp) */
-    KHDAYS_KH2_CAST_CLOTH = 5   /* khdays_kh2_collision_face_stops alone: a cloth's floors, KH2's grounds of kind FLOOR
+    KHDAYS_KH2_CAST_CLOTH = 5,  /* khdays_kh2_collision_face_stops alone: a cloth's floors, KH2's grounds of kind FLOOR
                                    a body stands on (no wall, ceiling, invisible wall nor the game's own) */
+    KHDAYS_KH2_CAST_GLOB = 6,   /* a shadow glob's tick: an attack's faces, the enemies' scope inside it left out */
 };
 
 /* Who casts from now, the one before returned for khdays_kh2_collision_scope_end. Per thread. */
@@ -37,6 +38,18 @@ void khdays_kh2_collision_model_ref(KhdaysRef model);
  * thread's reading): 1 or 0; -1 a face the game alone turns on and off (its flag 0x4000 says), or a room of the game's
  * own. */
 int khdays_kh2_collision_face_stops(KhdaysRef model, KhdaysRef face, int who);
+
+/* The first of the camera's faces (CH_'s, and the game's own that are up) along a line `from` + `motion` (Days's world, fx32), from its front as
+ * dk::Ray::intersectPolygon counts it: how far along (0 to 1), its normal, whether it is a ceiling. Days's wall cast
+ * reads x and z alone (Coll_TestSweptSphereFace): it met a leaning wall where its plane crosses height 0, off its
+ * place by its height. 1 met; 0 none; -1 a room of the game's own (its casts then). Game thread. */
+int khdays_kh2_collision_camera_line(KhdaysRef world, const int from[3], const double motion[3], double *fraction,
+                                     double normal[3], int *ceiling);
+
+/* A KH1 room's camera eye `eye` (Days's world, fx32) pushed off the camera's own collision as KH1's camera sphere is
+ * (sub_140196560, 40 of KH1's units, a figure's size): its rooms have no padded CH_, and the KH2 camera's line alone
+ * left the eye in the walls beside it. 1 moved; 0 not moved or not a KH1 room. Game thread. */
+int khdays_kh2_collision_camera_keep(KhdaysRef world, int eye[3]);
 
 #ifdef __cplusplus
 }

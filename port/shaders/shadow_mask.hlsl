@@ -40,8 +40,8 @@ void cs_main(uint3 id : SV_DispatchThreadID) {
                 if (p.replacement>=0) {
                     const uint4 e=hd.Load4((uint)p.replacement*16u);
                     const int sw=8<<((p.tex>>20)&7u), sh=8<<((p.tex>>23)&7u);
-                    const int x=wrap((int)floor(uv.x*(float)e.y/(float)sw),(int)e.y,p.tex&0x10000u,p.tex&0x40000u);
-                    const int y=wrap((int)floor(uv.y*(float)e.z/(float)sh),(int)e.z,p.tex&0x20000u,p.tex&0x80000u);
+                    const int x=wrap_any((int)floor(uv.x*(float)e.y/(float)sw),(int)e.y,p.tex&0x10000u,p.tex&0x40000u);
+                    const int y=wrap_any((int)floor(uv.y*(float)e.z/(float)sh),(int)e.z,p.tex&0x20000u,p.tex&0x80000u);
                     if ((e.w&0x100u)==0u) // (0x100: a KH2 picture on the card, g3d_atlas.hlsli; never a Days shadow's)
                         alpha*=(float)(hd.Load((e.x+(uint)y*e.y+(uint)x)*4u)>>24)/255.0f;
                 } else alpha*=(float)((texel(p.tex,p.pltt,(int)floor(uv.x),(int)floor(uv.y))>>16)&31u)/31.0f;

@@ -101,7 +101,7 @@ float draw_order(const kh2::EffectDraw &d, float units)
     // (KH2's keys are 1e6 - n and n beside view depths: these keep its order for every distance in front of the eye)
     if (d.priority >= 1 && d.priority <= 12)
         return (d.priority & 1) != 0 ? 1e30F * float(8 - (d.priority + 1) / 2) : -1e30F * float(8 - d.priority / 2);
-    return d.place_w * units;
+    return d.priority == kBehindPriority ? KHDAYS_G3D_EFFECT_BEHIND : d.place_w * units;
 }
 
 namespace {

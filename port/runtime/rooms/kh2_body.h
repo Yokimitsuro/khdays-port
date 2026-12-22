@@ -17,6 +17,15 @@ int khdays_kh2_mover_step(void *mover, void *disp, void *pos, int collide);
  * slot's world's collision one of ours), else 0: a model's `kh2_map_offset` (mods/model_kh2_motions.cpp). */
 int khdays_kh2_actor_in_map(unsigned int actor);
 
+/* A stuck or left-behind party member's spot beside its leader (Ov022_StepStuckRespawnState, which takes its last try
+ * whatever wall is in the way, and the first ground met from 4 over it): in a room made from a KH1 or KH2 map, one a
+ * body walks to from the leader's ground. `leader`, `spot` 20.12, Days's world; `spot` left in the game's own rooms. */
+void khdays_kh2_partner_spot(int slot, const int *leader, int *spot);
+
+/* F12: the player's last moves in our rooms written to the session log (each frame's feet, move, ground face and
+ * contacts, oldest first), then the corners of the faces it stood on. Any thread. */
+void khdays_kh2_body_mark(void);
+
 #ifdef __cplusplus
 }
 #endif

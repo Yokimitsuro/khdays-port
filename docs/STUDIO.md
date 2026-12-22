@@ -97,7 +97,11 @@ turned the other way; made from the visible model, a translucent material's
 triangles -- glows, glass, fog, a sky's haze -- are passable). It keeps the
 original room's header, placement markers and named records (so every name the
 room had is still there); the faces are new -- coplanar neighbours joined into
-convex pieces of four corners, each classified by its facing, its names from the
+convex pieces of four corners, each classified by its facing, its corners
+ordered from one whose next two give the game its normal (`RoomPoly_BuildPlanes`
+rebuilds it at load from v1 - v0 cross v2 - v0 in 20.12, so three corners near a
+line give none: a floor walked through; a piece no order serves stays two
+triangles, a sliver none serves is left out), its names from the
 rules in the slots their kind takes (gates slot 0, the others 1 and 2), a
 ground's slot 3 and last word from the nearest ground of the original -- and the
 tree is built over them (a root square of a power of two holding every face).

@@ -1,0 +1,74 @@
+# Neverland's room 6 (mi/wd/wd_pp #16, pp_02_dp: the pirate ship's deck, its upper door shut; collision #2) drawn as
+# KINGDOM HEARTS FINAL MIX's pp00_02 (kh1_third), its PC model (the .bin's .mvbl) as the PC exe draws it
+# (docs/KH2_MAPS.md, "KH1 rooms" and "The pirate ship's deck"), placed by the collision settings' map_frame. Written by
+# mapview's deck_fit.py.
+map kh1map/pp00_02.bin
+# KH1's area (as the collision settings'): the effects its .bin places for it start as it loads (docs/KH2_MAPS.md,
+# "KH1 effects").
+kh1_area 8
+# The groups pp.wdt's area 8 shows (its record +4: 0x1f; sub_14017D580): 0 to 4, the ship and the sea about it.
+groups 1f
+# KH1's objects (docs/KH2_MAPS.md, "KH1 objects"), as pp09.ard's program 0 places them: the flags up the masts, the
+# wheel and the door under the stern deck, which Days has shut, and the captain's cabin's, shut in this room:
+# room 0 has it open, and its scenes hang it there themselves (mo/mo #47, pp_02door).
+objects pp09 0 mo_hata_pp9a mo_hata_pp9b mo_hata_pp9c mo_kaji_pp9 mo_dr_9pp6a mo_dr_9pp7
+# The flags wave as KH1 has them from their spawn (their motion 0, 220 frames over and over).
+kh1_play mo_hata_pp9a mo_hata_pp9b mo_hata_pp9c
+# the table and what lies on it, at Days's table
+move_part -4.0769 9.7846 13.3385 -1.5769 11.1538 15.0923 -3.9692 9.8308 13.4692 -3.9154 9.8308 12.9308 0 scale 0.987 0.943 0.912 joined tex 2 15 44 49
+# its chair, at Days's
+move_part -3.2308 9.8462 15.1077 -2.4615 11.0769 15.8 -3.1923 9.8923 15.1462 -3.1462 9.8462 14.4 0 scale 0.933 0.94 0.84 joined tex 23
+# the crates standing on a place of the game's (mission 903's start at 6.64 19.34, what it has examined at
+# -8.71 10.14) out, the others KH1's
+move_part 4.1231 4.7692 9.5231 5.4231 6.1538 10.7538 4.1538 4.8 9.5538 4.1538 4.8 9.5538 0 joined gone tex 14
+move_part 5.3769 4.7692 9.4538 6.6154 6.1538 10.6231 5.4077 4.8 9.4846 5.4077 4.8 9.4846 0 joined gone tex 14
+move_part 5.1154 6.0923 9.4538 6.4462 7.4769 10.7385 5.1462 6.1231 9.4846 5.1462 6.1231 9.4846 0 joined gone tex 14
+move_part -7.7385 -0.0308 2.3385 -6.4769 1.3615 3.6077 -7.7077 0 2.3692 -7.7077 0 2.3692 0 joined gone tex 14
+move_part -7.7615 1.3 2.3769 -6.5769 2.3 3.5615 -7.7308 1.3308 2.4077 -7.7308 1.3308 2.4077 0 joined gone tex 14
+# KH1's decks at Days's heights (its collision: main -0.07, foredeck 2.32, middle 6.28, stern 12.68)
+stretch_warp y x -100 100 0 -6.0231 -6.0231 0 -0.0577 1.8385 1.7846 4.8077 4.8308 9.8308 9.7538 14.6154 14.6154 46.1538 46.1538
+# KH1's yards and crow's nests at the heights of Days's, each mast's own
+stretch_warp y z -11.2 -6.5077 0 -15.3846 -15.3846 16.3846 16.3846 18.1923 18.0154 19.4846 18.4308 21.1154 20.0615 22.2692 22.2692 53.8462 53.8462
+stretch_warp y z -2.8923 1.7231 0 -15.3846 -15.3846 21.9231 21.9231 24.2308 23.7538 25.3615 24.2 26.8846 25.7231 28.0385 28.0385 53.8462 53.8462
+stretch_warp y z 4.8 9.4154 0 -15.3846 -15.3846 18.9231 18.9231 21 20.6077 22.1154 21.0308 23.5385 22.4538 24.6923 24.6923 53.8462 53.8462
+# The pictures stay as KH1 lays them on these (carried on over the new heights they met wrong)
+stretch_tile 10:none 12:none 13:none 18:none 21:none 26:none 28:none 31:none 36:none 39:none 42:none
+# the gun EV_PP 20's camera stands in (Days has none there) out of its shot
+hide_shot 6.1538 0.6154 -0.8923 7.6923 1.2308 -0.0462 6 -0.0769 -0.0462 8.7692 1.3077 1.3385 tex 57 58
+# Days's rocks about the ship: those of its map 4 (wd_pp #11, pp_05), where they are whole, in the places its own
+# pictures of them have here (docs/KH2_MAPS.md, "The pirate ship's deck"): found by the rocks both maps have,
+# x = z4 + 117.5, z = 30 - x4 in Days's units. Their feet without the blue of Days's sea (`foot`),
+# in the rocks Birth by Sleep's Neverland has (pp01: its rocks' tops, layered cliffs and columns), as light as Days's are
+wear rock00 bbsmap/pp01/pp_cl00.dds 2 2
+wear rock02 bbsmap/pp01/pp_cl00.dds
+wear 05rock01 bbsmap/pp01/pp_ro10.dds
+wear 05rock05 bbsmap/pp01/pp_ro10.dds
+wear 05rock03 bbsmap/pp01/pp_ro11.dds 1 2 joined
+wear 05rock03_2 bbsmap/pp01/pp_ro11.dds
+wear 05rock04 bbsmap/pp01/pp_ro11.dds
+wear rock01 bbsmap/pp01/pp_ro10.dds
+# and, as there, the tops' rock broken unevenly over the cliffs' edges
+edge bbsmap/pp01/pp_cl02m.dds 2.6 4.85 rock00 rock02
+waves 56 9.5 1.15 5 8.2 2.75 rock01 rock02 rock03 rock03_2 rock04 rock05
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.3846 -6.1538 17.9538 tint .55 .57 .64 shapes rock00
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.3846 -6.1538 17.9538 foot 0.125 tint .55 .57 .64 shapes rock03 rock03_2
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.3846 -6.1538 17.9538 but 27.4 -0.8 -106.1 48.6 22.2 -92.9 tint .55 .57 .64 shapes rock02
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.3846 -6.1538 17.9538 but -21.6 -0.8 -107.1 29.1 15.1 -7.9 but 42.4 -0.8 -91.1 63.1 7.1 -76.9 foot 0.125 tint .55 .57 .64 shapes rock01
+# the ridge to the ship
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.3846 -6.1538 17.9538 box -21.6 -0.8 -107.1 29.1 15.1 -7.9 foot 0.125 tint .55 .57 .64 shapes rock01
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.3846 -6.1538 17.9538 but -62.6 -0.8 -122.1 -37.4 12.3 -96.9 foot 0.125 tint .55 .57 .64 shapes rock04
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.3846 -6.1538 17.9538 but -20.6 -0.8 -103.1 0.6 9.2 -94.9 but 25.4 -0.8 -90.1 39.6 4.9 -77.9 but -30.6 -0.8 -118.1 -16.4 10 -105.9 foot 0.125 tint .55 .57 .64 shapes rock05
+# four with no faces towards the ship, turned about their middles to show it those they have
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 165 -9.162 -6.1538 -35.1625 box -62.6 -0.8 -122.1 -37.4 12.3 -96.9 foot 0.125 tint .55 .57 .64 shapes rock04
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 180 6.5385 -6.1538 -50.8154 box -20.6 -0.8 -103.1 0.6 9.2 -94.9 foot 0.125 tint .55 .57 .64 shapes rock05
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 275 -41.38 -6.1538 -25.9855 box 25.4 -0.8 -90.1 39.6 4.9 -77.9 foot 0.125 tint .55 .57 .64 shapes rock05
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 195 -35.551 -6.1538 -42.6799 box -30.6 -0.8 -118.1 -16.4 10 -105.9 foot 0.125 tint .55 .57 .64 shapes rock05
+# two more open ones, which this map has itself
+game_shapes mi/wd/wd_pp:3/mdl/pp_2 0.7692 0 0 -0.2308 -5.1231 tint .55 .57 .64 shapes rock02
+game_shapes mi/wd/wd_pp:3/mdl/pp_2 0.7692 0 0 -0.2308 -5.1231 box 25 -9 -30 39 0 -9 foot 0.125 tint .55 .57 .64 shapes rock01
+# and the far ones, flat pictures in Days, made solid: in those cliffs, the cards' few texels too big
+game_shapes mi/wd/wd_pp:3/mdl/pp_2 0.7692 0 0 -0.2308 -5.1231 solid skin bbsmap/pp01/pp_ro10.dds 12 tint .55 .57 .64 shapes rock_a04
+# The seven left open where map 4 or this one never shows them, shut
+seal_shapes
+# All of them end at the sea (texture 52) and stand upside down in it, black under its whole surface as KH1's ship does
+reflect 52 0.1 0

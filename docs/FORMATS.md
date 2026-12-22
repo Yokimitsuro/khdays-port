@@ -151,7 +151,9 @@ entry 1 the gate models, then each room's collision and its KAPH models.
 - **A face**: 3 or 4 corners in 20.12, the corners' bounds on x and z, its flags
   (0x4000 skipped, 0x8000 the last of its node's run), its plane and four edge
   planes (stored computed; the game computes them again at load,
-  `RoomPoly_BuildPlanes`), four slots and, for a ground, one more word: its low
+  `RoomPoly_BuildPlanes`: the normal from v1 - v0 cross v2 - v0, each term
+  (+ 0x800) >> 12, so its first three corners must not lie near a line), four
+  slots and, for a ground, one more word: its low
   halfword the RGB555 colour a character standing on it is drawn in (the actor's
   contact face, +0x6c, read by `func_ov022_020965b8` into its scene node's +0x104,
   flag 0x40, which `NNSi_G3dFuncSbc_MAT` scales its materials by; 0 keeps the
@@ -376,6 +378,17 @@ same layout's first effect, read only as far as its pictures and shapes.
   holds the effects is not known, so `KH1_EFFECTS` names it per file. Its HD pages are named by the offset in the
   whole `.bin`. The port keeps them under `kh1fx/` (`texcommon.dpd` unwrapped, `texcommon/-<n>.dds`; the HD tool's
   `--kh1`, `KH1_EFFECTS`), and effects there draw KH1's resident pictures at their own tbps (`common_file`).
+- **A KH1 room's effects** (its `.bin`, read by `sub_140180AB0`): entry 5 a `.dpx`, entry 6 its places, entry 7 a
+  second `.dpx`, entry 8 its places. A `.dpx`'s directory: +12 its count, 32-byte entries from +16 (+0 the block, +4
+  the emitter, +8 the number a place names); its first word is 0x82 but 0x78 in aw00_01's, which KH1 never reads
+  (`sub_1401E0080`, `sub_1401ECA40`), and that file's block has no pictures of its own. Places (`sub_1401E1100`): +0
+  0x6e (0x64 in aw00_01's and pp00_02's), +4 the count, 80-byte records from +16: +0 its group, +4 the directory
+  number, +8 its key, +16 its place (f32 x3, KH1's centimetres, y down), +32 its turn (i32 x3, 0x10000 a turn), +48
+  its size (f32 x3), +64 its colour (f32 x4, 1 as the effect is); each copied into the started instance's place,
+  turn, size and colour. As an area loads, `sub_140192520` starts entry 6's places whose group is the area + 1 (its
+  key not asked); a number the `.dpx` lacks starts nothing (`sub_1401E0100`; al00_07's 6 and 7, nm00_01's 4). The
+  rest are started by scripts (syscall 597 entry 6's by key, 163 entry 8's; 162/186/164/187 stop them). Every place an
+  area starts turns about one axis at most, so the order of its turn is not seen (the port's is an emitter's).
 - **An emitter's header** (its first 0x110 bytes): +0x00-0x7f the eight corners of its box (x, y, z, 1 each), +0x80
   its own place, +0x90 its turn (three ints, 0x10000 a turn), +0xa0 its size per axis. PS3 `pppSetMatrix` makes a
   matrix of them (the turn by `pppGetRotMatrixXYZ`: x, then y, then z; each row times its size; the place) and puts
@@ -729,7 +742,11 @@ our own reading of the player's files. The room's model is the remaster's own (i
   box (0x80 bytes); the marks 0x11111111 to 0x44444444; the mesh table (16 bytes a mesh: u32 0x30000000, its offset).
   A mesh: u32 0x01234567, u32 1, the vertex count at +0x14, its texture's 16 bytes at +0x20, then 32-byte vertices:
   position f32 x3, colour (0x80 is 1), u, v f32 over its own texture, u32 0x1000 where a strip starts, else a
-  triangle ends there (2 on the strip's odd ones).
+  triangle ends there (2 on the strip's odd ones); that word's bits 16-31 are the vertex's texture scroll (below).
+- **Alpha test** (`sub_14018E540`, the room's GS state; `sub_140385A70` turns a GS TEST into Direct3D's, table
+  `xmmword_140400760`, GEQUAL made GREATER at the reference less one): TEST_2 0x5000d, alpha greater than 0, to start
+  with; `sub_140182250` sets 0x5010d before the opaque strips (a reference n made 2n - 1 of 255: a texel of alpha 31 or
+  less is cut, every other drawn whole) and 0x5000d again before the blended ones (ALPHA_2 0x44, no depth written).
 - **The .gvbl** (a sky): u32 0x4989, `DDDD` at +0x10, its group count at +0x14, the groups from +0x20, each after the
   one before (the last ends the file in the 44 skies of the 22 rooms read): u32 its kind (0x25c; 0x21c in Deep
   Jungle's tz00_08, laid out the same), u32 its vertex count, 8 bytes,
@@ -741,7 +758,98 @@ our own reading of the player's files. The room's model is the remaster's own (i
   last; the second its vertices (f32 x3), the fourth its faces, 20 bytes each: corners (i16 x4, the fourth -1 for a
   triangle), u32 its normal's place in a table of its own, f32 its plane's distance, u32 what it is. Each face's plane
   agrees with its corners (95 to 100% of the faces of the 22 rooms; the others thin or flat).
+- **The collision** as KH1 reads it (verified in the PC exe, `sub_140190BF0`; `kh1::read_collision_set`): the header's
+  0x48 bytes are nine (offset, size) pairs. 0: the grid (48 bytes: +0 x's origin, +8 its step, +12 its cells (i32);
+  +32, +40, +44 z's; +16 to +28 y's, not read). 1: vertices (12 bytes). 2: normals (8 bytes: i16 x3 x 2^-13, then 2
+  bytes; `sub_1401907F0`). 3: faces (20 bytes: corners i16 x4, +8 u16 its normal, +10 event trigger, +11 group, +12 f32
+  w, the plane n.p + w = 0 (`sub_140190080`), +16 u32 flags). 4: 16 bytes, not read. 5: a u32 a cell (x cells x z
+  cells, cell z + x * z cells, `sub_140190540`), the offset of its list in 7 or -1. 6: a u32 a node, its offset in 8.
+  7: each cell's list, u16 count then u16 nodes. 8: each node, its box (f32 min xyz, max xyz), u16 count, u16 faces. A
+  query takes the cells its box covers, their nodes in order once each (`sub_140196880`), each node the box meets, and
+  its faces (all of them when the node lies within the box, else those not all past one of its sides:
+  `sub_140193CD0`). In the 20 collisions of the 11 rooms read each face lies in one node, within its box, and its
+  corners run against its normal (their cross product's dot with it below 0).
+- **The ground's colours**: the `.bin`'s fifth entry (`sub_140180AB0`, kept at `qword_142336BF0`): sixteen of i32 r, g,
+  b, a, 128 one (values to 160 seen). A collision face's flags name the one a character on it is drawn in and, its alpha,
+  its shadow (bits 11 to 14, `sub_140191F40`; `kh1::read_ground_colours`, `ground_colour`; verified in the PC exe
+  2026-12-19). pp00_02's main deck is (86, 82, 81, 40).
+- **The camera's collision**: the `.bin`'s tenth entry, when it has ten and the tenth is not empty (`sub_140180AB0`:
+  `qword_142336BB8`, `sub_140191AE0`), a collision as above, much smaller (aw00_01's 142 faces, its room's 2412; al00_01
+  3511 to 6780). Its flags are 0 or 0x10000 in Wonderland's. pp00_01 has an empty tenth entry, pp00_02 nine entries.
 - **Units and axes**: centimetres (stairs rise 20), y down: turned upright as (x, -y, -z).
+- **A mesh's box** (verified in the PC exe, `sub_14019BB80`): two 4x4 float matrices whose w column carries data: +12
+  non-zero for a mesh the loader takes, +28/+44/+60 a pivot (copied to the mesh's second record), +76 the mesh's draw
+  group (the mesh draws while bit `1 << group` is set in the area's group mask, `sub_14019B4F0`), +92 1.0.
+- **The .img's settings block** (at the .img + u32 at +8; `sub_1401810D0` -> `sub_140180D10`): fog min and max bytes
+  at +33/+34, its colour +35..+37, the sky's turn a frame f32 +52, fog near +56 and far +60 (f32), then 16 texture
+  scrolls (u, v) from +64 as f32 x 1/16384 (`sub_14018CC10` accumulates them, wrapped past 1). A vertex's scroll k
+  (its end word's bits 16-31) takes scroll k - 1, 0 none (the remaster's room shader, 0x1403b7370). al00_07's one
+  animation record (0x810 bytes: a 32 by 64 picture crossfaded) is used only by groups Days's room leaves out.
+- **The .wdt** (the world's areas; `sub_14017D580`): at the u32 at +16 a table whose first two i32 are the area records'
+  offset (from the table) and length; 64 bytes a record: +0 its room (`<w>00_<room + 1>`), +4 its draw groups at load
+  (`sub_14017E040`), +16 flags, +8 (+40 in world 3 late in the story) a value kept in `qword_14232D518`, not read.
+- **The area's script** `<w><area + 1>.ard` (`sub_14017DDB0`): 4-byte words, the opcode in the top byte, a signed
+  24-bit operand below (`sub_1401A2320`); 9 pushes the operand, 24 calls syscall <operand> (`sub_1401B3530`'s table):
+  62/63 a draw group on/off, 543/542 one faded in/out (group, frames), 132/133 a collision group (a face's byte +11)
+  on/off, 507/508 the second sky (KH2_MAPS.md, "Skies"). Its blocks set a room's pieces by story flags (`30 <flag>` pushes one). Groups 1-99 of event faces follow
+  the area (`sub_140191040`). A second script machine (functions table 0x1405752d0, 16/17 the draw groups) sets others:
+  the court's (aw00_03) walls and hedges are in no block of its .ard; its bytecode is not read yet.
+- **The area's objects** (the same `.ard`; `sub_140288030` reads it, `sub_140290D60` spawns an actor). Its root: u32
+  count, then entries (offset, size) from +4 in 12-byte rows (a container; each entry likewise). Entry 0 the kinds, each
+  a container whose first part starts `MOBJ` for a modelled object (+32 u32 its model's offset from there), part 1 its
+  motions, part 2 its collision (`CLS`), part 3 its own effects, a `.dpx` (al01's pot: three elements, its HD pages
+  named by the offset in the `.ard`; the HD tool's `KH1_OBJECT_EFFECTS`); entry 6
+  the programs, part 0 of each a u32 count and 0x78-byte actors: +0 id (its byte 2: 4 an object, 9 one that breaks), +28 place f32 x3,
+  +40 y turn (characters'), +44 scale f32 x3, +56 turn f32 x3 (radians), +84 i8 its role (8 a chest), +86 u8 its kind,
+  +96/+100 its script's entries, +104 its name (16 bytes). As the area loads, `sub_1402888B0` spawns each actor
+  whose +4 bit 1 (2) is clear, and one with bit 16 (0x10000) only while `sub_1402A96A0` (a state by actor id) is not
+  1; the rest are spawned by scripts (syscall 183 the id on its stack, 437 a set, `sub_1401AAB40`, `sub_1401AF080`)
+  or by the program's ZN part. ZN (the program's part 2, `sub_1402A9C40`): spawn zones, 48-byte records; each frame
+  `sub_1402AACD0` spawns the actors whose +88 names a zone the player is in (enemies). Program part 1 is empty in aw01's,
+  aw04's and nm03's program 0. +4 bit 8 clear sets the spawned object's flags 3; bits 3-4 its +221 bits 8-9.
+- **Pieces** (`.mfa`, the same `.ard`): an actor whose id's byte 2 is 5 is a piece of furniture (aw02's table and chair,
+  aw03's bed and table); its kind (+86) is the index of an item in the objects' root entry 1, a container. Its part 0
+  is a small `.bin` (as a room's: a count, then offsets) whose entry 1 is a `.gvbl` model (as a sky's) in KH1's world
+  (y down) at the piece's own origin; posed by the actor's scale, turn and place alone (read from the files and checked
+  in renders against Days's furniture, not in the exe). Its remastered model is `-<the .gvbl's offset in the .ard,
+  hex>.gvbl`, pictures `-<n>.dds`, in the area's HD folder.
+- **An object's motion** (MMTN, an object kind's second part; `kh1::read_object_motion`, `kh1::object_joints`;
+  verified in the KH1 PC exe). `sub_1401D6230`: +0x30 the motion table's offset, then i32 offsets from it (-1 none,
+  0 the end). A motion: +4 its frames, +8 f32 60, +0x10 twelve u32 offsets from the motion: joints, their flags, channels,
+  helper channels, keys, helper nodes, constants (counts before offsets where they have one). A channel 6 bytes (u16
+  joint or helper, byte its value 1-3 size / 4-6 turn / 7-9 place with modes before its first key in bits 4-5 and
+  after its last in 6-7: 0 held, 1 on along the end's slope, 2 repeated, byte its keys, u16 its first); a key 16
+  bytes (u32 time in 1/256 frame in the high 24 bits and kind 0 held / 1 straight / 2 Hermite, f32 value, tangents in
+  and out per 1/256 frame: `sub_14038F820`); a helper 40 bytes (scale, i32 parent, turn, place); a constant 8 (u16
+  joint, u16 value, f32). `sub_14038F550` sets the rest and then the constants as the motion starts, and builds a
+  0x2000000 joint's local turn once there. `sub_140391C70` then, each frame, sets the channels and the helpers, the
+  first helper the actor's frame. `sub_1403900B0` builds each joint: under its parent's unsized turn (0x1000000:
+  under the root's), its size the parent's times its own, its place from the parent's matrix. Flags & 3 == 2 take the
+  turn of helper ((f & 0x7fc) | (f >> 16 & 0x800)) >> 2, minus 1; a nonzero ((f & 0xff800) | (f >> 8 & 0x100000)) >> 11
+  takes that helper's place. 0x4000000 joints are skipped (their last matrix kept); 0x200000/0x400000 (IK), 0x800000
+  and & 3 == 1 or 3 (aimed) are not read here.
+- **An object's model** (at the MOBJ's model offset): +0 u32 the joint count, joints from +0x40 (48 bytes: scale,
+  turn, place f32 x3 each with a w, the parent's index in the place's w, 0x3ff none; a parent before its child). A
+  joint's matrix T x Rz x Ry x Rx x S under its parent's; the model stands y up: KH1's world takes it turned half about
+  x (the tea party's seven chairs face their table so). An object's world is the actor's T x Rz x Ry x Rx x S, then
+  that turn, then its joint's (`sub_1401D7FB0`, `sub_140107870`).
+- **A model file** (`.mdls`, KH1's characters' and the Doorknob's, `xa_aw_1090.mdls` in kh1_fourth; read from that
+  file, 2026-12-15): a container as an `.ard`'s of eight parts, part 0 an MOBJ as an object kind's (+0x20 its model,
+  0x40: its `.cvbl` is `-c0`; +0x10 a picture block, its four pictures `-3b680` to `-47680` the model's own again;
+  +0x28 a second model, `-30610.cvbl`, not read), part 4 a 0x80-byte `CLS` block, the rest empty. Its motions are a
+  `.mset` of the same name: a container whose entry 0 is an MMTN as a kind's, entry 1 a u32 a joint (0 or 0xfff),
+  entry 2 ten u32 (0x80). Its `-2c0.dds` is a strip of eye frames (face patches), how chosen not read.
+- **The .cvbl** (the remaster's model of an object, named by its model offset; `sub_1401DC7F0` -> `sub_1401DEBE0`): u32
+  0x4126, +4 the mesh count, +8 flags (bit 16: the low 16 bits a texture count, 32 bytes each from +0x10; 0 in all 464
+  of kh1_second and kh1_third), 16-byte mesh records after the textures: +0 its blending (as the strips' ABE), +2 its
+  kind (8 one joint a vertex, 9 up to six weighted, 10 not met), +4 its texture, +12 its data's offset. The data: 16
+  bytes, then chunks (u32 type, u32 size): 0x11 a joint's matrix into a slot (+8 the joint, +12 the slot), 0x8000 the
+  end, any other a strip (+8 its vertex count, +16 its PRIM, vertices from +32). Kind 8's vertices 48 bytes: +12 u16
+  its slot, +14 u16 0x1000 a strip's start (1, 2 the windings), +16/+20 u, v, +32 the place; kind 9's 80: +12 u16 its
+  count, +14 the same word, +16/+20 u, v, +24 six slot bytes, +32 the place, +48 six f32 weights. Every object of the
+  areas read is kind 8, its PRIM 0x3c or 0x7c (ABE). Its pictures `-<model offset + 0x100 + texture>.dds`
+  (`sub_1401DC100`). Drawn with TEST_1 0x5800b | AREF << 4 (`sub_1401D67F0`, AREF the descriptor's +60 from the
+  object's +35, its source not found): alpha 0 cut at least.
 
 ## Re:Chain of Memories' rooms
 

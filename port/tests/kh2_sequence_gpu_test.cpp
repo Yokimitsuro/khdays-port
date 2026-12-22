@@ -477,8 +477,12 @@ void clip_volume_under_effect()
         {64, 70, 62, 76, -0.1F, 0, 0, 63, KHDAYS_G3D_MOD | KHDAYS_G3D_CLIP_OWNER, (16u << 16) | (7u << 24),
          1},                                                                 // faded coat
         {16, 80, 24, 56, -0.5F, 63, 63, 63, 0, (16u << 16) | (9u << 24), 1}, // the effect
+        // a KH1 or KH2 effect's behind the volume: tested, and drawn whatever lies nearer (KH1's smoke)
+        {40, 46, 73, 79, 0.2F, 0, 63, 0, KHDAYS_G3D_MOD | KHDAYS_G3D_EFFECT, solid, 1},
+        {26, 32, 73, 79, 0.2F, 0, 63, 0, KHDAYS_G3D_MOD | KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_NO_DEPTH_TEST, solid,
+         1},
     };
-    constexpr int count = 6;
+    constexpr int count = 8;
     KhdaysG3dPolygon polygons[count]{};
     KhdaysG3dVertex vertices[count * 4]{};
     constexpr int corners[]{0, 1, 3, 2};
@@ -493,6 +497,8 @@ void clip_volume_under_effect()
         poly.flags = q.flags;
         poly.replacement = -1;
         poly.translucent = q.translucent;
+        if (q.flags & KHDAYS_G3D_EFFECT)
+            poly.pltt = 0x44; // over what is there by its alpha
         for (int k = 0; k < 4; ++k) {
             auto &v = vertices[i * 4 + k];
             v.x = (corners[k] & 1) ? q.x1 : q.x0;
@@ -535,6 +541,8 @@ void clip_volume_under_effect()
             expect("the faded coat over the inside", 67, 70, 0, 0, over_black);
             expect("the effect over the coat", 36, 44, 255, over_black, over_black);
             expect("the effect over the inside", 60, 44, over_black, over_black, over_black);
+            expect("a tested effect behind the coat", 43, 76, 255, 0, 0);
+            expect("an untested effect behind the coat", 29, 76, 0, 128, 0); // (128: the GS's full)
             expect("the room", 20, 84, 0, 255, 0);
             expect("the effect over the room", 20, 40, over_black, 255, over_black);
             // the inside, under what blends on it or not, is a surface at the volume's near depth; with the ID of a
@@ -693,6 +701,11 @@ void kh2_depth_scene()
         c.z = kept;
         return c;
     };
+    const auto past = [&](double units) { // moved past the eye: z / w over 1, its distance its own
+        Corner c = at(units, false);
+        c.z = 1.01F;
+        return c;
+    };
     // the wall slants from 8 units out at x 16 to 14 at x 48 (1 / w across the screen as a plane's); the alpha pass's
     // corners made as their own, on it
     const auto slant = [](double x) { return 1.0 / (1.0 / 8.0 + (x - 16.0) / 32.0 * (1.0 / 14.0 - 1.0 / 8.0)); };
@@ -707,7 +720,10 @@ void kh2_depth_scene()
     const int effect = KHDAYS_G3D_MOD | KHDAYS_G3D_EFFECT;
     const int pass = effect | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_KH2_MAP;
     const int sky = KHDAYS_G3D_MOD | KHDAYS_G3D_SKY | (KHDAYS_G3D_SKY_DISTANCE << 8);
+    const int clip = KHDAYS_G3D_MOD | KHDAYS_G3D_CLIP;
     const Quad quads[]{
+        {48, 80, 72, 88, at(8, false), 0, 0, 0, clip},                               // a coat's clip volume, its front
+        {48, 80, 72, 88, at(12, false), 0, 0, 0, clip},                              // and its back
         {16, 48, 24, 56, at(slant(16), false), 63, 0, 0, map, at(slant(48), false)}, // the wall, slanting
         {20, 28, 28, 36, at(12, true), 0, 63, 0, 0},                                 // a character behind it
         {20, 28, 40, 48, at(8, true), 0, 63, 0, 0},                                  // and one before it
@@ -721,6 +737,10 @@ void kh2_depth_scene()
         {32, 40, 40, 48, at(13, false, 7e-4), 63, 63, 63, effect},                   // one moved before it
         {42, 48, 24, 56, at(slant(42), false), 0, 0, 63, pass, at(slant(48), false)},
         {16, 80, 60, 68, far(450, 0.99995F), 63, 63, 63, sky | effect}, // the sun
+        {50, 56, 74, 86, at(10, false), 63, 63, 63, effect},            // an effect inside the volume
+        {58, 64, 74, 86, at(10, false, 0.0028), 63, 63, 63, effect},    // one moved before it
+        {66, 72, 74, 86, past(6), 63, 63, 63, effect},                  // one before it moved past the eye
+        {74, 80, 74, 86, past(10), 63, 63, 63, effect},                 // and one inside it
         {16, 80, 24, 88, far(100000, 0.99995F), 0, 0, 63, sky},         // the sky, last
     };
     constexpr int count = int(sizeof(quads) / sizeof(quads[0]));
@@ -786,6 +806,10 @@ void kh2_depth_scene()
     expect("the sun before the wall by w", 64, 64, channel(64, 64, 2) > 100);
     expect("the sky behind it all", 40, 80, channel(40, 80, 2) > 200 && channel(40, 80, 0) < 50);
     expect("the sky not over the wall", 20, 50, red(20, 50));
+    expect("the effect inside the clip volume", 53, 80, channel(53, 80, 1) < 50);
+    expect("the effect moved before the clip volume", 61, 80, channel(61, 80, 1) > 100);
+    expect("the effect before it moved past the eye", 69, 80, channel(69, 80, 1) > 100);
+    expect("the effect inside it moved past the eye", 77, 80, channel(77, 80, 1) < 50);
     khdays_raster3d_close();
     std::cout << "KH2 depth (characters, effects, the alpha pass, far layers, the sun and the sky) passed\n";
 }

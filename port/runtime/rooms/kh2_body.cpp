@@ -8,8 +8,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -23,6 +26,8 @@ extern "C" {
 int Actor_ResolveMove(KhdaysRef pos, KhdaysRef move, KhdaysRef mover);
 KhdaysRef GetTrackEntryBase(int index);
 int Mover_ResolveFloor(KhdaysRef pos, KhdaysRef mover, KhdaysRef fall);
+int IsField1cEqualData42910(KhdaysRef record);
+int IsField1cEqualData42940(KhdaysRef record);
 int GetFrameRateMode(void);
 void khdays_models_actor_ground(void *mover); // (mods/models.h: the feet's IKAdjust follows the movers it hears of)
 }
@@ -35,9 +40,36 @@ unsigned verbose_passes = 0; // (KHDAYS_TRACE_KH2_BODY) passes still said each, 
 // (KHDAYS_TRACE_KH2_BODY) each mover's place as its last pass wrote it, 20.12: a change by the game itself is said
 std::unordered_map<KhdaysRef, std::array<std::int32_t, 3>> written_place;
 
+// F12's movement log (khdays_kh2_body_mark): the player's last moves in our rooms, Days's world (the room's offset
+// taken off), its ground face copied (its room may be gone by the mark)
+struct Step final {
+    std::uint32_t frame = 0;
+    KhdaysRef mover = 0;
+    double from[3]{}, asked[3]{}, move[3]{}, feet[3]{};
+    double ground_y = 0.0, above = 0.0;
+    bool air_before = false, air = false, wall = false, ceiling = false, undone = false, days_floor = false;
+    bool kh1 = false, has_face = false;
+    // Days's floor pass's hit record (Mover +0x48: its collision model, face and object; the object's node, +0x28)
+    std::uint32_t days_model = 0, days_face = 0, days_object = 0, days_node = 0;
+    kc::BodyFace face;
+    std::int32_t speed = 0;
+    std::uint32_t flags = 0;
+};
+constexpr std::size_t kSteps = 300; // (5 s at 60 moves a second)
+std::mutex steps_lock;
+std::array<Step, kSteps> moves_kept;
+std::size_t steps_next = 0, steps_held = 0;
+
 // The player's body (P_EX110.mdlx's collision entry 0x17, its first record of type 0 or 4: YS::OBJ::set_clsn): a
 // sphere of radius 90 whose centre is 115 (Hofs) above the feet, Height 90; KH2 units, 0.01 of ours as the map is drawn.
 constexpr double kPlayerRadius = 0.90, kPlayerCentre = 1.15, kPlayerHeight = 0.90;
+// KH1's (sub_14029A0B0: Sora's model's collision part, its first record): a sphere of radius 60; KH1's units (cm),
+// 0.01 of ours as KH2's
+constexpr double kKh1PlayerRadius = 0.60;
+// its height (the record's +8, 80): the sphere's centre that high over the feet (sub_140195180 takes block +0x24 off
+// the place's y, KH1's y down), so no wall under 20 meets it (a hearth's curb, a rim); the feet go to the ground
+// straight under the body found within half of it below them (its last search)
+constexpr double kKh1PlayerHeight = 0.80;
 // what a push puts between the sphere and a face (dk::Sphere: SLIDE_EPS_SIZE 0.008 KH2 units)
 constexpr double kEps = 0.00008;
 // how far over a face's plane the feet may stand and still be on it (the game's places are 1 / 4096 a unit)
@@ -133,8 +165,25 @@ struct Body final {
     // lifts one onto its floor ray's ground (Ov107_AiState_ResolveContacts), not pushed down its slope
     bool lift = false;
     double snap = kPlayerSnap; // a grounded move's reach down
+    double reach = 0.0;        // KH1's: a fall an edge holds over the ground lands there within this (none: KH2's)
     int who = KHDAYS_KH2_CAST_PLAYER;
+    // KH1's sweep (sub_140195180) in place of KH2's: its grounds alone (type 0) push nothing, no count of hits gives a
+    // step up; steps of min(radius, height) x 0.7 (sub_14029A0B0)
+    bool kh1 = false;
 };
+
+// KH1's player in a KH1 map: its sphere (radius, centre its height over the feet), its ground taken no more than half
+// that height below the feet (sub_140195180's last search; higher, the body is in the air)
+void kh1_player(Body &body)
+{
+    body.radius = kKh1PlayerRadius;
+    body.centre = kKh1PlayerHeight;
+    body.mode = 0;
+    body.lift = true;
+    body.reach = 0.5 * kKh1PlayerHeight;
+    body.snap = 0.5 * kKh1PlayerHeight;
+    body.kh1 = true;
+}
 
 struct Contacts final {
     bool wall = false, ceiling = false, ground = false, undone = false;
@@ -160,6 +209,39 @@ std::vector<const kc::BodyFace *> near(const kc::BodyRoom &room, const V &a, con
             out.push_back(&f);
     }
     return out;
+}
+
+// Days's head under a ceiling (Actor_ResolveGround, in the air): the nearest face facing down over (x, z) within 10
+// of 0.5 over `y`, and how far over the feet the head is held under it: the owner's +0x14c, plus its +0x148 when its
+// +0x110's handler table is data_02042910 (0 unless data_02042940), more under a sloping one. False none met
+// (one steeper than 45 degrees is a leaning wall, the sweep's alone: of 416 ceilings in 55 of Days's rooms all but 15
+// are flatter, and the addition under a steeper one, 2.4 under aw_08's eaves, held a jump at the floor)
+bool days_head(const kc::BodyRoom &room, KhdaysRef owner, const V &at, double y, int who, double &ceiling, double &head)
+{
+    double base = 0.0;
+    if (IsField1cEqualData42910(owner + 0x110))
+        base = static_cast<std::int32_t>(rd32(owner + 0x14c)) + static_cast<std::int32_t>(rd32(owner + 0x148));
+    else if (IsField1cEqualData42940(owner + 0x110))
+        base = static_cast<std::int32_t>(rd32(owner + 0x14c));
+    const kc::BodyFace *hit = nullptr;
+    for (const kc::BodyFace &f : room.faces) {
+        const V n = normal_of(f);
+        if (n[1] > -0.7 || !kc::body_stops(f.key, who) || f.lo[0] > at[0] || f.hi[0] < at[0] || f.lo[2] > at[2] ||
+            f.hi[2] < at[2])
+            continue;
+        const double fy = (f.d - n[0] * at[0] - n[2] * at[2]) / n[1]; // (the plane over x, z)
+        if (fy < y + 0.5 || fy > y + 10.5 || (hit != nullptr && fy >= ceiling) || !inside(f, {at[0], fy, at[2]}))
+            continue;
+        hit = &f;
+        ceiling = fy;
+    }
+    if (hit == nullptr)
+        return false;
+    const double ny = normal_of(*hit)[1];
+    head = base / 4096.0;
+    if (ny > -1.0)
+        head += std::sqrt(1.0 / (ny * ny) - 1.0) * (0xd00 / 4096.0);
+    return true;
 }
 
 // One pass of the sphere about `c` against the faces (dk::OctCollFile::collideWithWorld): each face it overlaps from
@@ -198,7 +280,11 @@ int pass(V &c, const std::vector<const kc::BodyFace *> &faces, const Body &body,
         const V foot = sub(at, mul(n, d));
         if (!inside(f, foot))
             return -1;
-        if (body.lift && n[1] > 0.5 && kc::floor_kind(f.key))
+        // (KH1's sphere lifted only on the ground, out of the ground under its centre: KH1's sweep pushes it out along
+        // the face's normal (sub_140195180), so in the air one slides off a bevel or down a slope from a wall)
+        const bool under =
+            body.reach <= 0.0 || (!air && inside(f, {at[0], (f.d - n[0] * at[0] - n[2] * at[2]) / n[1], at[2]}));
+        if (body.lift && n[1] > 0.5 && kc::floor_kind(f.key) && under)
             at[1] += (body.radius + kEps - d) / n[1];
         else
             at = add(foot, mul(n, body.radius + kEps));
@@ -220,6 +306,8 @@ int pass(V &c, const std::vector<const kc::BodyFace *> &faces, const Body &body,
     const double low = air ? body.centre - 0.5 * body.height : body.radius;
     const double low_edge = body.centre - 1.02 * body.height;
     for (const kc::BodyFace *f : faces) {
+        if (body.kh1 && kc::ground_alone(f->key))
+            continue;
         if (body.mode == 1 && !kc::floor_kind(f->key)) {
             V s = sub(c, {0.0, low, 0.0});
             if (plane(s, *f) > 0) {
@@ -235,7 +323,7 @@ int pass(V &c, const std::vector<const kc::BodyFace *> &faces, const Body &body,
         if (hit > 0) {
             note(*f);
             ++hits;
-            if (hits >= kMostHits && !air)
+            if (hits >= kMostHits && !air && !body.kh1)
                 return -1;
         }
     }
@@ -250,7 +338,7 @@ int pass(V &c, const std::vector<const kc::BodyFace *> &faces, const Body &body,
         if (edge(c, *f)) {
             note(*f);
             ++hits;
-            if (hits >= kMostHits && !air)
+            if (hits >= kMostHits && !air && !body.kh1)
                 return -1;
         }
     }
@@ -258,9 +346,11 @@ int pass(V &c, const std::vector<const kc::BodyFace *> &faces, const Body &body,
 }
 
 // Whether the segment a-b passes through a face from its front (the pass's last check: the move undone)
-bool crosses(const std::vector<const kc::BodyFace *> &faces, const V &a, const V &b)
+bool crosses(const std::vector<const kc::BodyFace *> &faces, const V &a, const V &b, const Body &body)
 {
     for (const kc::BodyFace *f : faces) {
+        if (body.kh1 && kc::ground_alone(f->key))
+            continue;
         const V n = normal_of(*f);
         const double da = dot(n, a) - f->d, db = dot(n, b) - f->d;
         if (da < 0.0 || db >= 0.0)
@@ -280,7 +370,8 @@ V sweep(const kc::BodyRoom &room, const V &from, const V &move, const Body &body
     const auto faces = near(room, from, to, body);
     if (faces.empty())
         return to;
-    const int steps = static_cast<int>(length(move) / body.radius) + 1;
+    const double most = body.kh1 ? 0.7 * std::min(body.radius, body.centre) : body.radius;
+    const int steps = static_cast<int>(length(move) / most) + 1;
     const V step = mul(move, 1.0 / steps);
     V c = from;
     for (int s = 0; s < steps; ++s) {
@@ -296,7 +387,8 @@ V sweep(const kc::BodyRoom &room, const V &from, const V &move, const Body &body
                 break;
         }
     }
-    if (crosses(faces, from, c)) {
+    // (KH1's sweep has no such check: the port's, against a body left over a face by a warped map's corners)
+    if (crosses(faces, from, c, body)) {
         got.undone = true;
         return from;
     }
@@ -357,8 +449,13 @@ Landed resolve(const kc::BodyRoom &room, const V &from, const V &move, const Bod
         got.above = above;
         // a sphere lifted straight out of a slope (body.lift) rests with its feet over the plane, its centre a radius
         // from it: landed there, its feet kept (a Days sphere on tt06's slope held in the air for good before)
-        const bool resting = body.lift && above + body.centre * n[1] <= body.radius + kEps + kOnPlane;
-        if (move[1] > 0.0 || (above > kOnPlane && !resting))
+        // (not KH1's: its search puts the feet on the ground found, sub_140195180)
+        const bool resting = !body.kh1 && body.lift && above + body.centre * n[1] <= body.radius + kEps + kOnPlane;
+        // KH1's sphere on its feet held over the ground by an edge (stopped going down) lands on the ground under it
+        // within its reach, as KH1's sweep's ground search puts it (the hearth rug's edge held one for good)
+        const bool held =
+            body.reach > 0.0 && move[1] < 0.0 && out.feet[1] - y <= body.reach && out.feet[1] > from[1] + 0.5 * move[1];
+        if (move[1] > 0.0 || (above > kOnPlane && !resting && !held))
             return out;
         if (!resting)
             out.feet[1] = y;
@@ -400,6 +497,66 @@ const kc::BodyFace *face_of(const kc::BodyRoom &room, KhdaysRef ref)
 }
 
 constexpr unsigned kMoverWords = 0x440 / 4; // a Mover, to its timer (+0x43c)
+
+// Whether a wall of the game's own that is up (a shut gate's, a col_wall's) stands between a and b, from either side
+bool game_wall_between(const kc::BodyRoom &room, const V &a, const V &b)
+{
+    constexpr std::uint16_t kOff = 0x4000; // (a face's +0x10: the walkers skip it, Ov002_SetWidgetHidden's)
+    for (const kc::BodyFace &f : room.faces) {
+        if (f.list != 1 || !kc::game_face(f.key))
+            continue;
+        if (f.ref != 0 && khdays_game_ram(f.ref + 0x12) && (rd16(f.ref + 0x10) & kOff) != 0)
+            continue;
+        const V n = normal_of(f);
+        const double da = dot(n, a) - f.d, db = dot(n, b) - f.d;
+        if ((da < 0.0) != (db < 0.0) && inside(f, add(a, mul(sub(b, a), da / (da - db)))))
+            return true;
+    }
+    return false;
+}
+
+// Where a party member brought back to its leader stands: at `spot` (beside the leader's feet `leader`) when a body
+// walks there from the ground under the leader, else at the nearest way round where one does, or closer, or on the
+// leader's own place. False with no ground under the leader: the game's choice kept.
+bool partner_place(const kc::BodyRoom &room, const V &leader, V &spot, const Body &body)
+{
+    constexpr double kStep = 0.2, kThere = 0.1, kFar = 100.0;
+    V base = leader;
+    if (ground(room, leader, leader[1] + body.centre, leader[1] - kFar, body, base[1]) == nullptr)
+        return false;
+    const double dx = spot[0] - leader[0], dz = spot[2] - leader[2];
+    const auto walk = [&](const V &to, V &at) {
+        const double far = std::hypot(to[0] - base[0], to[2] - base[2]);
+        const int steps = static_cast<int>(far / kStep) + 1;
+        at = base;
+        for (int k = 0; k < steps; ++k) {
+            Contacts got;
+            const V move{(to[0] - at[0]) / (steps - k), 0.0, (to[2] - at[2]) / (steps - k)};
+            const Landed l = resolve(room, at, move, body, false, true, true, got);
+            if (l.air)
+                return false;
+            at = l.feet;
+        }
+        if (std::hypot(to[0] - at[0], to[2] - at[2]) > kThere)
+            return false;
+        // (and its whole width clear of a gate)
+        const double past = far > 0.0 ? 1.0 + body.radius / far : 1.0;
+        const V up{0.0, body.centre, 0.0};
+        const V end{base[0] + (at[0] - base[0]) * past, at[1], base[2] + (at[2] - base[2]) * past};
+        return !game_wall_between(room, add(base, up), add(end, up));
+    };
+    for (const double size : {1.0, 0.6})
+        for (const int eighth : {0, 1, -1, 2, -2, 3, -3, 4}) {
+            const double turn = eighth * 3.14159265358979323846 / 4.0, c = std::cos(turn), s = std::sin(turn);
+            V at{};
+            if (walk({base[0] + size * (dx * c + dz * s), base[1], base[2] + size * (dz * c - dx * s)}, at)) {
+                spot = at;
+                return true;
+            }
+        }
+    spot = base;
+    return true;
+}
 
 } // namespace
 
@@ -502,6 +659,8 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
         body.centre = body.radius;
         body.mode = 0;
         body.lift = true;
+    } else if (room->kh1) { // a character in a KH1 map: KH1's player's body and sweep
+        kh1_player(body);
     }
     const V off{room->offset[0], room->offset[1], room->offset[2]};
     const V from = add(read_v(owner + 0xa8), off);
@@ -552,9 +711,13 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
         const int scope = khdays_kh2_collision_scope(KHDAYS_KH2_CAST_PLAYER);
         const int landed = Mover_ResolveFloor(KHDAYS_REF(at), mover, resting ? mover + 0x38 : KHDAYS_REF(&days_fall));
         khdays_kh2_collision_scope_end(scope);
-        // an object: +0xec 1 (within 0.25 over it), or 2 with it in the floor's hit record (+0x50: landed from higher)
+        // an object: +0xec 1 (within 0.25 over it), or 2 with it in the floor's hit record (+0x50: landed from higher);
+        // or a ground of the game's own kept in our room (hit record +0x48 model, +0x4c face), which the body's own
+        // search leaves to Days: the bottles' top and the mission armchair's seat were walls alone, fallen through
         const int state = static_cast<std::int32_t>(rd32(mover + 0xec));
-        const bool met = state == 1 || (state == 2 && rd32(mover + 0x50) != 0);
+        const bool met =
+            state == 1 ||
+            (state == 2 && (rd32(mover + 0x50) != 0 || kc::game_ground(rd32(mover + 0x48), rd32(mover + 0x4c))));
         double y = at[1] / 4096.0 + off[1];
         if (landed == 0 && !resting)
             y += days_fall / 4096.0; // (not landed: the fall goes on, as Mover_Step's)
@@ -575,6 +738,16 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
         } else {
             for (unsigned k = 0; k < kMoverWords; ++k)
                 wr32(mover + 4 * k, was[k]);
+        }
+    }
+    // in a KH1 map, Days's own head test too: KH1's sphere (its Sora's) is lower than the character's head, which went
+    // through a table's thin top over a jump under it; Days holds the feet the head's height under the ceiling
+    if (body.kh1 && gravity && to.air) {
+        double ceiling = 0.0, head = 0.0;
+        if (days_head(*room, owner, to.feet, from[1], body.who, ceiling, head) && head > body.centre + body.radius &&
+            to.feet[1] + head >= ceiling) {
+            to.feet[1] = std::min(to.feet[1], std::max(ceiling - head, from[1]));
+            got.ceiling = true;
         }
     }
     write_v(pos, sub(to.feet, off));
@@ -622,6 +795,45 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
         }
     }
     wr32(mover + 4, flags);
+    if (radius == 0xd00) { // (the player's: F12's movement log)
+        Step s;
+        s.frame = khdays_log_frame_now();
+        s.mover = mover;
+        for (std::size_t k = 0; k < 3; ++k) {
+            s.from[k] = from[k] - off[k];
+            s.asked[k] = asked[k] / 4096.0;
+            s.move[k] = move[k];
+            s.feet[k] = to.feet[k] - off[k];
+        }
+        s.ground_y = to.ground_y - off[1];
+        s.above = got.above;
+        s.air_before = air;
+        s.air = to.air;
+        s.wall = got.wall;
+        s.ceiling = got.ceiling;
+        s.undone = got.undone;
+        s.days_floor = days_floor;
+        if (days_floor) {
+            s.days_model = rd32(mover + 0x48);
+            s.days_face = rd32(mover + 0x4c);
+            s.days_object = rd32(mover + 0x50);
+            s.days_node = khdays_game_ram(s.days_object + 0x2c) ? rd32(s.days_object + 0x28) : 0U;
+        }
+        s.kh1 = room->kh1;
+        s.has_face = to.face != nullptr;
+        if (to.face != nullptr) {
+            s.face = *to.face;
+            for (int c = 0; c < s.face.count; ++c)
+                for (std::size_t k = 0; k < 3; ++k)
+                    s.face.v[c][k] -= off[k];
+        }
+        s.speed = speed;
+        s.flags = flags;
+        const std::lock_guard<std::mutex> hold(steps_lock);
+        moves_kept[steps_next] = s;
+        steps_next = (steps_next + 1) % kSteps;
+        steps_held = std::min(steps_held + 1, kSteps);
+    }
     // KH2's walls met in the wall blocks the game's pass left free (Ov022_MayActOnHit: a swing's wall hit)
     if (collide != 0) {
         const V c = add(to.feet, {0.0, body.centre, 0.0});
@@ -668,4 +880,71 @@ extern "C" int khdays_kh2_mover_step(void *mover_host, void *disp_host, void *po
             "kh2 body: movers resolved by KH2's body collision (the first's sphere: radius %.2f, centre %.2f up)",
             body.radius, body.centre);
     return 1;
+}
+
+extern "C" void khdays_kh2_partner_spot(int slot, const int *leader_host, int *spot_host)
+{
+    if (leader_host == nullptr || spot_host == nullptr || slot < 0)
+        return;
+    const auto room = kc::body_room(GetTrackEntryBase(slot));
+    if (room == nullptr)
+        return;
+    Body body;
+    if (room->kh1)
+        kh1_player(body);
+    const V off{room->offset[0], room->offset[1], room->offset[2]};
+    const auto read = [&](const int *at) { return add(V{at[0] / 4096.0, at[1] / 4096.0, at[2] / 4096.0}, off); };
+    const V leader = read(leader_host), days = read(spot_host);
+    V spot = days;
+    if (!partner_place(*room, leader, spot, body))
+        return;
+    write_v(spot_host, sub(spot, off));
+    if (length(sub(spot, days)) > 0.5)
+        khdays_log("kh2 body: a party member brought back beside %.2f %.2f %.2f is put at %.2f %.2f %.2f: the game's "
+                   "%.2f %.2f %.2f cannot be walked to from there",
+                   leader[0], leader[1], leader[2], spot[0], spot[1], spot[2], days[0], days[1], days[2]);
+}
+
+extern "C" void khdays_kh2_body_mark(void)
+{
+    std::vector<Step> held;
+    {
+        const std::lock_guard<std::mutex> hold(steps_lock);
+        for (std::size_t k = 0; k < steps_held; ++k)
+            held.push_back(moves_kept[(steps_next + kSteps - steps_held + k) % kSteps]);
+    }
+    if (held.empty()) {
+        khdays_log("kh2 body: mark: no move of the player's in a KH1 or KH2 map's room yet");
+        return;
+    }
+    khdays_log("kh2 body: mark: the player's last %zu moves in our rooms, oldest first (Days's world): frame, mover, "
+               "feet from -> to, the move asked (x z) and taken, in the air before/after, the ground face, contacts",
+               held.size());
+    std::map<std::uint32_t, const kc::BodyFace *> faces;
+    for (const Step &s : held) {
+        if (s.has_face)
+            faces.emplace(s.face.ref, &s.face);
+        khdays_log("kh2 body: move f%u 0x%08x %.3f %.3f %.3f -> %.3f %.3f %.3f asked %.3f %.3f took %.3f %.3f %.3f "
+                   "%s->%s, ground %s0x%x (list %d, key 0x%04x, n.y %.3f) y %.3f, above %.3f%s%s%s%s, speed %d, "
+                   "flags 0x%x%s",
+                   s.frame, s.mover, s.from[0], s.from[1], s.from[2], s.feet[0], s.feet[1], s.feet[2], s.asked[0],
+                   s.asked[2], s.move[0], s.move[1], s.move[2], s.air_before ? "air" : "ground",
+                   s.air ? "air" : "ground", s.has_face ? "" : "none ", s.has_face ? s.face.ref : 0U,
+                   s.has_face ? s.face.list : -1, s.has_face ? s.face.key : 0U, s.has_face ? s.face.n[1] : 0.0,
+                   s.ground_y, s.above, s.wall ? ", a wall" : "", s.ceiling ? ", a ceiling" : "",
+                   s.undone ? ", undone" : "", s.days_floor ? ", Days's floor (an object)" : "", s.speed, s.flags,
+                   s.kh1 ? " (KH1 body)" : "");
+        if (s.days_floor) // (which of the game's objects held it: its model, face, object and node)
+            khdays_log("kh2 body:   Days's floor pass met model 0x%08x face 0x%08x object 0x%08x (node 0x%08x)",
+                       s.days_model, s.days_face, s.days_object, s.days_node);
+    }
+    for (const auto &[ref, f] : faces) {
+        char corners[256] = {};
+        int at = 0;
+        for (int c = 0; c < f->count && at < static_cast<int>(sizeof corners) - 40; ++c)
+            at += std::snprintf(corners + at, sizeof corners - static_cast<std::size_t>(at), " (%.4f %.4f %.4f)",
+                                f->v[c][0], f->v[c][1], f->v[c][2]);
+        khdays_log("kh2 body: mark: face 0x%x (list %d, key 0x%04x, n %.3f %.3f %.3f):%s", ref, f->list, f->key,
+                   f->n[0], f->n[1], f->n[2], corners);
+    }
 }

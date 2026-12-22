@@ -528,7 +528,11 @@ The native build prints these to stderr when the variable is set:
   coming VBlank and reads it, as at 60; the next frame with nothing new waits a
   VBlank more to give it back, keeping 30 a second. One player alone, the 30 a
   second mode alone; `KHDAYS_TRACE_PRESS_PACE` logs each early start and each
-  VBlank given back.
+  VBlank given back. That wait runs on the main thread, where the game's own is a sleep, so while another game
+  thread is ready (`khdays_thread_waits_turn`) the game's is taken: the file loader (`FileLoader_ThreadMain`,
+  priority 17 under main's 16) runs in main's sleeps alone. Before that, a 3D list longer than a VBlank in
+  closing left it none (the frame's other sleep ended at once by the VBlank already due), and a room change
+  stayed black with nothing read (seen 2026-12-20; `KHDAYS_TEST_SLOW=20` made it at will).
 
 `KHDAYS_HEADLESS=1` runs without a window; `KHDAYS_INPUT` plays a script of
 key presses, touches and stick positions (`port/runtime/input/input.h`).
@@ -723,12 +727,21 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
 
 - `KHDAYS_MARKS=FRAME FRAME ...` -- F12 pressed at those VBlanks (up to 16):
   the marks' session-log lines (camera, actors' places, rooms) and pictures,
-  for runs without a window.
+  for runs without a window. The camera's (`khdays_kh2_camera_mark`) give its radius and yaw and what its last two
+  lines met; `KHDAYS_TRACE_KH2_CAMERA` writes them every tenth frame.
 - `KHDAYS_PLACE_PLAYER="FRAME X Y Z"` -- at that VBlank the player is moved to
   (X, Y, Z) (field units, as an F12 mark's `player:` line gives them) for ten
   frames: every copy of its position in the game's memory (the actor's at
   +0x48c through `*(0x020b2e7c)` +4, +0x20, and up to 32 more found by value)
   written, so a scripted run reaches a marked spot (`runtime.c place_player`).
+- A file the game's loader holds for 3 s is written to the session log ("loads: one file held 3 s") with the
+  loader's request, its queue, the card's state and the game's threads; F12 writes the same at any time
+  (`runtime/core/load_watch.c`). A loader thread in state 1 there is ready and gets no turn; 0 waits.
+- The loader's stress tests, for runs without a player (same file): `KHDAYS_TEST_EXITS="FRAME EVERY ROOM:KEY ..."`
+  leaves the room by that exit every so many VBlanks, over and over; `KHDAYS_TEST_MUSIC=1` with battle music before
+  each; `KHDAYS_TEST_SLOW=MS` closes each 3D list that slowly; `KHDAYS_TEST_ROUGH=N` (`KHDAYS_TEST_SEED`) takes an
+  interrupt at one in N unmask points and stalls a frame in forty for 50 to 250 ms; `KHDAYS_TEST_LOADS=1|2|3` loads
+  files in rounds, with main woken at each place in turn, or with interrupts at random.
 - `KHDAYS_SHOTS=FRAME FRAME ...` -- both screens of those VBlanks as the 2D
   and 3D engines drew them, 256x192 each, as `KHDAYS_SHOT_DIR/frame_NNNNN.bmp`
   (default directory `shots`). Headless, only those frames (and the two

@@ -23,7 +23,7 @@ SETTINGS = Path(__file__).resolve().parent / "kh2_models" / "graphics"
 PLACED = ("world", "frame", "body", "node", "weapon")  # the words that place an effect other than facing
 # a file's own setting lines (kh2_effects_fit.h), not an animation's element
 SETTING_WORDS = {"switch", "pax", "world", "alpha_restart", "follow", "colour", "trail", "body", "hands", "lift"}
-SETTING_WORDS |= {"otherwise", "scale", "top", "unless", "unscaled", "weapon", "with"}
+SETTING_WORDS |= {"otherwise", "scale", "top", "unless", "unscaled", "weapon", "with", "prop", "keep_shapes", "room"}
 OBJECT_POINTS = (0x4000, 0x4001, 0x4002, 0x4003, 0x4004, 0x4009)  # kh2_effects.cpp's object_point
 
 

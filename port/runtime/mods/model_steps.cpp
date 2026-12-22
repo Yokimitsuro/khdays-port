@@ -221,8 +221,6 @@ void play_steps(const Model &m, const std::vector<Mat> &posed, const Mat &to_wor
                 std::erase_if(days_clocks, [&](const auto &e) { return now - e.second.seen > 600U; });
         }
     }
-    if (fired.empty())
-        return;
     const auto world_of = [&](int joint) {
         const auto j = static_cast<std::size_t>(joint);
         const Mat w = mul(to_world, mul(posed[j], inverse(m.joints[j].inverse_bind)));
@@ -237,6 +235,15 @@ void play_steps(const Model &m, const std::vector<Mat> &posed, const Mat &to_wor
     // where it stands and the way it faces: its root's place and its z axis (a Days model faces +z: assumed)
     const Mat body = mul(to_world, root);
     const std::array<float, 3> stands{body[12], body[13], body[14]}, faces{body[8], body[9], body[10]};
+    // a KH1 room's water: on the ground while the heaviest animation is a standing or moving one of its lists
+    const Playing *heaviest = nullptr;
+    for (const Playing &p : playing)
+        if (!p.name.empty() && (heaviest == nullptr || p.ratio > heaviest->ratio))
+            heaviest = &p;
+    const bool still = heaviest != nullptr && listed(m.steps.stand, heaviest->name);
+    const bool moving = heaviest != nullptr && listed(m.steps.move, heaviest->name);
+    const std::array<std::array<float, 3>, 2> both{at[0], at[1]};
+    khdays::kh2_map::wade(drawn_object, stands, feet ? &both : nullptr, faces, still || moving, still);
     for (const StepLine &s : fired) {
         int action = s.action;
         if (s.lower && feet && at[1][1] < at[0][1])

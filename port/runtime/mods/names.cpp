@@ -793,6 +793,36 @@ bool khdays_names_model_bmd0(const char *file, u32 offset, std::vector<unsigned 
     return false;
 }
 
+bool khdays_names_find_model(const std::string &label, std::string &file, u32 &offset)
+{
+    const auto part = label.rfind("/mdl/");
+    if (part == std::string::npos)
+        return false;
+    file = label.substr(0, part);
+    // "#<entry>": where that entry of its P2 archive starts ("@<hex>", file_data's)
+    if (const auto at = file.rfind('#'); at != std::string::npos) {
+        const u32 entry = static_cast<u32>(std::strtoul(file.c_str() + at + 1, nullptr, 10));
+        file.resize(at);
+        u32 top = 0, size = 0;
+        if (!khdays_rom_find(file.c_str(), &top, &size))
+            return false;
+        const std::vector<u8> header = read_rom(top, size < 0x2000 ? size : 0x2000);
+        if (header.size() < 0x10 || header[0] != 'P' || header[1] != '2' || entry >= (le16(header, 2) & 0x1ffu) ||
+            0x12 + 2 * entry > header.size())
+            return false;
+        char text[16];
+        std::snprintf(text, sizeof(text), "@%x",
+                      le32(header, 0xc) + (static_cast<u32>(le16(header, 0x10 + 2 * entry)) << 9));
+        file += text;
+    }
+    for (const Named &m : names_of(file).models)
+        if (m.name == label.substr(part + 5)) {
+            offset = m.offset;
+            return true;
+        }
+    return false;
+}
+
 bool khdays_names_model_texture(const char *file, const std::string &name, khdays::assets::DecodedTexture &out)
 {
     const FileNames &names = names_of(file);
@@ -807,6 +837,8 @@ bool khdays_names_model_texture(const char *file, const std::string &name, khday
         if (t.format != 7 && (p == nullptr || p->offset + p->extra > d.size()))
             return false;
         out.name = name;
+        if (p != nullptr && known)
+            out.palette_name = p->name;
         out.width = 8 << ((t.param >> 20) & 7);
         out.height = 8 << ((t.param >> 23) & 7);
         const std::size_t texels = static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height);

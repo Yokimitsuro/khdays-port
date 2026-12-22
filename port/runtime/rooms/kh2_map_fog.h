@@ -19,7 +19,8 @@ int khdays_kh2_map_glow(void);
 int khdays_kh2_map_spot(float out[4]);
 
 /* Fills `out` as frame_package.h's kh2_depth says and returns 1 when a map was drawn in the last game frame with a
- * view of depth; 0 otherwise, `out` untouched. */
+ * view of depth, 2 when that map is a KH1 room (its depth the rasterizer's: kh2_depth_rasterized); 0 otherwise, `out`
+ * untouched. */
 int khdays_kh2_map_depth(float out[4]);
 
 /* KH2's depth (Axa::ViewProjectionMatrix 0x59ec80: F / (F - N) - F N / ((F - N) w)) for the clip space of `m` (column

@@ -69,5 +69,7 @@ void send_flush();
 // largest first): a draw-first instance's before all (pppIsDrawFirst 1-6, the first first), a draw-last one's after
 // all (pppIsDrawLast 6-1), others by their place's distance in Days's clip space (its w x `units`), far to near.
 float draw_order(const kh2::EffectDraw &d, float units);
+// (the port's own priority, none of KH2's: drawn before the game's see-through polygons, KHDAYS_G3D_EFFECT_BEHIND)
+inline constexpr std::uint8_t kBehindPriority = 13;
 
 } // namespace khdays::kh2_fx

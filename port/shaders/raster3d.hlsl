@@ -449,7 +449,8 @@ void cs_main(uint3 id : SV_DispatchThreadID)
                 }
                 continue;
             }
-            const bool unclipped = ((uint)p.flags & G3D_UNCLIPPED) != 0u;
+            const bool unclipped = ((uint)p.flags & G3D_UNCLIPPED) != 0u ||
+                                   ((uint)p.flags & G3D_EFFECT_UNTESTED) == G3D_EFFECT_UNTESTED;
             if (clips >= 2u && !unclipped && polygon_depth(p, at.z, 1.0f / at.iw, wbuffer) > clip_near) {
                 continue; // inside a clip volume or behind it (its far wall, the coat's inside, covers it)
             }

@@ -167,7 +167,20 @@ bool claims(const char *, unsigned int)
     return false;
 }
 void begin(const char *, unsigned int, float) {}
-void shape(const KhdaysG3dMaterial &) {}
+bool object_shift(const char *, u32, std::array<float, 3> &)
+{
+    return false;
+}
+bool object_unfogged(const char *, u32)
+{
+    return false;
+}
+void object_shift_move(const float base[16], const std::array<float, 3> &, float out[16])
+{
+    for (int i = 0; i < 16; ++i)
+        out[i] = base[i];
+}
+void shape(const KhdaysG3dMaterial &, std::uint32_t) {}
 bool light(float[3], int *, float[3])
 {
     return false;
@@ -189,7 +202,26 @@ bool step(int, const std::array<float, 3> &, const std::array<float, 3> *, const
 {
     return false;
 }
+void wade(const void *, const std::array<float, 3> &, const std::array<std::array<float, 3>, 2> *,
+          const std::array<float, 3> &, bool, bool)
+{
+}
 void end(const KhdaysG3dMaterial &) {}
+void eyes(const std::string &) {}
+void clip(const std::string &, float) {}
+float light_step()
+{
+    return 1.0F;
+}
+bool lights_effects()
+{
+    return false;
+}
+bool object_tint(const char *, u32, std::array<float, 3> &)
+{
+    return false;
+}
+void object_tint_end() {}
 } // namespace khdays::kh2_map
 extern "C" int khdays_kh2_map_fog(float *)
 {
@@ -416,6 +448,7 @@ int khdays_g3d_posed_batch(const KhdaysG3dMeshTriangle *, uint32_t, uint32_t, ui
 }
 
 void khdays_g3d_set_tint(float, float, float) {}
+void khdays_g3d_unfogged(int) {}
 
 int khdays_shadow_sprite_active(void)
 {

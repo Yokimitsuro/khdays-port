@@ -20,6 +20,7 @@
 #include "../core/window.h"
 #include "../menus/mission_start.h"
 #include "../mods/installed.h"
+#include "../lab/event_lab.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -158,9 +159,79 @@ void khdays_scene_field_record(void *record, int from_argument)
  * stretch. */
 static uint32_t skip_state, skip_frame;
 
+/* KHDAYS_LAB_WORLD=<code> (TT, AL, ...) with KHDAYS_TEST_SCENE=5:<entry>: slot 5 of the event's scene table holds that
+ * world's archive, as Ov023_LoadScripts opens it for a mission of that world (pWorldText, the scene's +0x1db50), so a
+ * world's scene plays whatever mission the walk reached. */
+unsigned int Msg_OpenContainerAndReadHeader(unsigned int path, int heap); /* the game's: references */
+
+static void test_world(uint32_t root)
+{
+    const char *world = getenv("KHDAYS_LAB_WORLD");
+    char path[32]; /* (on the game's stack, in its window) */
+    unsigned int archive;
+    if (world == NULL) {
+        return;
+    }
+    snprintf(path, sizeof(path), "ev/EV_%s.p2", world);
+    archive = Msg_OpenContainerAndReadHeader(KHDAYS_REF(path), 0xf);
+    if (archive == 0u) {
+        khdays_lab_finish(5, "the world's event archive did not open");
+    }
+    *(volatile uint32_t *)KHDAYS_W(root + 0x1db50u) = archive;
+    fprintf(stderr, "scene: KHDAYS_LAB_WORLD: slot 5 holds %s\n", path);
+}
+
 /* KHDAYS_TEST_SCENE=<slot>:<entry> (4:6 for EV_S#6): the first scene path the event's script holds
  * ("4:196" on day 7: Game_ActionLoadArenaResource loads entry 196 of the archive in slot 4) is
- * written over with this one where it fits, so the event plays that scene. */
+ * written over with this one where it fits, so the event plays that scene. In the lab every scene load of the script
+ * (command 0.2, an operand of type 2 naming "4:" or "5:") is made to name it, so nothing else plays first; an
+ * operand is an offset from the script's strings (ByteCode_ResolveOperand). */
+static void lab_all_loads(uint8_t *start, uint8_t *data, const char *text)
+{
+    uint32_t at = 4u, room_best = 0u, best = 0u;
+    uint32_t pool;
+    memcpy(&pool, start, 4);
+    /* the longest scene path has the room for the one wanted */
+    for (uint32_t c = 4u; c + 4u <= pool;) {
+        const uint32_t words = (uint32_t)(start[c + 2] | start[c + 3] << 8) & 0x7ffu;
+        if (words == 0u) {
+            break;
+        }
+        if (start[c] == 0u && start[c + 1] == 2u && words >= 3u && (start[c + 4] | start[c + 5] << 8) == 2) {
+            uint32_t value;
+            memcpy(&value, start + c + 8, 4);
+            if ((data[value] == '4' || data[value] == '5') && data[value + 1] == ':') {
+                const uint32_t room = (((uint32_t)strlen((char *)data + value)) + 4u) & ~3u;
+                if (room > room_best) {
+                    room_best = room;
+                    best = value;
+                }
+            }
+        }
+        c += words * 4u;
+    }
+    if (room_best < strlen(text) + 1u) {
+        khdays_lab_finish(5, "the event's script has no scene path to hold the scene");
+    }
+    memset(data + best, 0, room_best);
+    memcpy(data + best, text, strlen(text));
+    while (at + 4u <= pool) {
+        const uint32_t words = (uint32_t)(start[at + 2] | start[at + 3] << 8) & 0x7ffu;
+        if (words == 0u) {
+            break;
+        }
+        if (start[at] == 0u && start[at + 1] == 2u && words >= 3u && (start[at + 4] | start[at + 5] << 8) == 2) {
+            uint32_t value;
+            memcpy(&value, start + at + 8, 4);
+            if ((data[value] == '4' || data[value] == '5') && data[value + 1] == ':') {
+                memcpy(start + at + 8, &best, 4);
+            }
+        }
+        at += words * 4u;
+    }
+    fprintf(stderr, "scene: the lab: every scene load of the event names \"%s\"\n", text);
+}
+
 static void test_scene(void *st)
 {
     static int done = -1;
@@ -177,6 +248,12 @@ static void test_scene(void *st)
     start = (uint8_t *)KHDAYS_W(u32_at(KHDAYS_REF(st) + STATE_ENTRIES + ENTRY_START) - 4u); /* depth 0's script */
     memcpy(&word, start, 4);
     data = start + word;
+    if (khdays_lab_on()) {
+        lab_all_loads(start, data, v);
+        test_world(u32_at(EVENT_ROOT + 4u));
+        done = 1;
+        return;
+    }
     for (int at = 0; at + 8 < 0x800; ++at) {
         size_t room = 0;
         if (data[at] < '0' || data[at] > '9' || data[at + 1] != ':' || (at > 0 && data[at - 1] != '\0')) {
@@ -197,6 +274,115 @@ static void test_scene(void *st)
             return;
         }
     }
+}
+
+/* KHDAYS_LAB_SWAP=<path>=<path>, the two of a length: an entity's resource named in the scene's strings becomes another,
+ * for a model no event scene loads (r_axe_hb, named by mission scripts alone). */
+static void lab_swap_model(uint32_t commands)
+{
+    const char *v = getenv("KHDAYS_LAB_SWAP");
+    const char *eq = v != NULL ? strchr(v, '=') : NULL;
+    uint8_t *start;
+    uint32_t pool, size;
+    size_t len;
+    if (eq == NULL) {
+        return;
+    }
+    len = (size_t)(eq - v);
+    start = (uint8_t *)KHDAYS_W(commands - 4u);
+    memcpy(&pool, start, 4);
+    size = pool + 0x2000u;
+    for (uint32_t at = pool; at + len < size; ++at) {
+        if (memcmp(start + at, v, len) == 0) {
+            memcpy(start + at, eq + 1, len);
+            fprintf(stderr, "scene: the lab: %.*s drawn as %s\n", (int)len, v, eq + 1);
+            return;
+        }
+    }
+    khdays_lab_finish(5, "the scene names no such resource to swap");
+}
+
+/* KHDAYS_LAB_CLIP=<entity>:<entry>[:own]: every motion the scene's script starts on that entity (commands 1.10 and 1.27 naming a
+ * motion archive: Ov023_ResolveSpeakerOperands) plays that entry of the same archive: a clip no scene uses, played by the
+ * production path in a real room. */
+static void lab_isolated_clip(uint32_t commands)
+{
+    const char *v = getenv("KHDAYS_LAB_CLIP");
+    int entity = -1, entry = -1, changed = 0;
+    const int own = v != NULL && strstr(v, ":own") != NULL; /* the model's own animation, no archive */
+    uint8_t *start;
+    uint32_t pool;
+    if (v == NULL || sscanf(v, "%d:%d", &entity, &entry) != 2) {
+        return;
+    }
+    start = (uint8_t *)KHDAYS_W(commands - 4u);
+    memcpy(&pool, start, 4);
+    for (uint32_t at = 4u; at + 4u <= pool;) {
+        const uint32_t words = (uint32_t)(start[at + 2] | start[at + 3] << 8) & 0x7ffu;
+        if (words == 0u) {
+            break;
+        }
+        if (start[at] == 1u && (start[at + 1] == 10u || start[at + 1] == 27u) && words >= 9u) {
+            /* operands from +4, 8 bytes each: a type, then the value at +4 */
+            int32_t who;
+            int16_t kind_a, kind_b;
+            memcpy(&who, start + at + 4 + 4, 4);
+            memcpy(&kind_a, start + at + 4 + 16, 2);
+            memcpy(&kind_b, start + at + 4 + 24, 2);
+            if (who == entity && kind_a == 2 && kind_b == 1) {
+                memcpy(start + at + 4 + 24 + 4, &entry, 4);
+                if (own) {
+                    const int16_t immediate = 1;
+                    const int32_t none = -1;
+                    memcpy(start + at + 4 + 16, &immediate, 2);
+                    memcpy(start + at + 4 + 16 + 4, &none, 4);
+                }
+                ++changed;
+            }
+        }
+        at += words * 4u;
+    }
+    fprintf(stderr, "scene: the lab: %d motions of entity %d now play entry %d\n", changed, entity, entry);
+    if (changed == 0) {
+        khdays_lab_finish(5, "the harness scene starts no motion from an archive on that entity");
+    }
+}
+
+/* The lab's scene (KHDAYS_LAB_SCENE, EV_TT#1): 0 before it runs, 1 while a script entry of the event's machine is that
+ * scene, by its bytes, whether or not it has a skip target; 2 once it no longer is. */
+int khdays_scene_lab_phase(void)
+{
+    static int phase;
+    static uint32_t found;
+    const char *wanted = getenv("KHDAYS_LAB_SCENE");
+    const uint32_t root = khdays_overlay_loaded(OV_EVENT) ? u32_at(EVENT_ROOT + 4u) : 0u;
+    int here = 0;
+    if (wanted == NULL) {
+        return 0;
+    }
+    if (khdays_game_ram(root)) {
+        const uint32_t state = root + EVENT_STATE;
+        const uint32_t depth = u32_at(state + STATE_DEPTH);
+        for (uint32_t d = 0; d <= depth && d < 8u && !here; ++d) {
+            const uint32_t begin = u32_at(state + STATE_ENTRIES + d * ENTRY_SIZE + ENTRY_START);
+            char key[48];
+            if (begin == found && found != 0u) {
+                here = 1;
+            } else if (phase == 0 && begin != 0u && khdays_scenes_recognise(begin, key, (int)sizeof(key)) &&
+                       strcmp(key, wanted) == 0) {
+                found = begin;
+                here = 1;
+                lab_isolated_clip(begin);
+                lab_swap_model(begin);
+            }
+        }
+    }
+    if (phase == 0 && here) {
+        phase = 1;
+    } else if (phase == 1 && !here) {
+        phase = 2;
+    }
+    return phase;
 }
 
 /* Game_RunActionScript's step (diag.c khdays_trace_script): `st` the machine's state. */
@@ -376,7 +562,7 @@ static void test_scene_frame(uint32_t frame)
             snprintf(wanted, sizeof(wanted), "EV_S#%s", v + 2);
         }
     }
-    if (!armed) {
+    if (!armed || khdays_lab_on()) { /* (the lab's run ends itself: khdays_lab_frame) */
         return;
     }
     now = view_now();

@@ -165,6 +165,9 @@ typedef struct KhdaysFramePackage {
      * w's units (the DS's 0x1000 one), F / (F - N), then c0 and c1, the depth c0 + c1 z / w (shaders/native3d.hlsl
      * kh2_depth_at); all 0: none. Not recorded. */
     float kh2_depth[4];
+    /* 1 when that depth is a KH1 room's: the card's rasterizer interpolates it from the corners, as KH1's own vertex
+     * shader leaves it to (khdays_kh2_map_depth); 0 KH2's, each pixel's own. Not recorded. */
+    uint32_t kh2_depth_rasterized;
     /* The bar over the command deck of a reaction command offered (ui/reaction_command.h) */
     KhdaysSequenceImage reaction_command_image;
     /* KH2's command menu in a KH2 enemy's own pictures in the deck's place (ui/reaction_command.h: Zexion's book) */

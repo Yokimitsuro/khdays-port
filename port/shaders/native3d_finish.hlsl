@@ -131,8 +131,9 @@ bool place(uint at, uint tri, bool from_posed, uint kind, out Clip c[3])
     return true;
 }
 
-// clip_plane_f: the polygon `n` corners of `a` against one side into `b`, its new count
-uint clip_side(Clip a[9], uint n, out Clip b[9], uint axis, float sign, float widen)
+// clip_plane_f: the polygon `n` corners of `a` against one side into `b`, its new count; `made` set when it makes a
+// corner, found from its edge's inside end (the same corner whichever way the polygon runs)
+uint clip_side(Clip a[9], uint n, out Clip b[9], uint axis, float sign, float widen, inout bool made)
 {
     uint m = 0;
     b = (Clip[9])0;
@@ -145,15 +146,20 @@ uint clip_side(Clip a[9], uint n, out Clip b[9], uint axis, float sign, float wi
         if (da >= 0.0f && m < 9u)
             b[m++] = a[i];
         if ((da >= 0.0f) != (db >= 0.0f) && m < 9u) {
-            precise float between = da - db;
-            const float f = div_rn(da, between);
+            const bool from_i = da >= 0.0f;
+            const uint ii = from_i ? i : j, oo = from_i ? j : i;
+            const Clip i0 = a[ii], o0 = a[oo];
+            const float di = from_i ? da : db, dout = from_i ? db : da;
+            precise float between = di - dout;
+            const float f = div_rn(di, between);
             Clip c;
             [unroll] for (uint k = 0; k < 10u; ++k) {
-                precise float v = a[i].v[k] + (a[j].v[k] - a[i].v[k]) * f;
+                precise float v = i0.v[k] + (o0.v[k] - i0.v[k]) * f;
                 c.v[k] = v;
             }
-            // (finish_mod_polygon's order: x y z w r g b s t a, each from a and b alike)
+            // (finish_mod_polygon's order: x y z w r g b s t a, each from the inside end and the outside alike)
             b[m++] = c;
+            made = true;
         }
     }
     return m;
@@ -227,19 +233,36 @@ uint clip_side(Clip a[9], uint n, out Clip b[9], uint axis, float sign, float wi
         a[1] = c3[1];
         a[2] = c3[2];
         count = 3u;
+        bool made = false;
         // every side but the far one: x by the widened view, y, then z's near side
-        count = clip_side(a, count, b9, 0u, 1.0f, widen);
-        count = clip_side(b9, count, a, 0u, -1.0f, widen);
+        count = clip_side(a, count, b9, 0u, 1.0f, widen, made);
+        count = clip_side(b9, count, a, 0u, -1.0f, widen, made);
         if (count > 0u) {
-            count = clip_side(a, count, b9, 1u, 1.0f, widen);
-            count = clip_side(b9, count, a, 1u, -1.0f, widen);
+            count = clip_side(a, count, b9, 1u, 1.0f, widen, made);
+            count = clip_side(b9, count, a, 1u, -1.0f, widen, made);
         }
         if (count > 0u) {
-            count = clip_side(a, count, b9, 2u, -1.0f, widen); // (z: a copy, then its near side)
+            count = clip_side(a, count, b9, 2u, -1.0f, widen, made); // (z: a copy, then its near side)
             a = b9;
         }
         if (count < 3u || count > 8u)
             count = 0u;
+        // g3d_geometry.c start_least: a clipped polygon starts at its least corner (x, then y, z, w)
+        if (made && count > 0u) {
+            uint least = 0u;
+            [loop] for (uint k = 1u; k < count; ++k) {
+                const float4 p = float4(a[k].v[0], a[k].v[1], a[k].v[2], a[k].v[3]);
+                const float4 q = float4(a[least].v[0], a[least].v[1], a[least].v[2], a[least].v[3]);
+                const bool zw = p.z < q.z || (p.z == q.z && p.w < q.w);
+                if (p.x < q.x || (p.x == q.x && (p.y < q.y || (p.y == q.y && zw))))
+                    least = k;
+            }
+            if (least != 0u) {
+                [loop] for (uint k = 0u; k < count; ++k)
+                    b9[k] = a[(least + k) % count];
+                a = b9;
+            }
+        }
     }
     float ymin = 1e9f, ymax = -1e9f;
     const float x1 = (float)(vp & 0xffu), y1 = (float)((vp >> 8) & 0xffu);

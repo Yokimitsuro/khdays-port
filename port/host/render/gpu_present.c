@@ -3,6 +3,7 @@
  * gpu_raster3d.c, one screen decided by onescreen.c. A graphics card is required. Testing knobs
  * (KHDAYS_SHOTS_HD, KHDAYS_GFX=reference|check, KHDAYS_PROFILE): docs/RENDERING.md. */
 #include "gpu_present.h"
+#include "../../runtime/lab/event_lab.h"
 #include "../app/devices.h"
 #include "../app/instance.h"
 #include "gfx_render.h"
@@ -642,6 +643,323 @@ static void save_shots_now(const KhdaysFramePackage *p, int first)
             }
             save_png(p->frame, p->upper == 0 ? "lower" : "upper", p->screens[1], W, H);
         }
+    }
+}
+
+/* --- The event lab (runtime/lab/event_lab.h): this frame's 3D, from any camera ------------------- */
+
+typedef struct LabMat {
+    float m[16];
+} LabMat;
+
+static LabMat lab_mul(const LabMat *a, const LabMat *b)
+{
+    LabMat out;
+    for (int c = 0; c < 4; ++c) {
+        for (int r = 0; r < 4; ++r) {
+            float v = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                v += a->m[k * 4 + r] * b->m[c * 4 + k];
+            }
+            out.m[c * 4 + r] = v;
+        }
+    }
+    return out;
+}
+
+/* Gauss-Jordan with pivoting; 0 when singular. */
+static int lab_inverse(const LabMat *in, LabMat *out)
+{
+    double a[4][8];
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+            a[r][c] = in->m[c * 4 + r];
+            a[r][c + 4] = r == c ? 1.0 : 0.0;
+        }
+    }
+    for (int c = 0; c < 4; ++c) {
+        int best = c;
+        for (int r = c + 1; r < 4; ++r) {
+            if (SDL_fabs(a[r][c]) > SDL_fabs(a[best][c])) {
+                best = r;
+            }
+        }
+        if (SDL_fabs(a[best][c]) < 1e-12) {
+            return 0;
+        }
+        for (int k = 0; k < 8; ++k) {
+            const double t = a[c][k];
+            a[c][k] = a[best][k];
+            a[best][k] = t;
+        }
+        {
+            const double d = a[c][c];
+            for (int k = 0; k < 8; ++k) {
+                a[c][k] /= d;
+            }
+        }
+        for (int r = 0; r < 4; ++r) {
+            if (r != c) {
+                const double f = a[r][c];
+                for (int k = 0; k < 8; ++k) {
+                    a[r][k] -= f * a[c][k];
+                }
+            }
+        }
+    }
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+            out->m[c * 4 + r] = (float)a[r][c + 4];
+        }
+    }
+    return 1;
+}
+
+/* Clip space to clip space for view `v`: the frame's projection undone, a look-at round the focus (orbiting about the
+ * world's up as the frame's camera holds it), a projection of the view's own. Nothing of the game moves. */
+static int lab_clip_turn(const KhdaysLabView *v, const KhdaysG3dList *list, LabMat *out)
+{
+    LabMat proj, inverse_proj, new_view, new_proj, rest;
+    float focus[3] = {0.0f, 0.0f, -2.0f};
+    float up[3], eye[3], fwd[3], right[3], newup[3];
+    const float az = v->azimuth * SDL_PI_F / 180.0f, el = v->elevation * SDL_PI_F / 180.0f;
+    float len;
+    for (int i = 0; i < 16; ++i) {
+        proj.m[i] = (float)list->projection[i] / 4096.0f;
+    }
+    if (!lab_inverse(&proj, &inverse_proj)) {
+        return 0;
+    }
+    khdays_lab_focus_at(v->focus, focus);
+    /* the world's y in the view: the second column of the camera's turn (a DS camera: 4 rows of 3, fixed point) */
+    up[0] = (float)list->camera[3] / 4096.0f;
+    up[1] = (float)list->camera[4] / 4096.0f;
+    up[2] = (float)list->camera[5] / 4096.0f;
+    len = SDL_sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+    if (len < 1e-4f) {
+        up[0] = 0.0f;
+        up[1] = 1.0f;
+        up[2] = 0.0f;
+    } else {
+        up[0] /= len;
+        up[1] /= len;
+        up[2] /= len;
+    }
+    {
+        /* from the focus toward the eye: azimuth 0 is before the actor (the way it faces, flattened), else the frame's
+         * camera, so a saved view looks at the same side of the body in every shot; turned about up, raised */
+        float way0[3] = {0.0f, 0.0f, 1.0f};
+        {
+            char name[40];
+            float facing[3];
+            const char *dot = SDL_strchr(v->focus, '.');
+            if (dot != NULL) {
+                SDL_snprintf(name, sizeof(name), "%.*s.facing", (int)(dot - v->focus), v->focus);
+            } else {
+                SDL_strlcpy(name, "facing", sizeof(name));
+            }
+            if (khdays_lab_focus_at(name, facing)) {
+                way0[0] = facing[0] - focus[0];
+                way0[1] = facing[1] - focus[1];
+                way0[2] = facing[2] - focus[2];
+            }
+        }
+        const float along_up = way0[0] * up[0] + way0[1] * up[1] + way0[2] * up[2];
+        const float bx = way0[0] - up[0] * along_up, by = way0[1] - up[1] * along_up, bz = way0[2] - up[2] * along_up;
+        const float bl = SDL_sqrtf(bx * bx + by * by + bz * bz);
+        const float d = bl > 1e-4f ? bl : 1.0f;
+        const float b[3] = {bx / d, by / d, bz / d};
+        const float s[3] = {up[1] * b[2] - up[2] * b[1], up[2] * b[0] - up[0] * b[2], up[0] * b[1] - up[1] * b[0]};
+        const float ca = SDL_cosf(az), sa = SDL_sinf(az), ce = SDL_cosf(el), se = SDL_sinf(el);
+        for (int c = 0; c < 3; ++c) {
+            const float way = (b[c] * ca + s[c] * sa) * ce + up[c] * se;
+            eye[c] = focus[c] + way * v->distance;
+            fwd[c] = -way;
+        }
+    }
+    right[0] = fwd[1] * up[2] - fwd[2] * up[1];
+    right[1] = fwd[2] * up[0] - fwd[0] * up[2];
+    right[2] = fwd[0] * up[1] - fwd[1] * up[0];
+    len = SDL_sqrtf(right[0] * right[0] + right[1] * right[1] + right[2] * right[2]);
+    if (len < 1e-4f) {
+        return 0;
+    }
+    right[0] /= len;
+    right[1] /= len;
+    right[2] /= len;
+    newup[0] = right[1] * fwd[2] - right[2] * fwd[1];
+    newup[1] = right[2] * fwd[0] - right[0] * fwd[2];
+    newup[2] = right[0] * fwd[1] - right[1] * fwd[0];
+    SDL_zero(new_view);
+    for (int c = 0; c < 3; ++c) {
+        new_view.m[c * 4 + 0] = right[c];
+        new_view.m[c * 4 + 1] = newup[c];
+        new_view.m[c * 4 + 2] = -fwd[c];
+    }
+    new_view.m[12] = -(right[0] * eye[0] + right[1] * eye[1] + right[2] * eye[2]);
+    new_view.m[13] = -(newup[0] * eye[0] + newup[1] * eye[1] + newup[2] * eye[2]);
+    new_view.m[14] = fwd[0] * eye[0] + fwd[1] * eye[1] + fwd[2] * eye[2];
+    new_view.m[15] = 1.0f;
+    {
+        /* the frame's aspect, a near plane close enough for a close-up */
+        const float f = 1.0f / SDL_tanf(v->fov * SDL_PI_F / 360.0f);
+        const float aspect = proj.m[5] != 0.0f ? SDL_fabsf(proj.m[0] / proj.m[5]) : 0.75f;
+        const float n = 0.02f, far_plane = 400.0f;
+        SDL_zero(new_proj);
+        new_proj.m[0] = f * aspect;
+        new_proj.m[5] = f;
+        new_proj.m[10] = (far_plane + n) / (n - far_plane);
+        new_proj.m[11] = -1.0f;
+        new_proj.m[14] = 2.0f * far_plane * n / (n - far_plane);
+    }
+    rest = lab_mul(&new_view, &inverse_proj);
+    *out = lab_mul(&new_proj, &rest);
+    return 1;
+}
+
+static KhdaysG3dList lab_list;
+static KhdaysG3dPreVertex *lab_verts;
+static int lab_vert_room;
+static LabMat lab_turn; /* the view last made's clip-to-clip */
+static int lab_turned;
+
+/* The frame's polygons before clipping (so nothing the game's camera clipped is lost), turned to view `v`, into
+ * lab_list. The game's are in fixed point, a mod's in floats; a HUD's stay out of another camera's picture. */
+static const KhdaysG3dList *lab_list_for(const KhdaysG3dList *from, const KhdaysLabView *v)
+{
+    LabMat turn;
+    lab_turned = 0;
+    if (v->own || !lab_clip_turn(v, from, &turn)) {
+        return from;
+    }
+    lab_turn = turn;
+    lab_turned = 1;
+    if (from->npre_verts > lab_vert_room) {
+        lab_verts = (KhdaysG3dPreVertex *)SDL_realloc(lab_verts, (size_t)from->npre_verts * sizeof(KhdaysG3dPreVertex));
+        lab_vert_room = from->npre_verts;
+    }
+    SDL_memcpy(lab_verts, from->pre_verts, (size_t)from->npre_verts * sizeof(KhdaysG3dPreVertex));
+    for (int32_t i = 0; i < from->npre; ++i) {
+        const KhdaysG3dPolygon *p = &from->pre[i];
+        const int mod = (p->flags & KHDAYS_G3D_MOD) != 0;
+        for (int k = 0; k < p->count; ++k) {
+            KhdaysG3dPreVertex *o = &lab_verts[p->first + k];
+            float c[4], t[4];
+            if (mod) {
+                SDL_memcpy(c, o->word, sizeof(c));
+            } else {
+                for (int a = 0; a < 4; ++a) {
+                    c[a] = (float)o->word[a] / 4096.0f;
+                }
+            }
+            for (int r = 0; r < 4; ++r) {
+                t[r] = turn.m[r] * c[0] + turn.m[4 + r] * c[1] + turn.m[8 + r] * c[2] + turn.m[12 + r] * c[3];
+            }
+            if (p->flags & KHDAYS_G3D_HUD) {
+                t[3] = -1.0f; /* behind the eye: not drawn */
+            }
+            if (mod) {
+                SDL_memcpy(o->word, t, sizeof(t));
+            } else {
+                for (int a = 0; a < 4; ++a) {
+                    const float fixed = t[a] * 4096.0f;
+                    o->word[a] = (int32_t)SDL_lroundf(fixed > 2.0e9f ? 2.0e9f : fixed < -2.0e9f ? -2.0e9f : fixed);
+                }
+            }
+        }
+    }
+    return khdays_g3d_finish(from, lab_verts, &lab_list) ? &lab_list : from;
+}
+
+/* The diagnostics over a picture: their view-space segments through the view's projection, not depth tested. */
+static void lab_overlay(uint32_t *pixels, int w, int h, const KhdaysG3dList *from)
+{
+    LabMat proj;
+    int count;
+    const float *pos;
+    const uint32_t *rgb;
+    if (khdays_lab_layers() == 0u || !khdays_lab_segments(&count, &pos, &rgb)) {
+        return;
+    }
+    for (int i = 0; i < 16; ++i) {
+        proj.m[i] = (float)from->projection[i] / 4096.0f;
+    }
+    if (lab_turned) {
+        proj = lab_mul(&lab_turn, &proj);
+    }
+    for (int i = 0; i < count; ++i) {
+        float sx[2], sy[2];
+        int behind = 0;
+        for (int e = 0; e < 2 && !behind; ++e) {
+            const float *q = &pos[i * 6 + e * 3];
+            const float x = proj.m[0] * q[0] + proj.m[4] * q[1] + proj.m[8] * q[2] + proj.m[12];
+            const float y = proj.m[1] * q[0] + proj.m[5] * q[1] + proj.m[9] * q[2] + proj.m[13];
+            const float cw = proj.m[3] * q[0] + proj.m[7] * q[1] + proj.m[11] * q[2] + proj.m[15];
+            behind = cw <= 0.01f;
+            if (!behind) {
+                sx[e] = (x / (cw * (from->widen > 0.0f ? from->widen : 1.0f)) * 0.5f + 0.5f) * (float)w;
+                sy[e] = (0.5f - y / cw * 0.5f) * (float)h;
+            }
+        }
+        if (behind) {
+            continue;
+        }
+        {
+            const float dx = sx[1] - sx[0], dy = sy[1] - sy[0];
+            const int steps = 1 + (int)SDL_max(SDL_fabsf(dx), SDL_fabsf(dy));
+            for (int n = 0; n <= steps && steps < 8000; ++n) {
+                const int x = (int)(sx[0] + dx * (float)n / (float)steps);
+                const int y = (int)(sy[0] + dy * (float)n / (float)steps);
+                for (int yy = y; yy <= y + 1; ++yy) {
+                    for (int xx = x; xx <= x + 1; ++xx) {
+                        if (xx >= 0 && yy >= 0 && xx < w && yy < h) {
+                            pixels[yy * w + xx] = rgb[i];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* The frame's views as the card draws them, each to its file; a picture the card did not make fails the run, no
+ * software picture stands in for it. */
+static void lab_capture(const KhdaysFramePackage *p, int scale, int smoothing)
+{
+    const int views = khdays_lab_views(p->frame);
+    for (int n = 0; n < views; ++n) {
+        const KhdaysLabView *v = khdays_lab_view(n);
+        const KhdaysG3dList *list = lab_list_for(&p->list3d, v);
+        char path[512];
+        int w = 0, h = 0;
+        uint32_t *pixels;
+        uint8_t *rgba;
+        const char *error;
+        khdays_raster3d_use_list(list, NULL); /* the package's own sequences */
+        khdays_raster3d_set_fine(khdays_textures_replacements() > 0);
+        if (!khdays_raster3d_rasterize(p, scale, smoothing) || !khdays_gfx_render_draw(p, scale, scale, 1)) {
+            khdays_lab_gpu_failed(SDL_GetError());
+        }
+        khdays_raster3d_use_list(NULL, NULL);
+        pixels = khdays_gfx_render_read(0, &w, &h); /* engine A: the screen the 3D is on */
+        if (pixels == NULL) {
+            khdays_lab_gpu_failed(SDL_GetError());
+        }
+        lab_overlay(pixels, w, h, &p->list3d);
+        rgba = (uint8_t *)SDL_malloc((size_t)w * (size_t)h * 4);
+        for (int i = 0; rgba != NULL && pixels != NULL && i < w * h; ++i) {
+            rgba[4 * i] = (uint8_t)(pixels[i] >> 16);
+            rgba[4 * i + 1] = (uint8_t)(pixels[i] >> 8);
+            rgba[4 * i + 2] = (uint8_t)pixels[i];
+            rgba[4 * i + 3] = 255;
+        }
+        khdays_lab_shot_path(path, (int)sizeof(path), p->frame, v->name);
+        error = rgba != NULL ? khdays_png_write(path, rgba, w, h) : "out of memory";
+        if (error != NULL) {
+            khdays_lab_gpu_failed(error);
+        }
+        SDL_free(rgba);
+        SDL_free(pixels);
     }
 }
 
@@ -1423,7 +1741,21 @@ void khdays_present_package(const KhdaysFramePackage *p)
         }
         perf.last_frame = p->frame;
     }
+    if (khdays_lab_on() && !khdays_lab_interactive() && !khdays_lab_drawing()) {
+        return; /* played up to the frame asked for: nothing to draw yet */
+    }
     present(p, 1);
+    if (khdays_lab_on() && (p->wants & KHDAYS_WANT_3D) && p->info[0].is3d) {
+        lab_capture(p, scale_now(), video.texture_smoothing);
+    }
+}
+
+/* The event lab's window: the paused frame drawn again, from the view shown. */
+void khdays_present_lab_refresh(void)
+{
+    if (latest != NULL) {
+        present(latest, 0);
+    }
 }
 
 int khdays_present_smooth(void)

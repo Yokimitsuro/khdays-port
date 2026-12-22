@@ -232,7 +232,8 @@ number for one kind of polygon and other flags for the rest:
 | 10 `0x400` | orthographic: the screen layer -- or a sky's layer |
 | 11 `0x800` | a KH2 map's -- or a sky's layer (`KHDAYS_G3D_IS_KH2_MAP` takes a sky at its distance alone) |
 | 12 `0x1000` | a KH2 map's piece seen through about the player -- or a sky's layer |
-| 13-15 | a sky's layer only |
+| 13 `0x2000` | a game's polygon a map's fog leaves alone -- or a sky's layer |
+| 14, 15 | a sky's layer only |
 | 16 `0x10000` | a shadow's receiver: bits 18-23 a sprite shadow's receiver ID |
 | 17 `0x20000` | a shadow replaced |
 | 18 `0x40000` | a native shadow's source -- or a receiver ID |
@@ -244,7 +245,7 @@ number for one kind of polygon and other flags for the rest:
 | 29, 30 | a clip volume's, a polygon of a model with one |
 | 31 | KH2's fog |
 
-A new flag goes where no polygon that can carry it has the bit for its number (bits 13-15 on no sky, 19-20 on no
+A new flag goes where no polygon that can carry it has the bit for its number (bits 14 and 15 on no sky, 19-20 on no
 shadow receiver), and every reader of a shared bit takes it with its owner's guard: not a sky (`KHDAYS_G3D_SKY`,
 `KHDAYS_G3D_SKY_LAYER`), a KH2 effect's (`KHDAYS_G3D_EFFECT`), not a shadow receiver (bit 16), or
 `KHDAYS_G3D_IS_KH2_MAP` / `kh2_map_polygon` -- in C and in HLSL both. `mod_polygon_test.c` `sky_layer_bits` checks
@@ -274,9 +275,12 @@ order, and the model's own polygons flagged `KHDAYS_G3D_CLIP_OWNER`
 (`khdays_g3d_set_clip_owner` around its meshes). The volumes are not drawn as
 polygons: as `raster3d.hlsl` goes through a pixel's polygons it keeps the
 nearest depth of the volumes' triangles covering it, and where two or more do,
-any later polygon that is not an owner's, the HUD's, a sequence or a marker is
-left out behind that depth -- inside the volume, or behind it, where the coat's
-far wall would hide it. Where the volume's nearest depth lies before the rear
+any later polygon that is not an owner's, the HUD's, a sequence, a marker or a KH2 or KH1
+effect's drawn without the depth test (`G3D_EFFECT_UNTESTED`: KH1's smoke about the camera, which lies over all that
+is drawn, had a hole in the shape of the coat) is left out behind that depth -- inside the volume, or behind it, where the coat's
+far wall would hide it. A tested effect is measured at the distance it is depth tested at while a KH2 or KH1 map is
+drawn (`native3d.hlsl clip_depth`): its pull toward the eye moves its z alone, and past the eye takes z / w over 0.999,
+which `polygon_depth` has far out, so the pumpkin bombs' cloud had Roxas's skirt cut out of it (EV_NM 67, 87). Where the volume's nearest depth lies before the rear
 plane, the pixel starts as the coat's inside: black, under everything drawn after
 the volumes, so a translucent effect in front blends over it as over any surface
 (painted after the polygons, it covered the effects, and the coat under them
@@ -477,6 +481,11 @@ picture's filtering, anisotropic taps included, wraps around its own edges on th
   the polygon's own texels (KH2 has none). A map's opaque pass is tested as KH2 tests it (TEST 0x5010d: As, the
   filtered alpha times the vertex alpha, over 16 of 128) after the filtering, solid where it passes; KH2's glare
   marks the texels whose alpha is over 0x80 there.
+- **A replacement that is no atlas page** (`g3d_polygon.hlsli` `hd_blend`, `effect_texel`; `shadow_mask.hlsl`) wraps
+  its own texels with `wrap_any` (`g3d_texels.hlsli`), a true modulo: its sizes need not be powers of two (161 KH1
+  map pages, 109 Days model pictures). The DS's `wrap` masks with `size - 1`, right only for the DS's own sizes; on a
+  KH1 page 384 wide it read texels 128-255 as 0-127, so a repeated picture showed its first third twice and never its
+  middle (Halloween Town's fence, 2026-12-21). Seen only in the game's own renderer: offline renders sample their own way.
 
 With the 3D on both screens the game moves engine A to the other screen once
 a game frame (POWCNT1 bit 15). In Olympus Coliseum's Sora's memories (ov106) the game runs a frame each VBlank
@@ -690,7 +699,11 @@ mesh's 16-triangle blocks' bounds skipping the rest) are those of the polygons.
 
 With the native 3D drawing the whole list, the card finishes them:
 `native3d_finish.hlsl` places each triangle, blends it with the older frame,
-culls its back face, clips it on every side but the far one, and puts it
+culls its back face, clips it on every side but the far one (a corner made on
+an edge found from its inside end, a clipped polygon started at its least
+corner: the same triangle clips alike whatever corner it starts at, so one
+drawn again on another's corners, a KH1 decal, keeps its depth to the bit;
+docs/KH2_MAPS.md, "Depth and order"), and puts it
 through the viewport into a slot after the list's own polygons and vertices,
 as `khdays_g3d_batch_polygon` and `finish_mod_polygon` do, bit for bit: the
 CPU's float division and `sqrtf` rounded correctly and its doubles (the facing
@@ -746,7 +759,8 @@ A KH2 effect's triangles (`runtime/mods/kh2_corridors.cpp`, the Dark Corridor) a
 markers (with `_WORLD`, a KH2 map's alpha pass, after the opaque polygons and before the shadows' receivers and the
 translucent polygons, as KH2's `kn::VU1Draw::flush` draws BG_ALPHA before its shadows; those in the order sent), in
 KH2's order of its effect instances (`ryj::EFFECT::SortEffect` 0x2b1018: largest key first, a quicksort; the port's
-sort keeps those alike as sent): an instance whose draw priority (`pppRyjMngFlag`'s `bDrawPriority`, the
+sort keeps those alike as sent; one keyed `KHDAYS_G3D_EFFECT_BEHIND` is drawn before the translucent polygons, the
+port's own): an instance whose draw priority (`pppRyjMngFlag`'s `bDrawPriority`, the
 instance's +0xa8 on the PS3, +0xc0 on the PC; `pppIsDrawFirst` / `pppIsDrawLast`) is odd up to 11 before all, the
 lower first, one even up to 12 after all, the lower last, the others far to near by the view depth of the place they
 are played at (`pppPartMngGetPos`). Each draw carries its instance's priority and its place's clip-space w
@@ -833,11 +847,20 @@ The KH2 draws were checked against the PS3 debug build of KH2 (its HD translatio
 - KH2's pictures are smoothed whatever the texture smoothing setting, as KH2 HD always filters (`flushContext`
   0x69f578): effects by `G3D_EFFECT`, a KH2 model's and map's pictures registered `KHDAYS_REPLACEMENT_KH2`
   (`HD_KH2` in the entry's info, `hd_texel`); Days's own and other mods' follow the setting.
+- A KH1 room's alpha pass writes no depth, as KH1's (ZMSK, queued by `sub_140182250` before its blended list): its
+  layers on one plane paint over each other in order (docs/KH2_MAPS.md, "The passes' state"). Its strips and its
+  pieces' are drawn one-sided where the PC culls them (docs/KH2_MAPS.md, "KH1 rooms", "Drawing" and "Pieces").
+- A KH1 room's depth is the rasterizer's, as KH1's vertex shaders leave it, from KH1's near 4 and far 4e8
+  (`khdays_kh2_map_depth` returns 2, the frame's `kh2_depth_rasterized`, `gpu_native3d.c` `kh2_rasterized`: not
+  `kh2_exact`; docs/KH2_MAPS.md, "Depth and order").
 - The map's alpha pass is drawn at its own depth, as KH2's one map shader (`createParameterBG` 0x697aa0: no depth
   term) draws both passes and its device has no polygon offset; it passes ties by KH2's GEQUAL (TEST 0x5001d). Its
   depth is the shader's at each pixel, as the opaque pass's (`gpu_native3d.c` `kh2_exact`), so a layer on another
   triangle's surface ties it exactly. A nudge of 8 to 15 steps nearer (`kAlphaNearer`, 2026-12-10 to 12-14, for the
   rasterizer's rounding then) laid tt07's wall shading over its windows 1 to 4 units before it, far away.
+  The port's own strips on a map's rocks (`edge`, `waves`; docs/KH2_MAPS.md) are the exception: their corners are not
+  the rock's, so they tied it unevenly, in speckles far off. Each corner is drawn 0.3% of its distance nearer the eye
+  (`Packet::nearer`, kh2_map.cpp `kStripNearer`), at the same place on the screen.
 
 Still unlike KH2 (known, not changed):
 

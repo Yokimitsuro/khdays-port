@@ -1,13 +1,14 @@
 """KH2's models over Days' characters: the models, motions and HD pictures from the player's own copy of KINGDOM
 HEARTS HD 1.5+2.5 ReMIX, with the port's settings for them (bone mappings, motions, cloth) from kh2_models/
 beside this tool, and Re:Chain of Memories' and KINGDOM HEARTS's effects with their resident pictures (recomfx/,
-kh1fx/), KINGDOM HEARTS's HD pictures for the maps' settings (kh1map/), and KH2's HD pictures in place of some of
-Days's textures (TEXTURES). Nothing of the games is in the repository; each file is copied as the collection holds
+kh1fx/), KINGDOM HEARTS's HD pictures for the maps' settings (kh1map/), Birth by Sleep's (bbsmap/), and KH2's HD
+pictures in place of some of Days's textures (TEXTURES). Nothing of the games is in the repository; each file is copied as the collection holds
 it, Re:COM's and KH1's unwrapped from their headers, the pictures turned as TEXTURES says. docs/KH2_MODELS.md,
 "In the HD pack".
 
     python tools/hd/kh2_models.py <kh2_first.hed_out> <kh2_fifth.hed_out> <kh2_sixth.hed_out> [--recom
-        <Recom.hed_out>] [--kh1 <kh1_first.hed_out> <kh1_third.hed_out> <kh1_fifth.hed_out>] [--mod "HD PACK"]
+        <Recom.hed_out>] [--kh1 <kh1_first.hed_out> <kh1_second.hed_out> <kh1_third.hed_out>
+        <kh1_fourth.hed_out> <kh1_fifth.hed_out>] [--bbs <bbs_third.hed_out>] [--mod "HD PACK"]
 """
 
 import argparse
@@ -501,6 +502,25 @@ def block_pages(data: bytes, block: int) -> list[int]:
     return out
 
 
+def repeated_pictures(dpx: bytes) -> set[int]:
+    """The offsets of the pixels of each picture in a .dpx that lies where one before it in its block does (its tbp and
+    rectangle): the remaster has no HD page for some (nm00_02.bin's -1e32b0), which then draw their original."""
+    u32 = lambda o: struct.unpack_from("<I", dpx, o)[0]  # noqa: E731
+    count = u32(0xC)
+    out = set()
+    for block in (u32(0x14 + 32 * count + 4 * k) for k in range(u32(0x10 + 32 * count))):
+        at = block + 4
+        at += 4 + 4 * u32(at)
+        seen = set()
+        for k in range(u32(at)):
+            o = block + u32(at + 4 + 4 * k)
+            tbp, _, _, _, x, y, w, h = struct.unpack_from("<8H", dpx, o)
+            if (tbp, x, y, w, h) in seen:
+                out.add(o + 0x20)
+            seen.add((tbp, x, y, w, h))
+    return out
+
+
 def recom_pages(dpx: bytes) -> list[int]:
     """The offsets of the pixels of each HD picture's first picture in a .dpx, in the port's numbering: block by
     block (block_pages)."""
@@ -518,9 +538,30 @@ def recom_pages(dpx: bytes) -> list[int]:
 KH1_COMMON = "texcommon.dpd"
 KH1_EFFECTS = {
     "xw_di_5000.wpn": ("kh1_first", 0),  # its .dpx (at 0x80): the critical hit (ef_crit00, element 2)
-    "pp00_02.bin": ("kh1_third", 5),  # its first .dpx (at 0x1bddd0): the splash (ef_shibuki, element 2)
+    "pp00_02.bin": ("kh1_third", 5),  # its first .dpx (at 0x1bddd0): the splash (ef_shibuki, element 2), its room's
+    # The rooms' own (entry 5), started where entry 6 places them as the area loads (docs/KH2_MAPS.md, "KH1 effects")
+    "aw00_01.bin": ("kh1_second", 5),
+    "aw00_02.bin": ("kh1_second", 5),
+    "al00_01.bin": ("kh1_second", 5),
+    "al00_07.bin": ("kh1_second", 5),
+    "nm00_01.bin": ("kh1_third", 5),
+    "nm00_02.bin": ("kh1_third", 5),
+    "nm00_05.bin": ("kh1_third", 5),
+    "pp00_01.bin": ("kh1_third", 5),
     # its .dpx (at 0x22400): an enemy's heart (S_END_A, element 0), the healing (S_Recovery, elements 7 and 10)
     "xa_ex_2140.mdls": ("kh1_fifth", 1),
+}
+# The rooms' second .dpx (entry 7), whose places (entry 8) KH1's scripts start; installed as kh1fx/<room>_7.dpx and
+# kh1fx/<room>_7/ (`kh1_script_effect`, docs/KH2_MAPS.md "KH1 effects"): aw00_02's ceiling lamps' flames
+KH1_SCRIPT_EFFECTS = {
+    "aw00_02.bin": ("kh1_second", 7),
+}
+# The effects an area's objects carry (docs/FORMATS.md, "KH1 models and areas"): each installed name's area, archive
+# and object kind. Installed as kh1fx/<name>.dpx and kh1fx/<name>/.
+KH1_OBJECT_EFFECTS = {
+    "al01_pot": ("al01.ard", "kh1_second", 9),  # mo_al_pot's: element 0 its break (al_crash), 1 and 2 its hits
+    # mo_pumpbom's: element 4 its blast (pumpbom_red, pumpbom_ice), 3 its lit fuse (count)
+    "nm04_bomb": ("nm04.ard", "kh1_third", 11),
 }
 # KH1's HD pictures drawn on Days's shapes as they are (`keep ... picture kh1map/<file stem>/<page>`): each file's
 # archive and pages.
@@ -528,6 +569,64 @@ KH1_PICTURES = {
     # Olympus Coliseum's arena: its blocks' sides, four rows of swirls (Days's platforms' sides, wd_he#10 ...)
     "he00_02.img": ("kh1_third", ["-33d05.dds"]),
 }
+
+# KINGDOM HEARTS's rooms drawn in Days's (`map kh1map/<room>.bin`, docs/KH2_MAPS.md "KH1 rooms"): each room's archive.
+# Installed as kh1map/<room>.bin and .img (the originals), kh1map/<room>/-<n>.dds (the .img's HD pictures) and
+# kh1map/<room>/bin/ (the .bin's remastered assets: its .mvbl model, .gvbl skies and extra pages).
+KH1_MAPS = {
+    **{f"aw00_{n:02}": "kh1_second" for n in range(1, 9)},  # Wonderland
+    **{f"al00_{n:02}": "kh1_second" for n in range(1, 10)},  # Agrabah
+    **{f"nm00_{n:02}": "kh1_third" for n in range(1, 8)},  # Halloween Town
+    **{f"pp00_{n:02}": "kh1_third" for n in range(1, 5)},  # Neverland
+}
+# The KH1 areas whose objects the rooms draw (`objects <area> ...`, docs/KH2_MAPS.md "KH1 objects"): each area's
+# archive. Installed as kh1map/<area>.ard (the original: its programs and object models) and kh1map/<area>/ (its
+# remastered assets: each object's .cvbl and pictures).
+KH1_AREAS = {
+    # Wonderland, Agrabah
+    **{area: "kh1_second" for area in ("aw01", "aw02", "aw03", "aw04", "aw05", "aw10", "al01", "al02", "al17")},
+    **{area: "kh1_third" for area in ("nm01", "nm03", "nm04", "nm06", "pp07", "pp09")},  # Halloween Town, Neverland
+}
+# KH1 model files the rooms draw (`kh1_model <name> kh1map/<file>`, docs/KH2_MAPS.md "KH1 objects"): each one's
+# archive. Installed as kh1map/<file>.mdls and .mset (the originals: its skeleton, its motions) and kh1map/<file>/ (its
+# remastered .cvbl and pictures).
+KH1_MODELS = {
+    "xa_aw_1090": "kh1_fourth",  # the Doorknob (aw02's and aw03's DOOR), Days's Doorknob doors in Wonderland
+}
+
+# Birth by Sleep's HD pictures Days's shapes wear in the maps' settings (`wear` and `edge`, bbsmap/<room>/<name>.dds:
+# docs/KH2_MAPS.md), from bbs_third: each room's archive's, the name its .pmp gives a texture and its place there (the
+# remastered asset's number). Installed as bbsmap/<room>/<name>.dds.
+BBS_PICTURES = {
+    # Neverland's cove's rock: its tops, their edge over the cliffs (`edge`), its layered cliffs, its columns (Days's
+    # rocks by the pirate ship)
+    "pp01": {"pp_cl00": 4, "pp_cl02m": 5, "pp_ro10": 13, "pp_ro11": 15},
+}
+
+
+def bbs_pictures(folder: Path, mod: Path) -> None:
+    """BBS_PICTURES from bbs_third's folder into the mod's bbsmap/."""
+    for room, pictures in BBS_PICTURES.items():
+        assets = folder / "remastered" / "arc" / "map" / f"{room}.arc"
+        for name, number in pictures.items():
+            found = sorted(assets.glob(f"*_arc{number}.dds"))
+            put(found[0] if found else assets / f"JP_{room}_arc{number}.dds", mod / "bbsmap" / room / f"{name}.dds")
+
+
+def kh1_map(folder: Path, room: str, mod: Path) -> None:
+    """A KH1 room's files (KH1_MAPS) from its archive's folder into the mod's kh1map/."""
+    for ext in (".bin", ".img"):
+        put(folder / "original" / f"{room}{ext}", mod / "kh1map" / f"{room}{ext}")
+    for ext, target in ((".img", mod / "kh1map" / room), (".bin", mod / "kh1map" / room / "bin")):
+        kh1_assets(folder / "remastered" / f"{room}{ext}", target)
+
+
+def kh1_assets(assets: Path, target: Path) -> None:
+    """A KH1 file's remastered assets (its folder of them) into `target`."""
+    if not assets.is_dir():
+        sys.exit(f"kh2_models: {assets} is missing: extract it from your KINGDOM HEARTS HD 1.5+2.5 ReMIX")
+    for asset in sorted(assets.iterdir()):
+        put(asset, target / asset.name)
 
 
 def kh1_common(source: Path) -> bytes:
@@ -540,8 +639,8 @@ def kh1_common(source: Path) -> bytes:
 
 
 def kh1_part(source: Path, part: int) -> tuple[int, bytes]:
-    """Part `part` of a KH1 file of parts or room's .bin (its offset, its bytes), a .dpx (its directory's 0x82 or
-    0x83) checked."""
+    """Part `part` of a KH1 file of parts or room's .bin (its offset, its bytes), a .dpx (its directory's 0x82, 0x83
+    or aw00_01's 0x78, which KH1 never reads) checked."""
     data = source.read_bytes()
     count = struct.unpack_from("<I", data, 0)[0] if len(data) >= 4 else 0
     room = source.suffix == ".bin"
@@ -553,9 +652,26 @@ def kh1_part(source: Path, part: int) -> tuple[int, bytes]:
         else:
             start, end = struct.unpack_from("<2I", data, 4 + 4 * part)
         end = min(end, len(data))
-        if table <= start < end and struct.unpack_from("<I", data, start)[0] in (0x82, 0x83):
+        if table <= start < end and struct.unpack_from("<I", data, start)[0] in (0x78, 0x82, 0x83):
             return start, data[start:end]
     sys.exit(f"kh2_models: {source} holds no effect as its part {part}: extract it again from your 1.5+2.5 ReMIX")
+
+
+def kh1_object_part(source: Path, kind: int) -> tuple[int, bytes]:
+    """The .dpx an area's object kind carries (its offset in the .ard, its bytes): the kind's part 3, which KH1 keeps
+    as the object's effects (sub_140288460, +104), the kinds the .ard's entry 0."""
+    data = source.read_bytes()
+
+    def entry(at: int, index: int) -> int:  # an entry's offset in the container at `at`: a count, then offsets
+        if at + 12 + 4 * index > len(data) or index >= struct.unpack_from("<I", data, at)[0]:
+            sys.exit(f"kh2_models: {source} holds no object {kind}: extract it again from your 1.5+2.5 ReMIX")
+        return at + struct.unpack_from("<I", data, at + 4 + 4 * index)[0]
+
+    container = entry(entry(0, 0), kind)
+    start, end = entry(container, 3), container + struct.unpack_from("<I", data, container + 20)[0]
+    if not start < end <= len(data) or struct.unpack_from("<I", data, start)[0] not in (0x82, 0x83):
+        sys.exit(f"kh2_models: {source}'s object {kind} holds no effect: extract it again from your 1.5+2.5 ReMIX")
+    return start, data[start:end]
 
 
 def put(source: Path, target: Path) -> None:
@@ -569,7 +685,16 @@ def kh1_files(folders: list[Path], mod: Path) -> None:
     """KH1's resident pictures and KH1_EFFECTS' .dpx, with their HD pages, into the mod's kh1fx/, and
     KH1_PICTURES into its kh1map/, from the archives' folders (`kh1_<x>.hed_out`)."""
     archives = {f.name.removesuffix(".hed_out"): f for f in folders}
-    needed = {"kh1_first", *(a for a, _ in KH1_EFFECTS.values()), *(a for a, _ in KH1_PICTURES.values())}
+    needed = {
+        "kh1_first",
+        *(a for a, _ in KH1_EFFECTS.values()),
+        *(a for a, _ in KH1_SCRIPT_EFFECTS.values()),
+        *(a for _, a, _ in KH1_OBJECT_EFFECTS.values()),
+        *(a for a, _ in KH1_PICTURES.values()),
+        *KH1_MAPS.values(),
+        *KH1_AREAS.values(),
+        *KH1_MODELS.values(),
+    }
     missing = sorted(needed - archives.keys())
     if missing:
         sys.exit(f"kh2_models: --kh1 lacks {missing[0]}.hed_out: extract it from your 1.5+2.5 ReMIX")
@@ -580,25 +705,48 @@ def kh1_files(folders: list[Path], mod: Path) -> None:
     (mod / "kh1fx" / "texcommon.dpd").write_bytes(block)
     for n, pixels in enumerate(block_pages(block, 0)):
         put(kh1 / "remastered" / KH1_COMMON / f"-{0x10 + pixels:x}.dds", mod / "kh1fx" / "texcommon" / f"-{n}.dds")
-    for file, (archive, part) in KH1_EFFECTS.items():
+    effects = [(file, archive, kh1_part, part, Path(file).stem) for file, (archive, part) in KH1_EFFECTS.items()]
+    effects += [(f, a, kh1_part, part, f"{Path(f).stem}_{part}") for f, (a, part) in KH1_SCRIPT_EFFECTS.items()]
+    effects += [(f, a, kh1_object_part, kind, name) for name, (f, a, kind) in KH1_OBJECT_EFFECTS.items()]
+    for file, archive, read, part, stem in effects:
         kh1 = archives[archive]
-        source, stem = kh1 / "original" / file, Path(file).stem
+        source = kh1 / "original" / file
         put(source, mod / "kh1fx" / f"{stem}.dpx")
-        start, dpx = kh1_part(source, part)
+        start, dpx = read(source, part)
         (mod / "kh1fx" / f"{stem}.dpx").write_bytes(dpx)
+        repeated = repeated_pictures(dpx)
         for n, pixels in enumerate(recom_pages(dpx)):
-            put(kh1 / "remastered" / file / f"-{start + pixels:x}.dds", mod / "kh1fx" / stem / f"-{n}.dds")
+            page = kh1 / "remastered" / file / f"-{start + pixels:x}.dds"
+            if pixels not in repeated or page.is_file():
+                put(page, mod / "kh1fx" / stem / f"-{n}.dds")
     for file, (archive, pages) in KH1_PICTURES.items():
         for page in pages:
             put(archives[archive] / "remastered" / file / page, mod / "kh1map" / Path(file).stem / page)
+    for room, archive in KH1_MAPS.items():
+        kh1_map(archives[archive], room, mod)
+    for area, archive in KH1_AREAS.items():
+        put(archives[archive] / "original" / f"{area}.ard", mod / "kh1map" / f"{area}.ard")
+        kh1_assets(archives[archive] / "remastered" / f"{area}.ard", mod / "kh1map" / area)
+    for model, archive in KH1_MODELS.items():
+        for ext in (".mdls", ".mset"):
+            put(archives[archive] / "original" / f"{model}{ext}", mod / "kh1map" / f"{model}{ext}")
+        kh1_assets(archives[archive] / "remastered" / f"{model}.mdls", mod / "kh1map" / model)
 
 
 def make(
-    first: Path, fifth: Path, sixth: Path, mod: Path, recom: Path | None = None, kh1: list[Path] | None = None
+    first: Path,
+    fifth: Path,
+    sixth: Path,
+    mod: Path,
+    recom: Path | None = None,
+    kh1: list[Path] | None = None,
+    bbs: Path | None = None,
 ) -> None:
     archives = {FIRST: first, FIFTH: fifth, SIXTH: sixth}
     if kh1:
         kh1_files(kh1, mod)
+    if bbs is not None:
+        bbs_pictures(bbs, mod)
     if recom is not None:
         source = recom / "original" / RECOM_COMMON
         put(source, mod / "recomfx" / "texcommon.dpd")
@@ -706,11 +854,12 @@ def main() -> None:
         "--kh1",
         type=Path,
         nargs="+",
-        help="kh1_first.hed_out kh1_third.hed_out kh1_fifth.hed_out: KINGDOM HEARTS's pictures and effects",
+        help="kh1_first, _second, _third, _fourth and _fifth.hed_out: KINGDOM HEARTS's rooms, objects and effects",
     )
+    p.add_argument("--bbs", type=Path, help="bbs_third.hed_out: Birth by Sleep's pictures for the maps' settings")
     p.add_argument("--mod", default="HD PACK")
     a = p.parse_args()
-    make(a.first, a.fifth, a.sixth, HERE.parents[1] / "mods" / a.mod, a.recom, a.kh1)
+    make(a.first, a.fifth, a.sixth, HERE.parents[1] / "mods" / a.mod, a.recom, a.kh1, a.bbs)
 
 
 if __name__ == "__main__":

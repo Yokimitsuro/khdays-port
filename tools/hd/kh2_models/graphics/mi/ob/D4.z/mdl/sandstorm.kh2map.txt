@@ -1,0 +1,5 @@
+# Agrabah's sandstorm (sandstorm: the Cave of Wonders' far off in its sand), a prop of room 6's cutscenes alone (EV_AL#17, #28
+# and #37 bring it as their object 0): Days's own, left out of KH1's fog while the room is drawn as al00_01. It is an
+# effect drawn as a plain model, and KH1 fogs none of its effects: fogged, its gold sand was a dull brown far off.
+room kh1map/al00_01.bin
+unfogged

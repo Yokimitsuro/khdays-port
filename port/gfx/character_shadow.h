@@ -24,6 +24,11 @@ void khdays_shadow_capture_begin(uintptr_t owner, int enabled);
 void khdays_shadow_capture_end(void);
 void khdays_shadow_volume_begin(uintptr_t owner, int enabled);
 void khdays_shadow_volume_end(void);
+/* A caster with a shadow of the port's own until khdays_shadow_own_end, in place of the one drawing (a KH2 map's
+ * object the game gives none: a KH1 `kh1_shadow` object, shadowed as KH2 shadows its objects): its polygons cast
+ * KH2's shadow on the map's draw entries KH2 picks, and none off a KH2 map. */
+void khdays_shadow_own_begin(uintptr_t owner, int enabled);
+void khdays_shadow_own_end(void);
 void khdays_shadow_sprite_begin(void);
 int khdays_shadow_sprite_active(void);
 int khdays_shadow_has_sprite(void);
@@ -52,6 +57,9 @@ void khdays_shadow_set_size_of(int (*size_of)(uintptr_t owner));
  * and 2000, YS::OBJ::OBJ 0x45f634; a YS::BOSS's 2000 and none, YS::BOSS::BOSS 0x4de014), a limit of 0 none. Unset,
  * every caster's an OBJ's: 3 and 20 (a KH2 unit 0.01). */
 void khdays_shadow_set_limits_of(void (*limits_of)(uintptr_t owner, float limits[2]));
+/* A KH1 map's shadow depth, Days's units: receivers no lower than this under the ground beneath the caster (KH1's
+ * box, sub_1402BDA80: its body's height, Sora's 80, below the floor under it), not KH2's reach; 0 KH2's. */
+void khdays_shadow_set_depth(float below);
 /* What a caster's replacement shadow came to in the last list that had one for it, for tracing why the game's own
  * shadow stayed: `outcome` one of KHDAYS_SHADOW_*, the band its receivers were sought in (world y, after any move to
  * the floor below), its own polygons' y range, and the polygons under its ground plan by why they did not receive */

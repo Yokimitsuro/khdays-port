@@ -1124,6 +1124,8 @@ static int add_to_run(const KhdaysG3dList *list, int index, uint32_t first, uint
  * the shader (g3d_polygon.hlsli polygon_depth), so such a polygon's depth is the shader's, not the rasterizer's. */
 static uint32_t far_depth;
 static int kh2_depth; /* the world's depth KH2's (Params kh2_depth) */
+/* ... a KH1 room's: the rasterizer's interpolation of it, as KH1's card's (frame_package.h kh2_depth_rasterized) */
+static int kh2_rasterized;
 
 /* Polygon `p` may have pixels past z / w 0.999 whose depth the shader gives by their distance (far_depth): not the
  * screen layer's (the HUD's, a marker's, an orthographic one's), a corner past it. */
@@ -1186,8 +1188,8 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         const int kh2_map = KHDAYS_G3D_IS_KH2_MAP(p->flags);
         /* a KH2 map's (not a sky's) depth KH2's T at each pixel's own distance (native3d.hlsl kh2_depth_at), the
          * shader's: the card's interpolation of it from the corners rounds to about its last bit, as far out as two
-         * surfaces a fraction of a KH2 unit apart */
-        const int kh2_exact = kh2_depth && kh2_map && !(p->flags & KHDAYS_G3D_SKY);
+         * surfaces a fraction of a KH2 unit apart. A KH1 room's the card's, as KH1's (its vertex shader's z / w) */
+        const int kh2_exact = kh2_depth && kh2_map && !(p->flags & KHDAYS_G3D_SKY) && !kh2_rasterized;
         const int depth_test = marker                        ? DEPTH_ALWAYS
                                : (attr & 0x4000u) || far_sky ? DEPTH_EQUAL
                                : kh2_map                     ? DEPTH_LEQUAL
@@ -1380,6 +1382,7 @@ int khdays_native3d_prepare(const KhdaysG3dList *list, int count, int32_t hidden
     kh2_depth = frame->kh2_far && (frame->swap_params & 2u) == 0u && frame->kh2_depth[0] > 0.0f &&
                 frame->kh2_depth[1] > 0.0f && frame->kh2_depth[3] > 0.0f;
     far_depth = frame->kh2_far && !kh2_depth;
+    kh2_rasterized = kh2_depth && frame->kh2_depth_rasterized != 0u;
     /* the batches' slots: each batch's first, and its first triangle among the meshes (uploaded in order) */
     {
         const uint32_t meshes = khdays_g3d_mesh_count();

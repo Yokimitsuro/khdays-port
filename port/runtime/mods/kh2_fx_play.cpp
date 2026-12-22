@@ -141,9 +141,9 @@ double steps_per_frame()
     return khdays_link_frame_seconds() * 30.0;
 }
 
-unsigned steps_for(unsigned frames, double &owed)
+unsigned steps_for(unsigned frames, double &owed, double rate)
 {
-    owed += static_cast<double>(frames) * steps_per_frame();
+    owed += static_cast<double>(frames) * steps_per_frame() * rate;
     const double whole = std::floor(owed);
     owed -= whole;
     return static_cast<unsigned>(whole);
@@ -412,11 +412,17 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
     unsigned ticks = 1; // none this frame: the last step's draws again
     if (clock.started)
         ticks =
-            steps_for(now >= clock.frame ? now - clock.frame : 1U, clock.owed); // the count started again: one frame
+            steps_for(now >= clock.frame ? now - clock.frame : 1U, clock.owed, clock.rate); // (or the count anew: one)
     else
         ticks += clock.skip;
+    const bool begun = clock.started;
     clock.started = true;
     clock.frame = now;
+    if (ticks == 0 && clock.rate != 1.0F && begun) { // slowed (`rate`): between its steps as it is, the camera's now
+        kh2::recycle_draws(draws);
+        fx.hold(camera, &draws);
+        return;
+    }
     if (ticks > 0 && clock.cull && clock.bounded && clock.undrawn + ticks < kRedrawn && !box_seen(camera, clock)) {
         kh2::recycle_draws(draws);
         for (unsigned i = 0; i < ticks; ++i)

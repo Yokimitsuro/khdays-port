@@ -79,6 +79,9 @@ typedef struct KhdaysG3dPreInfo {
  * KH2 draws it (into its own buffer, its Z written). Bit 12: a sky's layer's too (KHDAYS_G3D_SKY_DISTANCE has it), so
  * read only without KHDAYS_G3D_SKY. */
 #define KHDAYS_G3D_KH2_SPOT 0x1000
+/* A game's polygon the frame's KH2 or KH1 fog leaves alone (khdays_g3d_unfogged), as it leaves their effects: a Days
+ * effect drawn as a plain model. Never a sky's, whose layer has the bit: read it with KHDAYS_G3D_SKY clear. */
+#define KHDAYS_G3D_UNFOGGED 0x2000
 #define KHDAYS_G3D_CLIP 0x20000000 /* a mod model's clip volume: not drawn; the world inside it left out */
 /* A KINGDOM HEARTS II effect's triangle (assets/kh2_effect.h, runtime/mods/kh2_corridors.h): after the translucent
  * polygons, before the markers, in the order sent, depth-tested; blended as the GS's ALPHA byte in its `pltt` says,
@@ -398,6 +401,9 @@ void khdays_g3d_mod_flash(uint32_t flash);
 /* The mod polygons and the map's alpha pass sent from now fogged as KH2 fogs (KHDAYS_G3D_KH2_FOG), or not (0). */
 void khdays_g3d_mod_kh2_fog(int on);
 
+/* The game's polygons sent from now left out of that fog (KHDAYS_G3D_UNFOGGED), or not (0). */
+void khdays_g3d_unfogged(int on);
+
 /* The mod polygons and KH2 effect triangles sent from now are a KH2 map's (KHDAYS_G3D_KH2_MAP), or not (0). */
 void khdays_g3d_mod_kh2_map(int on);
 
@@ -549,6 +555,10 @@ void khdays_g3d_set_effect_key(uint64_t key, uint32_t index);
  * not of the world are drawn by it, largest first, those alike as sent (ryj::EFFECT::SortEffect: its instance's
  * distance, far to near, its draw-first ones before and draw-last ones after; runtime/mods/kh2_fx_draw.h). */
 void khdays_g3d_set_effect_order(float key);
+/* A key from here up: drawn before the game's own see-through polygons too (after the shadows), as something behind
+ * them all: they write no depth, so an effect far behind them was drawn over them (KH1's desert haze over Days's
+ * sandstorm, kh2_map.cpp `kh1_effect_behind`). Above every key of KH2's own (kh2_fx_draw.cpp draw_order). */
+#define KHDAYS_G3D_EFFECT_BEHIND 1e32f
 
 /* A KH2 lens flare's test in the list being built: how much of a rectangle `half_x` by `half_y` (clip units) about
  * `centre` (clip space, as khdays_g3d_effect_polygon's) lies nearer than what the list draws there; its answer comes

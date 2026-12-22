@@ -4,14 +4,18 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <istream>
+#include <map>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "khdays/assets/days_collision_build.h"
+#include "khdays/assets/plan_mesh.h"
 
 namespace khdays::kh2_map {
 
@@ -61,22 +65,81 @@ struct PieceShape final {
     }
 };
 
+// A place on one axis as `knots <x|y|z> <a> <b> ...` puts it: at a put at b, between knots in proportion, past the ends
+// as far as the end knot moves; `slope` how much they stretch it there
+inline double knot_place(const std::vector<std::array<double, 2>> &k, double v, double *slope = nullptr)
+{
+    if (slope != nullptr)
+        *slope = 1.0;
+    if (k.empty())
+        return v;
+    if (v <= k.front()[0])
+        return v + k.front()[1] - k.front()[0];
+    if (v >= k.back()[0])
+        return v + k.back()[1] - k.back()[0];
+    std::size_t i = 1;
+    while (k[i][0] < v)
+        ++i;
+    const double s = (k[i][1] - k[i - 1][1]) / (k[i][0] - k[i - 1][0]);
+    if (slope != nullptr)
+        *slope = s;
+    return k[i - 1][1] + (v - k[i - 1][0]) * s;
+}
+
+// The rest of a `knots <x|y|z> <a> <b> <a> <b> ...` (after the word) into that axis's; false when the axis or a number
+// is missing or the knots do not rise both ways in order (a frame's edges kept in their order)
+inline bool read_knots(std::istream &words, std::array<std::vector<std::array<double, 2>>, 3> &knots)
+{
+    std::string axis;
+    if (!(words >> axis) || axis.size() != 1 || axis.find_first_of("xyz") != 0)
+        return false;
+    auto &k = knots[static_cast<std::size_t>(axis[0] - 'x')];
+    const auto more = [&words] {
+        const int c = (words >> std::ws).peek();
+        return c == '-' || c == '.' || (c >= '0' && c <= '9');
+    };
+    for (std::array<double, 2> ab{}; more(); k.push_back(ab))
+        if (!(words >> ab[0] >> ab[1]))
+            return false;
+    words.clear();
+    for (std::size_t i = 1; i < k.size(); ++i)
+        if (!(k[i][0] > k[i - 1][0]) || !(k[i][1] > k[i - 1][1]))
+            return false;
+    return !k.empty();
+}
+
 // A part's line: `<x0> <y0> <z0> <x1> <y1> <z1> <from x y z> <to x y z> <turn degrees> [scale <x> <y> <z>] [tilt <deg>]
-// [cut] [cutscene] [joined] [apart <x> <z> ...] [fade <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box
+// [knots <x|y|z> <a> <b> ...] [pins <x> <z> <to x> <to z> ...] [cut] [cutscene] [laid] [joined] [gone] [apart <x> <z>
+// ...] [fade <x y z> <x y z>] [tex <n> ...]`: the triangles wholly in the box
 // (`cut`: those across its sides too, cut to it; of those pictures alone when named) sized about `from`, tilted about x
 // and turned about y around it, put with it at `to`; `fade`: there, in their own colours at the first point and before,
 // black at the second and past it; `cutscene`: a copy drawn in cutscenes alone; `joined`: a `move_part`'s pieces of
 // joined triangles wholly in the box, one reaching out left whole; `apart`: a copy's pieces of joined triangles (a
 // `move_part`'s: with `joined`) that are `from`'s, not of any of those points (one tree of several: PieceShape);
-// `light`: a copy's corners lit as the room's own surface in their plane is where they are put
+// `light`: a copy's corners lit as the room's own surface in their plane is where they are put; `laid`: a copy of the
+// map's own faces made before its parts move and its stretches, moved, stretched and re-laid with the faces about it
 struct MapPiece final {
     std::array<float, 6> box{};
     khdays::assets::days::GroupMove move;
     std::array<double, 3> scale{1.0, 1.0, 1.0}; // none 0; below 0, mirrored
     double tilt = 0.0;                          // `tilt <degrees>`: turned about x around `from` after the sizes
+    // `knots <x|y|z> <a> <b> <a> <b> ...`: after the move, a place at a on that axis put at b, between knots in
+    // proportion, past the ends as far as the end knot moves (each edge of a door's frame on Days's, its jambs unlike
+    // KH1's and its depth before the wall unlike its passage's behind it); several lines' axes each their own
+    std::array<std::vector<std::array<double, 2>>, 3> knots;
+    // Where knots put a coordinate on axis a, and how much they stretch it there
+    double knotted(std::size_t a, double v, double *slope = nullptr) const
+    {
+        return knot_place(knots[a], v, slope);
+    }
+    // `pins <x> <z> <to x> <to z> ...`: after the knots, the part's plan bent so that each place lands where it goes and
+    // what is between follows smoothly (MapWarp's thin plate: a tree's crown on Days's outline)
+    khdays::assets::days::MapWarp bend;
     bool cut = false;
     bool cutscene = false;
     bool light = false;
+    bool laid = false;                        // `copy ... laid`: taken and put before the parts and the stretches
+    bool gone = false;                        // `gone`: taken out, not moved (a lily pad Days has none of)
     bool joined = false;                      // `move_part`: pieces of joined triangles wholly in the box alone
     std::vector<std::array<double, 2>> apart; // the others' stems
     bool fades = false;
@@ -113,6 +176,20 @@ struct MapPiece final {
     }
     std::array<double, 3> apply(std::array<double, 3> p) const
     {
+        return knot(placed(p));
+    }
+    std::array<double, 3> knot(std::array<double, 3> p) const
+    {
+        for (std::size_t a = 0; a < 3; ++a)
+            p[a] = knotted(a, p[a]);
+        return bent(p);
+    }
+    std::array<double, 3> bent(const std::array<double, 3> &p) const
+    {
+        return bend.pins.empty() ? p : bend.apply_full(p);
+    }
+    std::array<double, 3> placed(std::array<double, 3> p) const
+    {
         for (std::size_t a = 0; a < 3; ++a)
             p[a] = move.from[a] + (p[a] - move.from[a]) * scale[a];
         const double y = p[1] - move.from[1], z = p[2] - move.from[2];
@@ -125,7 +202,8 @@ struct MapPiece final {
     {
         return scale[0] * scale[1] * scale[2] < 0.0;
     }
-    std::array<double, 3> normal(std::array<double, 3> n) const
+    // A normal at a place p (before the move): through the sizes, turns, and the knots' stretch where p goes
+    std::array<double, 3> normal(std::array<double, 3> n, const std::array<double, 3> &p = {}) const
     {
         for (std::size_t a = 0; a < 3; ++a)
             n[a] /= scale[a];
@@ -135,9 +213,45 @@ struct MapPiece final {
         const double y = n[1], z = n[2];
         n[1] = y * std::cos(tilt) - z * std::sin(tilt);
         n[2] = y * std::sin(tilt) + z * std::cos(tilt);
-        return move.turned(n);
+        n = move.turned(n);
+        const auto at = placed(p);
+        for (std::size_t a = 0; a < 3; ++a) {
+            double slope = 1.0;
+            knotted(a, at[a], &slope);
+            n[a] /= slope;
+        }
+        if (!bend.pins.empty()) { // (through the bend's slopes there)
+            constexpr double kStep = 1e-3;
+            std::array<double, 3> k = at;
+            for (std::size_t a = 0; a < 3; ++a)
+                k[a] = knotted(a, k[a]);
+            const auto o = bent(k), ox = bent({k[0] + kStep, k[1], k[2]}), oz = bent({k[0], k[1], k[2] + kStep});
+            const double xx = (ox[0] - o[0]) / kStep, xz = (ox[2] - o[2]) / kStep;
+            const double zx = (oz[0] - o[0]) / kStep, zz = (oz[2] - o[2]) / kStep, det = xx * zz - xz * zx;
+            if (det > 1e-6)
+                n = {(zz * n[0] - xz * n[2]) / det, n[1], (xx * n[2] - zx * n[0]) / det};
+        }
+        const double m = std::hypot(n[0], n[1], n[2]);
+        for (double &v : n)
+            v = m > 0.0 ? v / m : v;
+        return n;
     }
 };
+
+// The rest of a `pins <x> <z> <to x> <to z> ...` (after the word); false when a number or a third pin is missing, or
+// the pins lie on one line
+inline bool read_pins(std::istream &words, khdays::assets::days::MapWarp &bend)
+{
+    std::string all = "-1e6 -1e6 1e6 1e6 1"; // (a plan with no sides: the part alone is bent)
+    const auto more = [&words] {
+        const int c = (words >> std::ws).peek();
+        return c == '-' || c == '.' || (c >= '0' && c <= '9');
+    };
+    for (std::string one; more() && words >> one;)
+        all += " " + one;
+    words.clear();
+    return khdays::assets::days::parse_map_pins(all, &bend);
+}
 
 // The rest of a part's line (from its box on); false when a number is missing, a size is 0, a word not known
 inline bool read_piece(std::istream &words, MapPiece &piece)
@@ -160,6 +274,12 @@ inline bool read_piece(std::istream &words, MapPiece &piece)
             if (!(words >> piece.scale[0] >> piece.scale[1] >> piece.scale[2]) ||
                 piece.scale[0] * piece.scale[1] * piece.scale[2] == 0.0)
                 return false;
+        } else if (word == "knots") {
+            if (!read_knots(words, piece.knots))
+                return false;
+        } else if (word == "pins") {
+            if (!read_pins(words, piece.bend))
+                return false;
         } else if (word == "tilt") {
             if (!(words >> piece.tilt))
                 return false;
@@ -170,8 +290,12 @@ inline bool read_piece(std::istream &words, MapPiece &piece)
             piece.cutscene = true;
         } else if (word == "light") {
             piece.light = true;
+        } else if (word == "laid") {
+            piece.laid = true;
         } else if (word == "joined") {
             piece.joined = true;
+        } else if (word == "gone") {
+            piece.gone = true;
         } else if (word == "apart") {
             const auto more = [&words] {
                 const int c = (words >> std::ws).peek();
@@ -207,6 +331,7 @@ inline bool read_piece(std::istream &words, MapPiece &piece)
 struct MapHole final {
     int axis = 2; // the way through
     std::array<float, 6> box{};
+    bool bare = false; // no sides made (a model of the room's fills the opening)
 };
 
 inline bool read_hole(std::istream &words, MapHole &hole)
@@ -217,6 +342,29 @@ inline bool read_hole(std::istream &words, MapHole &hole)
     hole.axis = axis == "x" ? 0 : 2;
     return read_box(words, hole.box);
 }
+
+// `shut <x0> <y0> <z0> <x1> <y1> <z1>`: a flat box (its thinnest axis the plane) whose rectangle is covered by two
+// faces laid as the face beside it that holds one of its corners (its picture, colour and packet carried on), before
+// the map's parts move and its stretches: a hole in a model whose picture has what was cut out still painted on it
+struct MapShut final {
+    std::array<float, 6> box{};
+    float offset = 0; // `offset <d>`: the faces moved by d along the plane's axis (behind a frame covering them)
+    // `poly <u> <v> ...` last: a convex polygon on the plane (its two other axes, x before z) covered in place of the
+    // box's rectangle, laid as it would be (a hole's edge round a frame smaller than it)
+    std::vector<std::array<float, 2>> poly;
+    // `frame <u0> <v0> <u1> <v1>`: that rectangle of the plane left open (a lid lies on it), a strip from each side of
+    // the box to it, each laid as the face beside its side and lit between the box's corners
+    bool framed = false;
+    std::array<float, 4> inner{};
+};
+
+// `back_laid <x0> <y0> <z0> <x1> <y1> <z1> from <x|y|z><+|->`: in a thin slab (a door's leaf), the faces facing away
+// from that way take the picture of those facing it over them (KH1's back pointing at an unused corner of its page)
+struct MapBack final {
+    std::array<float, 6> box{};
+    int axis = 2;
+    float sign = 1.0F;
+};
 
 // A polygon cut to one side of a plane across an axis (the side at or under `v` when `below`), as Sutherland-Hodgman
 // does. `at(corner)` is the corner's coordinate there, `mix(a, b, f)` the corner a share `f` of the way between two.
@@ -492,7 +640,18 @@ struct MapStill final {
     std::array<float, 6> box{};
     bool like = false;
     std::array<float, 3> at{};
+    // `like ... tile <w> <h>`: its picture whole repeats to a tile of w along the wall and h up (one laid tile by tile,
+    // as KH1's walls, a little short of a whole one each: their tiles' patterns met as in it, not drifting apart)
+    std::array<float, 2> tile{};
     std::vector<std::pair<int, int>> textures; // (texture, its ways: 1 s, 2 t)
+};
+
+// `repaint <x0> <y0> <z0> <x1> <y1> <z1> <texture> <to>`: a KH1 face of that texture wholly in the box (the map's
+// units, before the fit) drawn with another of the map's pictures, laid as that one's faces are (a piece of a carrot
+// tile a door's hole would squeeze, plain paper as the wall about it)
+struct MapRepaint final {
+    std::array<float, 6> box{};
+    int from = -1, to = -1;
 };
 
 inline bool read_still(std::istream &words, MapStill &still)
@@ -503,6 +662,9 @@ inline bool read_still(std::istream &words, MapStill &still)
     if (word == "like") {
         still.like = true;
         if (!(words >> still.at[0] >> still.at[1] >> still.at[2] >> word))
+            return false;
+        if (word == "tile" &&
+            !(words >> still.tile[0] >> still.tile[1] >> word && still.tile[0] > 0.0F && still.tile[1] > 0.0F))
             return false;
     }
     if (word != "tex")
@@ -521,6 +683,8 @@ struct PicturePlace final {
     std::array<float, 2> st{};
     std::array<std::array<float, 3>, 2> grow{}; // each one's change over a unit along x, y and z
     int ways = 0;
+    bool by_corner = false; // (each corner the picture once where it lies, else its own moved by its growth)
+    int source = -1;        // (a by_corner place's triangles as they were)
 
     float value(std::size_t k, const std::array<float, 3> &p) const
     {
@@ -551,5 +715,214 @@ inline bool picture_place(const std::array<std::array<float, 5>, 3> &c, int ways
     out.ways = ways;
     return true;
 }
+
+// `move_pieces <from x y z> <to x y z> <turn degrees> [scale <x> <y> <z>] [tilt <deg>] at <x y z> [<x y z> ...]`: each
+// piece of joined triangles (a collision's: faces) with a corner at one of those places, moved as a part is; for what
+// no box tells from its neighbours (a tree of many pieces under another's crown). `seat <reach>` before `at`: its open
+// foot then carried down to the laid ground (kh2_map_seat.h)
+struct NamedPieces final {
+    MapPiece piece;
+    float seat = 0.0F;
+    std::vector<std::array<float, 3>> at;
+};
+
+// `add_point_faces <texture> [paved] [while <game texture>] <i> <j> <k> ...`: triangles of the `add_points` (their
+// numbers from 0); `paved`: a floor, its picture laid by the paving about it (`pave_rings` ...); `while`: of a prop
+// (`prop_faces`), drawn only while the game model's texture pattern animation shows that texture
+struct PointFaces final {
+    int texture = 0;
+    bool paved = false;
+    std::string during;
+    std::vector<std::size_t> points;
+};
+
+inline bool read_point_faces(std::istream &words, std::size_t had, PointFaces &faces)
+{
+    if (!(words >> faces.texture) || faces.texture < 0)
+        return false;
+    for (words >> std::ws; std::isalpha(words.peek()) != 0; words >> std::ws) {
+        std::string word;
+        words >> word;
+        if (word == "paved" && !faces.paved)
+            faces.paved = true;
+        else if (word != "while" || !faces.during.empty() || !(words >> faces.during))
+            return false;
+    }
+    for (long i = 0; words >> i;) {
+        if (i < 0 || static_cast<std::size_t>(i) >= had)
+            return false;
+        faces.points.push_back(static_cast<std::size_t>(i));
+    }
+    return words.eof() && !faces.points.empty() && faces.points.size() % 3 == 0;
+}
+
+// The rest of a line's words as places, three numbers each
+inline bool read_places(std::istream &words, std::vector<std::array<float, 3>> &at)
+{
+    std::vector<float> numbers;
+    for (float v = 0.0F; words >> v;)
+        numbers.push_back(v);
+    for (std::size_t i = 0; i + 2 < numbers.size(); i += 3)
+        at.push_back({numbers[i], numbers[i + 1], numbers[i + 2]});
+    return words.eof() && !numbers.empty() && numbers.size() % 3 == 0;
+}
+
+inline bool read_named_pieces(std::istream &words, NamedPieces &named)
+{
+    std::string part = "0 0 0 1 1 1", word; // (no box of its own)
+    while (words >> word && word != "at")
+        if (word != "seat")
+            part += " " + word;
+        else if (!(words >> named.seat) || !(named.seat > 0.0F))
+            return false;
+    std::istringstream in(part);
+    if (word != "at" || !read_piece(in, named.piece) || named.piece.cut || named.piece.light || named.piece.gone ||
+        !named.piece.textures.empty())
+        return false;
+    return read_places(words, named.at);
+}
+
+// `hide_pieces [tex <n> ...] at <x y z> ...`: pieces named so that are not drawn (those pictures of theirs alone): a
+// ground and walls the settings lay anew (`add_points`)
+inline bool read_hidden_pieces(std::istream &words, NamedPieces &named)
+{
+    named.piece.gone = true;
+    std::string word;
+    while (words >> word && word != "at") {
+        char *end = nullptr;
+        const long texture = std::strtol(word.c_str(), &end, 10);
+        if (word == "tex" && named.piece.textures.empty())
+            continue;
+        if (*end != '\0' || texture < 0)
+            return false;
+        named.piece.textures.push_back(static_cast<int>(texture));
+    }
+    return word == "at" && read_places(words, named.at);
+}
+
+// A collision's `drop_faces` lines before its `move_faces`: a face both name is left out
+inline std::vector<NamedPieces> dropped_first(std::vector<NamedPieces> named)
+{
+    std::stable_partition(named.begin(), named.end(), [](const NamedPieces &f) { return f.piece.gone; });
+    return named;
+}
+
+// Which of the places each corner is at, within `kNamedNear` (the map's written to a hundredth)
+class NamedCorners final {
+public:
+    static constexpr float kNamedNear = 0.011F;
+    explicit NamedCorners(const std::vector<NamedPieces> &all)
+    {
+        for (std::size_t n = 0; n < all.size(); ++n)
+            for (const auto &p : all[n].at)
+                cells_[cell(p)].push_back({p, n});
+    }
+    // The first line naming a corner there, or -1
+    int line(const std::array<float, 3> &p) const
+    {
+        int first = -1;
+        for (int i = 0; i < 27; ++i) {
+            const auto c = cell(p);
+            const auto found = cells_.find({c[0] + i % 3 - 1, c[1] + i / 3 % 3 - 1, c[2] + i / 9 - 1});
+            if (found == cells_.end())
+                continue;
+            for (const auto &[at, n] : found->second)
+                if (std::fabs(at[0] - p[0]) < kNamedNear && std::fabs(at[1] - p[1]) < kNamedNear &&
+                    std::fabs(at[2] - p[2]) < kNamedNear)
+                    first = first < 0 ? static_cast<int>(n) : std::min(first, static_cast<int>(n));
+        }
+        return first;
+    }
+
+private:
+    static std::array<long, 3> cell(const std::array<float, 3> &p)
+    {
+        return {std::lround(p[0] * 20.0F), std::lround(p[1] * 20.0F), std::lround(p[2] * 20.0F)};
+    }
+    std::map<std::array<long, 3>, std::vector<std::pair<std::array<float, 3>, std::size_t>>> cells_;
+};
+
+// A settings file's text with each `include <file>` line's file (under the mod's graphics/, one read by it `read`) in its
+// place, so that rooms drawn and collided by one layout share it; a file missing or included within itself is told to
+// `missing` and left out. (A line's number in a message then counts the included lines too.)
+template <typename Read, typename Missing>
+std::string with_includes(const std::string &text, const Read &read, const Missing &missing, int depth = 0)
+{
+    std::istringstream lines(text);
+    std::string out, line;
+    while (std::getline(lines, line)) {
+        std::istringstream words(line);
+        std::string word, file;
+        if (!(words >> word) || word != "include") {
+            out += line + "\n";
+            continue;
+        }
+        const std::string inside = words >> file && depth < 4 ? read("graphics/" + file) : std::string();
+        if (inside.empty())
+            missing(file);
+        else
+            out += with_includes(inside, read, missing, depth + 1);
+    }
+    return out;
+}
+
+// The actor a settings line names: `<name>`, or `<name>:<n>` for the nth of that name (from 1: an area's blocks that are
+// one piece placed several times)
+template <typename Actors> auto named_actor(const Actors &actors, const std::string &name)
+{
+    const auto mark = name.find(':');
+    const std::string plain = name.substr(0, mark);
+    int nth = mark == std::string::npos ? 1 : std::atoi(name.c_str() + mark + 1);
+    return std::find_if(actors.begin(), actors.end(), [&](const auto &a) { return a.name == plain && --nth == 0; });
+}
+
+// The ground of a map before `lay_ground ... flat` laid it, for what meets it (a rim's side, a wall's foot) to go with
+// it: whether a place is on it. Its triangles by the squares of the floor plan they reach
+class GroundMet final {
+public:
+    using Point = std::array<double, 3>;
+    explicit GroundMet(const std::vector<std::array<Point, 3>> &ground) : ground_(ground)
+    {
+        for (std::size_t i = 0; i < ground.size(); ++i) {
+            const auto &g = ground[i];
+            const auto lo = [&](std::size_t k) { return std::min({g[0][k], g[1][k], g[2][k]}) - kNear; };
+            const auto hi = [&](std::size_t k) { return std::max({g[0][k], g[1][k], g[2][k]}) + kNear; };
+            for (int x = cell(lo(0)); x <= cell(hi(0)); ++x)
+                for (int z = cell(lo(2)); z <= cell(hi(2)); ++z)
+                    cells_[{x, z}].push_back(i);
+        }
+    }
+    bool holds(const Point &p) const
+    {
+        const auto here = cells_.find({cell(p[0]), cell(p[2])});
+        return here != cells_.end() &&
+               std::any_of(here->second.begin(), here->second.end(), [&](std::size_t i) { return on(ground_[i], p); });
+    }
+
+private:
+    static constexpr double kNear = 0.02;
+    static int cell(double v)
+    {
+        return static_cast<int>(std::floor(v));
+    }
+    static bool on(const std::array<Point, 3> &g, const Point &p)
+    {
+        const auto turn = [](const Point &a, const Point &b, const Point &c) {
+            return (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
+        };
+        const double all = turn(g[0], g[1], g[2]);
+        double y = 0.0;
+        for (std::size_t k = 0; k < 3; ++k) {
+            const Point &a = g[(k + 1) % 3], &b = g[(k + 2) % 3];
+            const double share = turn(p, a, b) / all;
+            if (share * std::fabs(all) < -kNear * std::hypot(b[0] - a[0], b[2] - a[2]))
+                return false;
+            y += share * g[k][1];
+        }
+        return std::fabs(y - p[1]) < kNear;
+    }
+    const std::vector<std::array<Point, 3>> &ground_;
+    std::map<std::array<int, 2>, std::vector<std::size_t>> cells_;
+};
 
 } // namespace khdays::kh2_map

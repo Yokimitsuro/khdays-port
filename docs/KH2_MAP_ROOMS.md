@@ -42,7 +42,8 @@ groups, its faces here and its drawing in the model's settings (the same line in
 docs/KH2_MAPS.md); `keep walls <box>` keeps the game's walls naming nothing (room 11's under Days's shutters, where tt37
 has openings), `keep grounds` and `keep ceilings` its grounds and ceilings so, and a `keep` line ending `shift <x> <y>
 <z>` shifts its faces on the map (a gate behind the map's wall; that gate's own copy then not kept: Beast's Castle's
-room 2, docs/KH2_MAPS.md); `stretch <at x> <by>`, the same line as the model's settings, stretches the map's faces as it
+room 2, docs/KH2_MAPS.md), and one with `except <x0> <z0> <x1> <z1>` (several allowed) keeps none wholly in that box
+(Halloween Town room 0's wall across the clock house's steps, which Days never lets one climb); `stretch <at x> <by>`, the same line as the model's settings, stretches the map's faces as it
 draws them (`days::MapStretch`). Days's own pass still runs for kept faces, so they stop everyone as in Days. A map
 whose own exit is a wall where Days's gate is not names that wall the gate with `name <name> <x0> <z0> <x1> <z1>` (the
 map's faces wholly in that box of the map, the room's units, named so and stopping everyone as a `wall` group's): Days's
@@ -100,6 +101,20 @@ they are said, are not taken, neither ID_'s nor the camera's CH_'s (the port's `
 `drop_kh2_faces`). Beast's Castle's ballroom leaves bb04's invisible ceiling out with it (docs/KH2_MAPS.md); Twilight
 Town's room 8 dropped tt13's invisible wall at its north exit and walked past where KH2 ends; that wall is its exit 18
 now (`name`).
+
+**Shadow globs on walls** (2026-12-18). `Ov294_TickEnemyAi` (295's and 296's alike) asks for the face 1.125 straight up,
+else for the walls within 1.125 of the glob, whose nearest of the first four met it hangs on, facing away from it. Cast
+as an enemy, it took the invisible walls that stop bodies before the drawn ones, so the globs cast as an attack: KH1's and
+KH2's faces that stop attacks are the solid ones. Their whole object tick does (`Ov294_BroadcastTransform` and 295's and
+296's `CopyPoseBlockToTwoNodes`, scope `KHDAYS_KH2_CAST_GLOB`), since `Ov107_AiState_ResolveContacts` in it pushes the
+glob off the walls within 1.125 before it hangs and after: hung as an attack and pushed as an enemy, one stood 0.7 off
+its trunk and another, under a ledge, was pushed from under it onto its edge. Where the drawn wall is out of reach,
+another face is nearer (a frame's side, an edge, a pillar) or one beside pushes it off, the glob is `place`d: the spot
+nearest its own whose surface is drawn there, faces as Days's, holds its back's whole rim and leaves it unpushed. All 58
+in the rooms made from KH1's and KH2's maps were compared with Days's own (the maintainer's `mapview/globs.py`,
+`globs_fit.py`); 16 places are set, one of them for a glob that stands on a floor. Wonderland's room 4 (four of
+its globs unlike Days's) waits for its map to be laid
+out.
 
 Checked per room for every point the missions put there (steps, chests, emblems): on the map's ground, its height
 over the ground as the room's, and its distance to the nearest wall against the room's own.

@@ -17,3 +17,8 @@ stretch_whole -5.85 -0.01 -6.01 -2.7 3.95 -5.55
 map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0920
 # The exits are Days's: gate16 (z -16.39 on the map) in the open doorway of the upper floor's back wall (-16.11),
 # before its corridor; gate13 (a nohit gate, -6.0) in the step's doorway, before the passage under the upper floor.
+# Mission 1052's shadow globs (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the first four met: mapview/globs_fit.py): the side walls are 0.6 further out than Days's, out
+# of reach (groups 0 and 2); group 3 clear of the pillar beside it, which turned it along the wall
+place 10 8 -2 10.25 8 -2.092
+place -9.9 8 6 -10.275 8 5.908
+place 7.712 3.5 13.3 8.212 3.625 13.208

@@ -114,6 +114,11 @@ EffectBlock read_effect_block(const std::uint8_t *data, std::size_t size, std::s
 struct EffectElement final {
     std::size_t block = 0;
     std::uint32_t emitter = 0;
+    std::uint32_t number = 0;  // its directory entry's number (+8): what a KH1 room's effect places name
+    // its entry's masks (+0x10, +0x14, +0x18), what KH1 finds a step's effect by (sub_1401DFFE0): the kinds of
+    // ground, the events of motions and the characters it is for (0 in KH2's)
+    std::uint32_t grounds = 0, events = 0;
+    std::uint64_t characters = 0;
     bool has_record = false;
     std::uint16_t id = 0, bone = 0;
     // ryj::PAX::ELEM: Group +4 (a map's PAX starts a group's elements as the group is shown: ryj::PAX::start_group),
@@ -238,6 +243,14 @@ public:
     // g_EventPatch 1: ZcrctPos's z a depth bias alone): moved by ZcrctPos, its z toward the camera, as the KH2
     // enemies' rooms want them (Hades's flame before his hair). Off, ZcrctPos moves their depth alone (the rest).
     void set_event_depth(bool on);
+    // KH1's file (.dpx): a one-sided model's front is clockwise on the screen, not counter-clockwise (its closed
+    // one-sided models are wound so: nm00_01's pumpkin masks, drawn from the face side in KH1, the user's shots), and
+    // its smoke about the camera (0xe5, pppRyjMegaBirthModelFilter) is drawn without the depth test
+    void set_kh1(bool on);
+    // How far its records pull their draws' depths off their places (ZcrctPos, pppKeZCrct's Pos), times k (1): an
+    // effect drawn larger than its file's keeps its pull toward the camera in proportion (a Days model's `depth`), to
+    // a quarter of its distance from the eye at most
+    void set_depth_pull(float k);
     // Its pppDrawMatrixFront draws (0x71, facing the camera, the model's axes the screen's) drawn upright as
     // pppDrawMatrixWood's (0x73: the model's y the world's up, turned about it to the camera): not KH2's, for an
     // effect made for a fixed camera (Re:COM's) under one that turns.

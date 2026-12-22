@@ -97,6 +97,12 @@ enum { BIT_HIGHER = 1, BIT_LOWER = 2, BIT_RIGHT = 4, BIT_LEFT = 8 };
 /* A face's plane's normal, and its slots: 1 and 2 name records whose first tag is their kind (Ov002_LoadPeerIntoSlot) */
 #define FACE_NORMAL 0x14
 #define FACE_SLOTS 0x80
+/* Its corners (three words each) and how many */
+#define FACE_CORNERS 0x50
+#define FACE_COUNT 0x12
+/* Coll_TestRayFace's 128 past an edge and behind the plane, a little over */
+#define FLOOR_SLACK 132
+#define FLOOR_BEHIND 132.0
 #define RECORD_TAG 0xc
 /* nohit: drawn on about 1 % of its area (the rooms' models), so the invisible walls; nocam is the map's own word;
  * sicon, a climb's mark, drawn on as little (data_ov002_0207e640) */
@@ -576,16 +582,70 @@ static int eye_passes(KhdaysRef hit, KhdaysRef face)
     return 0;
 }
 
+/* What the camera's line met, for the session log (an F12 mark, KHDAYS_TRACE_KH2_CAMERA): the frame's last two casts,
+ * the wanted eye's and the sprung one's. */
+enum { MET_NOTHING, MET_OWN, MET_GROUND, MET_WALL, MET_CEILING };
+static struct {
+    double from[3], wanted[3], left[3], normal[3], fraction;
+    KhdaysRef face;
+    int met;
+} s_lines[2];
+static KhdaysRef s_cast_face; /* cast_map's */
+static KhdaysRef s_met_face;  /* line_hit's */
+static int s_met;
+
+static void log_line(int i)
+{
+    static const char *const names[] = {"nothing", "a face", "a ground of the game's", "a wall of the game's",
+                                        "a ceiling of the game's"};
+    khdays_log("kh2 camera: mark: line %d from %.3f %.3f %.3f to %.3f %.3f %.3f met %s 0x%08x at %.4f (n %.3f %.3f "
+               "%.3f), the eye left at %.3f %.3f %.3f",
+               i, s_lines[i].from[0], s_lines[i].from[1], s_lines[i].from[2], s_lines[i].wanted[0],
+               s_lines[i].wanted[1], s_lines[i].wanted[2], names[s_lines[i].met], s_lines[i].face, s_lines[i].fraction,
+               s_lines[i].normal[0], s_lines[i].normal[1], s_lines[i].normal[2], s_lines[i].left[0], s_lines[i].left[1],
+               s_lines[i].left[2]);
+}
+
+void khdays_kh2_camera_mark(void)
+{
+    if (s.active) {
+        khdays_log("kh2 camera: mark: radius %.0f, yaw %.3f, first person %d", (double)s.camera.radius,
+                   (double)s.camera.yaw, s.first_person);
+        log_line(0);
+        log_line(1);
+    }
+}
+
+/* Whether a floor the ray cast met is not under the place: the cast takes a point 1/32 past an edge, seen from above, so
+ * a floor stood nearly on edge is met far past its ends, along its two long edges */
+static int past_floor(KhdaysRef face, const int *from, const double *motion, double at)
+{
+    const int *const corners = KHDAYS_W(face + FACE_CORNERS);
+    const int count = *(const u16 *)KHDAYS_W(face + FACE_COUNT);
+    for (int k = 0; k < 3; k += 2) {
+        const double place = from[k] + motion[k] * at;
+        int low = corners[k], high = corners[k];
+        for (int c = 1; c < count && c < 4; ++c) {
+            low = corners[3 * c + k] < low ? corners[3 * c + k] : low;
+            high = corners[3 * c + k] > high ? corners[3 * c + k] : high;
+        }
+        if (place < low - FLOOR_SLACK || place > high + FLOOR_SLACK) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* A cast along `motion` from `from`, of the map alone, past the faces the eye goes through: how far along it the first
  * other face is (0 to 1) and that face's normal, or 0. Nothing excludes a map's face, so the next try starts beyond it. */
-static int cast_map(CastFunction cast, KhdaysRef world, const int *from, const double *motion, int radius,
-                    double *fraction, double *normal)
+static int cast_map(CastFunction cast, KhdaysRef world, const int *from, const double *motion, double *fraction,
+                    double *normal)
 {
     const double length = sqrt(motion[0] * motion[0] + motion[1] * motion[1] + motion[2] * motion[2]);
-    const double step = (2.0 * radius + PAST_FACE) / length;
+    const double step = PAST_FACE / length;
     double done = 0.0;
     int origin[3], direction[3];
-    CastParams params = {KHDAYS_REF(origin), KHDAYS_REF(direction), radius, 1, 0xf, 0};
+    CastParams params = {KHDAYS_REF(origin), KHDAYS_REF(direction), 0, 1, 0xf, 0};
     for (int tries = 0; tries < CAST_TRIES && done < 1.0; ++tries) {
         KhdaysRef hit;
         for (int i = 0; i < 3; ++i) {
@@ -593,7 +653,7 @@ static int cast_map(CastFunction cast, KhdaysRef world, const int *from, const d
             direction[i] = (int)lround(motion[i] * (1.0 - done));
         }
         {
-            const int was = khdays_kh2_collision_scope(KHDAYS_KH2_CAST_CAMERA); /* a KH2 map's CH_ */
+            const int was = khdays_kh2_collision_scope(KHDAYS_KH2_CAST_CAMERA);
             hit = cast(world, KHDAYS_REF(&params));
             khdays_kh2_collision_scope_end(was);
         }
@@ -604,11 +664,18 @@ static int cast_map(CastFunction cast, KhdaysRef world, const int *from, const d
             const int *record = KHDAYS_W(hit);
             const KhdaysRef face = (KhdaysRef)record[1];
             const double at = done + record[3] / 134217728.0 * (1.0 - done); /* the hit's distance is Q27 */
+            const short *plane = KHDAYS_W(face + FACE_NORMAL);
+            if (cast == Collision_RunRayCast && past_floor(face, from, motion, at)) {
+                /* on past what the cast takes behind the plane too, or it is met again */
+                const double down = fabs(plane[0] * motion[0] + plane[1] * motion[1] + plane[2] * motion[2]) / 4096.0;
+                done = at + fmax(step, down > 0.0 ? FLOOR_BEHIND / down : 1.0);
+                continue;
+            }
             if (!eye_passes(hit, face)) {
-                const short *plane = KHDAYS_W(face + FACE_NORMAL);
                 const double size =
                     sqrt((double)plane[0] * plane[0] + (double)plane[1] * plane[1] + (double)plane[2] * plane[2]);
                 *fraction = at;
+                s_cast_face = face;
                 for (int i = 0; i < 3; ++i) {
                     normal[i] = size > 0.0 ? plane[i] / size : 0.0;
                 }
@@ -620,27 +687,50 @@ static int cast_map(CastFunction cast, KhdaysRef world, const int *from, const d
     return 0;
 }
 
-/* The first face of the map along a line from `from`, of the three lists: the ray's floors and slopes
- * (RoomPoly_BuildPlanesVertical), the sphere cast's walls, with no radius a line, and the plain cast's ceilings. As
- * dk::Ray::intersectPolygon they count only from their front. */
+/* The first face of the map along a line from `from`: in a room made from a KH2 or KH1 map its own and the game's
+ * beside them (a gate's), exactly (khdays_kh2_collision_camera_line); else of the three lists: the ray's floors
+ * and slopes (RoomPoly_BuildPlanesVertical), the sphere cast's walls, with no radius a line, and the plain cast's
+ * ceilings. As dk::Ray::intersectPolygon they count only from their front. */
 static int line_hit(KhdaysRef world, const int *from, const double *motion, double *fraction, double *normal,
                     int *ceiling)
 {
     double at, other[3];
+    int above = 0;
+    const int own = khdays_kh2_collision_camera_line(world, from, motion, &at, other, &above);
     int found = 0;
     *fraction = 2.0;
     *ceiling = 0;
-    if (cast_map(Collision_RunRayCast, world, from, motion, 0, &at, other) && at < *fraction) {
+    s_met = MET_NOTHING;
+    s_met_face = 0;
+    if (own > 0) {
+        s_met = MET_OWN;
         *fraction = at;
+        memcpy(normal, other, sizeof(other));
+        *ceiling = above;
+        found = 1;
+    }
+    if (own >= 0) {
+        return found;
+    }
+    if (cast_map(Collision_RunRayCast, world, from, motion, &at, other) && at < *fraction) {
+        s_met = MET_GROUND;
+        s_met_face = s_cast_face;
+        *fraction = at;
+        *ceiling = 0;
         memcpy(normal, other, sizeof(other));
         found = 1;
     }
-    if (cast_map(Collision_RunSphereCast, world, from, motion, 0, &at, other) && at < *fraction) {
+    if (cast_map(Collision_RunSphereCast, world, from, motion, &at, other) && at < *fraction) {
+        s_met = MET_WALL;
+        s_met_face = s_cast_face;
         *fraction = at;
+        *ceiling = 0;
         memcpy(normal, other, sizeof(other));
         found = 1;
     }
-    if (cast_map(Collision_CastNearest, world, from, motion, 0, &at, other) && at < *fraction) {
+    if (cast_map(Collision_CastNearest, world, from, motion, &at, other) && at < *fraction) {
+        s_met = MET_CEILING;
+        s_met_face = s_cast_face;
         *fraction = at;
         memcpy(normal, other, sizeof(other));
         *ceiling = 1;
@@ -670,9 +760,19 @@ static void frame_collide(int origin, int eye)
         const KhdaysRef world = GetTrackEntryBase(room);
         const double motion[3] = {(double)eye_words[0] - origin_words[0], (double)eye_words[1] - origin_words[1],
                                   (double)eye_words[2] - origin_words[2]};
-        double fraction, normal[3];
+        double fraction, normal[3] = {0.0, 0.0, 0.0};
         int ceiling;
-        if (line_hit(world, origin_words, motion, &fraction, normal, &ceiling) && fraction < 1.0) {
+        const int hit = line_hit(world, origin_words, motion, &fraction, normal, &ceiling);
+        s_lines[0] = s_lines[1];
+        s_lines[1].fraction = fraction;
+        s_lines[1].face = s_met_face;
+        s_lines[1].met = s_met;
+        for (int i = 0; i < 3; ++i) {
+            s_lines[1].from[i] = origin_words[i] / 4096.0;
+            s_lines[1].wanted[i] = eye_words[i] / 4096.0;
+            s_lines[1].normal[i] = normal[i];
+        }
+        if (hit && fraction < 1.0) {
             double point[3] = {origin_words[0] + motion[0] * fraction, origin_words[1] + motion[1] * fraction,
                                origin_words[2] + motion[2] * fraction};
             if (ceiling) {
@@ -690,6 +790,11 @@ static void frame_collide(int origin, int eye)
             for (int i = 0; i < 3; ++i) {
                 eye_words[i] = (int)lround(point[i] + normal[i] * off);
             }
+        }
+        /* a KH1 room's walls are met by KH1's camera sphere: the eye kept that far off them (KH2_MAPS.md, "Camera") */
+        khdays_kh2_collision_camera_keep(world, eye_words);
+        for (int i = 0; i < 3; ++i) {
+            s_lines[1].left[i] = eye_words[i] / 4096.0;
         }
     }
     {
@@ -755,6 +860,9 @@ static void frame_publish(int camera, int eye)
                 (double)(c->fov_half * 2.0f * 360.0f / TWO_PI), (double)s.in.turn, (double)s.in.zoom, s.in.manual,
                 s.in.home, s.in.zoomed, (double)c->zoom_radius, (double)c->zoom_blend, s.first_person, (double)c->pitch,
                 (double)s.fade);
+        if (s.frame % 10u == 0u) {
+            khdays_kh2_camera_mark();
+        }
     }
 }
 

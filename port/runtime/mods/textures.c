@@ -408,6 +408,14 @@ static int replacement_for(const char *name, u32 param)
     return n;
 }
 
+/* A picture the port made in place of `name` for the map the room is drawn as (kh2_map.cpp, `wear`): drawn with HD
+ * graphics off too, as the map is; else -1. */
+static int worn(const char *name)
+{
+    const int n = find_entry(name, (int)InterlockedCompareExchange(&nreplacements, 0, 0));
+    return n >= 0 && (entry(n)->texture.info & KHDAYS_REPLACEMENT_KH2) != 0 ? n : -1;
+}
+
 int khdays_textures_mod_replacement(const char *name, uint32_t param)
 {
     return replacement_for(name, param);
@@ -676,7 +684,7 @@ void khdays_textures_shown(const KhdaysG3dList *list)
         }
         s->named = name_of(param, pltt, name, sizeof(name), s->banks);
         s->hd = hd_on();
-        s->replacement = s->named && s->hd ? replacement_for(name, param) : -1;
+        s->replacement = !s->named ? -1 : s->hd ? replacement_for(name, param) : worn(name);
         if (trace) {
             if (s->named) {
                 fprintf(stderr, "textures: %s (param %08x pltt %04x)\n", name, param, pltt);

@@ -48,4 +48,7 @@ int khdays_kh2_camera_view(float eye[3], float at[3]);
 /* Half the vertical field of view (radians) of that last commit; whether one was */
 int khdays_kh2_camera_fov(float *half);
 
+/* An F12 mark: what the camera's last casts asked and met, in the session log */
+void khdays_kh2_camera_mark(void);
+
 #endif

@@ -12,6 +12,8 @@ static const uint G3D_EFFECT = 0x1000000u;
 static const uint G3D_EFFECT_DEPTH_WRITE = 0x2000000u;
 static const uint G3D_EFFECT_DEPTH_ONLY = 0x4000000u;
 static const uint G3D_EFFECT_NO_DEPTH_TEST = 0x8000000u;
+// an effect's drawn whatever lies nearer: no clip volume leaves it out either (native3d.hlsl, raster3d.hlsl)
+static const uint G3D_EFFECT_UNTESTED = 0x9000000u;
 static const uint G3D_EFFECT_SCREEN = 0x200u; // its picture the 3D drawn the frame before (screen_color)
 // gfx/g3d.h KHDAYS_G3D_MOD_FLASH: a mod's model in a colour's flash, F and the colour in its pltt
 static const uint G3D_MOD_FLASH = 0x10000000u;
@@ -49,13 +51,14 @@ bool kh2_map_polygon(Polygon p)
 // layer's, drawn orthographically). Never a KH2 effect's, a map's alpha pass aside: KH2 draws its sprites with PRIM 0x54
 // and its effect models with 0x4b, 0x4c, 0x5b and 0x5c, no FGE in them (PS3 SHAPE_HEADER::send, op_md_all)
 static const uint G3D_KH2_FOG = 0x80000000u;
+// (never a Days effect's left out, gfx/g3d.h KHDAYS_G3D_UNFOGGED 0x2000: a sky's layer has the bit, and no fog either)
 bool kh2_fog_applies(Polygon p)
 {
     const uint f = (uint)p.flags;
     const bool effect = (f & (G3D_EFFECT | G3D_EFFECT_WORLD)) == G3D_EFFECT;
     // HUD 0x1, sky 0x10 (fogged only when marked: dk::Sky's sky 0 has none), sequence 0x20, marker 0x40,
     // orthographic 0x400 (gfx/g3d.h KHDAYS_G3D_ORTHOGRAPHIC: the field's panel, the room change's wipe)
-    const bool world = kh2_fog0.x >= 2.0f && (f & 0x471u) == 0u;
+    const bool world = kh2_fog0.x >= 2.0f && (f & 0x2471u) == 0u;
     return kh2_fog0.x != 0.0f && !effect && ((f & G3D_KH2_FOG) != 0u || world);
 }
 // The polygon's DS fog bit (POLYGON_ATTR bit 15), none where KH2's fog takes its place
@@ -68,7 +71,14 @@ float3 kh2_fogged(Polygon p, float3 rgb, float w)
     if (!kh2_fog_applies(p)) {
         return rgb;
     }
-    const float f = clamp(255.0f * (kh2_fog0.z - w) / max(kh2_fog0.z - kh2_fog0.y, 1.0f), kh2_fog0.w, kh2_fog1.x);
+    float f = clamp(255.0f * (kh2_fog0.z - w) / max(kh2_fog0.z - kh2_fog0.y, 1.0f), kh2_fog0.w, kh2_fog1.x);
+    if (kh2_fog0.y < 0.0f) {
+        // a KH1 room's (its near negated): KH1's sub_1402A0760, F = a / w + b from 255 at near to b past far
+        const float n = -kh2_fog0.y, d = max(kh2_fog0.z - n, 1.0f);
+        const float a = n * kh2_fog0.z * (kh2_fog1.x - kh2_fog0.w) / d;
+        const float b = ((n + kh2_fog0.z) * (kh2_fog0.w - kh2_fog1.x) / d + kh2_fog1.x + kh2_fog0.w) * 0.5f;
+        f = w <= n ? 255.0f : (w >= kh2_fog0.z ? b : clamp(a / w + b, 0.0f, 255.0f));
+    }
     return lerp(kh2_fog1.yzw, rgb, f / 255.0f);
 }
 
@@ -236,7 +246,7 @@ float4 hd_blend(Polygon p, uint4 l, float u, float v, float ss, float ts, int4 b
     for (int k = 0; k < 4; ++k) {
         const int kx = k & 1, ky = k >> 1;
         const int ux = clamp(x0 + kx, ulo, max(ulo, uhi)), vy = clamp(y0 + ky, vlo, max(vlo, vhi));
-        const int4 c = hd_at(l, wrap(ux, (int)l.y, rs, fs), wrap(vy, (int)l.z, rt, ft));
+        const int4 c = hd_at(l, wrap_any(ux, (int)l.y, rs, fs), wrap_any(vy, (int)l.z, rt, ft));
         const float a = (float)c.w * (kx != 0 ? du : 1.0f - du) * (ky != 0 ? dv : 1.0f - dv);
         color += a * float3((float)c.x, (float)c.y, (float)c.z);
         alpha += a;
@@ -439,8 +449,8 @@ float4 effect_texel(Polygon p, float s, float t, float4 grad, int4 b)
     float4 c = float4(0.0f, 0.0f, 0.0f, 0.0f);
     for (int k = 0; k < 4; ++k) {
         const int kx = k & 1, ky = k >> 1;
-        const int x = wrap(clamp(x0 + kx, ulo, max(ulo, uhi)), (int)e.y, rs, fs);
-        const int y = wrap(clamp(y0 + ky, vlo, max(vlo, vhi)), (int)e.z, rt, ft);
+        const int x = wrap_any(clamp(x0 + kx, ulo, max(ulo, uhi)), (int)e.y, rs, fs);
+        const int y = wrap_any(clamp(y0 + ky, vlo, max(vlo, vhi)), (int)e.z, rt, ft);
         const uint w = hd.Load((e.x + (uint)y * e.y + (uint)x) * 4u);
         const float4 texel = float4((float)(w & 255u), (float)((w >> 8) & 255u), (float)((w >> 16) & 255u),
                                     (float)(w >> 24)) / 255.0f;

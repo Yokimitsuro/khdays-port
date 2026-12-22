@@ -16,7 +16,7 @@
 // emitter and looks each view it draws up as the port does: its pictures, its HD picture (in <hd dir>, the
 // resident ones' in <texcommon hd dir>), that picture's shape; "bad" where the original would be drawn.
 //
-//   khdays-kh2-effect-dump [--extent [--moved] | --vertices] <file.pax> <block> <emitter> <frame> [stop frame]
+//   khdays-kh2-effect-dump [--extent [--moved] [--vertices]] <file.pax> <block> <emitter> <frame> [stop frame]
 //   khdays-kh2-effect-dump --survey <frames> <file.pax>...
 //   khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>
 //   khdays-kh2-effect-dump --hd <file.pax>
@@ -344,7 +344,7 @@ int main(int argc, char **argv)
     if (argc < 5) {
         std::fprintf(
             stderr,
-            "usage: khdays-kh2-effect-dump [--extent [--moved] | --vertices] <file.pax> <block> <emitter> <frame> "
+            "usage: khdays-kh2-effect-dump [--extent [--moved]] [--vertices] <file.pax> <block> <emitter> <frame> "
             "[stop frame]\n       khdays-kh2-effect-dump --survey <frames> <file.pax>...\n"
             "       khdays-kh2-effect-dump --pages <file.pax | file.dpd> <folder>\n"
             "       khdays-kh2-effect-dump --hd <file.pax>\n"
@@ -384,6 +384,9 @@ int main(int argc, char **argv)
                 std::printf("tex %04x alpha %02x%s tris %zu x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n",
                             unsigned(d.tex0 & 0x3fff), unsigned(d.alpha), d.depth_only ? " depth-only" : "",
                             d.triangles.size() / 3, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+                if (vertices) // its corners in the effect's own frame
+                    for (const auto &t : d.triangles)
+                        std::printf("  %.3f %.3f %.3f\n", t.x / t.w, t.y / t.w, t.z / t.w);
                 continue;
             }
             const auto &v = d.triangles.front();

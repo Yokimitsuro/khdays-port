@@ -27,7 +27,8 @@ hide_faces -4.1 31.45 -19.35 4.1 35.1 -18.85 0 0 -1  # the background's triangle
                       # `... tex <n> ...`: those textures' alone
 scene_rise 1.081 -1.631                        # drawn that much higher while a cutscene has the room model at that height
 shot_rise z 10 -5 -39 21 8 -20.5 -2.5 0        # ... while its camera is in the box (the room's units): by the first at the
-                                               # axis's low end, the second at its high end, evenly between
+                                               # axis's low end, the second at its high end, evenly between;
+                                               # the parts of the map drawn in objects' places (`prop`) go with it
 hide_shot -3.9 0 26.2 -2.9 0.8 26.9 -4.25 -0.05 24.9 -2.6 7.8 26.6 tex 7 8   # while a cutscene's camera is in the first
                       # box, the background's triangles wholly in the second (of those textures, when named) not drawn:
                       # a wall a scene's camera stands behind, Days having none there (Beast's Castle's room 1);
@@ -53,7 +54,9 @@ stretch -16.5 -5.39   # (`stretch [x|z] <at> <by>`, x when not said; several app
                       # across drawn out, their pictures carried on where they tile (the same line in the collision's
                       # settings; its effects and pieces move too): one part of a map made wider (Beast's Castle's rooms 2 and 3)
 stretch z 17 6.66 over 7.94   # (`over <length>`) drawn out evenly over that much past the line, not opened at it: sides that
-                      # bend keep their shape (Twilight Town's room 9's forecourt)
+                      # bend keep their shape (Twilight Town's room 9's forecourt); `over <length> squeeze`: that
+                      # length made `by` shorter, what lies past it moved back (`by` under the length: Wonderland's
+                      # room 0's landing, KH1's 0.6 wider than Days's)
                       # (`... drawn` at the end: the faces' pictures drawn out with them, never carried on; an `over`
                       # moves every corner, which slid a carried one: the Coliseum's columns; `stretch_scale` always is)
                       # (`stretch y <at> <by>`: the corners above (or below) a height moved, a room built taller: the
@@ -71,9 +74,70 @@ stretch_still -9.1 -0.1 -13 9.1 12.1 11.6 tex 4 5 9 12 14:t   # the triangles wh
                       # one holding that point is, a floor whose faces each lay its tile a little differently: the
                       # Coliseum's room 2's west strip; of those holding it seen along their planes, the one whose
                       # plane passes nearest it, so a wall's point never takes a corner's return face or a ledge)
+                      # (`... like <x> <y> <z> tile <w> <h>`: that laying made whole repeats to a tile w along the wall
+                      # and h up, as it is at the nearest corner of a grid of them from 0: KH1's walls lay each tile a
+                      # little short of one repeat, so one laying taken from a tile drifts from the next's; Bizarre Room)
+                      # (without `like`, each corner its own: the source triangle's picture where the corner comes to
+                      # lie, coplanar with it and of its picture, by whole repeats nearest its own moved on by its
+                      # growth; else its own moved by its growth; then a picture's corners on one plane at one place
+                      # made one: a timber's corners met at slightly different pictures, a hairline seam)
 stretch_hold y -1.55 -0.5 -8.05 1.55 4.55 -4.45 tex 2 4   # (`stretch_hold <x|y|z> <box> [tex ...]`) the triangles
                       # wholly in the box left by that axis's lines (moved by the others): a doorway kept at the map's
                       # height while the wall rises over it (the Coliseum's room 2); drawing only
+stretch_beside -4.3 -0.1 13.9 -4.0 8.6 14.1 tex 51   # the triangles of those textures whose corners all were in the
+                      # box before the stretches (map units), laid after them as the face beside them is: each takes
+                      # the picture's laying over its plane from the coplanar face (laid already or never in the box)
+                      # sharing most of its corners, else the nearest; drawing only (the Bizarre Room's carrot tiles in
+                      # the south door's fade strips, sheared by `stretch_warp`)
+shut 0.25 0.65 -7.01 0.78 1.41 -6.99   # a flat box (its thinnest axis the plane) covered by two faces laid as the
+                      # largest face beside it holding one of its corners (its picture, colours and packet carried on;
+                      # a corner meeting one of that packet's takes its exactly), before the parts move and the
+                      # stretches: a hole whose picture still has what was cut out painted on (KH1's keyhole under the
+                      # Doorknob, its plate hidden with `hide_faces`); `offset <d>` after the box moves the new faces
+                      # d along the plane's axis (behind a frame that covers them). A hole one face's edges ring round
+                      # (inside one face's plan) is shut too
+                      # (`... poly <u> <v> <u> <v> ...` last: a convex polygon on the plane, its other two axes x before
+                      # z, in place of the rectangle; fanned from its middle, each triangle laid wholly as the face of
+                      # the picture holding its outline edge lays it, so the edge meets that face exactly: the giant
+                      # door's hole round the miniature's Days-sized frame, its exit left open; Bizarre Room)
+                      # (`... frame <u0> <v0> <u1> <v1>` last: the rectangle but for that one inside it, its four sides
+                      # laid as one surface with the floor about it: the Captain's Cabin's floor round its trapdoors)
+game_shapes mi/wd/wd_pp:11/mdl/pp_05 0.7692 90 90.38 -6.15 17.95 but -62.6 -0.8 -122.1 -37.4 12.3 -96.9 tint .55 .57 .64 shapes rock04
+                      # shapes of one of the game's own models (`:` for the `#`), read from the player's game data as
+                      # the map loads: its size, its turn in degrees, its place (the map's units), then optionally `box
+                      # <x0> <y0> <z0> <x1> <y1> <z1>` (only what is wholly in it, the model's units), `but <6>` (not
+                      # that; several), `solid` (a flat card's painted shapes made ten-sided bodies; then `skin
+                      # <shape or file> <size>`: wearing that shape of the model's picture, or a mods' picture
+                      # (`bbsmap/pp01/pp_ro10.dds`: a name with a /), one so many of its units wide, in the
+                      # card's colours row by row, where the card's few texels would lie as big as houses), `both` (drawn
+                      # from both sides), `ground` (stood on: shadows fall on them), `foot <share>` (the lowest share of their pictures,
+                      # to 0.5, takes the rows over it, mirrored: Days's sea painted along a rock's foot), `tint <r> <g>
+                      # <b>`; last `shapes <name> ...` (its shapes or their materials)
+wear 05rock03 bbsmap/pp01/pp_ro11.dds 1 2 joined   # the game's texture of that name, on every `game_shapes`, as
+                      # another game's picture: laid where the game's is, so many times across it and down it (1, 2 or
+                      # 4; 1 1 when not said), as light row by row as the game's own (its colour too). `joined`: the rim
+                      # along its top is not repeated down it. In an object's settings beside `tint`: on that object
+                      # while its `room` is drawn
+edge bbsmap/pp01/pp_cl02m.dds 2.6 4.85 rock00 rock02   # where a side of the `game_shapes` meets one of these tops from
+                      # below, the top's rock broken unevenly over it: a picture solid along its middle row and clear
+                      # above and below, its middle on the edge, so wide a time round and so tall (the map's units), in
+                      # the top's colour; smaller on a rock whose sides are shallow (a pit's). Birth by Sleep's way
+                      # (its pp_cl02m over pp_cl00 and its cliffs)
+waves 56 9.5 1.15 5 8.2 2.75 rock01 rock02   # the map's own two wave strips (KH1's ship's: one up its hull, one on the
+                      # water about it) about these `game_shapes` where they stand in the water of `reflect`: each the
+                      # map's texture, so wide a picture along the rock, and so far up it or out (the map's units); their
+                      # pictures, colours and scroll are the map's strips' own
+ground_colour 0       # (a room whose ground is the game's, the map about it) all that stands in the room is in that one of the
+                      # map's sixteen ground colours, its shadows' strength too: none of the map's faces is under it
+seal_shapes           # the holes in all those shapes shut (backs their own map never shows): joined by their corners,
+                      # each chain of open edges over the `reflect` water closed along it and filled, in its picture
+reflect 52 0.1 0      # every `game_shapes` drawn again upside down under the water whose picture that is: solid, the water
+                      # laid over them letting so much of them through (0 to 1), and they so much as light as the shapes
+                      # themselves (0 black; 1 when left out); water with nothing under it looks as before. Both end at the water: a shape's foot under it would hide the mirrored one's, a gap
+                      # between the two
+back_laid -0.53 -0.01 -6.47 -0.06 0.66 -6.42 from z+   # in a thin slab's box, the faces facing away from that way take
+                      # the picture of those facing it over them (or nearest), after `shut`: KH1's leaf's back points at
+                      # a black corner of its page (the little door's leaf, #29 and mi/ob/52.z)
 stretch_light -9 -1 -9 9 7 9 tex 2 3 4   # the triangles in the box lit anew where the stretches put them (their
                       # vertex colours), from the map's own light drawn out with the room, cut on a 0.375 grid for it:
                       # copied and laid pieces do not repeat their source's light (the Coliseum's room 2's walls);
@@ -112,6 +176,17 @@ stretch_warp z x 25.97 27 0 -2.6 -2.6 -2.07 0.77 8.28 8.28 y -1 13.01   # after 
                       # drawn out, not the vault over it
                       # (`... cut` at the end, drawing only: the triangles it moves cut at its heights and knots first, so
                       # that each follows it exactly: a wall whose corners stand beside the arch's before it)
+                      # (the axis may be `y`: heights remapped, a doorway's hole as tall as its frame; `x|z <lo> <hi>`
+                      # after the heights: only corners within these on that axis, one doorway's in a wall; Bizarre Room)
+                      # (`... tex <n> ...` last, before `cut`: the drawing's triangles of those pictures alone, the
+                      # collision leaving the warp out; `tex not <n> ...`: all but those, the collision taking it: one
+                      # warp for a timber's foot, another for the hearth's edging, whose corners there are the same)
+                      # (`... whole` before `cut`: no fade; each triangle warped wholly or not at all by its middle on
+                      # the across axis, those beside the edge sharing its corners left as they are: the Bizarre
+                      # Room's south door, whose wall tiles beside the frame kept their rows, not a sheared strip)
+                      # (a `cut` warp with a falloff: the drawing also cut where its weight starts and stops fading, on
+                      # the corners' places as they are then, as the collision's floors are: a triangle across the fade
+                      # bent at its corners alone folded over; the Bizarre Room's south door, faded out past its strip)
 stretch_rise z x 16 26.5 5.5 13.1 0 16 -0.45 21 0 y -5.2 -3.35   # with the warps: each corner's height moved by what
                       # the knots (a place along z, how far up there) give, where its x is 16..26.5, fading to none 5.5
                       # beyond, and (`y <lo> <hi>`) its height within that: a floor's slope put on Days's, the walls drawn
@@ -140,15 +215,100 @@ copy kh2map/bb11.map 6.6 -0.05 10.49 7.45 1.4 11.01 7.255 0 11.0 -5.03 0 3.2 90 
                       # colours up to the first point, black from the second; then `tex <n> ...`: those textures' alone)
                       # (`... apart <x> <z> [<x> <z> ...]` before `tex`: the pieces of joined triangles of the stem at
                       # `from`, not of those others': one tree of several that overlap; `move_part` with `joined` too)
+                      # (`... laid` before `tex`, this map's own alone: copied before the stretches, beside its source
+                      # in the drawing tree, then stretched and laid with the rest: a plank wall carried over a closed
+                      # doorway flush, its pictures meeting the wall's; no `cut`, whose slivers left seams)
 move_part -14.5 -0.005 -8.6 14.5 0.013 17.0 0 0 4 0 0.006 9.43 0 scale 1.54 1 1.54 tex 26 37   # this map's own
                       # triangles wholly in the box, turned, sized and put as a copy's (no `cut`), before the
                       # stretches, which then leave them alone; drawing only (room 0's oval path)
                       # (`joined`, after the turn: whole pieces of joined triangles alone, a tree without its neighbour's)
+                      # (`knots <x|y|z> <a> <b> <a> <b> ...`, rising both ways: after the move, a place at a on that
+                      # axis put at b, in proportion between knots, past the ends as far as the end knot moves; each
+                      # edge of the Bizarre Room's little door frame on Days's door00, its unequal jambs and its depth
+                      # before the wall, unlike its passage's behind it, included)
+                      # (`gone` before `tex`: those triangles taken out, not moved)
+                      # (`pins <x> <z> <to x> <to z> ...`, three or more: after the knots, the part's plan bent as
+                      # `stretch_pins` bends the map's: a tree's crown on Days's outline; the collision's `move_part`
+                      # takes it too)
+stretch_pins -13.97 -7.97 14.07 31.94 0.95 -4.5 10.3 -4.1 11.0 ...   # with the warps: the plan bent so that each pin (a
+                      # place x z, then where it goes) lands there and what is between follows smoothly (a thin plate
+                      # through them), upright faces kept upright; on the sides of the plan (x0 z0 x1 z1) nothing leaves
+                      # them, eased to that over the fifth number; `y <lo> <hi>` before the pins keeps it to those
+                      # heights; parts moved are left (curtains of reeds on Days's lines: the Lotus Forest)
+stretch_corners y -0.03 0.03 5.0 2.1 5.1 -0.1965 2.0 ...   # with the warps: the map's corners at each place (x z, within
+                      # 0.02, the nearest named, after the warps before it) put at x, so far up, z; every other corner left, parts moved
+                      # taken too. `y <lo> <hi>` first: corners between those heights (a path sunk: the Tea Party Garden)
+stretch_ground -29.82 -451.06 2 31 0 0.1 ...   # with the warps, after the corners: a grid of heights over the map (the
+                      # first point's x z, the step, how many a row, then each point's rise, whole rows of x, z by z, two
+                      # rows or more): every corner over it raised by what it gives there, in proportion between points,
+                      # none beyond it. The same line in the collision's: uneven sand put on Days's. `y <lo> <hi>` first:
+                      # the corners between those heights alone (a floor and the feet on it, not the beams over it)
+lay_ground 0.8 6 tex 11 walk -16.32 -422.06 ... bare ... pit ...   # after the stretches: the map's own ground cut along
+                      # the edges of the `lay_ground_face`s and put on them, exactly. How far up or down it reaches; how far
+                      # past the `walk` polygon (x z, the map's) it fades back to the map's; `tex` the pictures that are
+                      # ground (the collision's line has it too and takes its grounds no body is pushed out of); `bare`:
+                      # not in there; `pit`: the ground hidden under another there is left. The collision's alike. Its
+                      # steep triangles are laid too: left out, they kept corners their neighbours had moved (holes).
+                      # Two pictures on the same triangles (one blended over the other) are cut into the same,
+                      # the blended one 0.004 over the other
+lay_ground_face <x y z> <x y z> <x y z>   # one triangle of the room's ground, on the map (one line each)
+include mi/wd/nm00_01_layout.txt   # the lines of that file (under graphics/) here: two rooms drawn and collided by one
+                      # layout share it; the collision's settings take it too. Files four deep at most
+stretch_mesh <x> <z> <to x> <up> <to z> ...   # after the warps: the plan laid out again by a mesh of triangles, for a room
+stretch_mesh_faces <i> <j> <k> ...   # whose plan is the map's at no one scale (Halloween Town's rooms 0 and 4): each point of
+                      # the map's plan, where it goes and how far up; then three points a triangle, by number from 0 over all
+                      # the lines before. Each of the map's triangles (upright ones too) is cut along the mesh's edges, so that
+                      # straight walls stay straight; parts moved are left. The same lines in the collision's
+stretch_mesh_levels <point> <n> <height> <up> ...   # how far up at a point by the height there, n heights rising: two floors
+                      # over each other (a rim's foot and its top)
+mesh_over <height>    # how far a blended picture is put over what it lies on once laid again so (0.004 with no line): 0
+                      # where the hairline it opens beside a solid piece shows (Halloween Town's room 6: its lanterns)
+stretch_mesh_lean <point> <n> <height> <x> <z> ...   # how far aside at a point by the height there, as the levels: a wall
+                      # leaning as the room's does (Halloween Town's room 7, its east wall behind a ladder)
+stretch_mesh_tile [turn] [size <times>] <texture>[:s|:t] ...   # those pictures laid again at their own size over the mesh,
+                      # a line's as one (two brick pictures of one wall); `:s`, `:t` the one way it repeats; `size` that many
+                      # times its own; `turn` its rows free to turn with the floor's bends (docs: "Pictures laid again")
+pave_disc <x> <z> <turn> <size> <inner> <beside> <below> <far> in <x> <z> ...   # the floors in that polygon of the plan (the
+                      # map's units, after the mesh) paved with a ring of stones about a middle: its four pictures a quarter
+pave_rings <x> <z> <across> <along> <texture> ... in ...   # in rows about a middle, the picture's size out and along
+pave_path <along> <across> <texture> ... line <x> <z> ... in ...   # in rows across a line (a path's middle)
+pave_edge <along> <s at it> <s past it> <width> <texture> ... line ... in ...   # a strip of edge stones beside a line
+pave_wall <along> <up> <texture> ... line ... in ...   # a wall's bricks along a line and upright, level, whatever its bank
+lay_ground .45 0 flat ...   # (`flat`) its steep triangles are no ground: not laid, but put where the ground beside them went
+                      # (a rim's side keeps its foot and top on the floors)
+fill_ground <texture> in <x> <z> ...   # the room's own ground (the `lay_ground_face`s) there drawn, in that picture, where
+                      # the map has no floor on it; lit as the floor about it
+light_ground <x> <z> ...   # the floor in that polygon lit as the floor about it: a patch painted dark under a thing
+                      # (a fountain, a house) since moved away
+move_pieces <from x y z> <to x y z> <turn> [scale <x> <y> <z>] [tilt <x> <z>] [seat <reach>] at <x y z> ...   # each piece of joined triangles
+                      # with a corner at one of those places moved as a `move_part` is: what no box tells from its neighbour
+                      # (a tree under another's crown). Effects on such a piece go with it, sized by the cube root of its scales.
+                      # The turn is the port's: x' = cos x + sin z. The collision's takes it too. `seat`: an open foot (its
+                      # lowest edges, of one face alone) over the ground `lay_ground` laid carried down into it, no further
+                      # than that, its picture going on at its own size: a wall shaped to KH1's own slope (drawing only)
+copy_pieces <map> <from x y z> <to x y z> <turn> [scale <x> <y> <z>] [tilt <x> <z>] at <x y z> ...   # such pieces of a
+                      # map (this one or another, its own units) drawn once more so, whatever `groups` says of them:
+                      # a yard put together from a map's things (Halloween Town's rooms 2 and 3)
+hide_pieces [tex <n> ...] at <x y z> ...   # pieces told so not drawn, or those pictures of theirs alone: a ground laid anew
+add_points <x> <y> <z> <s> <t> <r> <g> <b> ...   # points for the next setting, numbered from 0 over all such lines
+add_point_faces <texture> [paved] <i> <j> <k> ...   # triangles of those points, as `add_face`'s: a floor of many that share
+                      # them, with no seam. `paved`: the `pave_` settings lay its picture. With `prop_faces`: `while <game
+                      # texture>` before the corners, drawn only while the game model's pattern animation shows that one.
+                      # Drawn too where the map's own faces of that picture are all in groups turned off
+prop_faces            # an object's settings: its model drawn as their own `add_point_faces` (its units, the map's pictures;
+                      # "Halloween Town room 5"), while its room is drawn as that map
+add_face <texture> <x> <y> <z> <s> <t> <r> <g> <b> ...   # three corners a triangle of the map's own pictures it lacks (the
+                      # map's units; s and t in whole pictures; a colour of 1 as painted), drawn as the map's solid ones in
+                      # that texture are: KH1's are seen from the front alone, the corners wound to face who looks
+hide_sky 2            # a KH1 room's first or second sky not drawn ("Skies")
+sky_ends 1            # a KH1 room's first or second sky, its pictures not repeated up: nm00_05's flat cap lies on its
+                      # picture's top edge, which ran into the horizon's purple at the bottom (seen only looking straight up)
 effect_off 0          # the map PAX's element 0 never started, several on one line (the Coliseum's room 1: KH2's way
                       # out past a door Days keeps shut)
 hole z -18.5818 0.002 -14.85 -17.0455 1.7099 -13.2   # the walls across that axis (x or z) in the box cut open
                       # after the stretches, the opening's sides made from the wall's own picture back to the box's
-                      # far end, darker inwards (room 0's secret passage)
+                      # far end, darker inwards (room 0's secret passage). `bare` at the line's end: no sides made (an
+                      # object draws the wall there: Halloween Town room 1's, which breaks)
 prop -11.2 -0.01 10.6 -9.7 3.8 12.3 -10.4875 0 11.5395 0 0 0 -126.22 scale 1.1 1.1346 1.1 tex 41   # (with `map`,
                       # in an object model's settings) that part of the map (as a copy's) drawn in the model's place,
                       # `to` in the model's units, while the room is drawn as that map: it follows the model's first
@@ -325,7 +485,9 @@ collision settings): everything west of x -16.5, the hall's line of symmetry (it
 mirror across it), moves 5.39 west, its corners on the line (the ceiling's ridge, the arches' tops) 2.695, and the
 faces across it are drawn out, so the hall stays symmetric about its new middle (x -19.195). A face's picture is carried on along its own mapping only on a way its packet tiles it (repeated, its places
 past one picture's: the end walls' tops); a packet within one picture is part of a page of several, whose neighbours
-would show (a door's green half did), so its picture is drawn out (`stretch_background`). The feet's and colour faces,
+would show (a door's green half did), so its picture is drawn out (`stretch_background`). So is a sliver whose sides
+lie under 0.06 degrees apart (a `split_bends` cut's): its own mapping is rounding there, and carried on through it a
+picture ran 1.3 pictures over 0.01 units (aw00_03's north wall card). The feet's and colour faces,
 the octree's boxes and the map's effects (the candles) move with them. bb08's four chandeliers down the hall's middle
 (176 triangles each, about the line) are kept at their own size, moved whole onto the new middle (`stretch_whole <box>`: a part wholly in the box moves as far as the
 box's middle, here half the stretch; the chandeliers' collision faces with them). What the stretch drew out in
@@ -1510,6 +1672,9 @@ wall 3 col_wall       # group 3's faces kept whatever `groups` says, named the r
 keep nohit -27.6 -11.4 -15.2 6.4   # the game's faces naming `nohit` wholly in that box (x0 z0 x1 z1, the room's own
                                    # units) kept beside the map's where Days has them: what the map lacks; `walls`,
                                    # `grounds`, `ceilings` for those naming nothing
+keep grounds -90 -90 90 90 y 0.5 90   # `y <y0> <y1>`: those wholly between these heights alone (the raised ones).
+                                   # Grounds and ceilings kept so hold bodies: nobody jumps up through a kept ceiling.
+                                   # `camera_passes`: they stop bodies and attacks, not the camera (a fence seen through)
 keep gate12 -14.1 -20.9 -13.9 -19.4 shift 5.5 0 0  # then shifted on the map (the room's units), a gate's own copy
                                    # not kept: a gate behind the map's wall brought before it
 name gate18 7.4 -22.05 18.6 -21.95 # the map's faces wholly in that box (the map's, the room's units) named so and
@@ -1520,6 +1685,54 @@ solid -23 10 -20 23 13.7 30        # the map's faces wholly in that box (x0 y0 z
 hole z -18.58 -0.01 -14.77 -17.05 1.71 -13.2 gate18   # the walls cut open as the model settings' `hole` cuts them,
                                    # the sides walls; what was in it named so (a gate's wall), or left out when not named
 map_frame 1.2 1.2 1.2 0 0 0 0 0 0  # the map put in the room: each axis scaled, turned, moved (KH2_MAP_ROOMS.md)
+move_part -14.05 -0.05 7.95 -7.95 2.55 14.05 -14 0 14 -13.6 0 14 0 scale 0.87 0.91 0.86 floors_stay stay x -14 stay z 14
+                                   # the map's faces in the box moved as the model settings' `move_part` (the map's
+                                   # units); `floors_stay [<within>]` leaves the floor under it (flat, facing up,
+                                   # within 0.25 of its box's bottom, or that: a miniature's 0.05), `stay <x|y|z>
+                                   # <at>` its faces flat on that plane (the wall it stands against): a desk moved
+                                   # off its room's floor and wall (the Bizarre Room)
+move_part ... joined [gone] [apart <x> <z> ...]   # the faces wholly in the box taken whole, neither cut at its sides
+                                   # nor pinned there (else the faces crossing it are cut); `gone`: left out
+move_part ... joined pieces [gone] # of a KH1 map, in its collision: the pieces of joined faces
+                                   # (corners within half a KH1 unit) wholly in the box, not a wall passing through it
+stretch_pins ...                   # the model settings' line as it is: the faces no part takes (`stretch_corners` too)
+fence 0 5.5 -4.5 10.3 -4.1 11.0 ... bodies   # invisible walls along that line between those heights (the map's, the
+                                   # room's units); `bodies`: not the camera's. Pins don't move them. `attacks` in
+                                   # its place: they stop attacks alone, a drawn wall the map's collision stands off
+                                   # (a weapon's hits, a shadow glob on it), and not the camera; `camera`: the camera's
+                                   # alone, bodies pass (a drawn wall where the room's own stand off it); `seen`: a drawn
+                                   # wall, which stops all three (with no word a fence lets attacks through)
+camera_bank 65.3 1.2 -9.5 64.1 2.6 -10.2 63.8 2.4 -8.9 ...   # faces of ground nobody walks on (three corners each, the
+                                   # map's, the room's units), which stop the camera alone, from above: a drawn bank
+bank ...                           # such faces walked on: they stop bodies, attacks and the camera, each from its front.
+                                   # Put where they are written: the stretches leave them. One within 60 degrees of upright
+                                   # stops from its back too, as the map's own walls do, unless written `bank front ...`:
+                                   # Days's own one-sided wall, standing over a slope the player comes down behind it
+bank_drawn 1 ef whole 4.8 -8.5 -11.5 2.5 -4.7 7.793 -8.05 7.661 -6.801 ...   # (a KH1 map) its own drawn faces as such a
+                                   # `bank`: those of picture 1 in the draw groups ef (hexadecimal; with `by <x> <y> <z>`
+                                   # before the plan, then moved so, as `move_pieces` moves the drawing), laid by this file's
+                                   # `stretch_mesh` and `lay_ground` lines (`include` the drawing's own), cut off at the
+                                   # plan x z ... (convex, the room's units). `whole <y> <x0> <z0> <x1> <z1>`: a face all
+                                   # over that height with its middle in that box is taken uncut (a curl hanging out)
+catch -19 -17 -10.4 17 y 5.9 8.6   # (the room's units, the map placed in it) the grounds whose middle lies there may be
+                                   # climbed onto by their edge, where the map marks no ledge (docs: the Tea Party Garden)
+drop -90 -90 90 90 unseen          # the faces in that box left out (`<y0> <y1>` after it: between those heights);
+                                   # `bodies`: not those stopping attacks alone; `camera`: the camera's alone; `camera_walls
+                                   # <over>`: its walls taller than that, where Days's stand for them; `unseen`: those
+                                   # stopping bodies and not the camera (KH1's invisible walls, its face flag 8); `walls`: its
+                                   # walls alone (its floors and ceilings stay), where Days's own are kept; `ropes`: KH1's rope
+                                   # ladders alone (its faces of type 11)
+crate 4.77 6.12 5.46 10.67 6.59 10.63 6.63 11.71 5.5 11.75   # a thing with walls and a top of its own: its bottom and
+                                   # top, then its corners from above (three or more), the map's units; stops everyone and
+                                   # the camera. For one crate left of a pile KH1 has one hull about
+wedge -0.15 -0.42 -0.08 -16.71 0.42 -0.08 -16.71 0.42 2.27 -19.76 -0.42 2.27 -19.76   # a crate whose top slopes: its
+                                   # bottom, then each corner about it as x, height, z (the pirate ship's bowsprit)
+move_pieces ... at ...             # the model settings' line as it is: pieces of joined faces told by a corner
+move_faces ... at <x y z> ...      # the same for each face whose middle is at one of those places, before them: a house KH1's
+                                   # collision has joined to its ground
+drop_faces <x y z> ...             # such faces left out, whatever moves them: KH1's ground where the room's own is kept
+drop_faces others                  # every face no `move_pieces` or `move_faces` names left out: a map drawn anew (`add_points`)
+                                   # (`include`, `stretch_mesh`, its faces and its levels are the model settings' too)
 ```
 
 A name is up to 12 characters, as the game's records hold them (`NamedRecord`: 8, then 4 in its next word); a name of
@@ -1550,7 +1763,7 @@ thread) asks `khdays_kh2_collision_face_stops` instead of the flag. Flying enemi
 others: they take the enemies' faces.
 
 Walls are cut to fit the game's wall test (`days_collision_build.cpp`, `game_det`; 2026-12-06). An enemy's wall
-push-out (`Ov107_AiState_ResolveContacts`) and a shadow glob's wall (`Ov294_TickEnemyAi`) go through
+push-out (`Ov107_AiState_ResolveContacts`) and a shadow glob's wall (`Ov294_TickEnemyAi`, cast as an attack) go through
 `Ov107_CollectSphereContacts`, which measures each face's triangles (v0 v1 v2, v0 v2 v3) with `Tri_SqrDistToPoint`, in
 20.12 with a 32-bit determinant (`(e0.e0 e1.e1 - (e0.e1)^2) >> 12`). Past 2^31 (a face about 27 units square) it wraps
 and the face is missed: tt07's 30-unit wall at x -28.68 was 13.6 from a glob 0.18 from it (the compiled routine, run
@@ -1567,6 +1780,25 @@ Days turns on and off with gate 0 (`Ov002_ConfigureGateFromPeerRow`); the exits 
 `pent00_*`, `pent01_*` Days's, put on the map's ground (KH2_MAP_ROOMS.md). Feet: the KH2 models' IKAdjust
 (`models.cpp`'s floor ray) casts into the map's own `ik` faces of the groups shown (`kh2_map::ik_ray`, as
 `dk::Octree::intersectLineIk`).
+
+**KH1's body.** In a room made from a KH1 map (its collision settings' `map` a `.bin`) a character (the player, a
+party member) has KH1's player's body and sweep in place of KH2's (`kh2_body.cpp` `kh1_player`, `Body::kh1`). Sora's
+body (`xa_ex_0010.mdls`'s collision part, its first record, `sub_14029A0B0`) is a sphere of radius 60 whose centre is
+his height, 80, over his feet (`sub_140195180` takes the block's +0x24 off the place, KH1's y down): 0.60 and 0.80
+of ours (KH1's cm as KH2's units; `kKh1PlayerRadius`, `kKh1PlayerHeight`), so no wall under 0.20 meets it (a curb, a
+rim). KH2's body (radius 0.90 centred 1.15 up) reached under tables and into low gaps KH1's never meets. Its sweep
+follows KH1's (KH1_REFERENCE.md, `sub_140195180`): a face of type 0 is a ground alone and never pushes the sphere
+(the collision's key `kGroundAlone`, `ground_alone`), as a stair's tread or a table's top; no count of faces met gives
+a step up (KH2's "atarisugi" held a body still against KH1's many small faces); steps of min(radius, height) x 0.7.
+The sphere is pushed out along each face's normal and lifted only on the ground, out of the ground under its centre:
+in the air a body slides off a bevel or down a slope from a wall. On the ground the feet go to the ground under them
+within half the height (0.40) below; in the air they land on the ground they reach (KH2's rest of a lifted sphere a
+radius over a slope is not taken: with the centre over the radius it sank the feet into a table). The port's `reach`
+lets a fall an edge holds over the ground land within that much of it (an assumption from that rule: without it a
+body hung on the convex edges of the hearth rug and the armchairs' fronts). The port also keeps KH2's undoing of a
+move whose path crosses a face from its front (KH1 has none; ground-alone faces left out): a warped map's corners
+left a body over a table's side, the next step into it. Checked offline by `walk` (mapview tools): rooms 1, 5 and 10,
+none through a wall or floor, no endless fall, false falls only off tables' rims.
 
 **The body.** In a room made from a KH2 map, the game's movers (the player, party members, a guest's replay, a field
 piece's knockback, a scene's actor) meet the map's faces as KH2's characters do (`port/runtime/rooms/kh2_body.cpp`,
@@ -1617,6 +1849,13 @@ KH2's enemy faces (below, "Enemies").
   hit record with the model +0, the face +4, the contact point +0x98 and +0xa4 2), those the game's own pass left
   free (cleared before it): a swing's wall hit (`Ov022_MayActOnHit`'s wall case, a face within about 47 degrees of
   the facing) and the wall press (`Ov022_TrackWallPress`) read them; Days's own sweep, KH2's faces off, wrote none.
+- A party member brought back (2026-12-18). `Ov022_StepStuckRespawnState` puts a stuck one, or one left behind, beside
+  its leader: of five tries the last is taken whatever wall is in the way, and the ground is the first met from 4 over
+  the spot. In these rooms that was floor behind an invisible wall, or a top nobody stands on. Its spot now goes through
+  `khdays_kh2_partner_spot`: the game's, else one turned by eighths round the leader, else those at 0.6 the distance,
+  the first the body walks to from the ground under the leader with no shut gate between, else the leader's own place.
+  Checked offline (`walk.exe`, `WALK_PARTNERS=1`: every place reached, 16 facings) in Wonderland's rooms 1, 2 and 3:
+  none lands off the places the player reaches; the game's last try would for 2 to 9 in a hundred.
 - Faces carry KH2's kind WALL (key bit 0x800), kind FLOOR (0x2000) and `nohit_floor` (0x100000: the body's pass
   skips it, key 0x1000); the
   room's grounds of kind WALL carry no Days `slide` tag (the studio's import still gives it).
@@ -1631,6 +1870,10 @@ KH2's enemy faces (below, "Enemies").
   in game.
 - `KHDAYS_TRACE_KH2_BODY` says, every 15th move, a mover's place, its move as asked and as resolved, its ground and
   contacts, and any move undone or landing not taken (with the sphere it used).
+- F12 writes the player's (radius 0xd00) last 300 moves in our rooms to the session log, oldest first (`kh2 body:
+  move`: frame, feet before and after, the move asked and taken, in the air before and after, the ground face's ref,
+  list, key and normal, contacts, speed, flags), then each ground face's corners (`kh2 body: mark: face`), all in
+  Days's world: a fall out of the map shows the frame it left the floor and the face it was on.
 - Days's objects (a field piece's collision: `tt_box`; an enemy's own, a shadow glob's, moved with it by
   `Ov107_AiState_ResolveContacts`) are met as the game meets them: after KH2's resolve the step runs Days's own
   `Mover_ResolveFloor` with the room's faces as the player's (its speed and fall as `Mover_Step` gives it), and keeps
@@ -1694,6 +1937,14 @@ A room plays only the footsteps it has loaded: `Ov002_LoadPeerIntoSlot` loads, f
 Until 2026-12-14 the rebuilt collision kept Days's room's +0x70, so a KH2 floor of a kind Days's room has none of was
 silent (tt13's lawn: Days's forest loads only `FS_DIRT`; eh06, eh09, eh10 and eh18's glass). The rebuild now sets it
 from its own grounds (`build_collision`, `days_collision_build.cpp`).
+
+KH1's rooms keep a ground kind on every collision face too: its flags word `>> 18 & 15` (`sub_140191D30`), which
+`sub_1402998A0` reads from the face beneath an actor (or 10 to 12 by depth while it wades under the height at +724) and
+`sub_140295E00` plays from `footstep.bin`'s table by kind and character (docs/KH1_REFERENCE.md, "Footsteps"). KH1 names
+no kind, so `kh1_ground` (`kh2_collision.cpp`) gives each KH1 floor Days's own room's nearest ground, what Days plays
+there, except 10 to 12, Days's WATER 6 (assumed water: the kind wading gives, and Neverland's sea's). The installed
+rooms' water surfaces are type 5, which the port does not stand on, so in practice every KH1 floor takes Days's ground.
+Until 2026-12-17 KH1's faces left the kind 0, which `days_ground` made 11, so every KH1 room was silent.
 
 ## The map's effects
 
@@ -1767,6 +2018,30 @@ b); with flag 1 (copied to `MANAGER` +0x5c bit 0 by its constructor 0x2b5268: bo
 colour instead (`set_obj_color`); 0x800 an object's fade. The steps of tt13 and he01 have 0x18 (coloured), tt36's 0;
 no map-placed effect of the maps drawn here has either. The port casts from 1 cm over the place (a step lies on its
 floor, which a colour face may share) and reads no point lights.
+
+### Steps in a KH1 room
+
+KH1 keeps its step effects in the room's own first `.dpx` too, by its directory's masks (`sub_1401DFFE0`: the first
+element whose ground mask +16, event mask +20 and character mask +24 hold all the bits asked; Sora's character bit is
+0). What starts them (docs/KH1_REFERENCE.md, "Footsteps", has the functions):
+
+- The motion. An event of type 4 in an MSET motion names a number `a2` and a bone (`sub_140394900`, `sub_1402C2660`);
+  its event bits are `0x80000000 >> (a2 / 8)` and `1 << (a2 % 8)`: walk's 1, a run's 10 at each foot and 2 four frames
+  on, 18 at the hips, a jump's 8, landings' 11 and 8, an attack's 0 and 8, standing still 4 twice every two seconds.
+- The water. An actor falling through its surface starts the splash 0x80000008 there (`sub_14029A3C0`).
+- The ground. In water it is 10, 11 or 12 by the depth (under 20, under 50, deeper), else the floor's kind. The
+  water's height is a face of the room's collision, marked so (`(flags & 6) == 0`, `(flags & 0xf0) == 0x50`), under a
+  line down from 500 over the actor (`sub_140196A70`): nm00_02 has one over its river, nm00_01 the guillotine's pool.
+- An effect in water lies at the water's height, turned as the actor; on ground it is tilted to the floor.
+
+nm00_02's are 12 (a walk's), 13 (a run's foot, a jump's, an attack's), 14 (the wake at the hips), 15 (Sora falling in),
+16 (another falling in) and 31 (the rings about one standing still), all for water alone. al00_01's `.dpx` has steps in
+sand and al00_07's in water; those play in the rooms drawn with them too.
+
+The port (`kh1_steps.h`, `wade` and `step` in `kh2_map.cpp`): the player's and the party's steps come from the same
+triggers as in a KH2 room and are asked for as KH1 asks (`events_of`), with a run's second splash and wake at KH1's
+frames; the fall into the water and the standing rings are watched each draw (`wade`). The water faces are taken as the
+map's collision loads and moved as its drawing is.
 
 ## Groups
 
@@ -1846,6 +2121,1199 @@ mods' Roxas was drawn dark on eh12 wherever he stood. Each object's colour moves
 tt08: 46 colour faces near the station (colour 1 a shade, 64 5b 58; 2 and 3 near colour 0), everywhere else colour 0
 (90 7b 6f: the sunset's warmth). A colour's alpha (3f, 28, 3c) scales the enhanced shadow of what stands on it
 (docs/CHARACTER_SHADOWS.md, "Colour and alpha on a KH2 map"). Not yet: the point lights.
+
+## KINGDOM HEARTS FINAL MIX's rooms
+
+A room's settings may name a KH1 room in place of a KH2 map: `map kh1map/<w>00_<nn>.bin` (the HD tool's `KH1_MAPS`
+installs its `.bin`, `.img` and remastered assets; docs/FORMATS.md, "KINGDOM HEARTS FINAL MIX's rooms", the formats).
+The model settings' `groups` is a mask of the `.mvbl`'s draw groups (a mesh box's +76); the collision settings'
+`kh1_area` is the `.wdt` area whose event faces are on. Every other line of both settings works as for a KH2 map
+(checked 2026-12-15): the frames (`map_frame`, `room_frame`), every `stretch` kind (`stretch_scale`, `_warp`,
+`_rise`, `_tile`, `_still`, `_repeat`, `_hold`, `_light`, `_even`, `_lay`, `_whole`, `stretch_whole group` by the
+meshes' groups), `move_part`, `move_group` (a mesh's group), `hole`, `hide_faces`, `hide_shot`, `shot_rise`,
+`scene_rise`, `keep`, `group`, the `ride_` lines, and the collision's `keep`, `drop`, `name`, `fence`, `place`,
+`solid`. `copy <map>` and `prop` take a KH1 room's `.bin` as their source as well as a KH2 map (`model_packets`),
+`tex <n>` then a KH1 texture's number; `effect_off <element>` leaves out the `.dpx` element at every place the area
+starts it. What only KH2's data has is not there: a KH2 map's glare (`glow`), its feet-on-slopes and footprint faces,
+its light colours by face, its pieces (BOB). Verified in the PC exe (KINGDOM HEARTS FINAL MIX.exe):
+
+- **Drawing** (`kh2_map.cpp` `load_kh1`): each mesh's strips as GS strips, upright as (x, -y, -z), its colour over
+  0x80, one-sided as the PC draws it: a strip with bit 0 or 1 in any vertex's `ends` (nearly all of them) is marked
+  at load (`sub_14019A020` sets its word's bit 31) and drawn under D3D12's CULL_MODE_FRONT (`sub_140198B60`:
+  `sub_1401078D0` sets the context's +132, `sub_1400F38A0` packs it into the pipeline key's bits 19-20,
+  `sub_1400F8DE0` makes it the rasterizer's CullMode; the rest are drawn both sides, mode 1), its triangles wound by
+  `ends` bit 1 (`sub_140121290`). The side kept was measured against the collision: the one `strip_triangles`'
+  corners turn counterclockwise about (`kh1::strip_one_sided`). A vertex with bit 0x1000 among others (nm00_01's
+  0xc1000) ends no triangle. Until 2026-12-15 every strip was drawn both sides: walls showed their backs from outside.
+  Its texture is from the `.img`'s HD pages. Every room strip of the four worlds has PRIM 0x23c or 0x2bc (fogged). A
+  strip's texture scrolls by its vertices' scroll slot (docs/FORMATS.md).
+- **The passes' state** (`sub_140182250` queues a block of GS registers before each list, over the room's starting
+  state, `sub_14018E540`'s):
+
+  | list | state | what it does |
+  | --- | --- | --- |
+  | opaque, 10020 | `unk_1404DD110`: TEST_2 0x5010d | a texel of alpha 31 of 255 or less is cut (`kRoomCut`), any other drawn whole |
+  | blended, 50000 | `unk_1404DD160`: ZBUF_2 with ZMSK, TEST_2 0x5000d | depth tested but **not written**: layers of one plane paint over each other in file order |
+  | a piece, 40000 | `unk_1404DD0A0`: TEST_2 0x507fd (`sub_140181E70` queues it before each) | alpha over half (0x7f) drawn whole, the rest cut (`kPieceCut`), depth written |
+  | after, 50100 | `unk_1404DD1A0`: ZBUF_2 without ZMSK | depth written again |
+
+  Until 2026-12-18 the port wrote the blended strips' depth, from a reading of the starting state alone, and cut the
+  opaque ones at alpha 0: the court's wall layers (about 4,100 pairs of overlapping blended triangles on one plane), the
+  Lotus Forest's walls and reeds, aw00_08's stone path and aw00_01's flowers z-fought. A posed object's blended part
+  writes none either (`sub_1401D67F0`). One-sided strips, not depth, keep a curtain's back folds out of its front.
+- **Pieces** (an area's `item<n>`, the `.gvbl` its `.bin`'s second entry): `sub_1402A1A30` draws each through
+  `sub_140181E70` at 40000, between the room's two lists, so solid under the state above (50010, blended, only while it
+  fades as a whole: not in the port). `sub_14019E020` culls its strips as the room's: its slots' marker is 0x41260001
+  (`sub_14019CF20` from `dword_1403E3390`), and every group read has a one-sided vertex. The port draws them so
+  (`load_kh1_objects`). Two things follow. The conifers' shadows, vertex alpha 0x33, never pass the test: KH1 shows none,
+  nor does the port (`cut_whole`; they were black squares to 2026-12-18). And a cloth modelled twice on one plane, a side
+  each (the Queen's desk's), shows the side facing the camera; drawn both sides, the two z-fought.
+- **Depth and order** (`kh2_map.cpp` `kh1_depth_planes`, `gpu_native3d.c` `kh2_rasterized`): KH1's room vertex
+  shaders (the exe's blobs at 0x1403b7370 and 0x1403bacb0) leave the depth to the rasterizer, z / w of the corners'
+  clip positions, from a projection of near 4 and far 4e8 (`sub_14018D410` -> `sub_1400E8770`: m[10] = F / (F - N),
+  m[14] = -N F / (F - N); a near of 0.2 only in world 6's room 7, the 100 Acre Wood), into D32_FLOAT_S8X24
+  (`sub_1400FC960`) by LESS_EQUAL with no bias (`sub_140385A70`). A KH1 room is drawn so (`khdays_kh2_map_depth` 2: the
+  `_z` pixel shaders). KH2's depth, the shader's at each pixel from a perspective-interpolated w, is another number:
+  until 2026-12-15 a decal on its floor z-fought it (aw00_01's flowers: 51 blended triangles on the opaque floor's
+  corners, 24 of them starting at another corner). KH1 draws the opaque strips in file order, then the blended
+  (`sub_140182250` registers lists 10020 and 50000; `sub_140198B60` walks each in order; `sub_140386420` sets a strip's
+  state), as the port's opaque pass and `alpha_packets` do. Still the port's own: a triangle crossing the screen's side
+  is clipped and fanned (KH1's card keeps it whole in its guard band). That still made aw00_01's flowers fight their
+  floor after the depth was KH1's (user, 2026-12-15): each is the floor's own triangle drawn again (meshes 58 to 61 on
+  4, 5, 10 and 13, every corner the floor's, 0.000 apart), winning only by LESS_EQUAL on the same depth to the bit, and
+  a third start at another corner than the floor's. The clipper walked each from its first corner, so a clipped copy's
+  new corners and fan differed in their last bits. Now a corner made on an edge is found from the edge's inside end,
+  and a clipped polygon starts at its least corner (`g3d_geometry.c` `clip_plane_f`, `start_least`;
+  `native3d_finish.hlsl` alike): the same triangle clips the same, whatever corner it starts at, as on KH1's card.
+- **Skies** (`load_kh1_skies`): the `.bin`'s entries 2 and 3 (`.gvbl`; `sub_140180AB0` -> `sub_14019D360`), both drawn
+  (`sub_14017D580` sets 0x20), each at the eye's x and z, y 0 (`sub_140182190`); the second turned about y by the
+  settings block's +52 a 60th of a second (`sub_14018D1F0`), rotate then translate (`sub_14019F4E0`). Their PRIM
+  (the group's kind, 0x25c) has no FGE: not fogged. Pictures repeat (al00_05's ring runs u -3 to 1).
+  `sub_140182350` queues their own state first (the block before `unk_1404DD100`: source over, no alpha or depth test,
+  no depth written) at 10010, then sky 1, then sky 2 while `dword_14233FE08` has 0x20; equal priorities are drawn first in
+  first (`sub_14028A900`), so sky 2 paints over sky 1. They are never culled (marker 0x41260004, row 4 of `dword_1403E3390`).
+  A script turns sky 2 on and off (syscalls 507 and 508). nm00_01's second is a plain dark grey dome over the red clouds of
+  its first, and nm01.ard holds a 508; its events' order is not read, but KH1 in play shows the clouds alone there (the
+  user's shot), so Guillotine Square's settings have `hide_sky 2`. Of the 57 area scripts looked at (al, aw, di, nm, pp) no
+  other has either syscall.
+- **Fog** (`g3d_polygon.hlsli` `kh2_fogged`, the near negated for KH1): the exe's `sub_1402A0760`, F = a / w + b from
+  255 at near to b past far, a and b from near, far, min and max (`sub_14018CC10`). Most rooms' near 2000 m, far 3000 m
+  (none); real fog in al00_01, 04, 05, 07, 08, 09, nm00_01 to 05 and pp00_04.
+- **Collision** (`kh2_collision.cpp` `kh1_faces`): the `.bin`'s first entry (a face that holds no body, passed (0x200)
+  or of such a type, is held as a stair's tread inside a `solid` box: nm00_01's clock house steps); a face off by bits 0-2, or an event face
+  (+10) of groups 1-99 of another area (`sub_140191040`). Groups 100 and up are scripts' (syscalls 132/133): kept as the
+  file has them; where a script switches one off, a `drop` box takes it out (`script_off` its whole group: al00_07's 216). Some hold an object's
+  shape (aw00_02's clock 208 and flower 209, aw00_03's machine 220, birdcage 223 and cages 250 and 251, nm00_02's
+  spiral 170): those objects are drawn (below).
+- **Camera**: the KH2 maps' camera (`kh2_camera_hooks.c` `frame_collide`: one line from the look-at, the eye 5 off what
+  it meets) on the room's own faces KH1's camera meets (bits 0-3 clear, mode 7), as the map's CH_ (`kh1_faces`). Not on
+  the `.bin`'s tenth entry, KH1's camera hull (`sub_140180AB0`'s `qword_142336BB8`; `sub_1401919D0` makes it the camera's
+  queries'): used until 2026-12-18, it is coarse (aw00_01's 142 faces against the room's 2412) and stands well inside the
+  walls, so the player walked past it, and it was then between them and the camera.
+  Three faults together had closed the camera in on the player, room after room (found 2026-12-18): that hull; every
+  camera wall given a back as a body's is; and the line itself, which was Days's wall cast (`Coll_TestSweptSphereFace`):
+  it reads a wall by x and z alone, so a leaning wall was met where its plane crosses height 0. Days's walls hardly
+  lean; KH1's and KH2's do. The line is now met in true space, from a face's front alone, as KH2 (`dk::Ray::
+  intersectPolygon`) and KH1 (`sub_140190080`) do: `kh2_camera_cast.cpp`. The game's own faces a room keeps (its gates while
+  they are up, `keep grounds`) are met there too since 2026-12-22, not by Days's casts: its floor cast (`Coll_TestRayFace`)
+  tests a face's outline in x and z alone, 1/32 of the ray past each edge, so a floor standing nearly on edge is a wall
+  without end. Halloween Town's room 7 has one by the bridge (normal -.988 .001 -.152), and the camera stuck to it across the
+  whole yard (the user's F12). In Days's own rooms the camera skips a floor met past its bounds (`past_floor`).
+  KH1's sphere (`camera_keep`) meets one of the game's own walls kept only while it is up, and never one named `nohit`,
+  `nocam` or `sicon`, as the line's casts: until 2026-12-18 it met them all (al room 4's `col_wall00`, across the mouths
+  of both its alcoves, held the eye 0.4 off).
+  Checks made offline with the map's true shape had passed each time, the game did something else: check with the
+  port's own code. Days's original camera (`Ov002_ResolveCameraAgainstCollision`) and enemies keep Days's cast.
+  KH1's camera also meets the objects' collision (`sub_140196560` -> `sub_14018A1B0`, `sub_14018A410` mode 1: every
+  face of a type but 0, whatever its bits): a piece's faces are the camera's too (`kh1_piece_faces`), the Bizarre
+  Room's table and chairs. The camera's own behaviour
+  is not KH1's (the maintainer's choice, 2026-12-15): a port of KH1's camera (`sub_1401E1920`, its sweep and pull-in,
+  KH1_REFERENCE.md) was tried that day and taken out: it stuck to walls.
+- **Shadows** (`kh2_map.cpp` `kh1_receivers`, `on_kh1_receiver`; verified in the exe 2026-12-15): KH1 draws an actor's
+  shadow on its room's collision, not its drawn room. For each scene light with flag 4 (`sub_1402BD6F0`: a directional
+  one by its direction, a point or spot one only when its line to the actor points down by more than 0.5),
+  `sub_1402BDA80` gathers the faces in a box about the actor (query mode 0: bit 0 clear, then `sub_140192A60` /
+  `sub_140192870`: bits 1-2 and **0x100** clear), and `sub_1402BEAD0` draws the shadow on those facing against the
+  light. So 0x100 is KH1's no-shadow flag (aw00_01: 255 flat faces and nearly every wall have it, 264 floors not). The
+  port keeps the KH2 maps' shadows (entries picked as KH2's, the shadow cast straight down) and leaves out of them, as
+  `no_shadow` (KH2's row +0xc bit 0), every drawn triangle whose middle is not within 0.05 of a face KH1 would take
+  (those bits clear, facing up), inside it: each strip list is split into runs of the same answer, in its order.
+  Triangles the settings add (`add_faces`, `add_floors`: a room's own floors, drawn anew where KH1's collision is not)
+  are not measured against KH1's collision: a level one (|n.y| over 0.7, `kh1_level`) takes shadows, any other
+  not; they kept the packet they were copied from's answer, and nm00_01's new floors cast none (2026-12-20). A
+  paving's tiles (`pave_disc` ...) go to a packet of their picture that takes shadows (`solid_packets(map, true)`), a
+  wall paving's to the largest: in a wall's packet nm00_01's paved square took none (3618 walked-on triangles, 10 now). Its
+  strength is the ground colour's alpha under the caster ("Characters", below). `sub_1402BEAD0` makes the shadow's polygons of those
+  collision faces themselves (verified 2026-12-16), so a KH1 object takes a shadow only where its own collision's faces
+  (a piece's, `kh1::read_piece_collision`, in the area's query) are such faces: its meshes are split as the room's
+  (`add_kh1_receiving_runs`), and an object with no collision in the room (a lamp, a door, the clock) takes none. Room
+  1's objects took shadows on all 1856 triangles, walls and sides; now 104, its table's and chairs' tops. KH1's shadow
+  on an object stood on (`sub_140189E90`) is not read.
+- **Characters** (`light` and `shadow_light_alpha_of` in `kh2_map.cpp`; verified in the exe 2026-12-19): KH1 draws a
+  character, unlit, in the colour of the ground under it. Each collision face's flags name one (bits 11 to 14) of the
+  room's sixteen (the `.bin`'s fifth entry; docs/FORMATS.md). An actor's move (`sub_1402998A0`) casts from 100 over its
+  feet down, keeps the last colour over no face, and `sub_1402A1320` steps the drawn one toward it by at most 4 of 128 a
+  frame (KH2's 16). The colour's alpha is its shadow's (`sub_1402BD6F0`, halved as KH2's). No light is laid on it: the
+  default one has flags 7 and `sub_14029E5C0` skips those with 0x11; only event scripts add one that counts
+  (`sub_1401A86C0`), which the port does not read. The replaced characters and the `kh1_actor` objects take it in every
+  KH1 room; Days's own models, where none replaces them, keep Days's lights times it, as in a KH2 map. An effect takes
+  none (no reader of the table is one: `lights_effects`): Days's effect models (`effect_model` in `models.cpp`: `ba/ef`'s,
+  those named `ef_`, as Tinker Bell's glow `ef_tink`, a weapon's trails and hits) are drawn as Days does. Until then
+  characters wore Days's ground colours and lights there (these docs wrongly said a KH1 room has no colours of its own):
+  on the pirate ship white, where KH1's are a warm grey of 0.6 to 0.9. Standing on a KH1 object they take that object's
+  own colour in KH1; here the room's ground under it.
+- **Groups**: the `.wdt` area's mask is only the start; the area's script (`<w><area + 1>.ard`) switches pieces by story
+  flags, and a second script machine others (docs/FORMATS.md). Each room's settings say which state they take and why.
+
+The rooms (Days's room: KH1's room and area, the frame; settings in `tools/hd/kh2_models/graphics/mi/wd/`):
+
+A frame's height puts KH1's floor on the floor Days's actors stand on: its drawn walls' foot and its collision's plain
+`ground`. Some Days rooms lay a second ground over it (aw 0: a footstep kind's sheet at 0 over the floor at -0.092);
+fitted to that, aw00_01's floor stood 0.092 over the cutscenes' feet and the dark corridor's pool (2026-12-15).
+
+| Days | KH1 | frame (scale, turn) | notes |
+| --- | --- | --- | --- |
+| aw 0, 13 | aw00_01, area 0 | 1.07, 180, (-0.2, -0.092, 0.05); x stretched | the rabbit hole's hall; its doorway's end the exit; its floor at Days's -0.092 |
+| aw 1, 10 | aw00_02, area 1 | 1.436 x 1.45 x 1.469, 0 | the Bizarre Room (below) |
+| aw 5 | aw00_02, area 2 | 2.111 x 2.136 x 2.161, 0 | its miniature (below); the full room lies west, past its walls |
+| aw 2 | aw00_03, area 3 | 1.07, 270 | the court; the Queen's seat at Days's throne; scenery groups chosen |
+| aw 3 | aw00_04, area 4 | 1.035 1.160 1.057, 90 | the Lotus Forest, KH1's drawn walls on Days's, its pieces laid out as Days's ("The Lotus Forest") |
+| aw 4 | aw00_08, area 9 | 1.789 1.66 1.975, 270 | the tea garden, laid out as Days's, its table and chairs KH1's ("The Tea Party Garden") |
+| al 3, 14 | al00_01, area 1 | 1, 0 | the desert, its sand on Days's heights, KH1's tiger head ("The Cave of Wonders' desert") |
+| al 4 | al00_07, area 16 | 1.15 1.1 1.15, 0 | the cave's chamber of urns, its ground on Days's ("The Cave of Wonders' chamber") |
+| al 6 | al00_01, area 0 | 2.4419, 4.578 | the desert of the cutscenes, Days's collision kept ("The desert of the cutscenes") |
+| nm 0, 4 | nm00_01, area 0 | 1, 0; 1, 344.19 | one layout for both, laid out as Days's ("Halloween Town's entrance and Guillotine Square") |
+| nm 1, 7 | nm00_02, area 2 | laid out as Days's | the hill's yard and the river's ("Halloween Town rooms 1 and 7") |
+| nm 2, 3 | nm00_02, area 2 | its things alone, 1.03 and 1 | yards made anew, KH1's things in them ("Halloween Town rooms 2 and 3") |
+| nm 6, 9 | nm00_05, area 8 | 1.1064, 0 | one drawing for both, its upper level lowered ("Halloween Town rooms 6 and 9") |
+| nm 5 (8) | nm00_02, area 2 | laid out as Days's | the long yard, the wall that breaks ("Halloween Town room 5") |
+| pp 0, 6 | pp00_02, area 8 | 1.3, 0 | the deck, its levels at Days's heights, Days's rocks about it ("The pirate ship's deck") |
+| pp 1 | pp00_01, area 6 | 1.4167, 0 | the cabin, its things at Days's places and sizes, the two cabins below drawn ("The Captain's Cabin") |
+
+No KH1 room: Wonderland's hedge maze (aw 7, 8, 9, 12), dp_00 (14); Agrabah's town at Days's size (al 0, 2, 7: KH1's
+at 1.8 to 2.2 and laid out apart), its halls and corridors (1, 5, 8 to 13); Neverland's sea and isle (2 to 5).
+
+Not yet: the animation records (pp00_03/04's: no room of Days's draws those; al00_07's is used only by groups Days's
+room leaves out), the objects' own collision and scripts (drawn at rest), the effects scripts start, and the second
+script machine's groups.
+
+### KH1 objects
+
+A KH1 room's settings may draw objects of its area: `objects <area> <program> <name> ...` (more lines add names; the
+HD tool's `KH1_AREAS` installs `kh1map/<area>.ard` and its remastered `.cvbl` models and pictures in
+`kh1map/<area>/`). Each named actor of that program of the area's `.ard` (docs/FORMATS.md, "The area's objects") is
+posed at rest where the program places it (`kh1::pose_object`; `load_kh1_objects` in `kh2_map.cpp`): one draw entry
+shown whatever the groups, a packet a strip, blended where its PRIM has ABE, its pictures cut at alpha 0 as the room's;
+moved whole by the stretches as far as its place is (a group of its own past the map's 64).
+
+An object's mesh is always drawn one-sided, as KH1's (`sub_1401DE700`: docs/KH1_REFERENCE.md); a piece's as its strips
+say. The tiger's head has its mouth's lining on its skin's own corners: drawn from both sides the two fought.
+
+Objects have no collision of their own here, so the rooms draw (the maintainer's choice, each room's settings say
+which and why): those whose shape the room's collision already holds (its script groups, above), and those the player
+cannot walk into (out of reach, or flat). aw01's doors (`_door1_aw01to02`, one model of three doors one behind another)
+stand open as Days's do, Days's own door not standing in (the user's choice): its motion 1 (below). Days's exit is
+crossed before them. Left out: other doors and exits, chests, pickups (`mo_item*`), Trinity
+marks, the dog, event actors (`_*`, dummies), Days's own kept pieces, and the other states of an object drawn (aw04's
+cage cover, `mo_cage3_aw04`).
+
+| Days room (settings) | area | objects |
+| --- | --- | --- |
+| aw 0, 13 (`aw_01`) | aw01 | the chair and table floating up the shaft; the corridor's three doors, open |
+| aw 1, 10 (`aw_02`, `aw_0204_1`) | aw02 | the little door, the table and chair; the bottles (#6) |
+| aw 5 (`aw_02a`) | aw03 | both doors, the table and chair; the bottles (#17) |
+| aw 2 (`aw_03`) | aw04 | the hedge and its top, the two conifer clumps, the Queen's desk, backboard and chair, the gear; the birdcage and its bird (`mo#32` cage) |
+| aw 3 (`aw_04`) | aw05 | none in the room (its seven lotus buds left out); Days's three flowers (`mo#22` to `mo#24`) as KH1's buds |
+| aw 4 (`aw_08`) | aw10 | the tea table, its seven chairs, the door of the house |
+| al 3, 14 (`al_01`) | al02 | the tiger's head |
+| al 4 (`al_07a`) | al17 | the south door |
+| nm 0, 4 (`nm_01_1`, `nm_00`) | nm01 | the stone blocks (`item1` to `item6`), the gates, the bell, the pumpkin lamp, the clock's hands, gear and gyro, the three statues |
+| nm 1, 5 (8), 7 (`nm_02`, `nm_03`, `nm_04`) | nm03 | the blocks of the stone steps, the gates' doors; room 1's gates 9 and 10 (#24, #6) their own doors |
+| nm 2, 3 (`nm_02_2`, `nm_06`) | nm06 | the things' doors; room 2's gate 7 (#9) the cat house's |
+| pp 1 (`pp_1`) | pp07 | the chair, the piano's stool, the door, the closed door of the cabin below |
+| pp 0, 6 (`pp_2`, `pp_02_dp`) | pp09 | the three flags, the wheel, the door under the stern deck; room 6 the cabin's skull door |
+
+Some of these KH1 spawns only by script, not as the area loads (their actor's +4 bit 1; docs/FORMATS.md, "The area's
+objects"): aw01's chair and table, aw04's gear, nm03's spiral (not drawn since
+2026-12-21: the hill's curl is the map's own, its group 3); the chair, table and gear are the maintainer's choice.
+The scripts that spawn them are not read.
+
+**Pieces** (`.mfa`; docs/FORMATS.md, "The area's objects"): an actor whose id's byte 2 is 5 is a piece of furniture,
+named `item<kind>` in `objects` (its kind the item's index). Its model is a `.gvbl` in KH1's world (y down) whose
+remastered file is `-<its .ard offset, hex>.gvbl` beside the area's objects; it is posed sized, turned and placed by
+its actor (`kh1::pose_piece`), with no turn of its own, drawn with its own pictures (`-<n>.dds` in the same folder).
+
+A name with `:<n>` (`item1:2`) is another of the same object, placed by a `kh1_place` of that name: a stair of four
+blocks from two.
+
+`kh1_place <name> <x> <y> <z> <turn degrees> [scale <s> | scale <x> <y> <z>] [tilt <x degrees> <z degrees>]` stands a
+named object or piece somewhere else (map units, before the frame; y up, as `move_part`; the turn about y, after its
+own; the scale times its own): where Days's own furniture stands, which is KH1's at another size or place. `tilt`
+turns it about the map's x, then z, through its place, before that turn (a static object or piece, not a `kh1_play`
+one): a state KH1's script poses that its programs do not (aw02's board hanging flat). `knots <x|y|z> <a> <b> ...`
+(as `stretch_warp`'s, rising both ways; more than one axis allowed) reshapes it after it is placed, along the map's
+axes: a place at a put at b, in proportion between knots, so a piece longer than KH1's keeps its ends' shape (aw04's
+hedge); not with a turn or tilt. `tile` (drawing only) lays its pictures again where it was sized or knotted, so a
+repeating picture repeats at KH1's size and is not drawn out (`relay_kh1_pictures`). Each triangle's ideal moves its
+corners' picture places as far as the corners moved (in its own laying's proportion); corners KH1 joins (one place,
+one picture, picture places alike or within 2% of whole pictures apart: KH1 lays each quad of a hedge as one picture,
+64 to 16256 of 16384) are one, across all of a room's `tile` objects (a hedge and its top meet), and are solved
+together by least squares, each edge weighted by one over its length. Laid triangle by triangle, the hedge's pictures
+broke at 283 more edges than KH1's own (a face bent or a quad lengthened ends mid-picture beside one starting whole);
+solved together they break only where KH1's do (76), at 1.3% from KH1's texel size on average, the rest in its
+arches' thin bevels (0.6 of 333 square units over 25%). `prop_object <name> ...` draws named objects in a Days
+model's place where it is not the room (a model loaded with the room, as a mission's bottles). It is drawn while the
+room is drawn as its `map`, or as the one `room <map>` names (`room *`: in every room,
+Days's own too, with that room's fog). `prop_shape <name>` draws it in place of
+that shape of the game's alone: on its joint, with its material (faded as the game fades it), not while the game hides
+it; `keep <name>` lines leave others of the game's shapes drawn. In a cutscene that draws the room higher or lower
+(`scene_rise`, `shot_rise`), an object of the room's own map file goes with it, as a door must; `prop_unraised` leaves it
+where the scene has it (one a character holds or throws). Its settings take `map`, `objects` and `kh1_place` lines, their place in the model's own units, with no frame (`KHDAYS_TRACE_KH2_PLACES`
+logs, every 60th draw, a room's or prop's model origin, axes and size in Days's world, to work those units out); a
+`kh1_play` object there is posed and drawn each frame as the room's are (`pose_prop_objects`). `kh1_hue <name>
+<degrees>` turns that object's pictures' colours round the wheel, each as light and full as it was; `kh1_pose <name> <n>
+<frame>` stands it still as its motion n has it at that frame (a lotus opened), not at rest; a `kh1_play` object plays
+that motion and stands so while no clip of its `kh1_follow` plays (its `kh1_place`'s turn kept too). The collision's
+`script_off <group> ...` drops the faces of KH1's script groups (a face's byte +11) the room's state does not have.
+The collision's `objects` and `kh1_place` lines (no `tile`) give pieces their own collision (`kh1_piece_faces`:
+`kh1::read_piece_collision`, the piece's `.bin` entry 0), placed, sized and knotted as the drawing's and moved whole by
+the stretches as far as its place is, as the drawing moves the piece; they are left out of the stretches' other moves.
+
+An object KH1's script spawns from a model file of its own (a `.mdls`, as aw02's and aw03's DOOR, the Doorknob, whose
+actor has no place: type 2, place 0) is named by `kh1_model <name> kh1map/<file>`: its skeleton is the `.mdls`'s
+part 0 MOBJ (`kh1::read_mdls_model`), its mesh `<file>/-<hex>.cvbl` and pictures `<file>/-<hex>.dds` beside it as an
+area's objects' are, and its motions the `.mset`'s entry 0 MMTN (`kh1::read_mset_motion`, for `kh1_play` and
+`kh1_motion`). It stands where its `kh1_place` puts it (needed), as a named object does in `objects` or `prop_object`.
+`kh1_place ... on <shape>` ends such a place in a `prop_object`: the object goes with that shape of the game's model
+(`polygon1`, the coffin's lid) instead of its first.
+The HD tool installs the files `KH1_MODELS` names. The `.mdls`'s picture `-<model + 0x200>` (the Doorknob's `-2c0`,
+192 by 1024) is a strip of eye frames (KH1's face patches), each two thirds as tall as it is wide: the Doorknob's 0 to
+3 looking up, left, down and right, 4 closing, 5 shut, 6 sleepy, 7 wide. `kh1_face <name> <frame>` draws the model's
+picture 0 with that frame over its lower left, where its eyes are (the Doorknob's `-1c0`: 0..192 by 128..256, its
+frames' size); `kh1_face <name> none`, the model's own picture 0 with no frame over it. Inferred from the pictures; KH1's own copy (and how it picks a frame) is not read.
+
+A prop's settings take `hide_faces` and `shut` too, in the model's units, after its objects are placed (a leaf's
+keyhole plate). Three lines make a KH1 object follow the Days model it stands in for:
+
+- `kh1_eyes <name> <texture> <frame> ...`: the face patch shows the strip frame named for the texture the game
+  model's texture pattern animation shows now (`models.cpp` `pattern_texture`: its BTP0's last key at or before the
+  frame; `none`: the model's own picture); `kh1_face`'s when it shows none named.
+- `kh1_follow <name> <clip> <frame> ...`: while the game model plays that joint animation (by its name), the object
+  is posed at the given frame of its own motion for each of the clip's frames (30 a second, between them
+  interpolated); its own motion's time otherwise.
+- `kh1_actor <name> ...` (a `kh1_play` object): lit and shadowed as the players and enemies in the room are. In a KH1
+  room that is KH1's ground colour under it alone ("Characters", above). Elsewhere, Days
+  draws a character in its contact ground face's RGB555 colour (the face's word at +0x84, `func_ov022_020965b8` into
+  its scene node's +0x104, by which `NNSi_G3dFuncSbc_MAT` scales its materials); the object takes the colour of the
+  room collision's ground beneath its place (`kh2_collision::ground_colour_under`, the collision body_room last gave), and, when the model drawing it lights its material, the game's lights on its normals as
+  a replacement character (`light_actor`). It casts KH2's shadow of its own (`khdays_shadow_own_begin`,
+  docs/CHARACTER_SHADOWS.md): Days gives its door models none.
+
+Objects are drawn at rest unless `kh1_play <name> ...` names them. KH1 plays an object's motion 0 (its MMTN part;
+docs/FORMATS.md, "An object's motion") from spawn, a frame each 60th of a second, over again at its end
+(`sub_14029F0A0`). A named object becomes a map piece standing where its actor does, its corners on their joints,
+posed each frame by `kh1::object_joints` (`play_kh1_object`, `kh1_joints` in `kh2_map.cpp`); one this can't pose (a
+vertex weighted over joints, a joint aimed or bent by IK) is drawn at rest, said in the session log.
+`kh1_motion <name> <n>` plays its motion n instead (a still pose or a loop as that motion is). pp09's three flags play
+(their 220-frame wave); aw01's door plays its motion 1, a still pose whose constants turn its doors (joints 2, 5 and
+8) 90°, 100° and 135° about y, where its motion 2 (the 110-frame opening) ends; its motion 0 holds them shut. For the rest:
+
+- The flower, wheels, birdcage, bell, pumpkin lamp, gear and gyro: motion 0 moves only joint 0, which no vertex uses.
+- The spiral and the cages: the spiral's motion 1 uncurls it and ends exactly at rest; the cages' 28-frame motion 0
+  drops them to rest. Rest is what their collision groups hold.
+- The lotus buds and the lamp: their motion 0 is a still pose that places the root joint by the motion's helper
+  nodes (verified in `sub_1403900B0`: flags & 3 == 2 take the helper's turn, bits 11-19 its place). It turns the
+  buds 116° over and puts the lamp 1.6 m from its place. The lamp's does not look like KH1's room, so a script or the
+  game's own code must change it; that is not read, so it stays at rest. The buds' does (2026-12-18, seen on its stalk):
+  the bud hangs forward from the stalk's bent neck, the neck's golden cap inside it, where at rest it stands beside the
+  cap. Their motion 1 (110 frames) opens the flower, 2 (108) shuts it (`kh1motion --ard aw05.ard 6`).
+- The skylights: motion 0 opens them over 10 frames, holds, then snaps shut each 80 frames unless a script holds
+  its last frame (actor +352 flag 8). Not read, so they stay shut.
+
+### Wonderland's Bizarre Room
+
+Days's rooms 1 and 10 (the room at its size) and 5 (its miniature) are KH1's aw00_02, areas 1 and 2 (2026-12-15).
+Room 10 is room 1's drawn room cut in three models (#31, #38, #39), and its collision is room 1's without the bottles'
+own (col_btl: a `nocatch` ground) and the two seat walls, its exit `gate53` in `gate03`'s place. Room 11 draws only
+the door and bottles (#28, #6) and no room, so it takes no settings.
+
+- **Frames**, measured from above (`plan.py`, below): Days's walls (room 1: x -19.83 / 20.37, z ±20.57; room 5:
+  x -6.36 / 5.46, z -6.48 / 5.62) on KH1's (x and z ±14; the miniature's x 17.2 / 22.8, z ±2.8). Days's rooms are
+  not KH1's proportions: x and z differ by 2.3%, so each axis takes its own scale, the height their mean (textures
+  stretched under 1.5%). KH1's hole at `gate03` lands within 0.2 of Days's gate, and the miniature's door on gate 14
+  within 0.14; no kept KH1 face stands before either (a ledge over gate 14, 1.61 to 2.18 up).
+- **One state each**: KH1 paints the room's things flat on its walls and floor, and its puzzles make them 3D (the
+  script turns the painted group off and the 3D one, its object or piece and its collision group, on). Each is drawn
+  in one state: 3D where Days's is 3D, else painted (the maintainer's rule). The clock, table and chair are 3D (KH1's
+  clock object, collision group 208; the pieces), not painted (13, 8, 9; 25, 23, 24); the bed is flat on the west
+  wall (area 1's group 7, area 2's 22; not lying across gate03's way, group 1 or aw03's item 0, nor collision 202);
+  the pot, flower and book are painted (10, 12, 11; 21, 20, 27), not 3D (2, 3, 15, 16, the flower object; collision
+  127, 203, 209, 216, 217). Groups `1cd1` (area 1) and `8764000` (area 2).
+- **Days's floor twice**: Days's room 5 model has no floor; missions place `mo/mo#21` (`02a_floor`) at its middle.
+  Over KH1's floor it was drawn twice and flickered; its settings hide it while the room is KH1's (`room`).
+- **Furniture**: Days's table, chair and bottles are KH1's arrangement at another size (room 1: 0.694 of the map's,
+  the table 1.006 times KH1's own; room 5: 0.496 of the miniature's). KH1's table and chair (pieces) are placed on
+  Days's (`kh1_place`) and stand on their own collision (`objects`, their `.bin`'s entry 0), out of the moves. KH1's
+  bottles are drawn in Days's bottle models' place (`prop_object`), as tall as Days's. KH1's clock stands on Days's (`kh1_place`, 0.835 of its
+  size: Days's clock's width and height 0.82 to 0.85 of KH1's as framed); in room 1 its collision (group 208) is moved
+  with it by the collision's `move_part` (the same place, turn and size), in room 5 (no KH1 collision there) Days's
+  clock box is kept. The doorway KH1's painted clock hides (Days has none) is closed: the wall's tiles one tile along
+  copied into it just behind the wall (`copy ... cut`), its passage hidden (`hide_faces`). A setting's copies are
+  drawn whatever the area's groups (area 2 has no group 0). The painted bed is 0.793 of its size from its north end,
+  Days's length, clear of the clock.
+- **Doors**: KH1's little door (`_door_aw02event`, `_door_aw03event`) stands closed in place of Days's (room 1's
+  `door00` and `door02`, room 10's in #38, room 5's in #29: not drawn); KH1's script group 213 closes the hole at the
+  wall. The door and its frame (`-b7105`) are one size, 0.613, moved together so that the leaf
+  (`aw02 -5ab40`, KH1 x -1 to 1, the frame's opening) lies on Days's leaf: its middle at room x 0.8725 (Days's
+  `door02`, x 0.05 to 1.54), its front at Days's depth (room 1 z -20.18, room 5 -6.43), the frame round it (KH1 x
+  -1.50 to 1.40) round it covering the giant door's hole for it, its shoulders too: 0.613 is the least size (from
+  0.53 by 0.001, plus 0.005) whose frame outline holds every corner of the hole (at the leaf's 0.567 the hole's
+  right shoulder, 1.585 up, stood past the frame's 1.474 and the sky showed). Its collision is the wall that closes the hole,
+  moved onto the leaf's front: a body stops at Days's door. KH1's leaf has its keyhole plate cut through it (x 0.26
+  to 0.78, y 0.66 to 1.41), where KH1's Doorknob sits. Days's Doorknob is KH1's (`xa_aw_1090`, `kh1_model`,
+  `prop_object`) on that plate, playing its motion (`kh1_play`), lit by its ground and casting a shadow
+  (`kh1_actor`): the door models' asleep, eyes shut (`kh1_face 5`; #28 at room 1's door, scale 1.6717 on the 0.53
+  leaf; #29, 0.4925) and the cutscenes' own awake (`mi/ch/48.z`'s `e_doo_hb`, the only Doorknob EV_AW 5 draws:
+  traced at Days's world (1.1458, -0.1392, -20.1828), size 3.15, unturned, so its `kh1_place` is the same room place
+  in its units, scale 0.5307). The cutscenes' follows Days's: its eyes Days's BTP0 (`e_do_eye322` blinks 003eye_01
+  open, _02 half, _03 shut; 323 holds _02, 324 _03): open its own face, no strip frame (`none`; the user, 2026-12-16),
+  half and shut KH1's strip frames 4 and 5 (`kh1_eyes`), its mouth Days's clips (`e_doo_322` idle, 323 and 324 talking): each frame the
+  frame of KH1's one motion (its snore, frames 0-119 opening the mouth, by the spread of its lip joints 136-155) as
+  far open past its rest as Days's mouth is (its skinned upper lip, mouth_3/6/7, over its lower, mouth_11/10/down) in
+  each face's height (`kh1_follow`, generated by the maintainer's `knobfollow.py`). KH1's `.ard` gives DOOR no place;
+  aw02's script's cameras look at cm (53.0, -120.6, 1392.9), the knob's middle; it is sized to hide the plate (2.35
+  times KH1's size). Before 2026-12-15 a `prop_object` with `kh1_play` read no model and fell back to Days's Doorknob.
+  Nothing is copied behind the frame (the giant door's panels 0.4 behind it showed as a dark notch over its shoulder).
+  The miniature's door to the big room (`o_door_aw03to01`) is drawn on gate 14. Room 5's leaf is drawn by the door
+  models, not the map, as Days moves them: EV_AW 3 turns #29's `door` node to -68° at 944 and back to 0 at 3648
+  (`Ov023_Cmd_SetEntityAngles`, op 1.30), then puts #29 away at 4376 and plays `mi/ob/52.z` (`aw_02adoor2`, Days's
+  leaf alone on its `door` node) from 4448 (EV_AW 48 turns #29's back). Each draws KH1's leaf on its node (`objects
+  aw03 0 _door_aw03event`, `prop_object`), its keyhole hidden and shut, #29 the Doorknob with it; room 5's map draws
+  no leaf.
+- **Walls that open**: room 1's collision keeps Days's two switchable walls (`keep`): `col_wall00` (x -19.87 to
+  -16.85, seven walls and three grounds) round the armchair missions 201 and 8001 put by the west wall (mo#129
+  `aw_chair`, drawn as KH1's armchair 1 at Days's chair's size, `prop`), and `col_wall01`, the fireplace's mouth (x
+  15.55, `nohit`). KH1's own wall before its grate, always there, is dropped so that Days's decides. Room 10 has
+  neither (no `col_wall`).
+- **The fit** (2026-12-15, generated by the maintainer's `aw_fit.py`, room 5's by `aw_fit_mini.py`, kept outside the
+  repository): KH1's things are put on Days's drawn ones (`--room-model`), never stretched. Whole objects keep KH1's
+  proportions, each moved and scaled onto Days's (`move_part ... scale`: the armchairs, crates, desk, oven, fireplace
+  and its hood, doors, windows, timbers, pictures, the ceiling lamps under Days's ceiling); the giant door is one part
+  (KH1 x -4 to 5: in two, a warped strip and a moved part, a crack opened between its panel columns). Flat surfaces
+  are re-laid at their tile (`stretch_warp` knots on tile edges, `stretch_still ... like ... tile`), so wallpaper,
+  stone and timber repeat as KH1's; the walls are cut to Days's rail height in the paper's blank bands. Where a move
+  leaves a gap behind (the doorway behind the clock) KH1's own tiles are copied in just behind; the closed doorway keeps its passage's floor (`hide_faces` above it), which shows
+  through the 0.02 between the room's floor and the copied tiles.
+- **Where moves and warps meet** (2026-12-16): KH1's timbers, hearth and walls share corners where they touch, and a
+  warp meant for one took the others. The timbers' feet are warped alone (`tex 22`), the east wall's warp leaves the
+  hearth's edging and the floor at its corner out (`tex not 4 25 44`), and the hearth's warps the timbers (`tex not
+  22`): a timber's foot had been pulled 0.6 along the hearth, the edging folded. The fireplace's slanted side over the
+  oven is moved apart from it (`OVEN_TOP`); the oven's own top corner under it (KH1 10, 3.6, -4) took the fireplace's
+  height (2.94 against the oven's 2.75) and opened a wedge up the slope's edge: put on the oven's top by a
+  `stretch_rise` at that corner alone. The hood's foot plate over the chimney's column is drawn out to the wall's band
+  (x 13.8; it stopped at 13.5, the column's top showing beside it). The timbers' pictures follow `stretch_still`'s
+  corners (without `like`), which no longer meet at hairline seams.
+- **The south door's hole** touches the door strip's edges (KH1 x ±4, 3.0 up) at the frame's widest, where the
+  frame meets them. The strip's height warp stopped a hair inside its edges, so that corner stayed at the wall's
+  height (2.75) while the frame's widest point went to 1.89 with the door: a sliver of the hole open beside the frame
+  on each side. The warp now fades out over 0.3 past the edges (the drawing cut where it fades): the hole's corner
+  goes with the frame, and the paper beside the strip is eased to it.
+- **The tap** is on the east wall by the south-east corner, as Days's `tap00` (its rail's top 10.22, the tap from
+  10.41). KH1's rail drawn there is taller than Days's (its top 7.60 in the map's units, Days's 7.05), so at Days's
+  height the tap's foot was inside the rail; it stands over the rail as drawn as KH1's stands over its own (its wall
+  plate 0.47 over the rail's top at KH1's size, here at half).
+- **Floors under a warp**: KH1's floors have corners on a neighbour's edge (a T: the floor's end at the giant door's
+  foot, z -13.35), which a warp's fade (its weight from 0 to 1) took off that edge, opening a slit a body fell into
+  beside the little door. A floor (not a rise's) is cut where each warp's weight fades (`MapWarp::pieces`
+  `at_fade`), so its edges follow the warp there; one a warp still folds face down is left out, its ground covered
+  by the two it folds over.
+- **Broken triangles** (2026-12-16): KH1's own collision is sound (aw00_02, mapview `kh1check`: no face with no area,
+  bent, not convex, off its plane or outside its grid node), but its floors don't join (23 T-junctions, 55 floors 0.1
+  to 2 cm apart), and the cuts, moves and crack fills left room 5 with 11 triangles of no area, 284 floor slivers
+  under 1 mm, 5 repeated and 6 walls laid flat (a cut band squashed at the rail's top). `clean_triangles` merges each
+  sliver into its neighbours (its corner moved onto its long edge, every triangle sharing it moving too), then drops
+  what has no area or a merge folded face down and repeats (same corners and winding: a wall's back is its own); a
+  KH1 wall (not a ground) a warp lays past the floor test (`rests`) is left out. Room 5: 494 corners merged, 586 and
+  23 dropped, 6 walls; room 1: 164, 220, 74, 3. The floor covered is unchanged but for points behind the east wall
+  and single points on moved edges; the walk finds no new fall (room 1's south-west desk hollow remains).
+- **Floors facing nowhere** (2026-12-16): the falls in room 5 (F12's movement log: Roxas left the floor at 2.09
+  -3.91, 2.19 -3.25, 2.20 -3.76 with face 0x3009ac08 under him) were a quad whose first three corners lay within
+  1/4096 of a line. The game rebuilds a face's normal at load (`RoomPoly_BuildPlanes`: v1 - v0 cross v2 - v0, each
+  term (+ 0x800) >> 12), so it got none and the body took it for no ground. The collision build now starts each face
+  at a corner the game's normal holds by (STUDIO.md, "Rooms"). With the game's planes (mapview `walk WALK_BUILT=1
+  WALK_GAME_PLANES=1`) room 5's endless falls went from 126 to 15 and room 1's from 294 to 115; those left are the
+  south-west desk hollow, which has no KH1 floor (room 5's in the same corner, beside the box at -4.85 3.7, likely the
+  same hollow: not checked against the drawing). Room 5 leaves out 105
+  slivers the game had no plane for, room 1 36. Every room built from a map has this fix, KH2's too.
+- **Floors off their corners** (2026-12-18, al room 3): a normal near enough (within 8 degrees) still stood a figure 0.28
+  over the far end of a long joined face. Two triangles are now joined only when the plane the game works from the
+  quad's first three corners holds the fourth within 0.01, and each face starts at the corner that plane fits best by.
+  Over the 55 rooms built from maps (mapview `planes.sh`) the faces more than 0.02 off a corner went from 73 to 33, the
+  most from 0.54 to 0.09: what is left is slivers no larger than the game's rounding, and two faces of pp_4.
+- **The fit's collision**: the same moves on KH1's faces (the drawing's `move_part` lines; `floors_stay` keeps the
+  room's floor under a piece, `stay` its wall behind it), and a `fence` where a move opens a way out of the room (under the
+  desk's top, the stove post's foot). A fence is taken by the stretches, warps and cuts as the map's faces are, so it
+  is given where those take it to the room's place. KH1's effects (the lamps' glows) and objects with no `kh1_place`
+  (the miniature's `o_door_aw03to01`) move with the part they stand in.
+- **Room 5** is room 1's fit carried onto KH1's miniature (a fifth of the room, 20 east: 92% of its triangles are the
+  room's so, the rest its own door): every place and box at 0.2 x + (20, 0, 0), every size kept, `floors_stay`'s
+  0.25 a fifth (0.05: the armchairs' seats, 0.13 up, stayed on the floor with 0.25). Days's room 5 is room 1 at 0.294
+  but for its desk and box, taller (1.03 and 0.53: 3.50 and 1.79 at room 1's size, against 3.28 and 1.42), whose moves
+  are scaled up to them. Its fireplace is shut, as Days's (a wall at its mouth; room 1's is open over a 2.2 grate).
+- **Days's wall lamps** (mo#25, room 5's mo#27 at 0.30 of it) stand 1.03 (0.31) before Days's wall planes; with KH1's
+  room drawn they are moved back along their own z by 0.725 (0.218, `shift`): the plate on the rail, the arm on the
+  wall.
+- **Checked offline**: the floors from above against Days's (`floors.py`, `hmap.py`: the same heights but for Days's
+  own collision, the oven's top 0.3 longer than its drawn top, the folding bed), and a walk over every floor top
+  (`walk.exe`: from each arrival and dropped on every top, no jumps): every exit and place reached, no body through a
+  wall or floor, no fall without end (rooms 1, 10 and 5).
+- **Seams and holes drawn over** (2026-12-16): the little door by the clock's leaf plank wall is carried over its
+  closed doorway with `copy ... laid` (flush, the planks meeting); KH1's keyhole plate under the Doorknob is hidden
+  and the hole it hid in the leaf `shut` with the leaf's own planks (its picture has them); the south door's height
+  warp is `whole` (its fade strips sheared the carrot tile beside the frame from y 2.65 to 3.86 over 0.3, and pulled a
+  sliver of the paper above the rail down to 3.97: none now); the miniature's floor takes room 1's `like` laying (36 triangles off before, none after). Rooms 1, 5, 10.
+- **The table's top and the body** (2026-12-16): the miniature's table is right (its drawn and collision tops 0.64,
+  Days's 0.649; the body rests there at 0.640 offline). In a KH1 map the character also takes Days's own head test
+  (`Actor_ResolveGround`, `kh2_body.cpp` `days_head`, in the air): KH1's sphere (Sora's, its top 1.4 over the feet)
+  is lower than Roxas's head, which went through the table's 0.16 top on a jump under it; Days holds the feet its
+  head's height (the owner's +0x14c, plus +0x148 for one of the handler table `data_02042910`) under the ceiling. The
+  head height is read from the game at run time: not seen offline. The mission's table is also an object of its own
+  (mission 201's script makes a nameless piece class of kind 8, 0.70 by 0.65, at (-0.761, 0, -0.444)): the port's
+  step places (`RoomMove::apply_standing`) lifted it onto KH1's table foot 0.24 up under the top, so the player stood
+  on 0.889 and the examine point rose 0.24. A plate under another ground less than 1.0 over it lifts nothing now.
+- **Falls through the hood** (2026-12-16; the user fell through it too: not an enemy matter): the three fireplace
+  `move_part` boxes overlap and move y apart, and `cut_at_parts` cuts KH1's closed hood at every box side. A cut
+  piece on a box's side lies a rounding outside it, so no part took it and it stayed at KH1's place; the pieces
+  beside it moved, and the slope's chamfer kept an open edge whose edge push (`pass`: the nearest edge point) threw
+  the player's sphere into the hood (replayed from the F12 movement log: from (16.475, 5.218, -3.895) to 16.929, then
+  down to the floor inside). Now in a KH1 map a part takes a piece within 0.001 of its box; a corner on its part's
+  side inside another moving box moves with that box; and an unmoved piece's corner on a box's side is pinned where
+  that box moves it, unless overlapping boxes move it apart. Checked offline: both logged sequences replayed with no
+  fall into the hood, and the room walk unchanged (0 through a wall or floor, no endless falls). A one-sided sweep
+  (KH1's, `sub_140190080`) was tried: the walls' backs the port adds then let the walk out through the west wall.
+- **The Bizarre Room black after a cutscene** (2026-12-16): rooms 4 (large map) and 15 (miniature) draw the same KH1
+  file, and the map is drawn in the frame of the room the game took up last on it (`kh2_collision::map_frame`). A room
+  loaded again at its old address was found among the held rooms without moving last, so after the bottle cutscene
+  (its stage room 4) the miniature was drawn at room 4's frame (scale 1.436, not 2.111): the camera outside the map,
+  all black but the bottles. A room found again now moves last (`find_held`).
+- **Grounds of the game's own** (2026-12-17): a Days face the settings keep (`keep col_btl`, the bottles' top at
+  4.01; `keep col_wall00`, the mission armchair's seat) carries `kAlways`, which the body's own ground search leaves to
+  Days's casts. Its floor pass (`Mover_ResolveFloor`) was taken only for an object (+0xec 1, or 2 with an object in
+  the hit record's +0x50), so on those tops the player stood on the wall alone and fell through. The pass is now also
+  taken when the hit record names a kept ground of the room (+0x48 the model, +0x4c the face: `kh2_collision`
+  `game_ground`).
+- **The west wall's broken shelf** (2026-12-17, from the user's KH1 shot): KH1 shows the wall after the board's wire
+  snapped: the picture (group 5, `-a7106`) in place of the blank canvas (group 4, on the same faces), the wire's arm
+  (group 6) gone and its snapped hook (group 0) left. The board is not drawn (the user, 2026-12-17, after it was
+  tried on the alcove's sill and hung flat by `kh1_place ... tilt 0 -90`): `item2` in room 1 (-14 15.5 10 in every
+  program of aw02.ard) and `mo_rack_aw03` in the miniature (17.2 3.1 2, a static object without motions), both a
+  shelf as their programs place them. Room 1 `groups 1ca1`; the miniature `8784000` (picture 19 for canvas 18, arm
+  17 out). Both pictures' `move_part`
+  take tex 39 with tex 17. In the miniature the rabbit clock stands on the wall as in room 1 (x 17.2, aw03.ard) and
+  the book lies on the desk's top (0.484; it lay 0.029 under it).
+  The bucket hung on the east wall is group 26 (`-e7104`, blended; the miniature's 28): room 1 `groups 4001ca1`, the
+  miniature `18784000`.
+- **The camera** (2026-12-17): after the KH2 camera's line (`frame_collide`, 5 KH2 units off what it meets) a KH1
+  room's eye is pushed off the camera's faces as KH1's sphere is (`khdays_kh2_collision_camera_keep`; `sub_140196560`:
+  40 of KH1's units, tested within 40 - 0.008, plane then edges, four rounds): 0.4 of Days's units in every room, a
+  figure's size and not the room's (until 2026-12-18 scaled by the map's frame). The line and its offset stay.
+- **The ceiling lamps' flames**: entry 6's keys 4 and 5 start element 0 at the lamps (turned half about x, size 0.8):
+  a model (`pppDrawMdl3`, 120 quads, 64 x 126 cm hanging from the lamp's cup, alpha about 0.3, orange), moved with
+  the lamps' `move_part`: the lamps' glass, not their flames (the user, 2026-12-17). The flames are the second
+  `.dpx`'s element 4 (number 2: flame sprites and shapes, looping) at entry 8's keys 4 and 5, the miniature's
+  element 5 (number 4) at keys 14 and 15: `kh1_script_effect 4 5` (`14 15`), not the sconces' keys 2, 3, 12 and 13.
+  The session log says each KH1 effect's first draw (`kh2 map: <file>'s effect run <n> ... drawn: ... its first
+  corner at ... on the screen`).
+- **The KH1 Doorknob** is a `kh1_actor`: lit and shadowed as the room's characters are (its ground's colour, KH2's
+  shadow). In KH1 it is an actor lit by the scene's lights that count ("Characters", above: none unless a script adds one) (`sub_14029E5C0`: an ambient plus the
+  directional lights in its mask, `sub_14029DC30`) and shadowed by each with flag 4 (`sub_1402BD6F0`; the default
+  light, `sub_14029DF20`, is directional, flags 7, white, pointing (0, 1, 0): straight down, KH1's y down); KH1 adds
+  the room's lights from its event scripts (`sub_1401A86C0`). KH1 renders the actor from the light into a texture
+  (`sub_1402BE180`) and lays it on the faces under it (`sub_1402BEAD0`): a silhouette, as KH2's.
+- **The little door as Days's** (2026-12-16, from Days's room 1 and 5 models and its door models, the studio's
+  exports): the frame's every edge on `door00`'s by `move_part ... knots` (room 5: x -0.616, -0.508, -0.078, 0.032,
+  up to 0.5522 inside and 0.627 outside its shoulders, 0.6357 and 0.7646 at its peaks, its front 0.138 before the wall
+  at z -6.341, its passage back at -7.145; room 1 the same at its size, its depth already Days's). KH1's jambs are
+  unequal (0.112 and 0.090 in room 5, Days's 0.108 and 0.110) and its frame stood 0.196 out: aslant, its right jamb hid
+  the Doorknob, which Days's shows. The leaf is `door02`'s width, height and depth (room 5 x -0.5115 to -0.075, front
+  -6.4236, 0.02 thick; room 1 0.0547 to 1.5391, front -20.1836; the event's `mi/ob/52.z` too), its keyhole boxes moved
+  with it. The Doorknob is the size of Days's (`e_doo_hb`'s mesh x -0.087 to 0.083, 0.174 to 0.536 up; the missions'
+  `aw_02door` plate x 0.8562 to 1.4226, 0.4536 to 1.6245; #29's plate x -0.2757 to -0.1092, 0.1333 to 0.4774), KH1's
+  origin at its foot (its joints, frame 0); its depth kept in proportion to `e_doo_hb`'s nose (aslant, as far out as
+  Days's). In EV_AW 3's and 5's shots the knob's box is within 2% of Days's (KH1's is a little taller for its width).
+  Its eyes when open are its own picture's (`kh1_face doorknob none`; frame 7 before 2026-12-16).
+- **The exit behind the miniature's door** is open (the rabbit runs through it): the giant door's hole for it is
+  larger than Days's frame, so the hole outside the frame's opening is covered on the door's front by `shut ... poly`
+  (a convex polygon, each of its triangles laid as the door's face holding its outline edge, so the planks run on with
+  no seam: KH1's laying differs face to face and wraps at face edges). Room 1's is laid so too (2026-12-16; its
+  cover had been a rectangle 0.03 behind the door, a gap round the knob door in the big room).
+- **The collision's walls on the drawing** (2026-12-16): room 5's west fence stands on KH1's hull (room x -6.276,
+  0.04 before the drawn wall; it was 0.085 behind), and both rooms' little door frames carry the drawing's `knots`
+  (room 1's jambs were 0.043 off the drawn ones).
+- **The shelf's ledge** (2026-12-16): the shelf high on the north-east wall is moved down to Days's (`move_part ...
+  tex 30 31 6 29 62`); behind it KH1's ledge front dips (a corner 0.033 under its top at z 0.93, dark in KH1's
+  colours, hidden by KH1's shelf) and showed as a black sliver beside the moved shelf. Those faces are hidden and the
+  front `shut` flat in its plane, laid as the front beside it (`aw_02a`, `aw_02`, `aw_0204_1`).
+- **The clock's doorway's collision**: the fence closing it stands on KH1's own wall faces beside it (map x -13.8,
+  0.2 before the drawn wall, room x -19.547), not on the drawn wall, where the player walked 0.29 further in.
+- **Left out**, as Days's rooms do not have them: the toys and the shelves and rack they stand on high on the west
+  walls (aw02's items 1 and 2, aw03's rack and toy), aw03's book object, the gumi, chests and pickups. KH1's base room (group 0: its high shelves, mounted head and picture frames) is drawn as
+  KH1 draws it. Days's lamps (mo#25-28) are kept: KH1 has none.
+
+### The Queen's Castle court
+
+Wonderland's room 2 (mi/wd/wd_aw: model #8 `aw_03`, collision #7; cutscenes staged in member 7: EV_AW 14, 17, 27, EV_DP 1) is
+drawn as aw00_03 (area 3 of aw.wdt, its objects aw04.ard's program 0), the maintainer's arrangement of the court as
+Days's (2026-12-17; the user: a box at Days's size with the exits where Days's are, every prop sized on its own):
+
+- **The box**: aw00_03 is a quarter turned (the Queen's seat at Days's throne, the west wall) and 0.99278 its size
+  every way (its x walls on Days's north and south walls). Days's court is 2.69 longer, and aw00_03 is drawn out to it
+  evenly, its pictures with it: 1.4465 over the 14 from the throne's wall to the south doorway's middle (`stretch z -6
+  1.4465 over 14 drawn`: 1.103 times, the middle on gate 11's, room x 0.855), then 1.2451 over the 14 past it (1.089
+  times, the far wall on Days's east wall, 15.99). Until 2026-12-18 it was opened at two lines, where every picture was
+  carried on: hard cuts showed in the wall paintings, which don't repeat. Only the clouds and grass tufts still move
+  whole (`stretch_whole ... each`). The placed props stand where they did (`kh1_place` is read before the stretches).
+- **Checked offline** (2026-12-17, second pass): the player's body walked over the collision (`walk.exe`) from every
+  arrival, start, chest, emblem and hedge top: every floor and both exits reached, no fall through a floor, nothing
+  climbed onto the heart; the hedge tops walk end to end (the north one split by the arch's pillar, as Days's), the
+  backboard's top (0.17 wide) is too narrow to stand on. Doorways 1.99 wide (Days's 2.27 east, 2.42 south) on Days's
+  middles; the thorn gate of missions 203/204 (1.92 wide) fits. Walked again after the even stretch (2026-12-18): the
+  same, the west doorway now 2.4 wide on its wall.
+- **The chair** can't be walked into, as Days's: its collision has an invisible wall across the throne's recess in
+  front of the seat (room x -13.04, z -2.12 to 1.91, 8.4 high, then aslant to the wall), put there by a `fence`.
+- **The exits**: the map's group 3 and the collision's script group 221 are hedges shutting both doorways (a trial's
+  state); both are left out. KH1's exit faces (triggers 106 and 107) are named Days's gates 10 and 11.
+- **Props**: the trial's stand, lectern, jury boxes, machine and big cages are left out (map groups 2, 4-11, 26-28, 30;
+  script groups 211, 219, 220, 223, 250-253). The hedge with its heart arch (`item0`, its top `item1`) is knotted onto
+  Days's hedge (`kh1_place ... knots ... tile`: west face, crossbar, inner faces, top 3.45 under the hedge spawns
+  pent27_1/_3, heart). The conifers (`item2`, `item3`) stand on it, 1.05 and 1.08 their size. The Queen's desk
+  (`item4`) and backboard (`item10`) are lowered as KH1's map lowers them (its group 29, left out for them: desk top
+  1.35, Days's) and the backboard sized to Days's; the chair (`mo_judge8_aw04`) and the gear stand on Days's. The castle
+  painting (groups 19-21) is Days's "castle"; KH1's pole (group 24) Days's "etc" stand.
+- **The birdcage**: Days's `mo/mo#32` cage (missions 203, 204, 251-253, 255) is drawn as KH1's cage and bird
+  (`prop_object`, a quarter turned, 0.95 their size); KH1's cover is left out.
+- Days's desk recess is 0.82 high, KH1's 0.70 (its desk unscaled to keep its pictures).
+- **Cutscenes** (EV_AW 14, 17, 27, member 7): every shot as Days's but EV_AW 17's and 27's last, whose camera stands
+  inside the heart arch's north pillar (room x 8.66, Days's pillar to 8.83). Days's hedge is one-sided and shows
+  nothing there, and so is KH1's ("Pieces", above); a `hide_shot` stood in for that until 2026-12-18.
+
+### The Lotus Forest
+
+Wonderland's room 3 (mi/wd/wd_aw: model #10 `aw_04`, collision #9; cutscenes staged in member 9: EV_AW 11, 12, 13, EV_DP 0) is
+drawn as aw00_04, laid out as Days's (2026-12-18; the user: match Days exactly, its exits lined up). Both settings are
+written by `lotus_fit.py` (the maintainer's mapview tools) from one table of pieces, KH1's place and Days's for each:
+
+- **The frame**: KH1's drawn walls on Days's drawn ones (x -20.48 to 21.79, z -15.28 to 13.71, the ceiling at 13.92): a
+  quarter turned, 1.035 and 1.057 its size across and 1.160 up. One size every way (1.049 until then) left the platforms
+  up to 2 units off and the doorways beside Days's.
+- **Pieces on Days's places, heights and sizes** (`move_part ... joined`): the three ledges, the trunk (its doorway's sill
+  on Days's, 8.04) with its ledge and branch, the bush, 18 lily pads with their stems, five mushrooms, the two crowns,
+  the rock, the stump's picture, the lake and its flat pads. The six doorways stand on Days's gates 05, 06, 07, 22, 28
+  and 29. Two lily pads, three mushrooms and the south doorway Days has none of are left out (`gone`). The lily pad KH1's
+  first visit lacks is the map's group 2, shown here; none is an object of the area's `.ard`.
+- **The crowns' outlines** (`pins`, 2026-12-18): KH1's leaves are scalloped where Days's are straight. At one size the
+  south-east crown stopped 1 to 2.5 short of Days's leaves (and of the wall that stops the player there), and the
+  north-west one stood 0.5 to 0.9 over the trunk's doorway. Both are bent onto Days's outline at the pads' heights. The
+  trunk's corners stay, so its ledge and branch do; its doorway is bent 0.35 east onto Days's door. The drawn leaves end
+  0 to 0.5 inside the walls (Days's own up to 2 inside); the collision keeps pins of its own.
+- **The ledges' ends**: the north-west one is 1.12 as wide, so it runs on into the crown as in KH1: its end stood before a
+  slot beside the crown that showed the trunk. The west one is drawn at KH1's thickness and collides at 0.75 of it: its
+  drawn underside is Days's (8.18), which a shadow glob hangs from. The bush's dome stays under the pad it runs beneath, and its back
+  corner runs in under the crown (drawing only).
+- **The fruit** on the trunk's ledge (picture 32) is left out: Days has none.
+- **The reeds** between are bent onto Days's lines by 38 pins (`stretch_pins`), the walls, floor and ceiling left flat.
+- **Shut off as in Days**: behind the reeds (the corner between them and the lake, which KH1 leaves open, too) and inside
+  the crowns, by Days's own walls as `fence`s, the camera's too: Days's camera meets the same walls. KH1's walls
+  over 4 tall are left out for the camera (`camera_walls 4`): moved, they stood before Days's. KH1's invisible walls are left out (`drop ... unseen`): moved, they tore. The rock is Days's box (`keep`): KH1's
+  shell at that size (1.75 across, a body 1.2) let a body slide in from its top's edge.
+- **Added, not in Days**: the trunk is walled straight up as Days's is where KH1's draws in over the pads, its three
+  corners with the ledge, the branch and a pad are shut (bodies hung there), and each open doorway has a wall 0.8 behind it.
+- **Flowers**: Days's `mo/mo#22` flower_b, `#23` flower_r and `#24` flower_y (placed by missions) are drawn as KH1's: the
+  flower (`prop_object`) on its stalk, which is the map's (`prop`), 1.20 KH1's size, facing as Days's. It is shut, opens
+  and is open as Days's is (its clips `flower_01`, `_02`, `_03`; shut in EV_AW 12): KH1's motion 1 at the frame as far
+  open as each of Days's (`kh1_follow`), 0.83 across shut and 2.38 open (Days's 0.98 and 2.20), its top at 3.44 (3.56). KH1 has red and yellow ones alone: the
+  blue is a red one's hue turned 210 degrees (`kh1_hue`), its stalk's golden cap left.
+- **Checked offline** (2026-12-18): the player's body walked (`walk.exe`) from every arrival, every pad's top and drops
+  over the whole room: no endless fall, none held in the air, no way into a shut place, every exit, start, chest and spawn
+  on a floor reached; pad, ledge and mushroom tops within 0.13 of Days's on average.
+- **Cutscenes** (EV_AW 11, 12, 13): no camera is obstructed; the Cheshire Cat, who hung in the air beside his lily pads,
+  rock and mushroom until then, stands on them.
+
+### The Tea Party Garden
+
+Wonderland's room 4 (mi/wd/wd_aw: model #14 `aw_08`, collision #13; one cutscene staged in member 13: EV_S 162) is
+drawn as aw00_08, laid out as Days's (2026-12-18; the user: match Days as well as possible, its missing props back).
+Both settings are written by `tea_fit.py` (the maintainer's mapview tools):
+
+- **The frame**: KH1's hedges on Days's, a quarter turned, 1.789 and 1.975 across and 1.66 up. The hedges, the beds and
+  the stone path are bent the rest of the way (`stretch_pins`), within 0.1 of Days's lines at four heights.
+- **The stone path** lies 0.33 under the lawn in Days (its collision's; its drawing's 0.37), level with it in KH1: the
+  player, Days's spawns and the cutscene's Axel stood in KH1's up to the shins. KH1's is sunk by its own corners
+  (`stretch_corners`, the drawing's and the collision's alike): its grass strips' middle row on Days's edge, the row
+  inside on the foot of Days's slope. The gate has a fourth step (KH1's lowest, `copy`), one lower and one on, and the
+  collision's slope over the steps runs on down at its own pitch.
+- **Pieces on Days's places and sizes** (`move_part ... joined`): the house with its step, balcony, shutter and roof at
+  one size (door, window, rail and eaves on Days's; KH1's is a third larger), the flowered bush by its corner (clear of
+  the wall: Days's stands in its own), the portrait, the notice, the five lanterns and their ropes, the south-east
+  hedge (KH1's 5 high for the others' 4, as high as they are here; the east hedge's end is lowered with it).
+- **Hedge heights** (drawn, Days's against these): west 7.24 and 7.15, south-east 7.30 and 7.13 to 7.31.
+- **The backdrop** and the trees' cards a hand before it are one piece, not bent with the hedges: bent, its large faces
+  came before the trees and cut them. Its west corners alone are let out behind Days's hedges, the cards along them.
+- **The house's corner**: KH1's hedge ends against the house's back corner; pinned elsewhere, the sky showed between.
+- **Objects** (`objects aw10`, the area's `aw10.ard`): the table laid for tea (`item0`), the seven chairs
+  (`mo_chair1` to `7`) and the house's door, each on Days's own (`kh1_place`, its box's corners on Days's).
+- **Groups 111f**: KH1's area shows group 0 (aw.wdt, record 9) and its script turns the rest on: the hedge tops' and the
+  gate's leaves (1 to 3), the portrait (4), the notice (8) and others by what the player has done (syscalls 62 and 63).
+  Group 12, the flowered bush, no script of `aw10.ard` turns on. Days's room has all of these.
+- **Pictures on a bent wall**: the ivy and the gate's trim lie 0.01 before their hedge in KH1. Each corner bent by itself,
+  some came to lie on it or behind it and z-fought (41 pairs of the gate's trim, 27 of the ivy). `tea_glue.py` puts each
+  corner back as far before the face behind it as KH1's, by that face's own corners (`stretch_corners`, a line a height);
+  the backdrop's layers, 0.012 apart, go along its moved corners at their own distances (laid on one plane, they hid
+  parts of the trees). `zorder.py` compares every pair of faces lying within 0.08 of one another with KH1's.
+- **Collision**: KH1's own, each piece moved with its drawing (`move_part ... joined pieces`) and the hedges and paths
+  bent as drawn. Days's are its seven chairs, sides and tops (KH1's have no collision; `tea_walls.txt`), and its invisible
+  walls over the hedges (`fence ... bodies`). KH1's walls over the house end at its scale, 13.1 up, and
+  run on to the ceiling. Left out: the bush before the door (`script_off 245`) and an invisible sheet across the
+  north-east corner that faces away from the room (a body drawn behind it fell out of the map, in KH1's own room too).
+- **Climbing**: Days's player climbs the west and south-east hedges from the beds at their feet, and the balcony by its
+  rail. KH1 lays an invisible ramp over each bed, which kept a body 2 from the hedge (a climb's first cast reaches 1.1):
+  left out (`drop ... unseen`) for Days's beds (`keep grounds`, their fronts `fence ... bodies`). KH1's file marks no ledge (none
+  of its 3521 faces has bit 0x400), so `catch` names the tops Days's climb takes, and a `fence` closes the balcony's
+  front up to its rail as Days's is. Of the places Days's room grabs a hedge from, 266 of 276 do here (mapview's
+  `WALK_LEAP`, the climb's casts redone offline).
+- **Camera**: the drawn walls themselves, as in every KH1 room. Not the beds, the table, the balcony's rail,
+  the lanterns nor the ropes (`drop ... camera`); over the hedges it stops just inside the backdrop.
+  First built of Days's walls as `fence`s (2026-12-18): thin, solid from both sides and off the drawn house, with no
+  ceiling (a kept Days ceiling never reaches KH1's body: `body_stops`), they let the player in over the top and held
+  them inside; its ropes' walls, across the room 7 to 12.6 up, stopped the camera in the open.
+- **No effects**: area 9 starts none, and its script's twelve (entry 8) have no place of their own (all at 0, 0, 0).
+- **Shadow globs** (mission 253's four): on the south-east hedge's top, the east and the south hedge, as Days's; the one
+  on the west bed's slope in Days hangs on the hedge just over it (the glob's cast takes KH1's bed for a floor).
+  Days's bed front stops bodies alone (`fence ... bodies`): while it stopped attacks too, the glob, started behind it, hung
+  on its back, facing the hedge. It starts clear of the bed, whose top would lift it.
+
+### The desert of the cutscenes
+
+Agrabah's room 6 (mi/wd/wd_al: model #15 `al_3`, collision #14, one flat ground), which only cutscenes use, is drawn as
+al00_01 (2026-12-18) with Days's collision kept: the `.bin` holds two maps, this one at its origin (al.wdt's area 0,
+group 0), rooms 3 and 14's 400 units off (area 1). Three scenes are staged in it, and the missions play them by a
+step 0.2's text (docs/RUNTIME_MAP.md):
+
+| scene | what | played by |
+| --- | --- | --- |
+| EV_AL#17 | Pete (`mi/ch/1C`, `e_pet_hb`) walks off | mission file 0403 (mission 21, "Collect hearts", day 72), its 99.Z |
+| EV_AL#28 | the same view with nobody in it; its script names #17 (read, not seen played) | mission file 0404 (mission 24, "Investigate the desert cave", days 75 to 79), its 98.Z |
+| EV_AL#37 | Roxas, Xion, the carpet and Genie | the same mission's 98.Z, its last scene |
+
+- **The fit** (`al6/crest_fit.py`, the maintainer's mapview tools): Days painted its flat sand with KH1's dunes, crest for
+  crest. From above, the tops of KH1's dunes laid on Days's crest lines give 2.4419 times the size, 4.578 degrees and
+  -5.8185, 21.6545: a median 1.5 units apart over 200 (2.8 with no turn). KH1's level sand is at Days's floor, -10.85.
+- **The ground** (`lay_ground`): KH1's dunes would stand up to 3.2 over the floor the scenes walk on, so they are laid flat
+  on it over Days's collision (35.39 each way), fading back to their own height in 15 units past it.
+- **The sandstorm** (`mi/ob/D4`, `sandstorm`) is the scenes' own prop, Days's. KH1's haze, 220 units off, was drawn over it
+  (`kh1_effect_behind 100`), and KH1's fog turned its gold brown: its settings are `unfogged` with `room`, which leaves
+  the game's own model out of the map's fog (`KHDAYS_G3D_UNFOGGED`), as KH1 leaves its effects.
+- **The line at the horizon** is KH1's sky: its dome (`-155570.gvbl`) goes on 2000 to 3000 under its y 0, bright blue at 0
+  and navy below, seen past the land's edge. Its data, left so; not compared with KH1 running.
+
+### The Cave of Wonders' desert
+
+Agrabah's rooms 3 and 14 (mi/wd/wd_al: model #9 `al_01`, collision #8) are drawn as al00_01 at its own size, not turned
+(2026-12-18; the user: the tiger's head was missing, the ground to match Days's elevation). Both settings are written by
+`cave_fit.py` (the maintainer's mapview tools):
+
+- **The tiger's head** is KH1's object `mo_tiger_al02` (al02.ard, program 0), at KH1's own place and size: Days's head
+  lies within half a unit of it. Days's own pieces (`keep`) went out.
+- **The groups** are the risen tiger's: 1 the dunes and rocks, 3 the sand about the head, 5 the sand over the pit before
+  it. 2 (in al.wdt's area mask, with 1 and 5) is the mound before the tiger rises, 4 rocks across the way south, 6 the
+  sand shutting the mouth, 7 the throat. Which state each belongs to is read from its shape: no script was found that
+  sets them. The collision's script groups 200, 202 and 204 are those of 2, 4 and 6.
+- **The ground**: KH1's sand stood up to 0.85 off Days's. A grid of heights every 2 units (`stretch_ground`, the drawing's
+  and the collision's alike) puts it on Days's collision: half of it within 0.02, 95% within 0.14; the most 0.6, by the
+  head's flank, where KH1's slope is another shape. It bends as little as it may, is flat under the head and fades out 8
+  units past the walks, so the rocks rise with the sand at their feet.
+  A grid moves the sand's own corners alone, so between them it stood off Days's: a quarter of the places walked over
+  by more than 0.05, and Roxas's feet in EV_AL#50 over the sand (the user, 2026-12-18). So the sand is then laid on
+  Days's ground itself (`lay_ground`, `lay_fit.py`): cut along that ground's creases, 745 triangles into 2931, drawing and
+  collision alike. The sand drawn is within 0.03 of it at 99% of those places.
+  On EV_AL#50's path out of the corridor it is Roxas's feet's height instead, up to 0.08 over Days's: in Days they walk
+  on air there. The tiger's head's sand and the covered pit stay KH1's.
+  The holes on both sides of the head (the user, the same day) were two steep sand triangles the laying left out (over
+  60 degrees): the sand's triangles are laid however steep. The ground by 12.61 3.63 that stood 0.28 over its sand was
+  the game's own plane of a joined face ("Floors off their corners", in "Wonderland's Bizarre Room").
+- **The mouth's lip** is KH1's, 2.1 to 2.2 up (Days's 2.5).
+
+### The Cave of Wonders' chamber
+
+Agrabah's room 4 (mi/wd/wd_al: model #11 `al_07a`, collision #10) is drawn as al00_07 (2026-12-18; the user: meshes
+wrongly on and off, the ground to match Days's where figures stand, a figure sunk in the mound). Both settings are
+written by `urn_fit.py` (the maintainer's mapview tools):
+
+- **The state** is al.wdt's area 16, the chamber before its boss (groups `eb`: its mask 0x1fa with 0, the walls; 4, the
+  rock shutting the passage north, and 8, the water, out). Until then it was area 17's, the chamber after, with 16's
+  floor added: the pit's broken edge fought the floor, the great door's keyhole stood open, the torches were out. The south door is
+  KH1's object `mo_door_al17` (al17.ard, program 0); its wall is the collision's script group 157, 0.07 behind Days's
+  own `gate20`. The lamp (al18.ard) lies in the cavern underneath: gone.
+- **The size** is Days's drawn room's seen from above: 1.15 across (1.1 left the walls 1.3 inside Days's), 1.1 up. The
+  great door is 1.3 nearer, the south passage 4 longer.
+- **The ground**: KH1's mound stood up to 0.2 over Days's with a dip in its middle, its sand 0.33 over, its stone under.
+  A grid (`stretch_ground y`) brings what is low near Days's, and `lay_ground` puts the sand, the stone and the mound on
+  Days's collision exactly, drawn and stood on. The feet of the walls, pillars and posts are fitted to end just under the
+  sand: they ended over the lowered one (dark slits). The wall's picture (15) ends in a band fading into the sand, so it
+  is carried on sideways alone (`stretch_tile 15:s`): carried on downwards too, it began anew under the band. The sand
+  fading over the stone is KH1's, the stone's own triangles drawn again blended: both are cut alike, or they fight. The
+  north block is 0.15 lower, its two steps at Days's slope (Xion and Roxas stand just past it in EV_S#148); the south
+  stairs follow Days's ramp.
+- **The water** (group 8, 0.4 over KH1's floor) is left out, the maintainer's choice: Days has none, and its ring sounds
+  and looks of stone.
+- **The camera**: KH1's lintel over the north alcove's mouth (four faces of its collision, at 9.1 to 12.4, where the
+  opening is drawn up to 12.9) is not the camera's (`drop ... camera`); a jump in there lifted the eye to it.
+- The mound's dark middle is KH1's picture. The side blocks' tops stay 0.07 over Days's: nothing stands there.
+
+### The Captain's Cabin
+
+Neverland's room 1 (collision #4, model #5 `pp_1`) is pp00_01's area 6 at 17/12 its size, not turned: both cabins' posts,
+beams and ceiling then agree. Its settings are written by mapview's `cabin_fit.py`, which holds each thing's KH1 box and
+Days's.
+
+- **Height**: KH1's floor lies on Days's drawn one (-0.06; it stood 0.125 higher, over the scenes' feet). The carpet, which
+  KH1 lays 0.065 over its floor, lies 0.015 over it, and no body steps onto it (its collision `gone`).
+- **Things at Days's places and sizes** (`move_part ... joined scale`, the drawing's and the collision's alike): the carpet,
+  the table, its shadow, books, pens and ink, the piano, the sofa, the bed (front, mattress, head, foot and end), the
+  crates, the little table with the goblets, the looking glass, both lanterns (their flames go with them) and the speaking
+  pipe. KH1's are about a fifth larger. The map sheet on KH1's table is left out: Days has one in its scenes alone, its own
+  model (`mi/ob/F3`, its material `e_map`).
+- **Objects** (`objects pp07`, the area's `pp07.ard`): the chair and the piano's stool, put on Days's by `knots`, and the
+  door, which the map has a hole for. Not its chest on the bed (Days has none).
+- **The cabins below**: pp.wdt's area 6 shows groups 6, 8 and 9 (record +4: 0x340), the cabin and the two under it, seen
+  through the hand slots of the trapdoors' lids, which are holes (the user's KH1 shots show it). The pipe is of group 9: it
+  runs down into that cabin. Its closed door is drawn (`mo_dr_6pp6b`), not its ladder, whose head stands 0.48 over
+  the floor and would come through the shut lid (the maintainer's choice).
+- **The trapdoors**: KH1's lids (groups 12 and 14, which area 6 does not show) are shut in Days and smaller. They are sized
+  to Days's and laid 0.025 over the floor; what KH1's larger holes left about them is floored by `shut ... frame`, laid as
+  the planks about it (a `copy` of the planks one tile south showed seams), but for the slots.
+- **Collision**: KH1's own, moved with the drawing, on Days's level floor (`keep grounds`: area 6 has no ground on the
+  right lid). The chair and the stool, which have none in KH1, have Days's tops and `fence ... bodies` for their sides;
+  Days's sides are part `nocam`, so `keep walls` passes them over. KH1's invisible ramps along the north wall and over the piano
+  are not the camera's (`drop ... camera`). Mission 954's two shadow globs hang where Days's do without a `place`.
+- Scenes: `EV_PP` 15, 41 and 44. 44's map lands on the bed at Days's flat top, so the mattress lies with its highest fold
+  under that (0.53; the rest up to 0.09 lower); its first camera stands outside the south windows, and KH1's wall there is
+  left out of that shot (`hide_shot`).
+
+### The pirate ship's deck
+
+Neverland's rooms 0 and 6 (collision #2, models #3 `pp_2` and #16 `pp_02_dp`) are one deck, the captain's cabin's door open in
+the first and shut in the second: pp00_02's area 8 at 1.3 its size. Mapview's `deck_fit.py` writes its settings.
+
+- **Heights**: each level lies at Days's (`stretch_warp y`, the collision's alike): the main deck -0.07, the foredeck 2.32,
+  the middle deck 6.28, the stern one 12.68, the yards, and the crow's nests (24.22, 31.72, 27.59; KH1's are 1.4 higher,
+  over the item and the emblem in them).
+- **Doors**: KH1's are objects (pp09). The lower one (`mo_dr_9pp6a`) is shut in both rooms. The cabin's is the scenes' own
+  object in Days, mo/mo#47 `pp_02door`, hung where the room is open (EV_PP 42 turns it, 14 leaves it shut); its settings draw KH1's
+  skull door (`mo_dr_9pp7`) on that hinge.
+- **Things**: the wheel, and the table and its chair at Days's places and sizes. KH1's crates stay where KH1 has them (the
+  maintainer's choice), but for those on mission 903's start at 6.64 19.34 and on what it has examined at -8.71 10.14.
+  KH1's collision has one hull about each pile and about the table: dropped, each thing given its own (`crate`).
+- **Rocks**: those of Days's room 4 (`pp_05`, modelled whole) stand where room 0's pictures of them are (`game_shapes`): x = z4 +
+  117.5, z = 30 - x4, found by the rocks both maps have. Room 4 never shows some from this side, and they have no faces there:
+  two are room 0's own, four are turned to show the ship the faces they have, and the seven holes left are shut
+  (`seal_shapes`). The far ones, flat cards in Days, are made solid (`solid skin ... 12`: an even picture; `rock01`'s pale
+  top, repeated up them, was a light band). All wear the rock of Birth by Sleep's Neverland (pp_01.pmp; the maintainer's
+  choice): `pp_cl00`, its tops (7 m a picture), on the tops (`rock00` twice each way, `rock02`) and all of a lid;
+  `pp_ro10`, its layered cliffs (17 m), on `rock01`, `rock05` and the far ones; `pp_ro11`, its columns (17 m), on the tall `rock03`, `rock03_2` and
+  `rock04`. Days lays its own about 13 m wide (`rock02` 7), so they lie where Days's do (`wear`), in Days's light and colour.
+  There a strip, `pp_cl02m`, breaks the top's rock over each cliff's first metre (`edge`): the middle row of it on the edge,
+  3.8 m a time round, 7.1 m tall if whole; here 3.4 and 6.3, as the rest is smaller. (`pp_ji10` is the ground at the
+  cliffs' feet: on the tops it met them in a hard line.)
+  All end at the sea and stand upside down in it, black under the whole of it (`reflect 52 0.1 0`; the maintainer's), as KH1
+  does its ship: a copy of the hull under the water (texture 3, its vertex colours 0 for its first 4 units), seen through the one layer of the sea, whose vertices' alpha is
+  0.898. Days paints its own sea's blue along those rocks' feet, a bright line on KH1's: `foot`.
+- **Limits**: KH1 lets the player fly out over the sea; Days shuts the ship in at its rails to 50 up. So does a `fence ... bodies`
+  inside KH1's rails, and walls behind the crates where KH1 has none. The rope ladders, solid in KH1, stop no one, as Days's
+  (`drop ... ropes`: a body gliding down hung between them and that limit; a plain box took a barrel's lid and the bell
+  posts' tops too, and one fell through under the deck). The bowsprit is a slope as drawn (`wedge`), as Days's, in place of
+  KH1's hull about it, wider than it looks and with slots a body was caught in. The board leaning at the stern deck's front
+  by the starboard crates is a straight wall: a body stood on it and fell through behind.
+- **Pictures**: the textures the heights move by a few hundredths keep KH1's laying (`stretch_tile <n>:none`): carried on over
+  them, the fore nest's bow wore the boards of its inside. The lanterns' effects follow the heights too (`stretched_place`).
+- Scenes: `EV_PP` 14, 20, 42 and the beginning of 4. The gun 20's camera stands in is left out of that shot (`hide_shot`).
+- KH1's warm light behind the cabin's open door stays (Days's doorway is black).
+
+### Halloween Town's entrance and Guillotine Square
+
+Days's rooms 4 (`nm_00`: the round court and the bent path to the town's gate) and 0 (`nm_01_1`: the square) are one
+world: room 4 is room 0 turned 344.19491 degrees about y, then moved (-75.87146, -1.30078, -11.59758) (299 of 320 drawn
+corners within 0.25). KH1 has both in one room, nm00_01, at no one scale: its square is Days's at 1 / 1.55, its path 10
+units long where Days's is 45, its buildings about Days's size. So one layout in room 0's units serves both
+(`nm00_01_layout.txt`, `nm00_01_drawing.txt`, `nm00_01_collision.txt`, each room's settings an `include` of them), and
+room 4 stands in it by its `map_frame`.
+
+- **Floors, grass and walls** are drawn anew (`hide_pieces` for KH1's, `add_points` and `add_point_faces` for ours): the
+  brick walls along Days's lines at KH1's height, their bricks at KH1's size whatever a wall's length; the grass as one
+  sheet of shared points from the kerbs up to the walls, its picture from above; the kerbs' rims with a skirt under the
+  grass. KH1's own, bent onto Days's plan by `stretch_mesh` at first, left holes, caved-in floors and stretched bricks (the
+  maintainer's play of 2026-12-20). What KH1 has beside them (houses' feet, far hills) still goes by the mesh.
+- **Heights** are Days's walkable floor's: each floor's points are put on its triangles. Of 595 places on it, 588 are drawn
+  within 0.1 and 594 within 0.3. Days *draws* its floor under that one: 0.074 in room 4's court, 0.03 to 0.045 on room 0's
+  path and court (nothing in the square's south), 0.033 in room 5. A body in play is held on the walkable floor, but a
+  cutscene's script puts people on the drawn one, so their feet sank in ours (the user, 2026-12-21; `EV_NM` 59). In a
+  cutscene each of these rooms is therefore drawn lower (`shot_rise`, one box about the whole room): room 4 by 0.074, room 0
+  by 0.05, room 5 by 0.035. Room 0's is uneven in Days, whose own scenes sink people there by up to 0.13; 0.05 is
+  between its path's 0.045 and what most scenes' feet ask for. By room 4's arch (x -66 to -40) Days's drawn floor is 0.03 to 0.25
+  under its walkable one and ours follows the drawn one within 0.09, in play too.
+- **Pictures**: bricks and paving at KH1's size (`stretch_mesh_tile`; not the pumpkin fence, picture 10, which KH1 lays
+  one picture a panel: see Collision for how it is drawn); the rings of stones about the fountain and in the
+  court, the path's rows and the kerbs' stones are paved anew (`pave_disc`, `pave_rings`, `pave_path`, `pave_edge`). KH1
+  bakes the houses' and the fountain's dark onto the floor under them; where those moved, `light_ground` lifts it.
+- **Buildings, lamps, trees, the fountain, the well, the guillotine, fences and pumpkins** are moved whole (`move_pieces`)
+  onto Days's places at KH1's size (some scaled to Days's: the spiral tower 0.85, the well 0.8), their flames and lights
+  with them; fences and trees set down on the new grass. The gate to the next area and the ironwork over it are scaled to
+  Days's. Past that gate Days shows the sky alone: nothing of KH1's stands there.
+- **Steps**: KH1's own steps were part of its ground, drawn anew, so they come back as `copy` lines: the four below the
+  fountain's terrace (a 2 x 2 square turned 13.2 degrees, the same as Days's ramp there) sized 1.48 in plan and 1.375 in
+  height onto that ramp, whose drawn floor is left out; the clock house's ten moved with the house. Their collision is
+  KH1's own moved with them (`move_faces`), but KH1's treads are of type 7, which holds no body (`kh1_body_face`): a
+  `solid` box over them holds such KH1 faces as a stair's (type 0: the ground search's alone, the risers nothing; the
+  risers' 0.2 grazed the body's lower sphere as walls), bodies-only fences shut their sides from the ground to just under
+  each tread (flat to 3.9 they stood unseen over the open south side) and under each tread, Days's ramp under them is no
+  longer kept, and what stood unseen on them is left out: Days's invisible walls (one across them, Days never letting
+  one up, and its rails along both edges to 7.5: `keep nohit ... except` the flight), KH1's unseen rails along them
+  (`drop ... unseen`, from 0.7 before its porch) and Days's clock house front (its doorway, its lintel from 4.73 and
+  its sides to 5.18, 0.3 in on the treads, and the walls beside and over it, 0.2 to 1 out from KH1's drawn front, before
+  its pumpkin tapestry, which KH1 does not collide: `edge.py`), KH1's drawn cheek, porch and house walls shutting the
+  sides and KH1's own front collision behind the tapestry. A body climbs to the
+  seventh tread; the top two are narrower (1.1) than its 1.2. Days's ramps KH1 has not are ordinary stone steps with their sides (`add_face`, KH1's stair pictures); the big
+  blocks of KH1's area file (`item1` to `item6`) stand only where Days has blocks, at the north gate and by the tall house.
+- **Out of bounds**: the grass ends on a smooth loop (`anew.ring`: KH1's ring of flat trees as the mesh bends it, its
+  radius smoothed) with the flat trees (picture 44) standing on it, one whole picture each 12 wide and 4.5 high as
+  KH1's, their feet 0.5 in the grass, as KH1's stand at its grass's end. Before (to 2026-12-21) it ended in 9 m saw
+  teeth, the trees' pictures cut by the bending. Two grey trees past the north gate are not drawn: one's trunk is of
+  KH1's ground piece, left out, so its branches hung in the air. The tree the bending set in the path's wall before the
+  town gate stands out on the grass.
+- **Objects** (nm01, `kh1_place`): the gates, the bell, the clock's hands, gear and gyro, the pumpkin lamp, the path's three
+  statues.
+- **Collision**: Days's own floors kept (`keep grounds`: its heights exactly), KH1's ground and walls left out (`drop_faces
+  others`), its houses and things moved as they are drawn, the walls stopping bodies on the lines they are drawn on, Days's
+  outline a `fence ... bodies` where KH1's wall stands outside it, and Days's invisible walls kept over them (`keep nohit`).
+  Days caps the nook of house b (west of the square) at 6.83 with a ceiling that names a slot, which `keep ceilings`
+  can't take: the house's inner wall goes up to 50 in its place (a jump from the nook reached the house's top). The
+  pumpkin fence behind the guillotine stops bodies along its drawn panels, from 1.0 to 50 with its ends closed back to the
+  ledge (a jump from the court reached 7.70 over a 7.47 top and stuck in the strip: the user's F12, 2026-12-21); the camera
+  passes. Days's own invisible walls (`edge.py`, on Days's lines) stop the camera only up to the drawn wall they stand on
+  (the drawing's upright faces within 0.35 of the line and along it), bodies above that: full height, they pulled the
+  camera onto a jumping player by walls it could see over (the user's F12s, 2026-12-21). Every wall drawn anew carries a
+  camera-only wall (`fence ... camera`) on each drawn face: Days's lines stand up to 2 off them, and the camera went
+  behind them. The same lines stop attacks (`attacks`), and the walls on Days's lines and the rims are `seen`: a plain
+  `fence` stops none, so swings and projectiles passed every wall drawn anew (the user, 2026-12-21; `attackcheck.py`
+  casts at the drawn walls from where the player stands). The purple grass stops the camera by its own drawn faces
+  (`camera_bank`): the court's bank, with a camera wall to 50 on it 4 out from the paving, the graveyard's mound and the
+  lane's banks. In the entrance alone the path's drawn walls go on to 50 for the camera (the user's choice: it looked
+  over them out of the back of the map). The camera passes KH1's trees, its pumpkin lamps on poles and the guillotine
+  (`drop ... camera`, the user's choice); bodies and attacks don't. From where Days lets the player stand no eye is
+  under the grass or further out than that wall, and as few as before come within 1 of the head (1.0%, 1.9%).
+  Pulled views 2.5% to 0.3% and hidden ones 25% to 14% (room 0), 17% to 11% (room 4), by `camcheck`.
+  The hut by the well stood in KH1 with its back on the arch's wall, where KH1 gives it no collision: apart from it here,
+  bodies-only walls on its drawn walls' outline close it, and it is lifted 0.256 (Days's ground there over KH1's), so its
+  stone base shows by KH1's 0.12. The wall's two pumpkin lamps are turned to the wall and their stone rings set 0.07
+  into it, as KH1's; the back door (`mo_dr_1nm2`) stands in its doorway as KH1's (0.07 before the opening's face), the
+  wall drawn on over it from KH1's lintel height (3.44 over the floor).
+  Under it the retaining walls between the court (2.86) and the low ground (1.1) are the rims' (`edge.py`), their tops
+  0.02 under the court's floor. Days's own floor pass (`Mover_ResolveFloor`) casts five rays on a ring 0.56 about the
+  body, so on Days's kept court floor a body stood up to 0.56 out past the ledge, in the air over the low ground (seen
+  from below it sank into the ledge), and then dropped (the user's F12 movement log, 2026-12-21). So the front ledge is
+  closed by bodies-only walls on its drawn face (the user's choice): from the fountain's steps to the fence's east end
+  from under the low ground to 50 (the strip before the fence, 0.38 to 0.87 wide, then holds no body), and past the
+  fence, where the court is open to the edge and a body steps off it, on the face alone to the ledge's top (a wall 0.6
+  out over the ledge held a body at its edge, unseen: the user's F12, 2026-12-21). Letting the body's own
+  search alone land the kept floor there (Days's pass not taken for a `keep grounds` face) was tried and made the body
+  fall without end (2026-12-21). The fence itself is drawn anew (`fence10.py`) as KH1 lays it: one whole picture a
+  flat panel, the panels' corners its posts, twelve panels of KH1's picture width (1.67) along its line (20.05), each
+  1.65 to 1.67 across and within 0.13 of the line's bends; its collision on the same panels. KH1's own, bent with the
+  ground, stretched its pictures to 1.6 times; run on continuously along the line, the pictures folded round its eleven
+  bends and were cut through their pumpkins there, which looked jumbled in the game (rounds 2 to 6); and the game read the 384-wide page wrong (RENDERING.md, "A replacement that is no atlas page"), drawing every picture's middle third as its first. Its foot is on the
+  court's paving (on KH1's ground under it the foot bar and lower pumpkins were buried, 0.1 to 0.32).
+- **Room 4 behind the town gate**: Days's room 4 has a flat collision floor there that it never draws, reaching over the
+  square's sunken court. Drawn, it hid the fountain from the title scene (`EV_NM` 0, its camera 0.3 over the court's edge),
+  so the floor drawn there is room 0's (the one layout is both rooms').
+- **Cutscenes**: 26 of the 28 scenes staged in these rooms were filmed beside Days's (`cutscene_compare.py`); `EV_NM` 71 and
+  78 do not play in the lab in either room (its time runs out), so they are not checked. `EV_NM` 80 and 93 look down from
+  the gate's head through a ledge of its pillar: left out of those shots (`hide_shot`, room 0's settings).
+- **Checked offline** (2026-12-20): the walk covers Days's play area in both rooms but for cells inside thin props, every
+  arrival within 0.01, and finds no way out but the exits; the camera is cut short in 2.87% (room 0) and 4.48% (room 4) of
+  views, all at walls that are drawn, hidden in 2.18% (the iron fences) and 0.02%. A low wall of Days's under one of its
+  invisible walls must be kept with it: without it a body goes under that one. No shadow glob is placed in either room. The
+  generator is kept outside the repository, as are the other rooms'.
+
+### Halloween Town room 5
+
+Days's room 5 (`mi/wd/wd_nm`: model #15 `nm_03`, collision #14, which room 8 shares) is KH1's graveyard, nm00_02, whose
+strip between the two gates is a quarter narrower than Days's and two thirds as long. So the strip is made new at Days's
+size in KH1's pictures (`nm00_02_strip.txt`) and KH1's pieces are set on Days's places (`nm00_02_layout.txt`). Both are
+written by the maintainer's `nm5/gen5.py`, which reads the drawn corners of both rooms.
+
+- **The strip**: walls on Days's lines and at its height, their stones at KH1's size and in its light (told by which side
+  of KH1's wall a place is on: KH1 winds its walls either way), the cap stones on them, the ground, the brick flanks and
+  the iron fences on the west wall, which stop over the wall that breaks as Days's do.
+- **Things**: each of Days's tombstones is KH1's stone of the same shape (`copy`), at Days's place, height and facing; Days's
+  tall coffins go down through its ground to -1.9 and are measured from the ground. The gargoyles, Zero's tomb, the five
+  bushes (scaled to Days's heights, .64 to .75) and the corner pillar are moved whole. KH1's lamp table (`item0`) is not
+  drawn and has no collision: Days has none, and a cutscene stands somebody there (the user, 2026-12-21).
+- **The wall that breaks** is an object of its own in Days, `nm_03_gate05` (`mo/mo` entry 72, class 1:72, at the room's
+  origin), whose pattern animation shows one of three pictures: `nm03_hole.1` whole, `nm03_hole.3` a small break,
+  `nm03_hole.2` the passage open. Missions 601 to 603 start it on the small break, 604 to 606, 653 and 654 whole (their
+  scripts; command 4.15 opens it). Its settings draw the strip's own wall there (`prop_faces`), one set of faces a picture
+  (`while`): the same line, stones, light and caps, so whole it shows no join, and the breaks cut through its thickness
+  along the stones' joints, at the holes of Days's pictures. The room's own wall leaves that stretch out.
+- **The grass through the break**: by the breaking wall the strip's ground takes its picture's place from KH1's own
+  grass outside (fading to a plain lie over 5 units along the wall), and outside it a slope 2.4 units long covers KH1's
+  dip at the wall's foot, its light going from the strip's to the outer grass's: no line shows where the two meet (the
+  user, 2026-12-21).
+- **The coffin** (`nm_coffin`, #16) is KH1's, its lid going with Days's (`kh1_place ... on polygon1`).
+- **Collision**: Days's gate faces stay, since the exits are taken by touching them: gate05's in the breaking wall, gate03's at
+  the head of the steps, gate04's about the coffin. KH1's own ground and walls are left out. The new walls stop bodies,
+  attacks and the camera, and bodies on to 50. Bodies are held by one smooth line round all the stones, bushes and tombs
+  (no gap narrower than a body, .62): walked stone by stone, bodies stuck between them. A wall behind gate03 closes the
+  gateway, which was open past the exit.
+- **Checked** (2026-12-21): offline, the walk reaches the front of all three exits, passes no wall and falls nowhere; no jump
+  gets out; swings pass only the bushes and a few cap edges; `camcheck` pulls 1.1% of views and hides 0.4% (bushes). `EV_NM` 50,
+  62, 66, 67 and `EV_S` 158, 186 were filmed beside Days's, and the second half of `EV_NM` 70, where the wall is broken and
+  Lock, Shock and Barrel come through it; `EV_NM` 66 also with the object's states traded (`film_holes5.py`). (`EV_NM` 70's
+  first half, with the bomb, is room 1's, whose wall is `nm_02_gate08`, mo/mo #73.) The missions themselves were not played.
+- **Shut up to the sky** (the user got out, 2026-12-22): the outer walls hold bodies to 50, Days's walls beside the steps are there
+  too, and the bodies' line goes on to z 11.2. Mapview's `airleak.py` floods a room's air with a body's width, height by
+  height: rooms 1, 2, 3, 5 and 7 are shut at every height from 1 to 20. Before, room 5 was open from 4.5 up.
+- **The hill's yard seen over the wall** keeps its south wall, which a rule for the strip had taken pieces of, and the hut's door
+  goes with the hut.
+- **Gravestones** stand 0.06 in the lowest ground under their feet (`stonesit.py`): at Days's heights a dozen hung up to 0.13
+  over the grass.
+
+### Halloween Town rooms 1 and 7
+
+Room 1 (`mi/wd/wd_nm`: model #5 `nm_02`, collision #4) and room 7 (#20 `nm_04`, #19) are nm00_02's hill yard and river
+yard, each drawn as the whole map laid out as that room, so what is seen over a wall is KH1's. KH1's southern yards
+(group 8), which are Days's rooms 2 and 3, are left out, as KH1's area 2 does. Written by the maintainer's `nmx/r1.py` and
+`nmx/r7.py`.
+
+- **The plan** (`stretch_mesh`): KH1's walls on Days's lines, its ground at Days's height, then put on Days's drawn ground
+  exactly (`lay_ground`). Things stand at Days's places, as large as Days's (`move_pieces`). Room 1 is 1.05 of KH1's size,
+  room 7 its size.
+- **The hill** (room 1) keeps KH1's shape: one scale for all of it with its curl, 0.981, not turned, fitted to Days's
+  outline from twelve sides (`nmx/hillfit.py`). Only its foot, 3.9 to 6.4 from its middle, eases onto Days's ground: bent point by
+  point onto Days's facets it was lumpy (the user, 2026-12-21). It is walked on as drawn (`bank_drawn`; the plan's lines are
+  a file of their own, `nm00_02_ground1.txt`, that both settings include); Days's own ground is cut off about it.
+- **The hill's curl** is the map's group 3, rolled up as Days's is; group 4, the same let down, is off.
+- **Doors** are KH1's: room 1's gate 9 (#24, the hut) and gate 10 (#6, the pointed tomb) are the map's own stone (`prop`)
+  with nm03's doors, opening as KH1's while Days plays its own. A cutscene plays no clip of theirs, so `kh1_pose` holds them
+  shut: without it `EV_NM` 70 had the hut standing open.
+- **The wall that breaks** is `nm_02_gate08` (`mo/mo` #73), drawn as room 5's is, from this side; the wall in the room is
+  cut out for it (`hole ... bare`). Its two breaks are cut to the outlines of Days's own pictures for this side (`nmx/swap1.py`):
+  the small one 0.69 high, the opening 1.44 wide and 1.28 high; room 5's small one is lower.
+- **Room 7's cutscenes**: our ground is 0 over Days's drawn one at the gate (x 12), 0.05 by x -6 and 0.17 at the bank's edge, and
+  `EV_NM` 97's camera lies on it, so from there it was under ours. `shot_rise` lowers the room by up to 0.067 toward x -12.
+- **Wavy stones**: some of KH1's own walls have rows that bend at a corner or a dip (`nmx/warp.py` measures ours against
+  KH1's); they are left. The ones the plan bends are few, or under the ground (room 7's river mouth).
+- **Feet on the ground** (the user, 2026-12-22): a pumpkin's foot goes at most 0.1 into the lowest ground under it. Room 1's low
+  walls and hill stones, whose feet have KH1's slopes, are carried down to ours (`move_pieces ... seat`).
+- **Room 7's east wall** leans as Days's does (`stretch_mesh_lean`), its bricks' and its iron's tops at Days's heights, mostly
+  within 0.1 (the bricks up to 0.3 higher at z 7 to 14): Days's ladder (`mo/mo` #82) stands 0.15 clear of it, 0.16 in Days.
+- **Room 7's river**: the north mouth is a way in for Days, so KH1's bars there and the same bars upside down under the water
+  (KH1's reflection is a mirrored copy) are not drawn. `kh1_area 4` starts the river yard's effects: element 0 at the north mouth,
+  1 at the cave in the west bank by the south end (KH1's own places, -32.95 -10.95 and -34.80 13.70 in its plan), 30 the fog. The barred
+  south mouth has none in KH1.
+- **Room 7's ledges** in the river are KH1's laid on Days's, so what is drawn is what Days's collision holds up (0.01). The
+  one under the bridge was folded by the plan, which showed its dark underside.
+- **The bridge's end** fades out by its vertices' alpha over KH1's grass, which had been hidden there. A see-through picture
+  laid on the room's ground is put 0.004 over a solid one (`kBlendOver`, kh2_map.cpp), or the two fight.
+- **The bridge from below**: Days's ceilings under its deck and rails (`keep ceilings`) stop a body there. They had been in
+  the room but not in the body's pass, and a jump from the river's bank came up through the deck (the user, 2026-12-22).
+- **The steps' top**: Days's floor has a hole where its stone steps are, and KH1's grass fell away into it behind the top one, a
+  dip 0.5 to 0.8 deep. The ground laid there now runs level to the stone's back edge, then down inside the stones
+  (`nmx/r7.py` `SL`), the plan having places of its own along that edge (`STEPS`).
+- **Days's pumpkins** are cards that turn to the camera, so they have no turn to match; KH1's keep their own.
+- **Feet on the hill** (2026-12-22): of the 85 places room 1's cutscene scripts put anybody, all those off the hill have the ground
+  at Days's walked height (within 0.01). On its flanks `EV_NM` 51's Heartless hang over ground up to 0.14 higher than Days's
+  facets; the one on the curl (`EV_NM` 82, 94) has it 0.01 from Days's. `EV_NM` 82's Lock, Shock and Barrel, west of the
+  hill, are 0.21 into Days's drawn ground and 0.31 into ours; the pumpkin in front hides it.
+
+### Halloween Town rooms 2 and 3
+
+KH1's yards there are laid out unlike Days's: room 2 (#8 `nm_02_2`, #7) is drawn out long, room 3 (#11 `nm_06`, #10) has
+lost most of its things. Days's things are KH1's at one size (1.03 in room 2, 1 in room 3), slid apart in clusters. So the
+yards are made anew on Days's lines in KH1's pictures and light (`add_points`), and each thing Days has is KH1's own
+piece copied whole to its place (`copy_pieces`; `nmx/r2.py`, `nmx/r3.py`). Nothing of Days's is drawn, and only KH1's land
+beyond the walls (`groups 600`) of the rest of the map, as Days shows no other yard from there.
+
+- **Room 2**: the cat house, the skeleton tomb, the pumpkin hut, the winged coffin and the rest at Days's places; gate 7
+  (#9) is the cat house's door (`mo_dr_6nm4`), opening as KH1's. The corner pillar is stretched to Days's height.
+- **Room 3**: the tombs, huts, bats and trees Days kept; the hand hut's door stands open, as Days's does. Days draws
+  this floor 0.05 under the one it walks, so a cutscene draws the room that much lower (`shot_rise`).
+- **Collision** of all four rooms (`nmx/rcol.py`): Days's floors and exits, the drawn walls, and each thing its own hulls. No
+  gap between things is narrower than a body.
+- **Checked** offline (2026-12-22, rooms 1, 2, 3, 7): walked from the arrivals, no body goes through a wall or falls
+  endlessly, every chest is reached; about 1200 jumps a room without trouble; the camera is pulled in for 0.7, 0.5, 0.9 and
+  1.4% of its views. Collisions load in 56 to 151 ms. Filmed beside Days: `EV_NM` 13, 16, 21, 50 to 54, 62, 69, 70, 74, 82,
+  83, 94 and 97. After the user played rooms 1, 5 and 7, 51, 53, 54, 70, 82
+  and 97 were filmed again with the corrections, which have not been played.
+
+### The rocks by the pirate ship
+
+Neverland's room 4 (mi/wd/wd_pp: model #11 `pp_05`, collision #10) keeps Days's rocks and its collision; its prop ship, sea, sky
+and moon are KH1's (pp00_02's area 8, the maintainer's choice). Mapview's `ship4_fit.py` writes its settings (the model's alone).
+
+- **The ship**: Days's prop has its room 0's decks, hull and masts to a few hundredths, so KH1's is as large as there, 1.3:
+  x = 29.34 - 1.3 z, z = -117.5 + 1.3 x (`map_frame`, turned 270), its stern, bow and bowsprit's end on Days's. Its lines are
+  room 6's (both doors shut). The lanterns' effects, the flags and the waves along the hull (textures 56 and 5, which scroll) are
+  the map's own and go with it.
+- **Waves about the rocks** (`waves`, kh2_map_waves.h; the maintainer's choice; in KH1 only the ship has them): its two strips
+  at the ship, measured in pp00_02.bin. Texture 56 stands on the hull from the sea 1.15 up (its picture's s .98 to 0,
+  clear over .34 of it), 9.5 a picture along it, its corners' alpha 1 just after each rib and 0 at the next, its scroll
+  taking it toward more z down both sides. Texture 5 lies on the sea from the hull 2.75 out (t .4375 to 0, alpha 1 to 0),
+  about 8.2 a picture, its scroll outward. Days's rocks have the same two (not the far ones made from pictures): the
+  first on their own faces, whole pictures from each rock's least z to its most down both sides, swelling twice a
+  picture (smoothly: they have no ribs); the second round each waterline, corners rounded, narrower in a hollow.
+- **The sea** lies 0.1 over Days's: Days's rocks end at its 0.
+- **The rocks** are drawn where they were (`game_shapes ... ground`), as dark as on the deck. The far cards (`rock_a04`,
+  `rock_a05`) are solid, and all end at the sea and stand upside down in it, as the deck's (`reflect`, `foot`). Those
+  cards lean back, so a body's thickness is laid level, not across its card: its near side ended 1.2 over the sea, its
+  far side under it. The faces Days leaves out are not filled: its
+  collision never lets them be seen (the maintainer's).
+- **The lids** over the holes in the rocks are the missions' objects (`mo/mo` #11 `ob_a`, #12 `ob_b`, #13 `ob_c`: `1:11` to
+  `1:13`, named by script op 4.13 and laid by 4.14; 0954 lays ten here, one on each pit), in the rocks' pictures and vertex colours (Birth by Sleep's rock as they do: `wear`). An object's light made them
+  paler than the rocks: their settings (`room kh1map/pp00_02.bin`, `tint .55 .57 .64`) give them the rocks' colour in its
+  place, and the shadows that fall on the rocks fall on them.
+- **Characters** are in the deck's own ground colour away from the lamps, 0 (`ground_colour`): KH1 has no ground here.
+- Scenes: `EV_PP` 12, 13, 16, 17, 18 and 43.
+
+### Agrabah's pots
+
+Days's clay pot (mo/mo#41 `al_crash`, a thing that breaks: `Ov016_BreakableCreate`, placed by the missions 04xx in
+rooms 0 to 9 and 12: script op 4.0's `1:41`, then a 4.1 for each) is drawn as KH1's `mo_al_pot` (al01.ard, an actor of type 9: an object that breaks) in every room, those still
+Days's too (`room *`), sized to Days's: 0.583 in radius and 1.294 tall, 1.313 and 1.124 times KH1's. It takes the pot shape's place
+(`prop_shape tubo01`), so it fades over the first five frames of the break as Days's does (`Ov016_BreakableBreakStep`
+plays the model's second track). That track's dust and shards are not drawn: KH1's own break is played in their place
+(`al_crash.kh2fx.txt`; docs/KH2_MODELS.md, "A clay pot breaking").
+
+### Halloween Town rooms 6 and 9
+
+Days's crater (`wd_nm#18` `nm_05`, drawn for both rooms; collision #17 room 6, #25 room 9) is KH1's nm00_05 (area 8, the
+Manor Ruins) with corners left out: 111 of its 312 lower corners are KH1's at 1.1064, 0.02 off on average. The fence,
+arch, river, its two mouths and five of the six rocks stand where Days's do. `nm6/gen6.py` and `nm6/col6.py` write the
+settings.
+
+- **Two levels.** KH1's crater is some 34 of Days's units deep, Days's 22: the upper level is lowered by 9.65 of KH1's,
+  evenly (`stretch_mesh_levels`), and the crater floor laid on Days's (`lay_ground`). The crater's wall keeps its lowest
+  rows; above them it is drawn anew, three and a half pictures high, not squashed.
+- **The broken bridge is KH1's** (the maintainer, 2026-12-22): its ground, planks and posts keep KH1's shape and are
+  walked as drawn (`bank_drawn ... by`), since no cutscene stands anyone up there (EV_NM 85 and 96 put one thing there,
+  `mi/ob/86.z`, at 1.28). From the outermost in, the planks stand at most 0.02, 0.2 and 0.27 over Days's; the banks rise
+  to some 1.1 over its flat path at the side walls, which are Days's. Laid on Days's path before, the ground sank from
+  the posts' feet, and the planks, walked at Days's height, took the feet in. The slit between the second and third
+  planks is stepped over by an unseen face. Arrivals are put on the ground by `RoomMove`.
+- **Left out**: the ruins (draw groups 1 and 2), the hut in the corner, the guillotine and its shaft, a third lamp, a
+  seventh rock, four trees and the arch's middle spike (Days has the two beside it, solid, and one can stand there).
+  The floor goes on over the shaft in KH1's own four pictures, its colours relaxed from the floor about it, and so where
+  the hut, ruins and lamp had darkened or lit it. The rock KH1 has 1.93 too far north is moved onto Days's.
+- **The wall stays on KH1's line** (the maintainer's choice): some corners a few units deeper than Days's are open to
+  walk in. Flooding the air from the crater at every half unit up to 22.5 finds no way past it in either room. Room 9's
+  unseen walls over the fence (`sicon`) are Days's and run past KH1's wall at both ends.
+- **Collision**: Days's floors, slopes, fence, exits and ceilings kept; the rocks as drawn (`bank_drawn`), the gap
+  behind the moved one closed (a body falling in hung there). The camera passes the iron fence (`keep ...
+  camera_passes`).
+- **Effects** (`kh1fx/nm00_05.dpx`): the water breaking at the river's south mouth (element 1, key 1), the two lamps'
+  glows (keys 103 and 105) and the river's steps and splashes (elements 17 to 22). The ruins' and third lamp's are off.
+  Key 108 names an element 30 the file does not hold: nothing is drawn, what KH1 does with it was not looked at.
+- **Seams** the first pictures in the game showed: blended pictures put 0.004 over solid ones opened the lanterns'
+  shells (`mesh_over 0`), and the sky's flat cap showed the horizon's purple when a cutscene looked straight up
+  (`sky_ends 1`).
+- Cutscenes EV_NM 75, 84, 85, 95 and 96 play in room 6; none in room 9.
+
+### Halloween Town's pumpkin bombs
+
+Days's bombs (mo/mo#68 `pumpbom_red`, #69 `pumpbom_ice`, with the timer #70 `count`: ov015's class, which
+`Ov015_CreateChestClass` makes from script op 10.6 and `Ov015_SpawnChest` places from 10.7) are drawn as KH1's
+`mo_pumpbom` (nm04.ard, a breakable that explodes) in every room (`room *`), Days's size: the box of its three pieces,
+0.68 by 0.495 by 0.646, KH1's being 1.116 across and 0.995 tall. Its face is turned from KH1's -x to Days's +z. The ice
+one's pictures are turned to blue (`kh1_hue ... 190`; KH1 has no such bomb). The effects: docs/KH2_MODELS.md, "The
+pumpkin bombs".
+
+The cutscenes' own bombs are other models, drawn as `mo_pumpbom` too: `mi/ob/49.z` `e_loc_bomb_297`, the small red one
+Lock and Barrel throw (EV_NM 13, 59, 67, 69, 70, 87), and `mi/ob/56.z` `pumpbom_ice_high`, Dr. Finkelstein's (EV_NM 73).
+Each goes with its pumpkin's shape (`prop_shape pump00`, `kabocha`), so with the throw's motions and the scenes' tumble,
+at Days's box and facing; `pump00`'s joint stands turned in the rest pose, so its place is tilted. Both are
+`prop_unraised`: nm00_02's rooms are drawn 0.035 to 0.074 lower in cutscenes, and the thrown bomb sank from its fuse by that.
+
+### KH1 effects
+
+A KH1 room's model settings name its area, `kh1_area <n>` (as its collision settings do). The effects the room's
+`.bin` places for that area start as the map is first drawn, as KH1 starts them when the area loads
+(docs/FORMATS.md, "A KH1 room's effects"; `load_kh1_effects` in `kh2_map.cpp`). Each is drawn from the room's own
+`.dpx`, `kh1fx/<room>.dpx` (the HD tool's `KH1_EFFECTS`, its HD pages beside it). Each is placed by its record: its
+place on KH1's axes turned upright and moved by the stretches, its turn and its size, then its colour. They run on;
+every one the rooms start repeats.
+
+| room | area | started |
+| --- | --- | --- |
+| aw00_01 | 0 | 1 (one element, no pictures of its own) |
+| aw00_02 | 1, 2 | 4 glows at the lamps (area 1); the same, smaller, at the small room's lamps (area 2) |
+| al00_01 | 0 | 1: the desert's blowing sand, puffs about the middle and a haze round it |
+| al00_07 | 16 | 18 (1 names no element): the torches' flames, the urns' lights |
+| nm00_01 | 0 | 9 (4 names no element) |
+| nm00_02 | 2 | 1 |
+| pp00_01 | 6 | 2 |
+| pp00_02 | 8 | 20 (the cutscene's `pp_02_dp` too) |
+
+Areas 3, 4 and 9 of Wonderland and al00_01's 1 start none. The places scripts start (by key, and entry 8's) are not
+drawn unless the settings name them: `kh1_script_effect <key> ...` starts entry 8's places of those keys in the
+area's group with entry 6's, from the second `.dpx` (`kh1fx/<room>_7.dpx` and `kh1fx/<room>_7/`, the HD tool's
+`KH1_SCRIPT_EFFECTS`). aw02's script (read from the file: `9 <key>` then `24 163`) was read as starting entry 8's
+keys 21, 1, 0, 17 and 20 (0 and 17 at the stove) and not its lamp places (keys 2-5, number 2), yet KH1 shows the
+ceiling lamps lit (the user's KH1 shots): that reading missed how they start (not traced). Entry 6's there is their
+glass. An effect inside a `move_part`'s box moves with it, and like its triangles is left
+where it is by the stretches (`moved_place`, `part_holding`): stretched, aw00_02's ceiling flames went 0.4 to 0.6
+off their lowered lamps, into the bells' sides and plates, and were not seen. `kh1_effect_off <key> ...` leaves out
+the places of those keys (+8 of the record), for effects at things the settings leave out: aw00_02's two sconces on
+the west wall (keys 2 and 3; the small room's 12 and 13), not drawn (the user's choice, 2026-12-16).
+`kh1_effect_behind <key> ...` draws those places' effects before the game's see-through shapes, not after
+(`KHDAYS_G3D_EFFECT_BEHIND`): such a shape writes no depth, so an effect far behind it was drawn over it. nm00_02's `-1e32b0` page has no HD picture in the remaster (its picture lies where the one before it does):
+that one draws KH1's original.
+
+An element is placed as a KH2 one is (`kh2_map.cpp`'s KH1 effect start: its turn with KH2's y and z the other way):
+KH1's own matrix has no mirror (`sub_140323480`, docs/KH1_REFERENCE.md), and none is added. A mirror of the element's
+own z was tried (2026-12-20) after nm00_01's pumpkin masks were measured nearer their shells with it; in game it put the
+small pumpkins' light out of their backs and hid the wall lamps' glow. An effect on a moved piece (`move_pieces`, its
+`mover`) is turned with the piece as its place is moved.
+
+nm00_01's pumpkin lamps show how a KH1 glow is held to a face. Each emitter draws its glow sprites (0x5e, facing the
+camera, 0x71) with `pppKeZCrctShp` mode 1 (0x7d: the depth moved toward the eye in view space, the bright sprite 50,
+the haze 120; the wall lamps' 92) and, between them, a mask: the pumpkin's front half with its face cut out (0x57, drawn
+by 0x89 depth alone, `pppKeZCrct` mode 1 at 90; the wall lamps' 92). From the front the mask, pulled nearer than the
+sprite, hides it but through the face. Seen from behind, the mask (the far half) would still hide the sprite but
+through the face's holes, so KH1 culls it: the mask is one-sided (header flag 2 clear, `sub_140331D50`'s 0x10, as
+KH2's `pppDrawMdl3_0`), and KH1's are wound clockwise to the screen from their front, the opposite of what the
+player assumes for KH2 (counter-clockwise, RSX's default, not set in `MD_PACKET::send`): with that, all 91 of the
+small mask's triangles faced away from a camera before the face and toward one behind it, so the masks were culled
+from the front and drawn from behind, and the glow showed through the backs and all over the wall lamps (the user's
+shots, 2026-12-20). The closed one-sided models of the installed KH1 .dpx files agree: 12 enclose a negative volume
+(wound clockwise seen from outside: al00_07, al01_pot, aw00_02_7, nm00_02, xa_ex_2140), 2 a positive one (al00_01's,
+pp00_02's); the Re:COM ones all 12 negative; no installed KH2 file has one to test. So a KH1 effect, on a map or on a
+Days model (`kh1fx/`), culls by a clockwise front (`EffectInstance::set_kh1`). The extent dump's z for
+these is the moved depth, not the place: the masks are not bowls, their true z 90 behind what it prints.
+
+`kh1_effect_place <key> <element> <x> <y> <z> [size <s>] [over]` starts that place's effect (its key and its
+element's number, as the log's "KH1 effect" lines name them: keys repeat, nm00_01's are 0 and 1 for every pair) at
+that point (the model's axes, the room's units) in place of where its record and the stretches put it, `size` times
+as large, and with `over` draws it without the depth test (as KH1 draws a shape whose ztest byte is 1). A key alone
+matched every place of that key: the fog's line moved a small pumpkin's and a wall lamp's glow onto the fog's spot
+and drew them over everything. nm00_01's drawing settings use it for the smoke.
+
+**The smoke** of nm00_01 (element 10) and nm00_02 (element 30) is KH1's own filter (command 0xe5,
+`pppRyjMegaBirthModelFilter`; step `sub_140343A40`, draw `sub_140343510`): its sheets hang in a ball about the camera,
+110 to 825 cm before it, while the camera is within 1500 of the effect's place, fading over the last 300. KH1 draws them
+with TEST 0x3000D, no depth test, over all drawn before them, whatever the record says, and never culls them, so no wall
+or ground cuts them. The port ran KH2's filter of that number, which tests the depth. nm00_01 had the `over` word
+for it, but the rooms on nm00_02 did not, and there every wall cut the sheets. `EffectInstance::set_kh1` now runs KH1's
+rules for the command in every KH1 file. An earlier note here (the sheets fixed at the square, depth tested in KH1) was
+wrong.
 
 ## Not drawn yet
 

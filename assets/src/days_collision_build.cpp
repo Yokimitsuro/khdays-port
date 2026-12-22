@@ -9,6 +9,7 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <tuple>
@@ -389,6 +390,49 @@ bool convex(const RoomFace& f) {
     return true;
 }
 
+// The height of ground `g` over the point (x, z), when its corners hold that point in plan (a fan of triangles)
+std::optional<double> height_under(const RoomFace& g, double x, double z) {
+    const auto at = [&](std::size_t k) {
+        return Vec3d{static_cast<double>(g.v[k][0]), static_cast<double>(g.v[k][1]), static_cast<double>(g.v[k][2])};
+    };
+    for (std::size_t k = 1; k + 1 < g.corners; ++k) {
+        const Vec3d a = at(0), b = at(k), c = at(k + 1);
+        const double d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+        if (std::fabs(d) < 1e-9)
+            continue;
+        const double u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d;
+        const double v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6)
+            return a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
+    }
+    return std::nullopt;
+}
+
+// Whether the face's normal as the game works it at load lies along `unit` (RoomPoly_BuildPlanes and
+// RoomPoly_BuildPlanesVertical: VEC_CrossProduct of v1 - v0 and v2 - v0, each term (+ 0x800) >> 12). Three corners
+// near a line give it next to nothing, its sign rounding's: a floor facing down, walked through. `off` gets how far
+// (1/4096 of a unit) the plane it makes of it through v0 lies from the face's other corners at most: a normal near
+// enough still stands a figure off a long face's far end (al room 3's dune, 0.28 over its sand).
+constexpr double kGameNormalHolds = 0.99;
+constexpr double kGamePlaneOff = 0.01 * 4096.0;  // the most two triangles joined may be off so
+bool game_normal_holds(const RoomFace& f, const Vec3d& unit, double* off) {
+    std::array<std::int64_t, 3> a{}, b{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        a[k] = std::int64_t{f.v[1][k]} - f.v[0][k];
+        b[k] = std::int64_t{f.v[2][k]} - f.v[0][k];
+    }
+    const Vec3d c{static_cast<double>((a[1] * b[2] - a[2] * b[1] + 0x800) >> 12),
+                  static_cast<double>((a[2] * b[0] - a[0] * b[2] + 0x800) >> 12),
+                  static_cast<double>((a[0] * b[1] - a[1] * b[0] + 0x800) >> 12)};
+    const double l = length(c);
+    if (!(l > 0) || dot(c, unit) < kGameNormalHolds * l)
+        return false;
+    *off = 0.0;
+    for (std::size_t k = 1; k < f.corners; ++k)
+        *off = std::max(*off, std::fabs(dot(sub(f.v[k], f.v[0]), c)) / l);
+    return true;
+}
+
 // Tri_SqrDistToPoint's determinant for the triangle (a, b, c) as the game works it ((e0.e0 e1.e1 - (e0.e1)^2) >> 12
 // in 20.12, a 32-bit number): past 2^31 it wraps, and Ov107_CollectSphereContacts (an enemy's wall push-out, a shadow
 // glob's wall) misses the face. Walls are kept to a sixteenth of that (KH2's 30-unit walls were 30 times it).
@@ -575,7 +619,17 @@ double MapWarp::weight(double a) const {
     if (a >= lo && a <= hi)
         return 1.0;
     const double off = a < lo ? lo - a : a - hi;
-    return falloff > 0.0 && off < falloff ? 1.0 - off / falloff : 0.0;
+    return !whole && falloff > 0.0 && off < falloff ? 1.0 - off / falloff : 0.0;
+}
+
+bool MapWarp::takes(int texture) const {
+    return textures.empty() || (std::find(textures.begin(), textures.end(), texture) != textures.end()) != textures_not;
+}
+
+bool MapWarp::within(const std::array<double, 3>& p) const {
+    if (p[1] < y_lo || p[1] > y_hi)
+        return false;
+    return side < 0 || (p[static_cast<std::size_t>(side)] >= side_lo && p[static_cast<std::size_t>(side)] <= side_hi);
 }
 
 double MapWarp::remap(double v) const {
@@ -608,8 +662,84 @@ double risen(const std::vector<std::array<double, 2>>& knots, double v) {
 }
 }  // namespace
 
+namespace {
+// The thin plate's r^2 log r, from r^2
+double plate(double r2) {
+    return r2 > 1e-18 ? 0.5 * r2 * std::log(r2) : 0.0;
+}
+}  // namespace
+
+std::array<double, 2> MapWarp::bent(double x, double z) const {
+    constexpr double kPast = 2.0;  // past the plan, what its side does, gone this far out
+    const double px = std::clamp(x, plan[0], plan[2]), pz = std::clamp(z, plan[1], plan[3]);
+    const double past = std::max(std::fabs(x - px), std::fabs(z - pz));
+    if (past >= kPast || bend.size() != pins.size() + 3)
+        return {0.0, 0.0};
+    const std::size_t n = pins.size();
+    std::array<double, 2> by{};
+    for (std::size_t k = 0; k < 2; ++k)
+        by[k] = bend[n][k] + bend[n + 1][k] * px + bend[n + 2][k] * pz;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double dx = px - pins[i][0], dz = pz - pins[i][1], r = plate(dx * dx + dz * dz);
+        by[0] += bend[i][0] * r;
+        by[1] += bend[i][1] * r;
+    }
+    const double out = 1.0 - past / kPast;
+    by[0] *= out * std::clamp(std::min(px - plan[0], plan[2] - px) / ease, 0.0, 1.0);
+    by[1] *= out * std::clamp(std::min(pz - plan[1], plan[3] - pz) / ease, 0.0, 1.0);
+    return by;
+}
+
+double MapWarp::raised(double x, double z) const {
+    const std::size_t rows = columns > 0 ? ups.size() / columns : 0;
+    const double u = (x - grid[0]) / step, v = (z - grid[1]) / step;
+    if (rows < 2 || columns < 2 || !(u >= 0.0) || !(v >= 0.0) || u > static_cast<double>(columns - 1) ||
+        v > static_cast<double>(rows - 1))
+        return 0.0;
+    const std::size_t i = std::min(static_cast<std::size_t>(u), columns - 2);
+    const std::size_t j = std::min(static_cast<std::size_t>(v), rows - 2);
+    const double s = u - static_cast<double>(i), t = v - static_cast<double>(j);
+    const double* at = &ups[j * columns + i];
+    return (at[0] * (1.0 - s) + at[1] * s) * (1.0 - t) + (at[columns] * (1.0 - s) + at[columns + 1] * s) * t;
+}
+
+std::array<double, 3> MapWarp::apply_full(const std::array<double, 3>& p) const {
+    if (!within(p))
+        return p;
+    if (!ups.empty())
+        return {p[0], p[1] + raised(p[0], p[2]), p[2]};
+    if (!corners.empty()) {
+        // a corner this near one named is it (the room's units), the nearest: a picture a hand before its wall, both
+        // named, keeps its own place (laid on the wall's, the two z-fought: the Tea Party Garden's trees)
+        constexpr double kAt = 0.02;
+        const std::array<double, 5>* best = nullptr;
+        double least = INFINITY;
+        for (const auto& c : corners) {
+            const double dx = std::fabs(p[0] - c[0]), dz = std::fabs(p[2] - c[1]);
+            if (dx < kAt && dz < kAt && dx * dx + dz * dz < least) {
+                least = dx * dx + dz * dz;
+                best = &c;
+            }
+        }
+        return best == nullptr ? p : std::array<double, 3>{(*best)[2], p[1] + (*best)[3], (*best)[4]};
+    }
+    if (!pins.empty()) {
+        const auto by = bent(p[0], p[2]);
+        return {p[0] + by[0], p[1], p[2] + by[1]};
+    }
+    std::array<double, 3> out = p;
+    const double v = p[static_cast<std::size_t>(axis)];
+    if (rise)
+        out[1] += risen(knots, v);
+    else
+        out[static_cast<std::size_t>(axis)] = remap(v);
+    return out;
+}
+
 std::array<double, 3> MapWarp::apply(const std::array<double, 3>& p) const {
-    const double w = p[1] >= y_lo && p[1] <= y_hi ? weight(p[static_cast<std::size_t>(across)]) : 0.0;
+    if (by_places())
+        return apply_full(p);
+    const double w = within(p) ? weight(p[static_cast<std::size_t>(across)]) : 0.0;
     if (w <= 0.0)
         return p;
     std::array<double, 3> out = p;
@@ -621,19 +751,20 @@ std::array<double, 3> MapWarp::apply(const std::array<double, 3>& p) const {
     return out;
 }
 
-std::vector<MapWarp::Face> MapWarp::pieces(const Face& face) const {
+std::vector<MapWarp::Face> MapWarp::pieces(const Face& face, bool at_fade) const {
+    if (by_places())
+        return {face};
     const auto along = static_cast<std::size_t>(axis);
-    bool reached = false, within = rise;
+    bool reached = false, within = true;
     for (const auto& c : face) {
         reached = reached || weight(c[static_cast<std::size_t>(across)]) > 0.0;
-        within = within && c[1] >= y_lo && c[1] <= y_hi;
+        within = within && this->within({c[0], c[1], c[2]});
     }
-    if (!reached || !within)
+    if (!reached || !(rise ? within : at_fade))
         return {face};
     constexpr float kOn = 1e-3F;  // a corner this near a knot is on it
     std::vector<Face> out{face};
-    for (const auto& knot : knots) {
-        const auto at = static_cast<float>(knot[0]);
+    const auto split = [&out](std::size_t on, float at) {
         std::vector<Face> next;
         for (const Face& f : out)
             for (const float side : {1.0F, -1.0F}) {
@@ -641,7 +772,7 @@ std::vector<MapWarp::Face> MapWarp::pieces(const Face& face) const {
                 bool any = false;
                 for (std::size_t i = 0; i < 3; ++i) {
                     const auto &a = f[i], &b = f[(i + 1) % 3];
-                    const float da = side * (a[along] - at), db = side * (b[along] - at);
+                    const float da = side * (a[on] - at), db = side * (b[on] - at);
                     if (da >= -kOn)
                         poly.push_back(a);
                     any = any || da > kOn;
@@ -654,7 +785,16 @@ std::vector<MapWarp::Face> MapWarp::pieces(const Face& face) const {
                     next.push_back({poly[0], poly[i], poly[i + 1]});
             }
         out = std::move(next);
-    }
+    };
+    for (const auto& knot : knots)
+        if (rise && within)
+            split(along, static_cast<float>(knot[0]));
+    // every warp's where its weight starts to fade: a corner of KH1's lying on a neighbour's edge (a T, as where its
+    // floors meet a part's box) stays on that edge after the warp only where the weight is even along it
+    const auto on = static_cast<std::size_t>(across);
+    for (const double at : {lo - falloff, lo, hi, hi + falloff})
+        if (at_fade && ((falloff > 0.0 && !whole) || at == lo || at == hi))
+            split(on, static_cast<float>(at));
     return out;
 }
 
@@ -662,10 +802,10 @@ bool parse_map_warp(const std::string& words, MapWarp* out) {
     std::istringstream in(words);
     MapWarp w;
     std::string axis, across;
-    if (!(in >> axis >> across >> w.lo >> w.hi >> w.falloff) || (axis != "x" && axis != "z") ||
+    if (!(in >> axis >> across >> w.lo >> w.hi >> w.falloff) || (axis != "x" && axis != "y" && axis != "z") ||
         (across != "x" && across != "z") || axis == across)
         return false;
-    w.axis = axis == "x" ? 0 : 2;
+    w.axis = axis == "x" ? 0 : axis == "y" ? 1 : 2;
     w.across = across == "x" ? 0 : 2;
     if (w.lo > w.hi)
         std::swap(w.lo, w.hi);
@@ -676,21 +816,48 @@ bool parse_map_warp(const std::string& words, MapWarp* out) {
         w.cut = true;
         items.pop_back();
     }
+    if (!items.empty() && items.back() == "whole") {
+        w.whole = true;
+        items.pop_back();
+    }
+    for (std::size_t t = 0; t < items.size(); ++t)
+        if (items[t] == "tex") {
+            w.textures_not = t + 1 < items.size() && items[t + 1] == "not";
+            for (std::size_t k = t + (w.textures_not ? 2 : 1); k < items.size(); ++k) {
+                std::istringstream n(items[k]);
+                int texture = 0;
+                if (!(n >> texture) || !n.eof())
+                    return false;
+                w.textures.push_back(texture);
+            }
+            if (w.textures.empty())
+                return false;
+            items.resize(t);
+            break;
+        }
     std::size_t i = 0;
     const auto number = [&items](std::size_t at, double* v) {
         std::istringstream n(items[at]);
         return static_cast<bool>(n >> *v);
     };
-    for (std::array<double, 2> k{}; i + 1 < items.size() && items[i] != "y"; i += 2) {
+    const auto limit = [](const std::string& word) { return word == "x" || word == "y" || word == "z"; };
+    for (std::array<double, 2> k{}; i + 1 < items.size() && !limit(items[i]); i += 2) {
         if (!number(i, &k[0]) || !number(i + 1, &k[1]))
             return false;
         w.knots.push_back(k);
     }
-    if (i < items.size()) {
-        if (items[i] != "y" || i + 3 != items.size() || !number(i + 1, &w.y_lo) || !number(i + 2, &w.y_hi))
+    for (; i < items.size(); i += 3) {  // `y <lo> <hi>`, `x|z <lo> <hi>`
+        double lo = 0.0, hi = 0.0;
+        if (!limit(items[i]) || i + 2 >= items.size() || !number(i + 1, &lo) || !number(i + 2, &hi))
             return false;
-        if (w.y_lo > w.y_hi)
-            std::swap(w.y_lo, w.y_hi);
+        if (lo > hi)
+            std::swap(lo, hi);
+        if (items[i] == "y") {
+            w.y_lo = lo, w.y_hi = hi;
+        } else {
+            w.side = items[i] == "x" ? 0 : 2;
+            w.side_lo = lo, w.side_hi = hi;
+        }
     }
     if (w.knots.size() < 2)
         return false;
@@ -705,6 +872,399 @@ bool parse_map_rise(const std::string& words, MapWarp* out) {
         return false;
     w.rise = w.cut = true;
     *out = w;
+    return true;
+}
+
+bool parse_map_pins(const std::string& words, MapWarp* out) {
+    std::istringstream in(words);
+    MapWarp w;
+    w.lo = -1e30, w.hi = 1e30;  // (everywhere across: the plan's sides end it)
+    if (!(in >> w.plan[0] >> w.plan[1] >> w.plan[2] >> w.plan[3] >> w.ease) || !(w.ease > 0.0) ||
+        !(w.plan[0] < w.plan[2]) || !(w.plan[1] < w.plan[3]))
+        return false;
+    if ((in >> std::ws).peek() == 'y') {
+        std::string word;
+        if (!(in >> word >> w.y_lo >> w.y_hi) || word != "y" || !(w.y_lo < w.y_hi))
+            return false;
+    }
+    for (std::array<double, 4> p{}; in >> p[0];) {
+        if (!(in >> p[1] >> p[2] >> p[3]))
+            return false;
+        w.pins.push_back(p);
+    }
+    if (!in.eof() || w.pins.size() < 3)
+        return false;
+    // the plate through the pins: their moves from its weights and plane, those sums and moments nothing
+    const std::size_t n = w.pins.size(), size = n + 3;
+    std::vector<std::vector<double>> m(size, std::vector<double>(size + 2, 0.0));
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            const double dx = w.pins[i][0] - w.pins[j][0], dz = w.pins[i][1] - w.pins[j][1];
+            m[i][j] = plate(dx * dx + dz * dz);
+        }
+        m[i][n] = m[n][i] = 1.0;
+        m[i][n + 1] = m[n + 1][i] = w.pins[i][0];
+        m[i][n + 2] = m[n + 2][i] = w.pins[i][1];
+        m[i][size] = w.pins[i][2] - w.pins[i][0];
+        m[i][size + 1] = w.pins[i][3] - w.pins[i][1];
+    }
+    for (std::size_t c = 0; c < size; ++c) {
+        std::size_t best = c;
+        for (std::size_t r = c + 1; r < size; ++r)
+            if (std::fabs(m[r][c]) > std::fabs(m[best][c]))
+                best = r;
+        if (std::fabs(m[best][c]) < 1e-9)
+            return false;
+        std::swap(m[c], m[best]);
+        for (std::size_t r = 0; r < size; ++r) {
+            const double f = r == c ? 0.0 : m[r][c] / m[c][c];
+            for (std::size_t k = c; f != 0.0 && k < size + 2; ++k)
+                m[r][k] -= f * m[c][k];
+        }
+    }
+    for (std::size_t i = 0; i < size; ++i)
+        w.bend.push_back({m[i][size] / m[i][i], m[i][size + 1] / m[i][i]});
+    *out = w;
+    return true;
+}
+
+bool parse_map_corners(const std::string& words, MapWarp* out) {
+    std::istringstream in(words);
+    MapWarp w;
+    w.lo = -1e30, w.hi = 1e30;  // (everywhere across)
+    w.rise = true;              // (heights moved too, as a rise: laid and whole parts with the rest)
+    if ((in >> std::ws).peek() == 'y') {
+        std::string word;
+        if (!(in >> word >> w.y_lo >> w.y_hi) || word != "y" || !(w.y_lo < w.y_hi))
+            return false;
+    }
+    for (std::array<double, 5> c{}; in >> c[0];) {
+        if (!(in >> c[1] >> c[2] >> c[3] >> c[4]))
+            return false;
+        w.corners.push_back(c);
+    }
+    if (!in.eof() || w.corners.empty())
+        return false;
+    *out = w;
+    return true;
+}
+
+bool parse_map_ground(const std::string& words, MapWarp* out) {
+    std::istringstream in(words);
+    MapWarp w;
+    w.lo = -1e30, w.hi = 1e30;  // (everywhere across: past the grid it moves nothing)
+    w.rise = true;
+    // (`y <lo> <hi>` first: the ground and what is low on it, not the beams over it)
+    if ((in >> std::ws).peek() == 'y') {
+        std::string word;
+        if (!(in >> word >> w.y_lo >> w.y_hi) || word != "y" || !(w.y_lo < w.y_hi))
+            return false;
+    }
+    int columns = 0;
+    if (!(in >> w.grid[0] >> w.grid[1] >> w.step >> columns) || !(w.step > 0.0) || columns < 2)
+        return false;
+    w.columns = static_cast<std::size_t>(columns);
+    for (double up = 0.0; in >> up;)
+        w.ups.push_back(up);
+    if (!in.eof() || w.ups.size() % w.columns != 0 || w.ups.size() < 2 * w.columns)
+        return false;
+    *out = w;
+    return true;
+}
+
+namespace {
+
+constexpr double kBareIn = 1.0;    // how far into a `bare` polygon the ground is the map's own
+constexpr double kPitDeep = 0.03;  // how far under the faces what a `pit`'s cover hides is
+
+// How far a place lies from a polygon's sides, below 0 inside it
+double off_plan(const GroundLay::Plan& plan, double x, double z) {
+    double best = INFINITY;
+    bool in = false;
+    for (std::size_t i = 0, j = plan.size() - 1; i < plan.size(); j = i++) {
+        const auto &a = plan[i], &b = plan[j];
+        const double ex = b[0] - a[0], ez = b[1] - a[1], l = ex * ex + ez * ez;
+        const double t = l > 0.0 ? std::clamp(((x - a[0]) * ex + (z - a[1]) * ez) / l, 0.0, 1.0) : 0.0;
+        best = std::min(best, std::hypot(x - a[0] - ex * t, z - a[1] - ez * t));
+        if ((a[1] > z) != (b[1] > z) && x < ex * (z - a[1]) / ez + a[0])
+            in = !in;
+    }
+    return in ? -best : best;
+}
+
+// Twice the plan's area of three places, above 0 one way round
+double plan_turn(const GroundLay::Point& a, const GroundLay::Point& b, const GroundLay::Point& c) {
+    return (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
+}
+
+}  // namespace
+
+double GroundLay::weight(double x, double z) const {
+    const double out = off_plan(walk, x, z);
+    double w = out <= 0.0 ? 1.0 : fade > 0.0 ? std::max(0.0, 1.0 - out / fade) : 0.0;
+    if (!bare.empty() && w > 0.0)
+        w *= std::clamp(1.0 + off_plan(bare, x, z) / kBareIn, 0.0, 1.0);
+    return w;
+}
+
+std::vector<std::size_t> GroundLay::near(const PlanGrid::Box& at) const {
+    return grid.near(at, faces.size(), [this](std::size_t i) {
+        const auto& f = faces[i];
+        return PlanGrid::Box{std::min({f[0][0], f[1][0], f[2][0]}), std::min({f[0][2], f[1][2], f[2][2]}),
+                             std::max({f[0][0], f[1][0], f[2][0]}), std::max({f[0][2], f[1][2], f[2][2]})};
+    });
+}
+
+GroundLay::Point GroundLay::put(const Point& p) const {
+    const double w = weight(p[0], p[2]);
+    if (w <= 0.0)
+        return p;
+    constexpr double kEdge = 3e-3;  // this near a face's side is on it (two faces' corners, written short, may part)
+    double at = INFINITY;
+    for (const std::size_t i : near({p[0], p[2], p[0], p[2]})) {
+        const auto& f = faces[i];
+        const double all = plan_turn(f[0], f[1], f[2]);
+        const double a = plan_turn(p, f[1], f[2]) / all, b = plan_turn(f[0], p, f[2]) / all, c = 1.0 - a - b;
+        const auto past = [&](double share, const Point& from, const Point& to) {
+            return -share * std::fabs(all) > kEdge * std::hypot(to[0] - from[0], to[2] - from[2]);
+        };
+        if (past(a, f[1], f[2]) || past(b, f[2], f[0]) || past(c, f[0], f[1]))
+            continue;
+        const double y = a * f[0][1] + b * f[1][1] + c * f[2][1];
+        if (std::fabs(y - p[1]) < std::fabs(at - p[1]))
+            at = y;
+    }
+    if (!(std::fabs(at - p[1]) <= reach) || (!pit.empty() && at - p[1] > kPitDeep && off_plan(pit, p[0], p[2]) < 0.0))
+        return p;
+    return {p[0], p[1] + w * (at - p[1]), p[2]};
+}
+
+GroundLay::Point GroundLay::corner(const std::array<Point, 3>& t, const Point& share) const {
+    Point p{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (share[i] == 1.0)
+            return put(t[i]);
+        for (std::size_t k = 0; k < 3; ++k)
+            p[k] += share[i] * t[i][k];
+    }
+    // (on a grid far under a pixel: two triangles work out a place of the side they share each its own way)
+    constexpr double kGrid = 1024.0;
+    p[0] = std::round(p[0] * kGrid) / kGrid, p[2] = std::round(p[2] * kGrid) / kGrid;
+    return put(p);
+}
+
+bool GroundLay::takes(const std::array<Point, 3>& t) const {
+    if (!flat)
+        return true;
+    Point u{}, v{};
+    for (std::size_t k = 0; k < 3; ++k)
+        u[k] = t[1][k] - t[0][k], v[k] = t[2][k] - t[0][k];
+    const double x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0];
+    return std::fabs(y) > kFlat * std::hypot(x, y, z);
+}
+
+std::vector<double> GroundLay::crossings(const Point& a, const Point& b) const {
+    constexpr double kOn = 1e-4;
+    std::vector<double> out;
+    for (const std::size_t i :
+         near({std::min(a[0], b[0]), std::min(a[2], b[2]), std::max(a[0], b[0]), std::max(a[2], b[2])}))
+        for (std::size_t k = 0; k < 3; ++k) {
+            const Point &p = faces[i][k], &q = faces[i][(k + 1) % 3];
+            const double l = std::hypot(q[0] - p[0], q[2] - p[2]);
+            const double da = plan_turn(p, q, a) / l, db = plan_turn(p, q, b) / l;
+            if (!((da > kOn && db < -kOn) || (da < -kOn && db > kOn)))
+                continue;
+            const double s = da / (da - db), x = a[0] + (b[0] - a[0]) * s, z = a[2] + (b[2] - a[2]) * s;
+            const double along = ((x - p[0]) * (q[0] - p[0]) + (z - p[2]) * (q[2] - p[2])) / l;
+            if (along >= -kOn && along <= l + kOn)
+                out.push_back(s);
+        }
+    std::sort(out.begin(), out.end());
+    const double near = 1e-3 / std::max(std::hypot(b[0] - a[0], b[2] - a[2]), 1e-9);
+    out.erase(std::unique(out.begin(), out.end(), [near](double s, double t) { return t - s < near; }), out.end());
+    return out;
+}
+
+std::vector<std::array<GroundLay::Point, 3>> GroundLay::cut(const std::array<Point, 3>& t) const {
+    // (a triangle is cut by each face it meets alone, so two that share a side are cut at the same places of it)
+    constexpr double kOn = 1e-4, kSmall = 1e-6;  // a corner this near a side is on it; a piece of no area
+    using Piece = std::vector<Point>;
+    const auto place = [&t](const Point& s) {
+        Point p{};
+        for (std::size_t k = 0; k < 3; ++k)
+            p[k] = s[0] * t[0][k] + s[1] * t[1][k] + s[2] * t[2][k];
+        return p;
+    };
+    const auto area = [&](const Piece& piece) {
+        double sum = 0.0;
+        for (std::size_t i = 1; i + 1 < piece.size(); ++i)
+            sum += plan_turn(place(piece[0]), place(piece[i]), place(piece[i + 1]));
+        return std::fabs(sum);
+    };
+    const auto side = [&](const Piece& from, const Point& a, const Point& b, double way) {
+        const double l = std::hypot(b[0] - a[0], b[2] - a[2]);
+        Piece out;
+        for (std::size_t i = 0; i < from.size(); ++i) {
+            const Point &p = from[i], &q = from[(i + 1) % from.size()];
+            const double dp = way * plan_turn(a, b, place(p)) / l, dq = way * plan_turn(a, b, place(q)) / l;
+            if (dp >= -kOn)
+                out.push_back(p);
+            if ((dp > kOn && dq < -kOn) || (dp < -kOn && dq > kOn)) {
+                const double s = dp / (dp - dq);
+                out.push_back({p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, p[2] + (q[2] - p[2]) * s});
+            }
+        }
+        return out;
+    };
+    const Piece whole{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    const double all = area(whole);
+    if (all < kSmall)
+        return {};
+    bool reached = false;
+    for (const auto& c : t)
+        reached = reached || weight(c[0], c[2]) > 0.0;
+    reached = reached || weight((t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][2] + t[1][2] + t[2][2]) / 3.0) > 0.0;
+    if (!reached)
+        return {};
+    std::vector<Piece> out;
+    double covered = 0.0;
+    const std::vector<std::size_t> reaching =
+        near({std::min({t[0][0], t[1][0], t[2][0]}), std::min({t[0][2], t[1][2], t[2][2]}),
+              std::max({t[0][0], t[1][0], t[2][0]}), std::max({t[0][2], t[1][2], t[2][2]})});
+    for (const std::size_t i : reaching) {
+        const auto& f = faces[i];
+        const double way = plan_turn(f[0], f[1], f[2]) > 0.0 ? 1.0 : -1.0;
+        Piece piece = whole;
+        for (std::size_t k = 0; k < 3 && piece.size() >= 3; ++k)
+            piece = side(piece, f[k], f[(k + 1) % 3], way);
+        if (piece.size() < 3 || area(piece) < kSmall)
+            continue;
+        covered += area(piece);
+        out.push_back(std::move(piece));
+    }
+    if (out.empty())
+        return {};
+    // past the faces (where its weight is to be none): what is left, outside each in turn
+    if (covered < all * (1.0 - 1e-4) - kSmall) {
+        std::vector<Piece> left{whole};
+        for (const std::size_t i : reaching) {
+            const auto& f = faces[i];
+            const double way = plan_turn(f[0], f[1], f[2]) > 0.0 ? 1.0 : -1.0;
+            std::vector<Piece> next;
+            for (const Piece& from : left) {
+                Piece in = from;
+                std::vector<Piece> past;
+                for (std::size_t k = 0; k < 3 && in.size() >= 3; ++k) {
+                    if (Piece o = side(in, f[k], f[(k + 1) % 3], -way); o.size() >= 3 && area(o) >= kSmall)
+                        past.push_back(std::move(o));
+                    in = side(in, f[k], f[(k + 1) % 3], way);
+                }
+                if (in.size() < 3 || area(in) < kSmall)
+                    next.push_back(from);
+                else
+                    next.insert(next.end(), past.begin(), past.end());
+            }
+            left = std::move(next);
+        }
+        out.insert(out.end(), left.begin(), left.end());
+    }
+    // a piece's corner on another's side made one of that side too, such a piece fanned about its middle
+    std::vector<std::array<Point, 3>> triangles;
+    for (const Piece& piece : out) {
+        Piece with;
+        for (std::size_t i = 0; i < piece.size(); ++i) {
+            const Point &p = piece[i], &q = piece[(i + 1) % piece.size()];
+            const Point a = place(p), b = place(q);
+            const double ex = b[0] - a[0], ez = b[2] - a[2], l = std::hypot(ex, ez);
+            with.push_back(p);
+            std::vector<std::pair<double, Point>> on;
+            for (const Piece& other : out)
+                for (const Point& share : other) {
+                    const Point c = place(share);
+                    const double s = l > 0.0 ? ((c[0] - a[0]) * ex + (c[2] - a[2]) * ez) / (l * l) : 0.0;
+                    if (s * l > 1e-3 && (1.0 - s) * l > 1e-3 &&
+                        std::hypot(c[0] - a[0] - ex * s, c[2] - a[2] - ez * s) < 1e-3)
+                        on.emplace_back(s, share);
+                }
+            std::sort(on.begin(), on.end());
+            double last = -1.0;
+            for (const auto& [s, share] : on) {
+                if ((s - last) * l > 1e-3)
+                    with.push_back(share);
+                last = s;
+            }
+        }
+        if (with.size() == piece.size()) {
+            // (fanned from its corner least in x, then z, whichever the triangle names first: a picture blended over
+            // another on the same triangles is cut into the same, or the two fight)
+            std::size_t from = 0;
+            for (std::size_t i = 1; i < piece.size(); ++i) {
+                const Point a = place(piece[i]), b = place(piece[from]);
+                if (a[0] < b[0] - kOn || (a[0] < b[0] + kOn && a[2] < b[2]))
+                    from = i;
+            }
+            for (std::size_t i = 1; i + 1 < piece.size(); ++i)
+                triangles.push_back(
+                    {piece[from], piece[(from + i) % piece.size()], piece[(from + i + 1) % piece.size()]});
+            continue;
+        }
+        Point middle{};
+        for (const Point& c : piece)
+            for (std::size_t k = 0; k < 3; ++k)
+                middle[k] += c[k] / static_cast<double>(piece.size());
+        for (std::size_t i = 0; i < with.size(); ++i)
+            triangles.push_back({middle, with[i], with[(i + 1) % with.size()]});
+    }
+    return triangles;
+}
+
+bool parse_ground_lay(const std::string& words, GroundLay* out) {
+    std::istringstream in(words);
+    GroundLay g;
+    if (!(in >> g.reach >> g.fade) || !(g.reach > 0.0) || g.fade < 0.0)
+        return false;
+    GroundLay::Plan* plan = nullptr;
+    bool pictures = false;
+    for (std::string item; in >> item;) {
+        if (item == "flat") {
+            g.flat = true;
+            continue;
+        }
+        if (item == "tex" || item == "walk" || item == "bare" || item == "pit") {
+            pictures = item == "tex";
+            plan = item == "walk" ? &g.walk : item == "bare" ? &g.bare : item == "pit" ? &g.pit : nullptr;
+            continue;
+        }
+        char* end = nullptr;
+        const double value = std::strtod(item.c_str(), &end);
+        if (end == item.c_str() || *end != '\0')
+            return false;
+        if (pictures) {
+            g.textures.push_back(static_cast<int>(value));
+        } else if (double z = 0.0; plan != nullptr && in >> z) {
+            plan->push_back({value, z});
+        } else {
+            return false;
+        }
+    }
+    const auto good = [](const GroundLay::Plan& p) { return p.empty() || p.size() >= 3; };
+    if (g.walk.size() < 3 || !good(g.bare) || !good(g.pit))
+        return false;
+    *out = g;
+    return true;
+}
+
+bool parse_ground_face(const std::string& words, GroundLay* out) {
+    std::istringstream in(words);
+    std::array<GroundLay::Point, 3> f{};
+    for (auto& c : f)
+        for (double& v : c)
+            if (!(in >> v))
+                return false;
+    std::string more;
+    if (in >> more || std::fabs(plan_turn(f[0], f[1], f[2])) < 1e-6)
+        return false;
+    out->faces.push_back(f);
     return true;
 }
 
@@ -731,6 +1291,13 @@ bool parse_map_stretch(const std::string& words, MapStretch* out) {
             return false;
         word.clear();
         in >> word;
+        if (word == "squeeze") {
+            if (!(std::fabs(s.by) < s.over))
+                return false;
+            s.squeeze = true;
+            word.clear();
+            in >> word;
+        }
     }
     if (!word.empty() && word != "drawn")
         return false;
@@ -861,6 +1428,8 @@ bool same_point(const std::array<double, 3>& a, const std::array<double, 3>& b) 
 constexpr double kHangs = 2.0;
 // Further between the two grounds: not the same floor (a pit, a roof), the height kept
 constexpr double kReach = 4.0;
+// A ground with another this near over it is under furniture, not a plate to stand on (a choice: under a body's height)
+constexpr double kCovered = 1.0;
 }  // namespace
 
 std::array<double, 3> RoomMove::apply(const std::array<double, 3>& p) const {
@@ -881,7 +1450,16 @@ std::array<double, 3> RoomMove::apply_standing(const std::array<double, 3>& p, d
         return out;
     if (std::fabs(map_ground - room_ground) > kReach)
         return out;
-    ground_below(map_grounds_, p[0], p[2], map_ground, &map_ground);  // (on top of a plate lying on it)
+    // on top of a plate lying on it, but not on a ground under furniture (KH1's table foot, 0.24 up under its top,
+    // took the miniature's table cylinder 0.24 up: the player stood 0.889 on a 0.64 table)
+    double plate = map_ground;
+    if (ground_below(map_grounds_, p[0], p[2], map_ground, &plate) && plate > map_ground) {
+        bool covered = false;
+        grounds_under(map_grounds_, p[0], p[2],
+                      [&](double h) { covered = covered || (h > plate + 1e-3 && h < plate + kCovered); });
+        if (!covered)
+            map_ground = plate;
+    }
     const double over = std::min(p[1] - room_ground, most);
     // what hangs over the ground (a glob on a wall, a flier) keeps the room's height, as the walls about it do, the
     // floor under it being no measure of it; but no nearer the map's floor than what still stands on one
@@ -1162,18 +1740,56 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
                     probe.v[c] = points[static_cast<std::size_t>(quad[c])];
                 if (!convex(probe))
                     continue;
-                // (a wall's two triangles as the game takes them, v0 v1 v2 and v0 v2 v3, within its wall test)
-                if (a.list == kWall && (game_det(probe.v[0], probe.v[1], probe.v[2]) > kWallDetBound ||
-                                        game_det(probe.v[0], probe.v[2], probe.v[3]) > kWallDetBound))
+                // its corners from the one whose order the game's plane fits best by, and (a wall's two triangles as
+                // the game takes them, v0 v1 v2 and v0 v2 v3) within its wall test
+                int first = -1;
+                double least = kGamePlaneOff;
+                for (int turn = 0; turn < 4; ++turn) {
+                    RoomFace turned = probe;
+                    for (std::size_t c = 0; c < 4; ++c)
+                        turned.v[c] = probe.v[(c + static_cast<std::size_t>(turn)) % 4];
+                    double miss = 0.0;
+                    if (!game_normal_holds(turned, a.unit, &miss) || miss >= least)
+                        continue;
+                    if (a.list == kWall && (game_det(turned.v[0], turned.v[1], turned.v[2]) > kWallDetBound ||
+                                            game_det(turned.v[0], turned.v[2], turned.v[3]) > kWallDetBound))
+                        continue;
+                    first = turn;
+                    least = miss;
+                }
+                if (first < 0)
                     continue;
+                std::vector<int> ids(4);
+                for (std::size_t c = 0; c < 4; ++c)
+                    ids[c] = quad[(c + static_cast<std::size_t>(first)) % 4];
                 used[u] = true;
-                pieces.push_back({{x, p, y, q}, t, {a.index, tris[u].index}});
+                pieces.push_back({ids, t, {a.index, tris[u].index}});
                 joined = true;
                 break;
             }
         }
-        if (!joined)
-            pieces.push_back({{a.id[0], a.id[1], a.id[2]}, t, {a.index}});
+        if (joined)
+            continue;
+        // alone: from the corner the game's plane fits best by, else left out (a sliver of no area to it)
+        int first = -1;
+        double least = INFINITY;
+        for (int turn = 0; turn < 3; ++turn) {
+            RoomFace turned;
+            turned.corners = 3;
+            for (std::size_t c = 0; c < 3; ++c)
+                turned.v[c] = points[static_cast<std::size_t>(a.id[(c + static_cast<std::size_t>(turn)) % 3])];
+            double miss = 0.0;
+            if (game_normal_holds(turned, a.unit, &miss) && miss < least) {
+                first = turn;
+                least = miss;
+            }
+        }
+        if (first < 0) {
+            ++r.dropped;
+            continue;
+        }
+        const auto f0 = static_cast<std::size_t>(first);
+        pieces.push_back({{a.id[f0], a.id[(f0 + 1) % 3], a.id[(f0 + 2) % 3]}, t, {a.index}});
     }
 
     // the names: the original's records, then any new one
@@ -1219,17 +1835,29 @@ bool build_collision(const CollisionSource& source, const RoomCollision& origina
         for (std::size_t k = 0; k < others.size(); ++k)
             f.slots[1 + k] = static_cast<std::uint8_t>(others[k]);
         if (list == kGround) {
-            // slot 3 and the last word (its colour for a character on it): the nearest original ground's, the kind
-            // the source's if given
-            const Vec3d mid = {(static_cast<double>(f.bounds[0]) + f.bounds[2]) / 2, static_cast<double>(f.v[0][1]),
-                               (static_cast<double>(f.bounds[1]) + f.bounds[3]) / 2};
+            // slot 3 and the last word (its colour for a character on it): the original ground's under the face's
+            // middle, the nearest in height (one whose middle was nearest put the hearth's shade on the floor before
+            // it); with none under it, the one whose middle is nearest; the kind the source's if given
+            Vec3d mid{};
+            for (std::size_t k = 0; k < f.corners; ++k)
+                for (std::size_t a = 0; a < 3; ++a)
+                    mid[a] += static_cast<double>(f.v[k][a]) / f.corners;
             double best = -1;
+            for (const auto& g : original.faces[kGround])
+                if (const auto y = height_under(g, mid[0], mid[2]); y && (best < 0 || std::fabs(*y - mid[1]) < best)) {
+                    best = std::fabs(*y - mid[1]);
+                    f.slots[3] = g.slots[3];
+                    f.extra = g.extra;
+                }
+            double nearest = -1;
             for (const auto& g : original.faces[kGround]) {
+                if (best >= 0 && best < 0x2000)  // (under it within half a metre: taken)
+                    break;
                 const Vec3d gm = {(static_cast<double>(g.bounds[0]) + g.bounds[2]) / 2, static_cast<double>(g.v[0][1]),
                                   (static_cast<double>(g.bounds[1]) + g.bounds[3]) / 2};
                 const Vec3d d{gm[0] - mid[0], gm[1] - mid[1], gm[2] - mid[2]};
-                if (best < 0 || dot(d, d) < best) {
-                    best = dot(d, d);
+                if (nearest < 0 || dot(d, d) < nearest) {
+                    nearest = dot(d, d);
                     f.slots[3] = g.slots[3];
                     f.extra = g.extra;
                 }

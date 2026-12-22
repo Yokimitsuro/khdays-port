@@ -1884,6 +1884,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     frame.kh2_far = (uint32_t)has_kh2_map(list);
     memcpy(frame.kh2_spot, p->kh2_spot, sizeof(frame.kh2_spot));
     memcpy(frame.kh2_depth, p->kh2_depth, sizeof(frame.kh2_depth));
+    frame.kh2_depth_rasterized = p->kh2_depth_rasterized;
     /* KH2's screen distortions: they show the list before's 3D (kept after a list that has them); on a list whose
      * before had none, or another size, they are left out (the shaders' smooth bit 2 clear) */
     const int distorting = !hud_pass && has_screen_effect(list);

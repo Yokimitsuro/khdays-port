@@ -30,13 +30,13 @@ void khdays_phases_game_thread(void)
 
 static void counted_on(KhdaysPhase phase, LONGLONG took)
 {
-    const LONG bit = (LONG)GetCurrentThreadId() == game_thread ? 1 : 2;
+    const LONG bit = (LONG)GetCurrentThreadId() == InterlockedCompareExchange(&game_thread, 0, 0) ? 1 : 2;
     if (!(where[phase] & bit)) {
         InterlockedOr(&where[phase], bit);
     }
     InterlockedAdd64(&totals[bit - 1][phase], took);
-    if (phase == KHDAYS_PHASE_RENDER_SUBMIT && window_thread == 0) {
-        InterlockedExchange(&window_thread, (LONG)GetCurrentThreadId());
+    if (phase == KHDAYS_PHASE_RENDER_SUBMIT) {
+        InterlockedCompareExchange(&window_thread, (LONG)GetCurrentThreadId(), 0); /* the first to submit */
     }
 }
 

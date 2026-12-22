@@ -1,0 +1,3 @@
+# Halloween Town's room 0's model #26 nm_01_2, a part of the room (drawn with nm_01_1's nm01 pictures): left out,
+# KH1's nm00_01 drawn in nm_01_1's place (wd_nm#3/mdl/nm_01_1.kh2map.txt).
+hide

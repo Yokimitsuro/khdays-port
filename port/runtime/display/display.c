@@ -50,6 +50,7 @@
 #include "../core/runtime.h"
 #include "../core/vram.h"
 #include "../core/frame_trace.h"
+#include "../core/load_watch.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -361,6 +362,7 @@ static void scripted_marks(u32 frame)
             khdays_log_mark();
             khdays_display_mark();
             khdays_kh2_mark();
+            khdays_load_watch_ask();
             khdays_frame_trace_mark();
         }
     }
@@ -760,9 +762,11 @@ static void kh2_map_looks(KhdaysFramePackage *p)
     if (!khdays_kh2_map_spot(p->kh2_spot)) {
         memset(p->kh2_spot, 0, sizeof(p->kh2_spot));
     }
-    if (!khdays_kh2_map_depth(p->kh2_depth)) {
+    const int depth = khdays_kh2_map_depth(p->kh2_depth);
+    if (depth == 0) {
         memset(p->kh2_depth, 0, sizeof(p->kh2_depth));
     }
+    p->kh2_depth_rasterized = depth == 2 ? 1u : 0u;
 }
 
 /* Right after the 3D engine drew: puts what it drew, and what it drew it

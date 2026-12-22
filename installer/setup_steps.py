@@ -495,7 +495,21 @@ HD_MENU_TOOLS = [
     ("minimap_icons.py", ["--settings", "{minimap_settings}", "--kh2", "{kh2}"]),
     (
         "kh2_models.py",
-        ["{kh2}", "{kh2_gauge}", "{kh2_sixth}", "--recom", "{recom}", "--kh1", "{kh1}", "{kh1_third}", "{kh1_fifth}"],
+        [
+            "{kh2}",
+            "{kh2_gauge}",
+            "{kh2_sixth}",
+            "--recom",
+            "{recom}",
+            "--kh1",
+            "{kh1}",
+            "{kh1_second}",
+            "{kh1_third}",
+            "{kh1_fourth}",
+            "{kh1_fifth}",
+            "--bbs",
+            "{bbs_third}",
+        ],
     ),
 ]
 HD_MENU_SUPPORT = (
@@ -780,8 +794,11 @@ COLLECTION_ARCHIVES = {
         "kh2_fifth": "Image/dt/kh2_fifth",
         "kh2_sixth": "Image/dt/kh2_sixth",
         "kh1_first": "Image/dt/kh1_first",
+        "kh1_second": "Image/dt/kh1_second",
         "kh1_third": "Image/dt/kh1_third",
+        "kh1_fourth": "Image/dt/kh1_fourth",
         "kh1_fifth": "Image/dt/kh1_fifth",
+        "bbs_third": "Image/dt/bbs_third",
         # (the port's own mods': mod_inputs.txt -- kh2_fourth holds KH2's areas, ard/us)
         "kh2_fourth": "Image/dt/kh2_fourth",
         "bbs_first": "Image/dt/bbs_first",
@@ -1111,8 +1128,11 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
             "kh2_sixth": src / "kh2_sixth.hed_out",
             "recom": src / "Recom.hed_out",
             "kh1": src / "kh1_first.hed_out",
+            "kh1_second": src / "kh1_second.hed_out",
             "kh1_third": src / "kh1_third.hed_out",
+            "kh1_fourth": src / "kh1_fourth.hed_out",
             "kh1_fifth": src / "kh1_fifth.hed_out",
+            "bbs_third": src / "bbs_third.hed_out",
             "gauge_settings": install / "mods" / HD_MOD / "layouts" / "gauge",
             "minimap_settings": install / "mods" / HD_MOD / "layouts" / "minimap",
         }

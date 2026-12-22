@@ -137,6 +137,7 @@ static struct {
     uint32_t mod_flash; /* mod polygons sent are in a flash (khdays_g3d_mod_flash), 0 none */
     int mod_kh2_fog;    /* mod polygons sent are fogged as KH2 fogs (khdays_g3d_mod_kh2_fog) */
     int mod_kh2_map;    /* mod polygons sent are a KH2 map's (khdays_g3d_mod_kh2_map) */
+    int unfogged;       /* the game's polygons sent are left out of it (khdays_g3d_unfogged) */
     int mod_kh2_spot;   /* and a piece of it seen through about the player (khdays_g3d_mod_kh2_spot) */
     float spot_order;   /* that spot's place among KH2's effects */
     int32_t mod_glow;   /* mod polygons sent glow (khdays_g3d_mod_glow) */
@@ -800,7 +801,7 @@ static void finish_polygon(List *out, int32_t ds[2], const Clip *v, int n, const
     }
     p = &out->polys[out->npolys++];
     p->flags = in->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_OVER_2D | KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_REPLACED |
-                            KHDAYS_G3D_ORTHOGRAPHIC);
+                            KHDAYS_G3D_ORTHOGRAPHIC | KHDAYS_G3D_UNFOGGED);
     p->replacement = in->replacement;
     p->shadow = 0; /* a game's polygon is no shadow's caster or receiver */
     /* the DS keeps a polygon while its RAM has room for it, and drops the rest */
@@ -905,7 +906,8 @@ static void emit_polygon(const Clip *v, int n)
     what.tex = g.teximage;
     what.pltt = g.pltt;
     what.flags = (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) |
-                 (g.marker ? KHDAYS_G3D_MARKER : 0) | (orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0);
+                 (g.marker ? KHDAYS_G3D_MARKER : 0) | (orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0) |
+                 (g.unfogged ? KHDAYS_G3D_UNFOGGED : 0);
     what.replacement = g.tex_bank != 0 && ((g.teximage >> 26) & 7) != 0 ? KHDAYS_G3D_BANK_REPLACEMENT(g.tex_bank) : -1;
     KhdaysG3dPreInfo spare;
     const int32_t pre = building->npre, polys = building->npolys;
@@ -1085,8 +1087,10 @@ void khdays_g3d_light(const KhdaysG3dMaterial *m, const float n[3], float rgb[3]
     }
 }
 
-/* clip_plane in floats. */
-static int clip_plane_f(const KhdaysG3dClipVertex *in, int n, KhdaysG3dClipVertex *out, int axis, int sign, float widen)
+/* clip_plane in floats; `made` set when it makes a corner. A corner made on an edge is found from the edge's inside
+ * end, so the same edge gives the same corner whichever way the polygon runs (native3d_finish.hlsl clip_side). */
+static int clip_plane_f(const KhdaysG3dClipVertex *in, int n, KhdaysG3dClipVertex *out, int axis, int sign, float widen,
+                        int *made)
 {
     int m = 0;
     for (int i = 0; i < n; ++i) {
@@ -1100,22 +1104,45 @@ static int clip_plane_f(const KhdaysG3dClipVertex *in, int n, KhdaysG3dClipVerte
             out[m++] = *a;
         }
         if ((da >= 0) != (db >= 0)) {
-            const float f = da / (da - db);
+            const KhdaysG3dClipVertex *i0 = da >= 0 ? a : b, *o0 = da >= 0 ? b : a;
+            const float di = da >= 0 ? da : db, dout = da >= 0 ? db : da;
+            const float f = di / (di - dout);
             KhdaysG3dClipVertex c;
-            c.x = a->x + (b->x - a->x) * f;
-            c.y = a->y + (b->y - a->y) * f;
-            c.z = a->z + (b->z - a->z) * f;
-            c.w = a->w + (b->w - a->w) * f;
-            c.r = a->r + (b->r - a->r) * f;
-            c.g = a->g + (b->g - a->g) * f;
-            c.b = a->b + (b->b - a->b) * f;
-            c.s = a->s + (b->s - a->s) * f;
-            c.t = a->t + (b->t - a->t) * f;
-            c.a = a->a + (b->a - a->a) * f;
+            c.x = i0->x + (o0->x - i0->x) * f;
+            c.y = i0->y + (o0->y - i0->y) * f;
+            c.z = i0->z + (o0->z - i0->z) * f;
+            c.w = i0->w + (o0->w - i0->w) * f;
+            c.r = i0->r + (o0->r - i0->r) * f;
+            c.g = i0->g + (o0->g - i0->g) * f;
+            c.b = i0->b + (o0->b - i0->b) * f;
+            c.s = i0->s + (o0->s - i0->s) * f;
+            c.t = i0->t + (o0->t - i0->t) * f;
+            c.a = i0->a + (o0->a - i0->a) * f;
             out[m++] = c;
+            *made = 1;
         }
     }
     return m;
+}
+
+/* A clipped polygon's corners turned to start at its least (x, then y, z, w): the same triangle sent from another
+ * corner (a KH1 room's decal drawn again on its floor's triangle) is clipped to the same corners, fanned alike, so its
+ * depth is the same to the last bit, as on KH1's card, which clips no side (native3d_finish.hlsl start_least) */
+static void start_least(KhdaysG3dClipVertex *a, int n)
+{
+    KhdaysG3dClipVertex t[10];
+    int least = 0;
+    for (int i = 1; i < n; ++i) {
+        const KhdaysG3dClipVertex *p = &a[i], *q = &a[least];
+        if (p->x < q->x ||
+            (p->x == q->x && (p->y < q->y || (p->y == q->y && (p->z < q->z || (p->z == q->z && p->w < q->w))))))
+            least = i;
+    }
+    if (least == 0)
+        return;
+    for (int i = 0; i < n; ++i)
+        t[i] = a[(least + i) % n];
+    memcpy(a, t, sizeof(*a) * (size_t)n);
 }
 
 /* A mod's depths (z / w): a room's farthest, then the sky's band behind it, short of 1. Each sky
@@ -1145,6 +1172,7 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
     /* clipped on every side but the far one: a big floor triangle reaching past it must not vanish */
     memcpy(a, v, sizeof(*v) * n);
     int inside = 1; /* wholly inside each side clip_plane_f tests (its own sums): clipping leaves it as it is */
+    int made = 0;   /* a corner made by clipping */
     for (int i = 0; i < n && inside; ++i) {
         const float wx = v[i].w * widen;
         inside = wx - v[i].x >= 0 && wx + v[i].x >= 0 && v[i].w - v[i].y >= 0 && v[i].w + v[i].y >= 0 &&
@@ -1159,12 +1187,15 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
         if (axis == 2) {
             memcpy(b, a, sizeof(*a) * (size_t)count);
         } else {
-            count = clip_plane_f(a, count, b, axis, 1, widen);
+            count = clip_plane_f(a, count, b, axis, 1, widen, &made);
         }
-        count = clip_plane_f(b, count, a, axis, -1, widen);
+        count = clip_plane_f(b, count, a, axis, -1, widen, &made);
     }
     if (count < 3) {
         return;
+    }
+    if (made) {
+        start_least(a, count);
     }
     /* the depth, only after clipping with the true one: past the far plane, at it; a sky, its layer */
     {
@@ -1782,6 +1813,11 @@ void khdays_g3d_mod_kh2_fog(int on)
     g.mod_kh2_fog = on != 0;
 }
 
+void khdays_g3d_unfogged(int on)
+{
+    g.unfogged = on != 0;
+}
+
 void khdays_g3d_mod_kh2_map(int on)
 {
     g.mod_kh2_map = on != 0;
@@ -1983,6 +2019,13 @@ static int sky_effect(const Polygon *p)
     return (p->flags & KHDAYS_G3D_EFFECT) && KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);
 }
 
+/* An effect drawn before the game's see-through polygons (KHDAYS_G3D_EFFECT_BEHIND) */
+static int behind_effect(const Polygon *p)
+{
+    return (p->flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) == KHDAYS_G3D_EFFECT &&
+           !sky_effect(p) && !spot_pass(p) && effect_order(p) >= KHDAYS_G3D_EFFECT_BEHIND;
+}
+
 /* Clip volumes, opaque, then translucent (Y-sorted unless manual), then selection markers in submission order.
  * Markers remain inside BG0's 3D layer. Vertices stay where they are. */
 static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_capacity, int report)
@@ -2028,6 +2071,10 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
         if (l->polys[i].flags & KHDAYS_G3D_SHADOW_RECEIVER)
             order[n++] = l->polys[i];
     }
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* the effects behind all that follows, as sent */
+        if (behind_effect(&l->polys[i]))
+            order[n++] = l->polys[i];
+    }
     first_translucent = n;
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
         if (l->polys[i].translucent &&
@@ -2051,7 +2098,7 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* KH2's effects: after the world, in KH2's order */
         if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
                 KHDAYS_G3D_EFFECT &&
-            !spot_pass(&l->polys[i]))
+            !spot_pass(&l->polys[i]) && !behind_effect(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     sort_effects(order + first_effect, n - first_effect);

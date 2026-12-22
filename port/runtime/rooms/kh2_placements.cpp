@@ -19,9 +19,11 @@
 #include <vector>
 
 extern "C" {
+#include "../camera/kh2_camera_hooks.h"
 #include "../core/game_memory.h"
 #include "../core/rom.h"
 #include "../core/session_log.h"
+#include "kh2_body.h"
 #include "kh2_collision_cast.h"
 #include "kh2_maps_switch.h"
 int khdays_room_slot(int room);         // rooms/slots.c
@@ -512,6 +514,8 @@ extern "C" void khdays_kh2_mark(void)
                                : 0;
     const KhdaysRef state = root != 0 ? root + kp::kEventMachine : 0;
     const KhdaysRef event = state != 0 && khdays_game_ram(state + 0x12c) ? rd32(state + 0x128) : 0;
+    khdays_kh2_body_mark(); // (the player's last moves)
+    khdays_kh2_camera_mark();
     std::array<float, 3> drawn{};
     if (khdays::kh2_map::camera_eye(drawn))
         khdays_log("kh2 placements: mark: the camera drawn with at %.3f %.3f %.3f (Days's world); %s", drawn[0],

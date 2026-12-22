@@ -3992,7 +3992,7 @@ HOOKS["ov107@020ca414"] = [
 
 def kh2_cast_scope(header: str, who: int, after: str = "") -> tuple[str, str]:
     """A routine's header replaced by a wrapper of its name that runs it, renamed, with `who` casting (then `after`)."""
-    m = re.fullmatch(r"(?s)(\w[\w \t\*]*?)\s*\b([A-Za-z_]\w*)\((.*)\)\n\{", header)
+    m = re.fullmatch(r"(?s)(\w[\w \t\*]*?)\s*\b([A-Za-z_]\w*)\((.*)\)\s*\{", header)
     if m is None:
         raise SystemExit(f"kh2 cast scope: not a function's header: {header!r}")
     ret, name, params = m[1], m[2], m[3]
@@ -4041,6 +4041,22 @@ HOOKS["main@0202da08"].append(
 )
 HOOKS.setdefault("ov107@020c41e4", []).append(  # Ov107_AiState_ResolveContacts: KH2's enemy faces
     kh2_cast_scope("void Ov107_AiState_ResolveContacts(Actor *self, unsigned int tick)\n{", 0)
+)
+# The shadow globs' ticks (Ov107_ProcessObjectTick between): hung on (Ov294_TickEnemyAi), and kept off by
+# (Ov107_AiState_ResolveContacts) what is drawn, the faces that stop attacks, not the invisible walls before it
+for glob_tick, glob_name in (
+    ("ov294@020d1b9c", "Ov294_BroadcastTransform"),
+    ("ov295@020d39bc", "Ov295_CopyPoseBlockToTwoNodes"),
+    ("ov296@020d57dc", "Ov296_CopyPoseBlockToTwoNodes"),
+):
+    HOOKS.setdefault(glob_tick, []).append(kh2_cast_scope(f"void {glob_name}(char *obj, int delta) {{", 6))
+HOOKS.setdefault("ov022@020ac6c8", []).append(
+    (  # Ov022_StepStuckRespawnState: a party member brought back where a body walks to from its leader
+        "        vecSpawn.y += SPAWN_LIFT;\n",
+        "        { extern void khdays_kh2_partner_spot(int slot, const int *leader, int *spot);\n"
+        "          khdays_kh2_partner_spot(pActor->nSlotIndex, (const int *)pLeaderPos, (int *)&vecSpawn); }\n"
+        "        vecSpawn.y += SPAWN_LIFT;\n",
+    )
 )
 HOOKS.setdefault("ov002@0204ea58", []).append(  # Ov002_ResolveCameraAgainstCollision: the game's camera
     kh2_cast_scope(

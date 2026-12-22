@@ -2365,8 +2365,10 @@ static void observe_vram(Canvas *c)
                         display.ops_disabled = 1; /* as a failed edit: the display redrawn from storage */
                     }
                 }
-                if (!display.ops_disabled) {
-                    marked[(size_t)y * c->area_w * 8 + x + n] = 1;
+                /* (y < area_h * 8 since at < bytes, x + n < area_w * 8 above: always inside) */
+                const size_t pixel = (size_t)y * c->area_w * 8 + (size_t)x + (size_t)n;
+                if (!display.ops_disabled && pixel < mark_bytes) {
+                    marked[pixel] = 1;
                     mark_l = x + n < mark_l ? x + n : mark_l;
                     mark_t = y < mark_t ? y : mark_t;
                     mark_r = x + n + 1 > mark_r ? x + n + 1 : mark_r;
@@ -3472,7 +3474,9 @@ static int emit_information(Canvas *c, int ox, int oy, const KhdaysBgLayer *laye
 static long long text_ticks(void)
 {
     struct timespec t;
-    timespec_get(&t, TIME_UTC);
+    if (timespec_get(&t, TIME_UTC) != TIME_UTC) {
+        return 0;
+    }
     return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 

@@ -1,6 +1,7 @@
 /* Timed hardware events (events.h): VBlank, the alarm timer, the interrupts they raise, and the
  * game's waits, in which time runs forward to the next event. */
 #include "events.h"
+#include "load_watch.h"
 #include "window.h"
 #include "files.h"
 #include "clock.h"
@@ -244,6 +245,9 @@ static int irq_line(void)
 void khdays_irq_poll(void)
 {
     khdays_events_update();
+    if (khdays_load_test_at != 0 && khdays_load_test_here()) {
+        IO32(0x214) |= 1; /* as if a VBlank fell here (load_watch.c) */
+    }
     while (khdays_irq_deliver()) {
     }
 }

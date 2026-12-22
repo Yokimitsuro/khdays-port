@@ -329,6 +329,50 @@ static void effects_ordered(void)
     khdays_g3d_reset();
 }
 
+/* An effect keyed behind (KHDAYS_G3D_EFFECT_BEHIND) is drawn before the game's see-through polygons, another after */
+static void effect_behind(void)
+{
+    const KhdaysG3dClipVertex v[3] = {at(-5, -5, 10), at(5, -5, 10), at(0, 5, 10)};
+    const uint32_t swap = 0, see_through = (BOTH_SIDES & ~(31u << 16)) | (15u << 16);
+    khdays_g3d_reset();
+    perspective();
+    khdays_g3d_set_effect_order(5.0f);
+    khdays_g3d_effect_polygon(v, 3, -1, 0x48, 0);
+    khdays_g3d_mod_polygon(v, 3, see_through, 0, -1, 0, 0);
+    khdays_g3d_set_effect_order(KHDAYS_G3D_EFFECT_BEHIND);
+    khdays_g3d_effect_polygon(v, 3, -1, 0x44, 0);
+    khdays_g3d_command(0x50, &swap);
+    khdays_g3d_vblank();
+    const KhdaysG3dList *l = khdays_g3d_shown();
+    CHECK(l != NULL && l->npolys == 3);
+    if (l != NULL && l->npolys == 3) {
+        CHECK((l->polys[0].flags & KHDAYS_G3D_EFFECT) && (l->polys[0].pltt & 0xffu) == 0x44);
+        CHECK(!(l->polys[1].flags & KHDAYS_G3D_EFFECT) && l->polys[1].translucent);
+        CHECK((l->polys[2].flags & KHDAYS_G3D_EFFECT) && (l->polys[2].pltt & 0xffu) == 0x48);
+    }
+    khdays_g3d_reset();
+}
+
+/* The game's polygons left out of a map's fog (khdays_g3d_unfogged) say so in the finished list, the others not */
+static void game_unfogged(void)
+{
+    const uint32_t swap = 0;
+    khdays_g3d_reset();
+    perspective();
+    for (int i = 0; i < 2; ++i) {
+        khdays_g3d_unfogged(i == 1);
+        native_triangle(31, i + 1);
+    }
+    khdays_g3d_unfogged(0);
+    khdays_g3d_command(0x50, &swap);
+    khdays_g3d_vblank();
+    const KhdaysG3dList *l = khdays_g3d_shown();
+    CHECK(l != NULL && l->npolys == 2);
+    if (l != NULL && l->npolys == 2)
+        CHECK(!(l->polys[0].flags & KHDAYS_G3D_UNFOGGED) && (l->polys[1].flags & KHDAYS_G3D_UNFOGGED));
+    khdays_g3d_reset();
+}
+
 /* A KH2 map's spot (its pieces seen through about the player, then their alpha pass) drawn among KH2's effects by its
  * key, as KH2's SpotBlend effect (type 4): an effect beyond it before it, a nearer one after */
 static void spot_among_effects(void)
@@ -537,6 +581,8 @@ static void effect_batches(void)
 int main(void)
 {
     effects_ordered();
+    effect_behind();
+    game_unfogged();
     spot_among_effects();
     posed_batches();
     effect_batches();

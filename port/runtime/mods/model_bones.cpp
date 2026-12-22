@@ -368,7 +368,7 @@ BonesFile read_bones(const std::string &model_file)
                 ok = (w == "rotate" || w == "offset") && static_cast<bool>(words >> to[0] >> to[1] >> to[2]);
             }
             char *end = nullptr;
-            const long bone = a == "held_by" ? std::strtol(b.c_str(), &end, 10) : 0;
+            const long bone = std::strtol(b.c_str(), &end, 10); // (lay's is a joint's name: not read)
             if (ok && a == "held_by" && end != b.c_str() && *end == '\0' && bone >= 0) {
                 bones.held_by.push_back({static_cast<int>(bone), second, degrees, offset, follow});
             } else if (ok && a == "lay") {

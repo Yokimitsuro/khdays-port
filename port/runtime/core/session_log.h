@@ -28,6 +28,9 @@ int khdays_log_on(void);
  * second. */
 void khdays_log_frame(u32 frame);
 
+/* The frame the lines carry now (khdays_log_frame's). */
+u32 khdays_log_frame_now(void);
+
 /* One line (no newline in `format`). */
 void khdays_log(const char *format, ...);
 

@@ -440,10 +440,11 @@ EffectBlock read_effect_block(const std::uint8_t *data, std::size_t size, std::s
 
 namespace {
 
-// An effect directory's first word: 0x82, or 0x83 in many of Re:Chain of Memories' .dpx (the same layout)
+// An effect directory's first word: 0x82, or 0x83 in many of Re:Chain of Memories' .dpx (the same layout), or 0x78 in
+// KINGDOM HEARTS's aw00_01.bin (its loader, sub_1401E0080, and its blocks', sub_1401ECA40, never read it)
 bool is_directory(std::uint32_t word)
 {
-    return word == 0x82 || word == 0x83;
+    return word == 0x82 || word == 0x83 || word == 0x78;
 }
 
 } // namespace
@@ -495,6 +496,10 @@ std::vector<EffectElement> read_effect_elements(const std::uint8_t *data, std::s
         EffectElement e;
         e.block = std::size_t(block - blocks.begin());
         e.emitter = r.u32(at + 4);
+        e.number = r.u32(at + 8);
+        e.grounds = r.u32(at + 0x10);
+        e.events = r.u32(at + 0x14);
+        e.characters = r.u32(at + 0x18) | (std::uint64_t(r.u32(at + 0x1c)) << 32);
         entries.push_back(e);
         numbers.push_back(r.u32(at + 8));
     }
@@ -1002,6 +1007,8 @@ struct EffectInstance::State {
     std::vector<EffectGameMatrix> matrices; // the game's (set_matrices)
     std::array<float, 4> instance_colour{1, 1, 1, 1}; // set_colour (PS3 pppMngSt::parCol)
     bool event_depth = false; // set_event_depth: bZcrct sprites as under KH2's event patch
+    bool kh1 = false;         // set_kh1: KH1's file (a one-sided model's front clockwise, its model filter untested)
+    float depth_pull = 1.0F;  // set_depth_pull
     bool upright_front = false; // set_upright: pppDrawMatrixFront's draws made upright (pppDrawMatrixWood's)
 
     float rand01() // FUN_1404dc710: 24 random bits x 2^-24
@@ -4912,7 +4919,10 @@ struct EffectInstance::State {
         const auto &model = block->models.at(std::size_t(k.s32(4)));
         std::array<std::uint8_t, 4> slot{};
         std::memcpy(slot.data(), o.at(c.slots[1] + 8, 4), 4);
-        const unsigned flags = 0x20u | ((model.flags & 1) == 0 ? 8u : 0u);
+        // KH1's own draw (sub_140343510 in its PC exe) asks sub_140344E30 for TEST 0x3000d whatever its record says,
+        // flags 4 alone: over all drawn, at once in the run's order, writing no depth, never culled. Its sheets hang
+        // 1 to 8 units before the camera, so tested they were cut by every wall and ground nearer than that
+        const unsigned flags = kh1 ? 4U | kUnculled : 0x20u | ((model.flags & 1) == 0 ? 8u : 0u);
         constexpr float turn = 3.1415927410125732F * 3.0517578125e-05F;
         for (auto &p : pool.particles) {
             if (p.life == 0 || (p.flags & 1))
@@ -4940,7 +4950,7 @@ struct EffectInstance::State {
             colour[3] = float(int(colour[3] * p.fade * pool.far_fade) & 0xff);
             if (colour[3] == 0)
                 continue;
-            draw_model_with(nullptr, model, mul(m, proj), colour, flags, 0, 0, 0, p.u, p.v, *out);
+            draw_model_with(nullptr, model, mul(m, proj), colour, flags, 0, kh1 ? 1 : 0, 0, p.u, p.v, *out);
         }
     }
 
@@ -5042,7 +5052,7 @@ struct EffectInstance::State {
         scale_rows(m, {k.f32(0x10), k.f32(0x14), k.f32(0x18)});
         const auto move = [&](M4 &a, const std::array<float, 3> &by) {
             for (int j = 0; j < 3; ++j)
-                a[std::size_t(12 + j)] += k.f32(4 + 4 * std::size_t(j)) * by[std::size_t(j)];
+                a[std::size_t(12 + j)] += depth_pull * k.f32(4 + 4 * std::size_t(j)) * by[std::size_t(j)];
         };
         switch (k.b(0x1c)) {
         case 0: move(m, {1, 1, 1}); m = mul(m, wv); break;
@@ -5072,7 +5082,7 @@ struct EffectInstance::State {
                                o.local[15]};
         const auto move = [&](std::array<float, 4> &a, const std::array<float, 3> &by) {
             for (int j = 0; j < 3; ++j)
-                a[std::size_t(j)] += k.f32(4 + 4 * std::size_t(j)) * by[std::size_t(j)];
+                a[std::size_t(j)] += depth_pull * k.f32(4 + 4 * std::size_t(j)) * by[std::size_t(j)];
         };
         switch (k.b(0x1c)) {
         case 0: move(p, {1, 1, 1}); p = transformed(p, wv); break;
@@ -5150,15 +5160,22 @@ struct EffectInstance::State {
     }
 
     // KH2's depth correction (PS3 ApplyZMatrix, 0x5a6030): a corner drawn through one matrix takes its depth from
-    // another, z = that z x (the drawn w / that w), so its z / w is the other's; with that w 0 it is left as it was
-    static void correct_depth(std::array<float, 4> &clip, const std::array<float, 4> &corner, const M4 &depth)
-    {
-        const auto z = transformed(corner, depth);
+    // another, z = that z x (the drawn w / that w), so its z / w is the other's; with that w 0 it is left as it was.
+    // The settings' own pull (set_depth_pull, not a file's at 1) stops at a quarter of the corner's distance: taken
+    // to the near plane or past the eye the card clips it, and a cloud near the camera vanished until it grew past.
+    void correct_depth(std::array<float, 4>& clip, const std::array<float, 4>& corner, const M4& depth) const {
+        auto z = transformed(corner, depth);
+        const float least = clip[3] * 0.25F;
+        if (depth_pull != 1.0F && clip[3] > 0.0F && z[3] < least) {
+            // (a perspective's z is a line in w: through the corner's own and its pulled one's)
+            z[2] = clip[2] + (z[2] - clip[2]) * (least - clip[3]) / (z[3] - clip[3]);
+            z[3] = least;
+        }
         if (z[3] != 0)
             clip[2] = z[2] * (clip[3] / z[3]);
     }
 
-    M4 slot_matrix(const Key &k) const // FUN_1404bc3b0: odd kinds the world's scale alone, else the world
+    M4 slot_matrix(const Key& k) const  // FUN_1404bc3b0: odd kinds the world's scale alone, else the world
     {
         const int kind = k.b(0x26);
         if (kind == 1 || kind == 3 || kind == 5 || kind == 7 || kind == 9) {
@@ -5487,6 +5504,7 @@ struct EffectInstance::State {
         return float(fixed >> (log2_size + 4)) / 4096.0F;
     }
 
+    static constexpr unsigned kUnculled = 0x10000;  // (the port's own, beside the request's flags: both sides shown)
     // a model through `m` (FUN_1404b6860's work): its vertices (`own` when given: pppVtMime's blend), each
     // primitive's corner colour x `tint` (0x80 = 1 both), the request's flags and depth bytes, its ALPHA (0: the
     // model's), the UV scroll (texels) added; the primitives in the model's order or by depth, a draw a page; the
@@ -5537,7 +5555,7 @@ struct EffectInstance::State {
                 correct_depth(origin, {0, 0, 0, 1}, *depth);
             d.ot = std::int16_t(table_bucket(gs_depth(origin)));
         }
-        const bool one_sided = (model.flags & 2) == 0;
+        const bool one_sided = (model.flags & 2) == 0 && (flags & kUnculled) == 0;
         std::uint64_t tex = ~0ull;
         d.triangles.reserve(order.size() * 6);
         d.triangle_keys.reserve(order.size() * 2);
@@ -5567,7 +5585,7 @@ struct EffectInstance::State {
             };
             const auto triangle = [&](int a, int b, int c, std::uint32_t key) {
                 if (one_sided && back_facing(clip[p->vertex[std::size_t(a)]], clip[p->vertex[std::size_t(b)]],
-                                             clip[p->vertex[std::size_t(c)]]))
+                                             clip[p->vertex[std::size_t(c)]]) != kh1)
                     return;
                 for (const int q : {a, b, c})
                     d.triangles.push_back(corner(q));
@@ -5717,7 +5735,7 @@ struct EffectInstance::State {
                 // (PS3 pppRyjDrawMegaBirth_0: the sprite's matrix, ZcrctPos added to its place, . P)
                 M4 depth = bill;
                 for (int j = 0; j < 3; ++j)
-                    depth[std::size_t(12 + j)] += k.f32(0x10 + 4 * std::size_t(j));
+                    depth[std::size_t(12 + j)] += depth_pull * k.f32(0x10 + 4 * std::size_t(j));
                 depth = mul(depth, proj);
                 std::array<float, 4> tint{};
                 for (int j = 0; j < 3; ++j)
@@ -6052,6 +6070,14 @@ void EffectInstance::set_colour(const std::array<float, 4> &rgba)
 void EffectInstance::set_event_depth(bool on)
 {
     state->event_depth = on;
+}
+
+void EffectInstance::set_kh1(bool on) {
+    state->kh1 = on;
+}
+
+void EffectInstance::set_depth_pull(float k) {
+    state->depth_pull = k;
 }
 
 void EffectInstance::set_upright(bool on)
