@@ -228,6 +228,8 @@ public:
     // Nothing born from now on (not KH2's: a Days model's effect cut short): no layer started, no child, no
     // particle; what lives runs out its life (a never-ending object while its particles do), then it is done.
     void stop_spawning();
+    // Over at once (done), nothing more drawn: for one that failed.
+    void end();
     // The points the game gives the effect (EffectPoint), kept until given again.
     void set_points(std::vector<EffectPoint> points);
     // The matrices the game gives the effect (EffectGameMatrix), kept until given again.

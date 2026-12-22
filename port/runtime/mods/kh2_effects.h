@@ -25,11 +25,12 @@ int khdays_kh2_effects_shape(const void *list);
 
 /* NNSi_G3dFuncSbc_NODEDESC of an outermost draw (models.cpp khdays_models_node): node `node` of the model `resource`
  * drawn as `render_obj` is placed by the matrices now. A character's (a model with a `<name>_R` root and a `<name>_tg`
- * node) are kept, for effects placed on the nearest character's root (`root`). */
+ * node) nodes are kept, for effects placed on the nearest character's root (`root`). */
 void khdays_kh2_effects_model_node(const void *resource, const void *render_obj, unsigned node);
 
-/* KHDAYS_TRACE_KH2FX: a model's draw begins at `depth` (0 a draw of its own, more inside another's; models.cpp):
- * its name logged once a name and depth, to find what a settings file must be named. */
+/* A model's draw begins at `depth` (0 a draw of its own, more inside another's; models.cpp): a weapon's place and box
+ * kept for `weapon game` trails; with KHDAYS_TRACE_KH2FX its name logged once a name and depth, to find what a
+ * settings file must be named. */
 void khdays_kh2_effects_trace_draw(const void *resource, int depth);
 
 #ifdef __cplusplus

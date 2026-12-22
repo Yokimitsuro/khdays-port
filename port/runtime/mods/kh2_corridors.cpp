@@ -28,6 +28,7 @@ extern "C" {
 #include "../core/session_log.h"
 #include "../core/window.h"
 #include "../scripts/game_link.h"
+#include "khdays_ds_symbols.h"
 #include "textures.h"
 }
 #include "kh2_corridor_fit.h"
@@ -141,6 +142,31 @@ std::vector<std::unique_ptr<Corridor>> closing;                   // their ovals
 unsigned generation = 1;                                          // the 3D list being built
 std::uint32_t seeds = 0;
 
+// The other screen's corridors, as kh2_effects.cpp keeps its worlds: Sora's memories draws each screen's world in turn,
+// and a list of one closing must not close the other's.
+struct World final {
+    std::unordered_map<const void *, std::unique_ptr<Corridor>> open;
+    std::vector<std::unique_ptr<Corridor>> closing;
+    unsigned generation = 1;
+};
+World other_world;
+int world_screen = 0, drawn_screen = -1; // the world held here; the one the list being built draws, -1 not known
+
+int screen_now()
+{
+    return *static_cast<const volatile std::uint8_t *>(KHDAYS_W(KHDAYS_DS_data_0204be04)) != 0 ? 1 : 0;
+}
+
+void follow_screen(int screen)
+{
+    if (screen == world_screen)
+        return;
+    world_screen = screen;
+    std::swap(open, other_world.open);
+    std::swap(closing, other_world.closing);
+    std::swap(generation, other_world.generation);
+}
+
 void draw_at(Corridor &c, Place p)
 {
     khdays::kh2_corridor::face_camera(p.view); // seen from the front, as KH2's
@@ -172,6 +198,8 @@ void draw_at(Corridor &c, Place p)
 // The 3D list closes: the corridors whose oval it did not draw close, drawn where it was under the camera now.
 void list_closing()
 {
+    follow_screen(drawn_screen >= 0 ? drawn_screen : screen_now());
+    drawn_screen = -1;
     for (auto it = open.begin(); it != open.end();) {
         if (it->second->generation == generation) {
             ++it;
@@ -237,6 +265,7 @@ bool oval(const void *resource, std::string &name)
 
 extern "C" int khdays_kh2_corridors_begin(const void *resource, const void *render_obj)
 {
+    follow_screen(drawn_screen = screen_now());
     std::string name;
     if (trace_level() >= 3 && resource != nullptr && khdays_link_frame() % 40u == 0u) {
         // every model's place in the world now and then: where the ground is beside an oval (the characters' feet)

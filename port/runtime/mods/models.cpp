@@ -2653,15 +2653,18 @@ extern "C" int khdays_models_body_node(const char *node, const float near[3], fl
     if (node == nullptr || body == nullptr)
         return 0;
     auto &bodies = body_nodes[node]; // the first ask starts watching it
+    const unsigned now = khdays_link_frame();
+    // (a frame past the one now: drawn before the count began anew)
+    const auto recent = [&](const BodyNode &b) { return now - b.frame <= now - since; };
     const BodyNode *found = nullptr;
     if (*body != nullptr) {
         const auto it = bodies.find(*body);
-        if (it != bodies.end() && it->second.frame >= since)
+        if (it != bodies.end() && recent(it->second))
             found = &it->second;
     } else if (near != nullptr) {
         float best = within * within;
         for (auto it = bodies.begin(); it != bodies.end();) {
-            if (it->second.frame + 600U < khdays_link_frame()) { // gone ten seconds: forgotten
+            if (now - it->second.frame > 600U) { // gone ten seconds: forgotten
                 it = bodies.erase(it);
                 continue;
             }
@@ -2669,7 +2672,7 @@ extern "C" int khdays_models_body_node(const char *node, const float near[3], fl
             float d2 = 0.0F;
             for (std::size_t c = 0; c < 3; ++c)
                 d2 += (at[c] - near[c]) * (at[c] - near[c]);
-            if (it->second.frame >= since && d2 <= best) {
+            if (recent(it->second) && d2 <= best) {
                 best = d2;
                 found = &it->second;
                 *body = it->first;

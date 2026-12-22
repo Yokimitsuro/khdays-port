@@ -572,16 +572,6 @@ inline Settings read_settings(const std::string &text, std::vector<std::string> 
                 }
             }
             s.weapons.push_back(w);
-        } else if (word.size() == 3 && a != "pax" && a != "switch" && a != "trail" && a != "scale" && a != "weapon" &&
-                   a != "otherwise") {
-            char *end = nullptr;
-            const long element = std::strtol(b.c_str(), &end, 10);
-            if (end != b.c_str() && *end == '\0' && element >= 0) {
-                s.elements[a] = static_cast<int>(element);
-                s.paxes[a] = word[2];
-            } else {
-                problems.push_back(at + "write `<animation> <element> <pax>`, the element a number from 0 (the PAX's)");
-            }
         } else if (word.size() != 2) {
             problems.push_back(at + "write `pax <file>`, `switch <setting>`, `scale <k>`, `trail <element>`, `world`, "
                                     "`weapon <model> [<pax> [<element> [<shape>]]]`, `<animation> <element> [<pax>]` "
@@ -970,9 +960,6 @@ inline Matrix world_frame(const Matrix &view, const Matrix &camera, float scale,
     return f;
 }
 
-// KH2's world axes at the place of a model whose frame is `model` (its space to the world), turned so KH2's +z points
-// `way` (a unit vector in the world; zero: not turned), as YS::trap_effect_set_dir turns an effect (YS::MATH::
-// VectorToAngle: KH2's +z the way, no roll), sized as world_frame sizes it. `metre`: its units.
 // The unit way `from` turned toward the unit way `to` by at most `most` radians (on the great circle between them; half
 // way round, about the up axis), `from` zero: `to` at once; `to` zero: `from`.
 inline std::array<float, 3> turned_toward(const std::array<float, 3> &from, const std::array<float, 3> &to, float most)
@@ -999,6 +986,9 @@ inline std::array<float, 3> turned_toward(const std::array<float, 3> &from, cons
     return {from[0] * c + across[0] / n * s, from[1] * c + across[1] / n * s, from[2] * c + across[2] / n * s};
 }
 
+// KH2's world axes at the place of a model whose frame is `model` (its space to the world), turned so KH2's +z points
+// `way` (a unit vector in the world; zero: not turned), as YS::trap_effect_set_dir turns an effect (YS::MATH::
+// VectorToAngle: KH2's +z the way, no roll), sized as world_frame sizes it. `metre`: its units.
 inline Matrix heading_frame(const Matrix &model, const std::array<float, 3> &way, float scale, float &metre)
 {
     static constexpr Matrix identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -1082,10 +1072,6 @@ inline std::vector<HdNumber> hd_numbers(const std::vector<const std::vector<kh2:
     return out;
 }
 
-// Re:Chain of Memories' effects draw its resident pictures (recomfx/texcommon.dpd, tbp 0x2a00-0x2bff) mostly where
-// KH1 keeps the same pictures, 0xc00 higher (0x3600-0x37ff; seen in EF0100, EF0102 and EF2060, whose own pictures
-// start at 0x3800), and now and then at Re:COM's own (EF2060's 0x2b00). A view there that none of the file's
-// pictures is at: looked up 0xc00 lower (the view `tex0` with its tbp moved).
 // `loop [<from> <to>]`: an emitter made to repeat as one whose data loops does (Re:COM's EF2000 element 1: its repeat
 // flag, its 60-step layers looping 0-60, a 7-step flash not). Each layer with a life (not never) of at least `to`
 // steps and no loop of its own loops from `from` to `to`; unsaid, 0 to the longest such life. Shorter layers (a
@@ -1143,6 +1129,10 @@ inline bool hide_layers(kh2::EffectEmitter &e, const std::vector<int> &layers)
     return any;
 }
 
+// Re:Chain of Memories' effects draw its resident pictures (recomfx/texcommon.dpd, tbp 0x2a00-0x2bff) mostly where
+// KH1 keeps the same pictures, 0xc00 higher (0x3600-0x37ff; seen in EF0100, EF0102 and EF2060, whose own pictures
+// start at 0x3800), and now and then at Re:COM's own (EF2060's 0x2b00). A view there that none of the file's
+// pictures is at: looked up 0xc00 lower (the view `tex0` with its tbp moved).
 inline std::uint64_t recom_resident_view(std::uint64_t tex0,
                                          const std::vector<const std::vector<kh2::EffectPicture> *> &file)
 {

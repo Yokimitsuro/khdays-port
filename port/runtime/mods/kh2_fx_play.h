@@ -99,6 +99,8 @@ struct Clock final {
     std::array<float, 3> low{}, high{};
     unsigned undrawn = 0; // steps run undrawn since it was last drawn
 };
+// One step; an effect that fails in it (a damaged file) is over, said once.
+void tick(kh2::EffectInstance &fx, const kh2::EffectCamera &camera, std::vector<kh2::EffectDraw> *draws);
 void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
              std::vector<kh2::EffectDraw> &draws);
 

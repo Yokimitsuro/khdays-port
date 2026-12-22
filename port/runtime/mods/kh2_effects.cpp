@@ -209,6 +209,14 @@ const Model *model_of(const void *resource)
     return k.model.get();
 }
 
+// Whether something last drawn in the game's frame `frame` was since the frame `since` (a frame past the one now was
+// drawn before the count began anew: not since).
+bool drawn_since(unsigned frame, unsigned since)
+{
+    const unsigned now = khdays_link_frame();
+    return now - frame <= now - since;
+}
+
 // The weapon `w` of `m`'s settings drawn last since the game's frame `since` (khdays_models_joint_point), -1 none;
 // `when` its frame.
 int weapon_drawn(const Model &m, unsigned since, unsigned *when = nullptr)
@@ -221,7 +229,7 @@ int weapon_drawn(const Model &m, unsigned since, unsigned *when = nullptr)
         const float none[3] = {};
         if (khdays_models_joint_point(m.settings.weapons[w].model.c_str(), "kh2_0", 0.0F, none, at, joint, camera,
                                       projection, &metre, &frame) &&
-            frame >= since && (best < 0 || frame > best_frame)) {
+            drawn_since(frame, since) && (best < 0 || frame > best_frame)) {
             best = static_cast<int>(w);
             best_frame = frame;
         }
@@ -239,7 +247,7 @@ int other_drawn(const Model &m, unsigned since, bool any, unsigned *when = nullp
     int best = -1;
     unsigned best_frame = 0;
     for (const auto &[name, frame] : others_drawn) {
-        if (frame < since || (best >= 0 && frame <= best_frame))
+        if (!drawn_since(frame, since) || (best >= 0 && frame <= best_frame))
             continue;
         bool listed = false;
         for (const auto &w : m.settings.weapons)
@@ -330,6 +338,7 @@ struct Running final {
     fx::Clock clock;
     std::vector<kh2::EffectDraw> draws;
     unsigned generation = 0; // the 3D list it was last drawn in
+    bool ended = false;      // told to end (end_one): what it starts later closes at once
     // an element bound to a weapon's bone (its record's flag 1, the settings' `weapon`): drawn there as each 3D list
     // closes, `on_weapon` once the weapon has been found, its last camera kept
     bool bound = false, on_weapon = false;
@@ -532,10 +541,30 @@ struct CharacterDraw final {
 std::unordered_map<const void *, CharacterDraw> characters;
 
 // A model's node names (its NNSG3dResNodeInfo dictionary at +0x40: numEntry at +1, ofsEntry at +6; the entries'
-// sizeUnit at +0 and ofsName at +2, names of 16 bytes), read each time (a model may be loaded where another was).
+// sizeUnit at +0 and ofsName at +2, names of 16 bytes), read once a 3D list (a model may be loaded where another was).
+struct NodeNames final {
+    std::vector<std::string> names;
+    unsigned frame = 0, list = 0; // the game's frame and the list they were read in
+    bool read = false;
+
+    // whether they are this list's, taken as such from now
+    bool now()
+    {
+        const unsigned at = khdays_link_frame();
+        const bool same = read && frame == at && list == generation;
+        read = true;
+        frame = at;
+        list = generation;
+        return same;
+    }
+};
+
 const std::vector<std::string> &model_nodes(const void *resource)
 {
-    static std::unordered_map<const void *, std::vector<std::string>> known;
+    static std::unordered_map<const void *, NodeNames> known;
+    NodeNames &kept = known[resource];
+    if (kept.now())
+        return kept.names;
     std::vector<std::string> names;
     const u32 dict = KHDAYS_REF(resource) + 0x40U;
     const auto u16_at = [](u32 a) { return static_cast<u32>(*static_cast<const std::uint16_t *>(KHDAYS_W(a))); };
@@ -549,17 +578,17 @@ const std::vector<std::string> &model_nodes(const void *resource)
             }
         }
     }
-    // read each time (another model may be loaded where one was), kept so the reference lives
-    auto &kept = known[resource];
-    if (kept != names)
-        kept = std::move(names);
-    return kept;
+    kept.names = std::move(names);
+    return kept.names;
 }
 
 // A model's node names when it is a character's (model_nodes), else none.
 const std::vector<std::string> &character_nodes(const void *resource)
 {
-    static std::unordered_map<const void *, std::vector<std::string>> known;
+    static std::unordered_map<const void *, NodeNames> known;
+    NodeNames &kept = known[resource];
+    if (kept.now())
+        return kept.names;
     std::vector<std::string> names = model_nodes(resource);
     const auto ends = [](const std::string &s, const char *end) {
         const std::size_t n = std::strlen(end);
@@ -571,10 +600,8 @@ const std::vector<std::string> &character_nodes(const void *resource)
         target = target || (ends(n, "_tg") && n.find("_w_") == std::string::npos);
     if (!(character && target))
         names.clear();
-    auto &kept = known[resource];
-    if (kept != names)
-        kept = std::move(names);
-    return kept;
+    kept.names = std::move(names);
+    return kept.names;
 }
 
 // The place of `c`'s node ending `suffix` (weapons' `_w_` nodes aside), in the world. False: none placed.
@@ -868,6 +895,11 @@ void start_due(Running &r, const fx::Place &p)
                 if (tracing())
                     khdays_log("kh2 effects: %s plays %s's later element %d of %s at frame %u", r.model.c_str(),
                                r.animation.c_str(), it->element, from->relative().c_str(), khdays_link_frame());
+                if (r.ended) {
+                    c->fx.stop();
+                    if (c->spawn_until >= 0.0F)
+                        c->fx.stop_spawning();
+                }
                 r.children.push_back(std::move(c));
             } catch (const std::exception &e) {
                 khdays_log("kh2 effects: %s's element %d cannot be played (%s): left out", from->relative().c_str(),
@@ -971,6 +1003,8 @@ void end_one(std::unique_ptr<Running> r, const char *why)
     // `kill`: removed at once (KH2's ryj::EFFECT::kill), the others played out
     r->children.erase(std::remove_if(r->children.begin(), r->children.end(), [](const auto &c) { return c->kill; }),
                       r->children.end());
+    // (its later elements waiting for a frame its animation will not reach now, or removed with it: never started)
+    std::erase_if(r->later, [](const auto &l) { return l.at >= 0.0F || l.options.kill; });
     if (r->kill && r->children.empty()) {
         if (tracing())
             khdays_log("kh2 effects: %s's %s %s at frame %u: KH2's removed", r->model.c_str(), r->animation.c_str(),
@@ -986,6 +1020,7 @@ void end_one(std::unique_ptr<Running> r, const char *why)
         ending.push_back(std::move(r));
         return;
     }
+    r->ended = true;
     for (auto &c : r->children) {
         c->fx.stop();
         if (c->spawn_until >= 0.0F) // `spawn_until`: what lives played out, nothing more born
@@ -1330,7 +1365,7 @@ bool weapon_points(const kh2::EffectElement &e, const std::string &weapon, unsig
         unsigned frame = 0;
         if (!khdays_models_joint_point(weapon.c_str(), joint.c_str(), e.point_ratio[i], offset, at, frame_of_joint,
                                        view, projection, &metre, &frame) ||
-            frame < frame_wanted || !(metre > 0.0F))
+            !drawn_since(frame, frame_wanted) || !(metre > 0.0F))
             return false;
         points[i] = {at[0], at[1], at[2]};
         if (i == 0) {
@@ -1396,7 +1431,7 @@ bool bound_camera(const kh2::EffectElement &e, const std::string &weapon, unsign
     unsigned frame = 0;
     if (!khdays_models_joint_point(weapon.c_str(), joint.c_str(), 0.0F, none, at, bone_f, view, projection, &metre,
                                    &frame) ||
-        frame < frame_wanted || !(metre > 0.0F))
+        !drawn_since(frame, frame_wanted) || !(metre > 0.0F))
         return false;
     if (rest_size && !(held > 0.0F)) { // the model's own size: its root joint's
         float root_at[3], root[16], root_view[16], root_projection[16], root_metre = 0.0F;
@@ -1477,10 +1512,6 @@ void follow_screen(int screen)
 // frames before it draws the keyblade (seen: 3), while KH2's effect is bound to the weapon from its start.
 constexpr unsigned kWeaponWait = 15; // the game's frames
 
-// A bound effect's ticks to the game's frame on its weapon's bone, drawn; started once its weapon is drawn (waiting
-// up to kWeaponWait, neither ticked nor drawn). False: it is gone -- its weapon never drawn (another keyblade: the
-// game's own effect then), or, with its record's flag 0x400, its weapon gone, which deletes it in KH2
-// (ryj::PAX::MANAGER::bind_effect_off) -- or its weapon unseen since.
 // A bound effect not yet on its weapon made the effect of `m`'s `weapon` line `w` instead (that weapon drawn first):
 // its PAX and element, not ticked yet. False: that weapon has none (`none`, or its element missing).
 bool rebind(Running &r, int w)
@@ -1538,6 +1569,10 @@ bool fall_back(Running &r, int o)
     return true;
 }
 
+// A bound effect's ticks to the game's frame on its weapon's bone, drawn; started once its weapon is drawn (waiting
+// up to kWeaponWait, neither ticked nor drawn). False: it is gone -- its weapon never drawn (another keyblade: the
+// game's own effect then), or, with its record's flag 0x400, its weapon gone, which deletes it in KH2
+// (ryj::PAX::MANAGER::bind_effect_off) -- or its weapon unseen since.
 bool draw_bound(Running &r)
 {
     const unsigned now = khdays_link_frame();
@@ -1782,7 +1817,7 @@ void run_trail(Trail &t)
         const bool last = i + 1 == ticks;
         if (last)
             t.draws.clear();
-        t.fx.tick(t.camera, last ? &t.draws : nullptr);
+        fx::tick(t.fx, t.camera, last ? &t.draws : nullptr);
     }
     t.last = points;
     t.has_last = true;
@@ -2067,7 +2102,7 @@ void trails_closing()
         }
         if (e.trail) {
             run_trail(*e.trail);
-            if (e.trail->fx.done())
+            if (e.trail->fx.done() || !e.trail->has_last) // (or its weapon never seen: nothing to play out)
                 e.trail.reset();
         }
         for (auto g = e.glows.begin(); g != e.glows.end();) {
@@ -2317,7 +2352,9 @@ void list_closing()
                 ++it;
             continue;
         }
-        if (r.bound) { // played out on its weapon
+        if (r.bound) { // played out on its weapon (its unbound children where the model was)
+            if (r.in_world && has_camera)
+                r.place.view = fx::multiply(r.world, now);
             if (!draw_bound(r) || finished(r))
                 it = ending.erase(it);
             else

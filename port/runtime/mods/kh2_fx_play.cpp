@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
+#include <string>
 #include <string_view>
 
 #include "khdays/assets/dds.h"
@@ -308,6 +310,7 @@ int Effects::page(std::size_t block, std::uint64_t tex0, bool hd, bool trace, bo
 
 namespace {
 
+constexpr unsigned kMostTicks = 1800; // caught up at once: a minute's; one unseen longer goes on from there
 constexpr unsigned kRedrawn = 15; // a culled effect's steps between draws that keep its box current (half a second)
 
 // `m`'s inverse (Gauss-Jordan, partial pivots), false if it has none
@@ -404,6 +407,22 @@ bool box_seen(const kh2::EffectCamera &camera, const Clock &clock)
 
 } // namespace
 
+void tick(kh2::EffectInstance &fx, const kh2::EffectCamera &camera, std::vector<kh2::EffectDraw> *draws)
+{
+    try {
+        fx.tick(camera, draws);
+    } catch (const std::exception &e) {
+        static std::set<std::string> said;
+        if (said.insert(e.what()).second)
+            khdays_log("kh2 effects: an effect stopped as it played (%s): its file is damaged or uses something the "
+                       "port does not read; run the HD tool again",
+                       e.what());
+        fx.end();
+        if (draws != nullptr)
+            kh2::recycle_draws(*draws);
+    }
+}
+
 void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &camera,
              std::vector<kh2::EffectDraw> &draws)
 {
@@ -415,18 +434,23 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
             steps_for(now >= clock.frame ? now - clock.frame : 1U, clock.owed, clock.rate); // (or the count anew: one)
     else
         ticks += clock.skip;
+    ticks = std::min(ticks, kMostTicks);
     const bool begun = clock.started;
     clock.started = true;
     clock.frame = now;
     if (ticks == 0 && clock.rate != 1.0F && begun) { // slowed (`rate`): between its steps as it is, the camera's now
         kh2::recycle_draws(draws);
-        fx.hold(camera, &draws);
+        try {
+            fx.hold(camera, &draws);
+        } catch (const std::exception &) { // (its next step says why)
+            kh2::recycle_draws(draws);
+        }
         return;
     }
     if (ticks > 0 && clock.cull && clock.bounded && clock.undrawn + ticks < kRedrawn && !box_seen(camera, clock)) {
         kh2::recycle_draws(draws);
         for (unsigned i = 0; i < ticks; ++i)
-            fx.tick(camera, nullptr); // out of view: its steps without making its triangles
+            tick(fx, camera, nullptr); // out of view: its steps without making its triangles
         clock.undrawn += ticks;
         return;
     }
@@ -434,7 +458,7 @@ void advance(kh2::EffectInstance &fx, Clock &clock, const kh2::EffectCamera &cam
         const bool last = i + 1 == ticks;
         if (last)
             kh2::recycle_draws(draws);
-        fx.tick(camera, last ? &draws : nullptr);
+        tick(fx, camera, last ? &draws : nullptr);
     }
     if (clock.cull && ticks > 0) {
         clock.bounded = draws_box(camera, draws, clock);

@@ -5685,7 +5685,8 @@ struct EffectInstance::State {
         case 0x8d: case 0x8e: { // pppDrawShape(X) (FUN_1404c97c0, FUN_1404c99c0): the shape's frame, the matrix
             if (k.s32(4) == 0xffff || out == nullptr)
                 return;
-            const std::uint8_t *col = o.at(c.slots[1] + 8, 4);
+            std::array<std::uint8_t, 4> col{};  // (copied: a slot read later may grow the object's memory)
+            std::memcpy(col.data(), o.at(c.slots[1] + 8, 4), col.size());
             M4 depth;
             const bool corrected = depth_matrix(o, c, k, depth);
             draw_shape(block->shapes.at(std::size_t(k.s32(4))), rd<std::uint16_t>(o.at(c.slots[0] + 4, 2)), o.draw,
@@ -6083,6 +6084,10 @@ void EffectInstance::set_depth_pull(float k) {
 void EffectInstance::set_upright(bool on)
 {
     state->upright_front = on;
+}
+
+void EffectInstance::end() {
+    state->finished = true;
 }
 
 bool EffectInstance::done() const

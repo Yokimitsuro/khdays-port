@@ -1128,9 +1128,6 @@ void hide_vertices(Model *model, const Loading &loading)
     }
 }
 
-// Each mesh's box, for leaving it out of a draw where the view does not reach it: a mesh whose vertices all
-// follow one joint (or none: the model's first node), as a room's pieces do, gets the box round its vertices
-// there and the count of its triangles drawn; one that bends between joints, or a sky, is always drawn.
 // bones.txt's `held_by`, `lay` and `pose`: the joints and nodes they name, their turns (moved by the offset in the
 // bone's or node's axes, then turned), the posed frames and each mesh's joint
 void resolve_held(Model *model, const Loading &loading)
@@ -1200,6 +1197,9 @@ void resolve_held(Model *model, const Loading &loading)
         model->mesh_joint.push_back(mesh.vertices.empty() ? -1 : static_cast<int>(mesh.vertices[0].joints[0]));
 }
 
+// Each mesh's box, for leaving it out of a draw where the view does not reach it: a mesh whose vertices all
+// follow one joint (or none: the model's first node), as a room's pieces do, gets the box round its vertices
+// there and the count of its triangles drawn; one that bends between joints, or a sky, is always drawn.
 void box_meshes(Model &model)
 {
     for (Mesh &mesh : model.meshes) {
