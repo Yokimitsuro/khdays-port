@@ -242,7 +242,7 @@ def levels(K, T, put, G0, r=0.3, far=1.45):
                 out[i] = [(0.0, float(d.max() - FV[j, 1]))]
                 continue
         d = np.hypot(*(H - T[i]).T) + 0.2
-        j = np.argsort(d)[:6]
+        j = np.nonzero(d <= np.sort(d)[:6][-1] + 1e-6)[0]  # (the six nearest, and any as near as the sixth)
         w = 1 / d[j] ** 2
         u = float((w * top[j]).sum() / w.sum())
         out[i] = [(0.0, u)]

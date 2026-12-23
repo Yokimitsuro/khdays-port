@@ -338,7 +338,7 @@ for (x, z), (dx, dz), top, reach in PADS:
     sb, pb = pad_of(x, z)
     mine = [v for v, _ in tops if (v.min(0) >= pb[0] - 0.02).all() and (v.max(0) <= pb[1] + 0.02).all()]
     t = np.concatenate(mine)
-    near = t[np.hypot(t[:, 0] - x, t[:, 2] - z).argsort()[:4]]
+    near = t[np.argsort(np.hypot(t[:, 0] - x, t[:, 2] - z))[:4]]
     at = float(np.median(near[:, 1]))
     r = np.hypot(t[:, 0] - x, t[:, 2] - z).max()
     order.append([x, z, dx, dz, top, 0.909 * reach / r, at, sb, pb, r])

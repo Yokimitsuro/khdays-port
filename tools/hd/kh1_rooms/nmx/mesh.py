@@ -5,6 +5,7 @@ import numpy as np
 from kit import A, Floor, GRP, NRM, along, f3, wrap
 from things import P, T
 from scipy.spatial import Delaunay
+from steady import places_made
 
 
 def kground(W, S, Y, grps):
@@ -123,6 +124,7 @@ class Mesh:
             )
             s.rim = plan(ring(out))
             s.isown = {tuple(np.round(q, 6)) for q in own + row}
+        keep = places_made(keep)
         for _ in range(12):  # a place whose triangle the plan folds over goes
             s.K = A(keep)
             s.T = plan(s.K)

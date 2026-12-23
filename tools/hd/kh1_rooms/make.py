@@ -10,7 +10,8 @@ Everything read or measured on the way goes to the work folder, which must be ou
 games' own meshes. The settings made are in <work folder>/out, compared with the repository's (the differing ones
 listed, exit 1); --write copies them there. --new-light: the town's light from KH1's mesh alone, not kept from the
 settings already made (nm/anew.py). Needs khdays-map-dump (cmake --target khdays-map-dump), the studio (its room
-export), numpy, scipy and Pillow.
+export) and the graphics dump it reads (khdays-native --dump-graphics saves/dump/graphics), numpy, scipy and Pillow:
+any versions, on any processor, make the same files (steady.py).
 """
 
 import argparse
@@ -62,11 +63,12 @@ class Maker:
         self.dump_tool, self.studio, self.root = a.dump, a.studio, a.port
         self.new_light = "1" if a.new_light else ""
 
-    def run(self, *command, **more) -> None:
+    def run(self, *command, **more) -> str:
         with SLOTS:
             r = subprocess.run([str(c) for c in command], capture_output=True, text=True, **QUIET, **more)
         if r.returncode:
             raise SystemExit(f"{' '.join(map(str, command))}\nfailed:\n{(r.stdout + r.stderr)[-3000:]}")
+        return r.stdout
 
     def script(self, name: str, *args: str) -> None:
         """A generator, in its folder of the work folder."""
@@ -106,12 +108,21 @@ class Maker:
         (self.work / out).write_bytes(entry[at : at + int.from_bytes(entry[at + 8 : at + 12], "little")])
 
     def room(self, out: str, name: str, *export: str) -> None:
-        """A Days room as drawn: the studio's export as a dump."""
+        """A Days room as drawn: the studio's export as a dump. The studio leaves out what the graphics dump has not."""
         folder = self.work / "days" / Path(out).stem
         folder.mkdir(parents=True, exist_ok=True)
         gltf = folder / f"{name}.gltf"
-        self.run(self.studio, "--port", self.root, *export, gltf)
-        room_dump(gltf, self.work / out)
+        said = self.run(self.studio, "--port", self.root, *export, gltf)
+        missing = [x.removeprefix("left out: ") for x in said.splitlines() if "not in the graphics dump" in x]
+        if missing or not room_dump(gltf, self.work / out):
+            wanted = self.root.resolve() / "saves" / "dump" / "graphics"
+            raise SystemExit(
+                f"make.py: the studio has no model or pictures for {' '.join(export)}: the graphics dump lacks them\n"
+                + "".join(f"  {x}\n" for x in missing)
+                + f'Make the dump, then run this again:\n  khdays-native --dump-graphics "{wanted}"\n'
+                "(all of the game's graphics, without starting it; one made while playing has only what was shown. The\n"
+                "studio reads the folder its settings name as graphics_dump, that one unless changed.)"
+            )
 
 
 def put(path: Path, text: str) -> None:
@@ -139,12 +150,13 @@ def accessor(g: dict, buffers: list[bytes], i: int) -> np.ndarray:
     return r / np.iinfo(kind).max if a.get("normalized") else r
 
 
-def room_dump(gltf: Path, out: Path) -> None:
+def room_dump(gltf: Path, out: Path) -> bool:
     """The studio's export of a Days room as khdays-map-dump writes a drawing: `mi/<name>#<material>` its pictures, its
-    collision left out."""
+    collision left out. Whether it has any pictures."""
     g = json.loads(gltf.read_text(encoding="utf-8"))
     buffers = [(gltf.parent / b["uri"]).read_bytes() if ":" not in b["uri"] else inline(b["uri"]) for b in g["buffers"]]
     lines = ["groups 1"]
+    pictured = False
     for p in (p for m in g["meshes"] for p in m["primitives"]):
         mat = g["materials"][p["material"]]
         name = mat.get("name", f"m{p['material']}")
@@ -152,6 +164,7 @@ def room_dump(gltf: Path, out: Path) -> None:
         uri = g["images"][g["textures"][picture["index"]]["source"]].get("uri", "") if picture else ""
         if "collision" in name or "collision" in uri:
             continue
+        pictured = pictured or bool(picture)
         key = f"mi/{gltf.stem}#{name.replace(' ', '_')}" if picture else "-"
         at = p["attributes"]
         v = accessor(g, buffers, at["POSITION"]).astype(float)
@@ -165,6 +178,7 @@ def room_dump(gltf: Path, out: Path) -> None:
             lit = "".join(" %.3f %.3f %.3f %.3f" % tuple(c[i]) for i in t)
             lines.append(f"{key} {p['material']} 0 1 {alpha}{spots}{lit} sides 2")
     put(out, "\n".join(lines))
+    return pictured
 
 
 def inline(uri: str) -> bytes:
@@ -180,8 +194,6 @@ def town(m: Maker) -> None:
         (m.run, m.dump_tool, "kh1-collision", m.mod / "kh1map/nm00_01.bin", m.work / "nm/kraw.txt"),
         (m.collision, "nm", 2, "nm/dcn0.txt"),
         (m.collision, "nm", 12, "nm/dcn4.txt"),
-        (m.room, "nm/d0.txt", "days0", "--room-model", "nm", "0"),
-        (m.room, "nm/d4.txt", "days4", "--room-model", "nm", "4"),
     )
     m.script("nm/pieces.py")
     together((m.script, "nm/walls.py"), (m.script, "nm/trees.py"))
@@ -197,7 +209,6 @@ def graveyard_inputs(m: Maker) -> None:
     together(
         (m.map, "nm00_02", 2, "nm5/k0.txt", "groups 5f7"),
         (m.collision, "nm", 14, "nm5/dcn5.txt"),
-        (m.room, "nm5/d5.txt", "nm03", "--export-model", f"mi/wd/{MODELS[5]}"),
     )
 
 
@@ -219,12 +230,10 @@ def graveyard(m: Maker) -> None:
 
 def yards(m: Maker) -> None:
     """Rooms 1, 2, 3 and 7: nm00_02's yards on Days's; the wall of room 1 that breaks; their collision."""
-    exports = ((1, "nm_02"), (2, "nm_02_2"), (3, "nm_06"), (7, "nm_04"))
     shut = ((24, "nm_02_gate09"), (6, "nm_02_gate10"), (9, "nm_02_2_gate07"))  # models of their own, their doors shut
     together(
         (m.map, "nm00_02", 2, "nmx/kg.txt", "groups 5ff"),
         *((m.collision, "nm", c, f"nmx/dcn{c}.txt") for c in (4, 7, 10, 19)),
-        *((m.room, f"nmx/d{r}.txt", n, "--export-model", f"mi/wd/{MODELS[r]}") for r, n in exports),
         *((m.model, "mi/wd/wd_nm", c, f"nmx/{n}.bmd0") for c, n in shut),
         (m.model, "mo/mo", 73, "nmx/gate08.bmd0"),
         (hole_pictures, m),
@@ -330,7 +339,6 @@ def desert(m: Maker) -> None:
     together(
         (m.drawing, "mi/wd/wd_al#9/mdl/al_01", "al/plain3.txt"),
         (m.collision, "al", 8, "al/dcn8.txt"),
-        (m.room, "al/d3.txt", "al3", "--room-model", "al", "3"),
     )
     m.script("al/cave_fit.py")
     m.script("al/lay_fit.py")
@@ -367,6 +375,18 @@ ROOMS = {
     "urns": urns,
     "cabin": cabin,
     "deck": deck,
+}
+
+
+# Days's rooms as drawn that these need of the studio, all taken before anything is made: the work folder's file, the
+# export's name, what is exported
+EXPORTS = {
+    "town": [(f"nm/d{r}.txt", f"days{r}", "--room-model", "nm", str(r)) for r in (0, 4)],
+    "graveyard": [("nm5/d5.txt", "nm03", "--export-model", f"mi/wd/{MODELS[5]}")],
+    "yards": [
+        (f"nmx/d{r}.txt", MODELS[r].rsplit("/", 1)[1], "--export-model", f"mi/wd/{MODELS[r]}") for r in (1, 2, 3, 7)
+    ],
+    "desert": [("al/d3.txt", "al3", "--room-model", "al", "3")],
 }
 
 
@@ -424,6 +444,8 @@ def main() -> int:
         rooms = [r for r in rooms if r not in ("graveyard", "yards")]
         ROOMS["graveyard and yards"] = lambda m: (graveyard(m), yards(m))
         rooms.append("graveyard and yards")
+        EXPORTS["graveyard and yards"] = EXPORTS["graveyard"] + EXPORTS["yards"]
+    together(*((m.room, *e) for r in rooms for e in EXPORTS.get(r, ())))
     together(*((ROOMS[r], m) for r in rooms))
     return compare(m.work / "out", a.write)
 

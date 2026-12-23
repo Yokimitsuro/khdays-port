@@ -298,6 +298,16 @@ under `tools/hd/kh2_models/graphics/`.
 
 - It needs the studio built or installed (its room export), Python's numpy, scipy and Pillow, and the HD mod made with KH1
   (`tools/hd/kh2_models.py --kh1`); `--help` lists the options for another mod, game or studio folder.
+- It needs the graphics dump, where the studio's export finds each room's model and pictures: once,
+  `khdays-native --dump-graphics <the repository>/saves/dump/graphics` (every graphic, without starting the game). The
+  dump made while playing ("Dump graphics") has only what was shown. The studio leaves out what the dump lacks and
+  goes on; `make.py` takes all its exports first and stops there, naming what is missing.
+- The files do not depend on numpy's and scipy's versions or on the processor (`steady.py`, which Python loads by
+  `sitecustomize.py` in every process `make.py` starts). Those give last digits of their own, and Qhull cuts four
+  corners on one circle either way: until 2026-12-23 that chose between even choices, and eight of Halloween Town's files
+  came out otherwise elsewhere. Now such answers are rounded, an even cut goes by one rule, and a mesh keeps the cut it
+  has in the settings where that is as good. Checked: all 49 files the same with numpy 2.5.4 and scipy 1.18.1, with
+  2.2.2 and 1.16.3, with the processor's newer instructions off, and with noise put on every last digit.
 - The work folder holds the games' own meshes: never commit anything of it. `khdays-map-dump` writes them there with the
   port's own code (`port/tools/map_dump.cpp`), so a change to how the port draws a setting can change what is made.
 - Change a room in its script, not in the file it writes, then `--write`, and install the settings.

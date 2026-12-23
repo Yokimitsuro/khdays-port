@@ -120,7 +120,7 @@ if __name__ == "__main__":
             if area[i] < 1e-5 or blend[i] or any(key(c) == k for c in TK[i]) or max(nk[J] @ nk[i]) < 0.985:
                 continue
             d = (p - TK[i][0]) @ nk[i]
-            if not 0.0004 < d < NEAR or best and d >= best[0]:
+            if not 0.0004 < d < NEAR or best and d >= best[0] - 1e-6:  # (of two as near, the first)
                 continue
             M = np.linalg.lstsq(np.vstack([TK[i].T, np.ones(3)]), np.append(p - d * nk[i], 1), rcond=None)[0]
             if M.min() > -0.004:
