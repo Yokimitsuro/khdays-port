@@ -1762,12 +1762,10 @@ int khdays_g3d_batch_finished(const KhdaysG3dList *in, const KhdaysG3dPolygon *q
     return 1;
 }
 
-const KhdaysG3dList *khdays_g3d_expanded(const KhdaysG3dList *in, KhdaysG3dList *scratch)
+int khdays_g3d_expand_from(const KhdaysG3dList *in, int32_t from, KhdaysG3dList *scratch)
 {
-    if (in->nbatches == 0)
-        return in;
     if (!khdays_g3d_list_reserve(scratch, in->npolys, in->nverts))
-        return NULL;
+        return 0;
     scratch->npolys = scratch->nverts = 0;
     scratch->npre = scratch->npre_verts = scratch->nbatches = 0;
     scratch->swap_params = in->swap_params;
@@ -1778,6 +1776,12 @@ const KhdaysG3dList *khdays_g3d_expanded(const KhdaysG3dList *in, KhdaysG3dList 
     memcpy(scratch->projection, in->projection, sizeof(scratch->projection));
     for (int32_t i = 0; i < in->npolys; ++i) {
         const Polygon *q = &in->polys[i];
+        if (is_batch(q) && i < from) {
+            if (!khdays_g3d_list_reserve(scratch, scratch->npolys + 1, scratch->nverts))
+                return 0;
+            scratch->polys[scratch->npolys++] = *q;
+            continue;
+        }
         if (is_batch(q)) {
             if (q->first < 0 || q->first >= in->nbatches)
                 continue;
@@ -1793,14 +1797,21 @@ const KhdaysG3dList *khdays_g3d_expanded(const KhdaysG3dList *in, KhdaysG3dList 
             continue;
         }
         if (!khdays_g3d_list_reserve(scratch, scratch->npolys + 1, scratch->nverts + q->count))
-            return NULL;
+            return 0;
         Polygon *p = &scratch->polys[scratch->npolys++];
         *p = *q;
         p->first = scratch->nverts;
         memcpy(&scratch->verts[scratch->nverts], &in->verts[q->first], sizeof(Vertex) * (size_t)q->count);
         scratch->nverts += q->count;
     }
-    return scratch;
+    return 1;
+}
+
+const KhdaysG3dList *khdays_g3d_expanded(const KhdaysG3dList *in, KhdaysG3dList *scratch)
+{
+    if (in->nbatches == 0)
+        return in;
+    return khdays_g3d_expand_from(in, 0, scratch) ? scratch : NULL;
 }
 
 void khdays_g3d_mod_glow(int32_t flags)

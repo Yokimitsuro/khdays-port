@@ -1836,7 +1836,7 @@ void flare_tests()
 void posed_batch_scene()
 {
     static const int resource = 0;
-    KhdaysG3dList frames[2]{}, between{}, expanded{};
+    KhdaysG3dList frames[2]{}, between{}, expanded{}, some{};
     KhdaysG3dInterp work{};
     for (int f = 0; f < 2; ++f) {
         khdays_g3d_reset();
@@ -1923,8 +1923,42 @@ void posed_batch_scene()
             throw std::runtime_error("posed batch: " + std::to_string(drawn) + " pixels drawn, " +
                                      std::to_string(differ) + " unlike its polygons'" +
                                      (card == newer ? ", not blended" : ""));
+        // a sequence's polygon between the two (a KH2 prize's picture before KH2's effects): the model is still the
+        // card's, the effect alone finished on the CPU, the same pixels
+        KhdaysG3dPolygon ordered[3]{between.polys[0], between.polys[0], between.polys[1]};
+        ordered[1].flags = KHDAYS_G3D_MOD | KHDAYS_G3D_SEQUENCE;
+        ordered[1].first = 0;
+        ordered[1].count = 3; // (its corners one point: it draws nothing itself)
+        ordered[1].pltt = 0;
+        ordered[1].ymin = ordered[1].ymax = 1.0f;
+        KhdaysG3dVertex point[3]{};
+        for (auto &v : point) {
+            v.x = v.y = 1.0f;
+            v.w = 1.0f;
+        }
+        KhdaysG3dList mixed = between;
+        mixed.verts = point;
+        mixed.nverts = 3;
+        mixed.polys = ordered;
+        mixed.npolys = 3;
+        require(khdays_g3d_expand_from(&mixed, 1, &some) != 0);
+        require(some.npolys == 4 && some.polys[0].count == 0 && some.polys[0].first == between.polys[0].first &&
+                some.polys[1].count == 3 && some.polys[2].count == 3 && some.polys[3].count == 3);
+        const KhdaysG3dList *all = khdays_g3d_expanded(&mixed, &expanded);
+        require(all != nullptr && all->npolys == 5);
+        const auto part = pixels_of(mixed), whole = pixels_of(*all);
+        p->list3d = KhdaysG3dList{};
+        drawn = differ = 0;
+        for (std::size_t i = 0; i < part.size(); ++i) {
+            drawn += part[i] != part[0];
+            differ += part[i] != whole[i];
+        }
+        if (drawn < 500 || differ != 0)
+            throw std::runtime_error("batches about a sequence: " + std::to_string(drawn) + " pixels drawn, " +
+                                     std::to_string(differ) + " unlike the list's finished on the CPU");
     }
     khdays_raster3d_close();
+    khdays_g3d_list_free(&some);
     for (auto &l : frames)
         khdays_g3d_list_free(&l);
     khdays_g3d_list_free(&between);

@@ -714,8 +714,12 @@ with or without a far corner). Elsewhere (`raster3d.hlsl`, the CPU
 rasterizer, the two-screen sample, frame packages recorded, a one-screen
 layout's shape of group "all", whose `place_all` moves every polygon's
 vertices into a menu's frame) `khdays_g3d_expanded` makes them polygons on the
-CPU first. The HUD's own pass (drawn apart, or over the world after KH2's glow)
-holds no batch: none is the HUD's. Batches are off with
+CPU first. Where a sequence stops the native 3D partway, only the batches after
+it are (`gpu_raster3d.c batches_native`, `khdays_g3d_expand_from`): a KH2 prize's
+picture is a sequence polygon drawn before KH2's effects, so a prize in sight with
+an effect had the whole map finished on the CPU until 2026-12-23. The HUD's own
+pass (drawn apart, or over the world after KH2's glow) holds no batch: none is the
+HUD's. Batches are off with
 `KHDAYS_NO_BATCHES` or `KHDAYS_RECORD_FRAMES`.
 
 A replacement model's opaque meshes are batches too (`khdays_g3d_posed_batch`,

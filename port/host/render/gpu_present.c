@@ -1294,7 +1294,8 @@ static void present(const KhdaysFramePackage *p, int first);
 
 /* Video: Show FPS -- counts the new pictures shown, over half a second at a time: a draw counts when
  * present_now made a picture unlike the last (a game frame's 3D, a picture smoothed between two, or
- * without 3D a new package), not the window drawing one again (fps_new). */
+ * without 3D a new package), not the window drawing one again (fps_new). An HD video's pictures are the window's own
+ * (draw_hd_movie): each of its draws counts. */
 static unsigned fps_pictures;
 static int fps_shown;
 static Uint64 fps_since;
@@ -1965,6 +1966,7 @@ static void darken(float amount)
  * one stays while the game finishes its movie. */
 static void draw_hd_movie(void)
 {
+    fps_new = 1;
     KhdaysHdPicture p;
     if (khdays_hd_picture_begin(&p)) {
         if (hd_movie == NULL || p.width != hd_movie_w || p.height != hd_movie_h) {

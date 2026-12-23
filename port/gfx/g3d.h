@@ -539,6 +539,9 @@ int khdays_g3d_batch_polygon(const struct KhdaysG3dList *list, const KhdaysG3dBa
 /* `in` with each batch's polygon replaced by the polygons it stands for, finished on the CPU in its place (what
  * khdays_g3d_mod_polygon would have made), in `scratch`; `in` itself when it has none, NULL with no memory */
 const KhdaysG3dList *khdays_g3d_expanded(const KhdaysG3dList *in, KhdaysG3dList *scratch);
+/* The same for the polygons from `from` on alone, those before kept as they are, batches' too: `scratch`'s polygons and
+ * vertices are the list's, its batches and their triangles still `in`'s own (scratch has none). 0 with no memory */
+int khdays_g3d_expand_from(const KhdaysG3dList *in, int32_t from, KhdaysG3dList *scratch);
 
 /* A KH2 effect's triangle or quad (KHDAYS_G3D_EFFECT): `gs_alpha` the GS ALPHA byte it blends with, `effect_flags`
  * its KHDAYS_G3D_EFFECT_* depth rules, `replacement` its picture (runtime/mods/textures.h, -1 for none: its vertex

@@ -1542,16 +1542,18 @@ void khdays_raster3d_set_expand(int on)
     expand_batches = on != 0;
 }
 
-/* Whether the card finishes and draws all of the list's batches: the native 3D draws every one this pass keeps
- * (layer_of: the HUD's pass none, no batch being the HUD's; the world's with the HUD moved off) */
+/* How many of the list's polygons, from its first, come before any batch the card cannot finish and draw itself (all of
+ * them: none is left to the CPU). The native 3D draws every one this pass keeps (layer_of: the HUD's pass none, no
+ * batch being the HUD's; the world's with the HUD moved off) up to a sequence it leaves to raster3d.hlsl (a KH2 prize's
+ * picture): KH2's effects, drawn after that, are finished on the CPU, the map before it still on the card */
 static int batches_native(const KhdaysG3dList *list)
 {
     const int layered = hud_apart || glow_phase != 0, hud_pass = drawing_hud || glow_phase == 2;
-    if (list->nbatches == 0 || !native || expand_batches) {
-        return 0;
+    if (list->nbatches == 0 || (layered && hud_pass && native && !expand_batches)) {
+        return list->npolys;
     }
-    if (layered && hud_pass) {
-        return 1;
+    if (!native || expand_batches) {
+        return 0;
     }
     for (int s = 0; one_screen && s < hud_shape_count; ++s) {
         if (hud_shapes[s].group == KHDAYS_SHAPE3D_ALL) {
@@ -1561,10 +1563,10 @@ static int batches_native(const KhdaysG3dList *list)
     const int count = khdays_native3d_count(list, hidden_flags() | (layered ? KHDAYS_G3D_HUD : 0));
     for (int i = count; i < list->npolys; ++i) {
         if (list->polys[i].count == 0 && (list->polys[i].flags & KHDAYS_G3D_MOD)) {
-            return 0; /* (raster3d.hlsl would draw it) */
+            return count; /* (raster3d.hlsl would draw it) */
         }
     }
-    return 1;
+    return list->npolys;
 }
 
 static int open_flares(void)
@@ -1758,14 +1760,26 @@ static int submit_commands(SDL_GPUCommandBuffer *cmd)
 static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothing, int compose_too)
 {
     const KhdaysG3dList *list = list_instead != NULL ? list_instead : &p->list3d;
-    /* a KH2 map's batches finished by the card, or else as their polygons on the CPU */
+    /* a KH2 map's batches finished by the card, or else (all, or those past what it draws) as their polygons on the
+     * CPU */
     static KhdaysG3dList expanded;
+    KhdaysG3dList some;
     choose_batches();
-    if (!batches_native(list)) {
-        list = khdays_g3d_expanded(list, &expanded);
-        if (list == NULL) {
+    const int card = batches_native(list);
+    if (card < list->npolys) {
+        if (!khdays_g3d_expand_from(list, card, &expanded)) {
             SDL_SetError("out of memory for a KH2 map's polygons");
             return 0;
+        }
+        if (card > 0) { /* (its batches and their triangles still the list's) */
+            some = *list;
+            some.polys = expanded.polys;
+            some.verts = expanded.verts;
+            some.npolys = expanded.npolys;
+            some.nverts = expanded.nverts;
+            list = &some;
+        } else {
+            list = &expanded;
         }
     }
     const uint32_t slots = khdays_native3d_batch_slots(list);
