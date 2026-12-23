@@ -1,0 +1,21 @@
+# Wonderland's Tea Party Garden (aw_08) drawn as KINGDOM HEARTS FINAL MIX's aw00_08 (area 9 of aw.wdt), laid out as
+# Days's (docs/KH2_MAPS.md, "The Tea Party Garden"; both files by tools/hd/kh1_rooms/aw/tea_fit.py, which holds the
+# measures). The frame (the collision's map_frame) puts KH1's hedges on Days's; the hedges, beds and paths are bent
+# the rest of the way; then each piece goes to Days's place, height and size: the house, the flowered bush, the
+# portrait, the notice, the lanterns and their ropes, the south-east hedge. The stone path is sunk 0.33 under the lawn
+# as Days's is (`stretch_corners`), with a fourth step at the gate (`copy`).
+# The backdrop and the trees' cards before it are one piece, unbent, its west corners let out behind Days's hedges
+# (bent as the hedges, its large faces came before the trees and hid parts of them).
+# The last `stretch_corners` lines (tea_glue.py) keep the ivy and the gate's trim as far before their hedge's faces as KH1
+# has them: bent a corner at a time, some lay on or behind them and z-fought.
+# The table, its seven chairs and the house's door are KH1's objects (aw10.ard), each on Days's own.
+# groups 111f: KH1 shows group 0 as the area loads (aw.wdt, record 9); aw10.ard turns on the hedge tops' and gate's
+# leaves (1-3), the portrait (4), the notice (8) and the flowered bush (12 here: no script of the file does), all of
+# which Days's room has.
+=====
+# The Tea Party Garden's collision (Days's #13) from KH1's aw00_08 (docs/KH2_MAPS.md, "The Tea Party Garden"; written
+# with the drawing's settings by tools/hd/kh1_rooms/aw/tea_fit.py). KH1's own, each piece of joined faces with its
+# drawing (`move_part ... joined pieces`: the house, the bush, the lanterns, the ropes), the hedges and paths bent as drawn, the
+# table its object's. The camera meets those walls but for what is low or thin (`drop ... camera`). Days's are the chairs (KH1's have no collision), the beds one
+# climbs the hedges from (KH1 has an invisible ramp over each), the invisible walls over the hedges, and which tops its
+# climb grabs (`catch`; KH1's file marks none).

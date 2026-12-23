@@ -37,7 +37,7 @@ move_part 17.1 -0.05 -2.75 17.3 1.1 -0.95 17.2 0 -2.72 17.2 0 -2.72 0 scale 0.79
 kh1_place item3 19.856 0 -0.0069 0 scale 0.496
 kh1_place item1 20.0594 0 0.4092 0 scale 0.496
 # -- room 1's fit (aw_fit.py) on the miniature (aw_fit_mini.py): x 0.2 x + 20, y and z 0.2 of room 1's
-# -- the fit to Days's room (the maintainer's aw_fit.py)
+# -- the fit to Days's room (tools/hd/kh1_rooms/aw/aw_fit.py)
 # armchair 1 (-107100, -117100) on Days's chair00
 move_part 17.21 -0.01 0.008 17.72 1.01 0.82 17.215 0 0.01 17.2103 0 0.5187 0 scale 0.7994 0.8176 0.7789 tex 0 1
 # armchair 2 (-107100, -117100) on Days's chair00

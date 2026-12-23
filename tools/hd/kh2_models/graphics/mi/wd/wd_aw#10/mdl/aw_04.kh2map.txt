@@ -1,5 +1,5 @@
 # Wonderland's Lotus Forest (aw_04) drawn as KINGDOM HEARTS FINAL MIX's aw00_04 (area 4 of aw.wdt), laid out as Days's
-# (docs/KH2_MAPS.md, "The Lotus Forest"; both files written by mapview's lotus_fit.py, which holds the measures).
+# (docs/KH2_MAPS.md, "The Lotus Forest"; both files by tools/hd/kh1_rooms/aw/lotus_fit.py, which holds the measures).
 # The frame (the collision's map_frame) puts KH1's drawn walls on Days's; then each piece goes to Days's place, height
 # and size: the ledges, the trunk with its doorway, the lily pads, the mushrooms, the crowns, the rock, the lake.
 # KH1's lily pads, mushrooms and doorway Days has none of are left out (`gone`); so are the buds (no `objects`) and

@@ -1,6 +1,7 @@
 # Agrabah's room 4 (mi/wd/wd_al #11, al_07a: the Cave of Wonders' chamber of urns; collision #10) drawn as KINGDOM
 # HEARTS FINAL MIX's al00_07 (kh1_second), its PC model (the .bin's .mvbl) as the PC exe draws it (docs/KH2_MAPS.md,
-# "KH1 rooms" and "The Cave of Wonders' chamber"), placed by the collision settings' map_frame. Written by urn_fit.py.
+# "KH1 rooms" and "The Cave of Wonders' chamber"), placed by the collision settings' map_frame. Written by
+# tools/hd/kh1_rooms/al/urn_fit.py.
 map kh1map/al00_07.bin
 # al.wdt's area 16 (record +4: 0x1fa; sub_14017D580), the chamber before its boss, whose effects light its torches: 1 the
 # cavern under it, 3 the floor with its mound, 5 the cover over the great door's keyhole (Days's door has none), 6 the

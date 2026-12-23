@@ -1,5 +1,6 @@
 # Neverland's room 1 (mi/wd/wd_pp: collision #4, room model #5 pp_1: the captain's cabin) collides as KINGDOM HEARTS
-# FINAL MIX's pp00_01 (kh1_third), the Captain's Cabin of its ship's rooms. Written by mapview's cabin_fit.py.
+# FINAL MIX's pp00_01 (kh1_third), the Captain's Cabin of its ship's rooms.
+# Written by tools/hd/kh1_rooms/pp/cabin_fit.py.
 map kh1map/pp00_01.bin
 # The cabin is pp.wdt's area 6: its event faces of group 7 are on (sub_140191040).
 kh1_area 6

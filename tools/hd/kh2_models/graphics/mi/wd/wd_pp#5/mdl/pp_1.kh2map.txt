@@ -1,6 +1,6 @@
 # Neverland's room 1 (mi/wd/wd_pp #5, pp_1: the captain's cabin; collision #4) drawn as KINGDOM HEARTS FINAL MIX's
 # pp00_01 (kh1_third), its PC model (the .bin's .mvbl) as the PC exe draws it (docs/KH2_MAPS.md, "KH1 rooms" and "The
-# Captain's Cabin"), placed by the collision settings' map_frame. Written by mapview's cabin_fit.py.
+# Captain's Cabin"), placed by the collision settings' map_frame. Written by tools/hd/kh1_rooms/pp/cabin_fit.py.
 map kh1map/pp00_01.bin
 # KH1's area (as the collision settings'): the effects its .bin places for it start as it loads (docs/KH2_MAPS.md,
 # "KH1 effects").

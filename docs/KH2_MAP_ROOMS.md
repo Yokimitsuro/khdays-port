@@ -111,10 +111,8 @@ glob off the walls within 1.125 before it hangs and after: hung as an attack and
 its trunk and another, under a ledge, was pushed from under it onto its edge. Where the drawn wall is out of reach,
 another face is nearer (a frame's side, an edge, a pillar) or one beside pushes it off, the glob is `place`d: the spot
 nearest its own whose surface is drawn there, faces as Days's, holds its back's whole rim and leaves it unpushed. All 58
-in the rooms made from KH1's and KH2's maps were compared with Days's own (the maintainer's `mapview/globs.py`,
-`globs_fit.py`); 16 places are set, one of them for a glob that stands on a floor. Wonderland's room 4 (four of
-its globs unlike Days's) waits for its map to be laid
-out.
+in the rooms made from KH1's and KH2's maps were compared with Days's own; 16 places are set, one of them for a glob
+that stands on a floor. Wonderland's room 4 (four of its globs unlike Days's) waits for its map to be laid out.
 
 Checked per room for every point the missions put there (steps, chests, emblems): on the map's ground, its height
 over the ground as the room's, and its distance to the nearest wall against the room's own.
@@ -276,7 +274,38 @@ facing up is a Days ground tagged `slide` (a landing on it held, a body on it pu
 from it still possible: Days's own behaviour, not KH2's `dk::OctCollFile::calcOnPos`); a ledge may be caught only on
 KH2's dangle faces (`nocatch` on every other ground: `Ov022_FindClimbTarget` refuses a ground of tag 3).
 
-## 5. Checking a room
+## 5. How the meshes are made
+
+A KH1 map whose rooms are not Days's proportions is bent, cut and partly made new, and the settings that do it run to
+thousands of numbers. They are generated: `tools/hd/kh1_rooms/make.py` makes all 49 files again from the player's own
+files (KH1's maps in the HD mod, Days's rooms and collision in the extracted game) and compares them with the ones
+under `tools/hd/kh2_models/graphics/`.
+
+    cmake --build build/port/obj-release-x64 --target khdays-map-dump
+    python tools/hd/kh1_rooms/make.py <a folder outside the repository>             # all, compared (about 80 s)
+    python tools/hd/kh1_rooms/make.py <folder> town --write                         # one, put in the repository
+
+| Name | Days's rooms | Scripts |
+|---|---|---|
+| `town` | Halloween Town 0, 4 | `nm/gen.py` (layout, drawing, collision), `anew.py` (ground, walls, grass), `edge.py`, `kcol.py` |
+| `graveyard` | Halloween Town 5 | `nm5/gen5.py`, `strip5.py` (the strip and the wall that breaks) |
+| `yards` | Halloween Town 1, 2, 3, 7 | `nmx/r1.py`, `r2.py`, `r3.py`, `r7.py`, `swap1.py` (room 1's wall that breaks), `rcol.py` (collision) |
+| `crater` | Halloween Town 6, 9 | `nm6/gen6.py`, `col6.py` |
+| `bizarre` | Wonderland 1, 5, 10 | `aw/aw_fit.py`, `aw_fit_mini.py` (the lines after each file's `# -- the fit` mark; the rest is by hand) |
+| `lotus`, `tea` | Wonderland 3; 4 | `aw/lotus_fit.py`; `tea_fit.py`, `tea_glue.py` |
+| `desert`, `urns` | Agrabah 3, 14; 4 | `al/cave_fit.py`, `lay_fit.py`; `urn_fit.py` |
+| `cabin`, `deck` | Neverland 1; 0, 4, 6 | `pp/cabin_fit.py`; `deck_fit.py`, `deck_parts.py`, `ship4_fit.py` |
+
+- It needs the studio built or installed (its room export), Python's numpy, scipy and Pillow, and the HD mod made with KH1
+  (`tools/hd/kh2_models.py --kh1`); `--help` lists the options for another mod, game or studio folder.
+- The work folder holds the games' own meshes: never commit anything of it. `khdays-map-dump` writes them there with the
+  port's own code (`port/tools/map_dump.cpp`), so a change to how the port draws a setting can change what is made.
+- Change a room in its script, not in the file it writes, then `--write`, and install the settings.
+- `town` keeps the light of the points already in its settings (`nm/anew.py` `kept`): it was taken from KH1's mesh bent by
+  an earlier layout, and today's gives colours up to a few hundredths off. `--new-light` takes it afresh.
+- The other rooms' settings (a `map_frame` and a few lines) are by hand, as are the pumpkin bombs' and the props'.
+
+## 6. Checking a room
 
 1. Measure the frame from above (step 1) and look at the overlay: walls on walls, exits in the map's ways out,
    markers on its floor; the studio's Room places shows the room's places on the map put in the room.

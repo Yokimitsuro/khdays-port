@@ -1,6 +1,6 @@
 # The Tea Party Garden's collision (Days's #13) from KH1's aw00_08 (docs/KH2_MAPS.md, "The Tea Party Garden"; written
-# with the drawing's settings by mapview's tea_fit.py). KH1's own, each piece of joined faces with its drawing
-# (`move_part ... joined pieces`: the house, the bush, the lanterns, the ropes), the hedges and paths bent as drawn, the
+# with the drawing's settings by tools/hd/kh1_rooms/aw/tea_fit.py). KH1's own, each piece of joined faces with its
+# drawing (`move_part ... joined pieces`: the house, the bush, the lanterns, the ropes), the hedges and paths bent as drawn, the
 # table its object's. The camera meets those walls but for what is low or thin (`drop ... camera`). Days's are the chairs (KH1's have no collision), the beds one
 # climbs the hedges from (KH1 has an invisible ramp over each), the invisible walls over the hedges, and which tops its
 # climb grabs (`catch`; KH1's file marks none).

@@ -471,6 +471,20 @@ add_test(NAME khdays-kh2-effects COMMAND khdays-kh2-effects-test)
 add_executable(khdays-kh2-effect-dump tools/kh2_effect_dump.cpp)
 target_link_libraries(khdays-kh2-effect-dump PRIVATE khdays-kh2-sequence)
 target_compile_options(khdays-kh2-effect-dump PRIVATE /W4 /std:c++20 /EHsc)
+# A KH2 or KH1 map as a room's settings draw it, as text: what tools/hd/kh1_rooms makes the rooms' meshes from.
+# Built only when asked for (--target khdays-map-dump).
+add_executable(khdays-map-dump EXCLUDE_FROM_ALL tools/map_dump.cpp runtime/rooms/kh2_collision.cpp
+    runtime/rooms/kh2_collision_sizes.cpp
+    runtime/rooms/kh2_camera_cast.cpp gfx/mips.c ../assets/src/animation.cpp ../assets/src/days_collision.cpp
+    ../assets/src/days_collision_build.cpp ../assets/src/fbx.cpp ../assets/src/gltf.cpp ../assets/src/gltf_export.cpp
+    ../assets/src/kh1_map.cpp ../assets/src/kh2_map.cpp ../assets/src/kh2_mdlx.cpp ../assets/src/kh2_motion.cpp
+    ../assets/src/kh2_room.cpp ../assets/src/mesh.cpp ../assets/src/plan_mesh.cpp)
+target_include_directories(khdays-map-dump PRIVATE ../assets/include ../sdk/include "${KHDAYS_GEN}"
+    "${stb_SOURCE_DIR}" "${cgltf_SOURCE_DIR}" "${ufbx_SOURCE_DIR}")
+target_link_libraries(khdays-map-dump PRIVATE khdays-kh2-sequence khdays-ufbx SDL3::SDL3)
+target_compile_options(khdays-map-dump PRIVATE $<$<COMPILE_LANGUAGE:C>:/W4 /std:c17>
+    $<$<COMPILE_LANGUAGE:CXX>:/W4 /std:c++20 /EHsc>)
+
 add_executable(khdays-kh2-limit-timing-test tests/kh2_limit_timing_test.c)
 target_include_directories(khdays-kh2-limit-timing-test PRIVATE "${DECOMP}/include")
 target_compile_options(khdays-kh2-limit-timing-test PRIVATE /W4 /std:c17)

@@ -4,7 +4,7 @@
 # "Wonderland's Bizarre Room"). KH1's .ard gives DOOR no place: its knob's middle (0.393 up the model) on the spot aw02's
 # script's cameras look at (cm 53.0 -120.6 1392.9: KH1's door's x 0.53, 1.206 up), on the keyhole plate KH1's little
 # door (_door_aw02event) paints there, 2.35 times KH1's size to hide it. The door is drawn at 0.53 of KH1's (Days's
-# door02's size), its middle at room x 0.795, its front at Days's door02's (room z -20.18; aw_fit.py): the knob's middle
+# door02's size), its middle at room x 0.795, its front at Days's door02's (room z -20.18): the knob's middle
 # on the plate's (room 1.1908 0.7940), 0.6838 x 0.53 / 0.613 up its own origin, 1.9335 x 0.53 / 0.613 = 1.6717 its size
 # (2026-12-16, at the 0.613 door 1.304 0.2317 -20.1278 and 1.9335). Playing its motion (the .mset's only one), as KH1's
 # script spawns it, asleep.

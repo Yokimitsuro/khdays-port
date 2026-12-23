@@ -1,5 +1,5 @@
 # The Lotus Forest's collision (Days's #9) from KH1's aw00_04, its faces moved as the drawing's (docs/KH2_MAPS.md, "The
-# Lotus Forest"; written with the drawing's settings by mapview's lotus_fit.py). KH1's outer walls, its invisible
+# Lotus Forest"; as the drawing's settings by tools/hd/kh1_rooms/aw/lotus_fit.py). KH1's outer walls, its invisible
 # walls (`unseen`) and its rock are left out: Days's own lines stand in their place (`fence`), its gates' faces and its
 # rock kept (`keep`). What Days shuts off stays shut: behind the reeds (the corner by the lake too) and in the crowns.
 map kh1map/aw00_04.bin
@@ -160,7 +160,7 @@ fence 5.0872 12.2782 3.2984 5.7213 3.2018 7.595 2.1394 6.3648 bodies
 fence -0.4311 11.9851 -14 -8 14 -8 14 32 -14 32 -14 -8 attacks
 fence 5.4321 11.6402 2.9603 2.8635 2.1394 1.9172 0.3525 1.3494 -1.5019 2.4377 -2.0138 4.5668 -0.9707 6.431 0.932 6.9326 2.6223 5.8159 3.0569 4.9454 attacks
 # Mission 253's shadow globs (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the
-# first four met: mapview/globs_fit.py): on the trunk, the middle of its narrow face there, and, for the one standing on
+# first four met): on the trunk, the middle of its narrow face there, and, for the one standing on
 # its pad, clear of the reeds' top under it; the one under the west ledge where Days has it
 place -7.8 8 1.7 -2.4001 6.8979 3.3745
 place -0.933 6.969 -6.402 6.1979 5.9491 11.3489

@@ -1,5 +1,5 @@
 # Agrabah's room 4 (mi/wd/wd_al: collision #10, room model #11 al_07a), collides as KINGDOM HEARTS FINAL MIX's al00_07
-# (wd_al#11/mdl/al_07a.kh2map.txt). Written by urn_fit.py.
+# (wd_al#11/mdl/al_07a.kh2map.txt). Written by tools/hd/kh1_rooms/al/urn_fit.py.
 map kh1map/al00_07.bin
 kh1_area 16
 # Days's drawn room seen from above: the octagon's walls 22.2 from the middle (the map's 18.95: 21.8), the blocks' faces

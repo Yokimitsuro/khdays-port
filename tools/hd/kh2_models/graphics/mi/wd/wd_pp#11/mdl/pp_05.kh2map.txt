@@ -1,6 +1,7 @@
 # Neverland's room 4 (mi/wd/wd_pp #11, pp_05: the rocks at sea; collision #10) with KINGDOM HEARTS FINAL MIX's ship, sea
 # and sky (pp00_02, kh1_third) in place of its pictures of them (docs/KH2_MAPS.md, "The rocks by the pirate ship"). Drawn
-# only: the rocks are Days's own, in their places, and its collision is left alone. Written by mapview's ship4_fit.py.
+# only: the rocks are Days's own, in their places, and its collision is left alone. Written by
+# tools/hd/kh1_rooms/pp/ship4_fit.py.
 map kh1map/pp00_02.bin
 # KH1's ship on Days's, whose decks, hull and masts are as large as its room 0's: 1.3, its stern, bow and bowsprit's end
 # on Days's, its sea 0.1 over Days's

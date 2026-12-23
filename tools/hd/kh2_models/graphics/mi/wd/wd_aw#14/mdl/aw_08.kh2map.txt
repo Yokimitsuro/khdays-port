@@ -1,5 +1,5 @@
 # Wonderland's Tea Party Garden (aw_08) drawn as KINGDOM HEARTS FINAL MIX's aw00_08 (area 9 of aw.wdt), laid out as
-# Days's (docs/KH2_MAPS.md, "The Tea Party Garden"; both files written by mapview's tea_fit.py, which holds the
+# Days's (docs/KH2_MAPS.md, "The Tea Party Garden"; both files by tools/hd/kh1_rooms/aw/tea_fit.py, which holds the
 # measures). The frame (the collision's map_frame) puts KH1's hedges on Days's; the hedges, beds and paths are bent
 # the rest of the way; then each piece goes to Days's place, height and size: the house, the flowered bush, the
 # portrait, the notice, the lanterns and their ropes, the south-east hedge. The stone path is sunk 0.33 under the lawn

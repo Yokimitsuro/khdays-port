@@ -1,7 +1,7 @@
 # The captain's cabin's door on the pirate ship's deck (mi/wd rooms 0 and 6), a scene's own object in Days (mo/mo #47,
 # pp_02door: one leaf hung on its node `door`, which EV_PP 42 turns open and EV_PP 14 leaves shut) drawn as KINGDOM
 # HEARTS FINAL MIX's skull door (pp09's mo_dr_9pp7) on that hinge, as KH1's doorway is wide (docs/KH2_MAPS.md, "The
-# pirate ship's deck"); its model's units are the room's. Written by mapview's deck_fit.py.
+# pirate ship's deck"); its model's units are the room's. Written by tools/hd/kh1_rooms/pp/deck_fit.py.
 map kh1map/pp00_02.bin
 objects pp09 0 mo_dr_9pp7
 prop_object mo_dr_9pp7

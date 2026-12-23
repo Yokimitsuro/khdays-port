@@ -16,7 +16,7 @@ objects aw03 0 item1 item3
 kh1_place item3 19.856 0 -0.0069 0 scale 0.496
 kh1_place item1 20.0594 0 0.4092 0 scale 0.496
 # -- room 1's fit (aw_fit.py) on the miniature (aw_fit_mini.py): x 0.2 x + 20, y and z 0.2 of room 1's
-# -- the fit to Days's room (the maintainer's aw_fit.py)
+# -- the fit to Days's room (tools/hd/kh1_rooms/aw/aw_fit.py)
 # the wall closing the giant door's hole for the little door (KH1 x -1..1, 2.44 tall, at the wall) on the
 # little door, drawn at Days's door02's depth: its opening's width, up to its arch
 move_part 19.78 -0.01 -2.804 20.22 0.5 -2.796 20 0 -2.8 20.0731 0 -2.7765 0 scale 0.53 0.6623 1

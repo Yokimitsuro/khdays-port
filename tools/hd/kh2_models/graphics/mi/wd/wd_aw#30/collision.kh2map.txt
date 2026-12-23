@@ -15,7 +15,7 @@ script_off 202 210 127 203 209
 # KH1's table and chair are pieces (aw02.ard's items 3 and 0), whose collision is their own: Days's kept where KH1's
 # are drawn on them (the model settings' kh1_place): the table, the chair, the bottles (room 10's `nocatch`, room 1's
 # col_btl) and the camera's.
-# -- the fit to Days's room (the maintainer's aw_fit.py)
+# -- the fit to Days's room (tools/hd/kh1_rooms/aw/aw_fit.py)
 # the wall closing the giant door's hole for the little door (KH1 x -1..1, 2.44 tall, at the wall) on the
 # little door, drawn at Days's door02's depth: its opening's width, up to its arch
 move_part -1.1 -0.05 -14.02 1.1 2.5 -13.98 0 0 -14 0.3656 0 -13.7372 0 scale 0.53 0.6623 1

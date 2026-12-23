@@ -13,7 +13,7 @@ map_frame 1.436 1.45 1.469 0 0 0 0.27 0 0
 script_off 202 210 127 203 209
 # KH1's table and chair are pieces (aw02.ard's items 3 and 0), whose collision is their own: Days's kept where KH1's
 # are drawn on them (the model settings' kh1_place): the table, the chair, the bottles (col_btl) and the camera's.
-# -- the fit to Days's room (the maintainer's aw_fit.py)
+# -- the fit to Days's room (tools/hd/kh1_rooms/aw/aw_fit.py)
 # the wall closing the giant door's hole for the little door (KH1 x -1..1, 2.44 tall, at the wall) on the
 # little door, drawn at Days's door02's depth: its opening's width, up to its arch
 move_part -1.1 -0.05 -14.02 1.1 2.5 -13.98 0 0 -14 0.3656 0 -13.7372 0 scale 0.53 0.6623 1
@@ -150,5 +150,5 @@ drop 9.422 -1.0892 9.5265 0.9871 -0.1 1.8621
 # and KH1's camera hull about its grate (a box in the fireplace's mouth, x 9.48 to 9.99, to 1.81): the
 # camera met it in the open fireplace, a snap (F12, 2026-12-16); the hull's fireplace front about it stays
 drop 9.45 -1.1 10.0 1.0 -0.6 1.85 camera
-# Mission 253's shadow glob of group 21 (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the first four met: mapview/globs_fit.py): 0.5 nearer the east wall, 0.9 further out than Days's
+# Mission 253's shadow glob of group 21 (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the first four met): 0.5 nearer the east wall, 0.9 further out than Days's
 place 18.7 6.5 -7 13.1825 4.4828 -4.7651

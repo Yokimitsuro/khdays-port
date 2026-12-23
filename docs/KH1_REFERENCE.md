@@ -130,7 +130,7 @@ turned 180°, spawned as the area loads). Its kind's MMTN (read from the file, n
 pose, doors shut; 1 the same with three more constants, joints 2, 5, 8 turned 1.571, 1.745, 2.352 about y (open);
 2 the 110-frame opening, ending there. Which one KH1's script picks is not read.
 
-aw02's and aw03's program 0 (2026-12-15, read from the files with `ard_actors.py`, not the exe): the Bizarre Room's
+aw02's and aw03's program 0 (2026-12-15, read from the files, not the exe): the Bizarre Room's
 furniture are pieces (id byte 2 = 5): aw02's item 0 (the chair, actors 27 and 28) and 3 (the table, 31 and 32),
 aw03's item 0 (the lying bed), 1 (the chair), 2 (high on the east wall) and 3 (the table). The doors are objects:
 `_door_aw02event` (the little door, closed), `_door_aw03event`, `o_door_aw03to01` (the miniature's door to the room).

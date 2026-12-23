@@ -34,7 +34,7 @@ move_part -14.1 -0.05 -13.7 -13.9 5.5 -4.9 -13.99 0 -13.58 -13.99 0 -13.58 0 sca
 # arrangement at 0.694 of the map's size (the table 1.006 times KH1's own, the chair's place within 0.1).
 kh1_place item3 -0.9645 0 0.0272 0 scale 0.694
 kh1_place item0 0.458 0 2.942 0 scale 0.694
-# -- the fit to Days's room (the maintainer's aw_fit.py)
+# -- the fit to Days's room (tools/hd/kh1_rooms/aw/aw_fit.py)
 # armchair 1 (-107100, -117100) on Days's chair00
 move_part -13.95 -0.05 0.04 -11.4 5.05 4.1 -13.925 0 0.05 -13.9485 0 2.5936 0 scale 0.7994 0.8176 0.7789 tex 0 1
 # armchair 2 (-107100, -117100) on Days's chair00

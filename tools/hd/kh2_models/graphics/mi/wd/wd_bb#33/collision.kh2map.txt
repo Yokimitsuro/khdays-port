@@ -14,7 +14,7 @@ map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 8.6000 0.0000 12.8000
 # wall, the thorns and light wall with it, 0.59 before it as in Days (`place`).
 keep gate17 -22.7 -1.1 -22.5 1.6 shift -0.76 0 0
 place -22.004 0 0.263 -31.364 0 -12.537
-# Mission 1052's shadow globs (Ov294_TickEnemyAi; mapview/globs_fit.py): group 10 0.5 along its wall, clear of the corner that
+# Mission 1052's shadow globs (Ov294_TickEnemyAi): group 10 0.5 along its wall, clear of the corner that
 # pushed it off; group 13 on the flat wall beside, half its back having stood over the pillar's edge
 place 13 10 30 4.9 10 17.2
 place -1.776 3 28.233 -9.751 3.25 16.558

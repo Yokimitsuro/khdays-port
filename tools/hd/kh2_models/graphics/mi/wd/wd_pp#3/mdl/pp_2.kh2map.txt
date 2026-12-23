@@ -1,6 +1,6 @@
 # Neverland's room 0 (mi/wd/wd_pp #3, pp_2: the pirate ship's deck; collision #2) drawn as KINGDOM HEARTS FINAL MIX's
 # pp00_02 (kh1_third), its PC model (the .bin's .mvbl) as the PC exe draws it (docs/KH2_MAPS.md, "KH1 rooms" and "The
-# pirate ship's deck"), placed by the collision settings' map_frame. Written by mapview's deck_fit.py.
+# pirate ship's deck"), placed by the collision settings' map_frame. Written by tools/hd/kh1_rooms/pp/deck_fit.py.
 map kh1map/pp00_02.bin
 # KH1's area (as the collision settings'): the effects its .bin places for it start as it loads (docs/KH2_MAPS.md,
 # "KH1 effects").
