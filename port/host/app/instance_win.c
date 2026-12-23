@@ -90,6 +90,13 @@ const char *khdays_host_user_folder(void)
     return folder;
 }
 
+int khdays_host_own_program(char *path, int size)
+{
+    wchar_t own[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(NULL, own, MAX_PATH);
+    return n != 0 && n < MAX_PATH && WideCharToMultiByte(CP_UTF8, 0, own, -1, path, size, NULL, NULL) != 0;
+}
+
 int khdays_host_other_copies(void)
 {
     /* count the processes of the same executable, other than this one */

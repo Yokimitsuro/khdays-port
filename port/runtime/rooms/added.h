@@ -11,6 +11,8 @@
 #include <stddef.h>
 
 #ifdef __cplusplus
+#include "kh2_collision_sizes.h"
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -29,9 +31,19 @@ bool khdays_rooms_serves(const std::string &game_path);
 /* `game_path`'s bytes `source` with what the mods' rooms add to it into `out`; false when nothing is added (a file
  * they do not add to, or none adds to it). `kh2_maps` 1: a world's rooms take the KH2 maps' collisions, each map in its
  * room's own frame (kh2_collision.h), the room's heights put on it; 0: the game's collisions. Merge a world with the
- * maps first (it makes their collisions), then without them. */
+ * maps first (it makes their collisions and gives `sizes`), then without them, or without them alone by the sizes kept
+ * from another start: `known`, and a collision made too large for them is left the game's (`outgrown`). */
+struct KhdaysRoomSizes {
+    khdays::kh2_collision::RoomSizes sizes;
+    std::vector<khdays::kh2_collision::FileRead> read; /* what the collisions made were made from */
+    bool known = false, outgrown = false;
+};
 bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned char> &source,
-                        std::vector<unsigned char> &out, const KhdaysGameFiles &game = {}, int kh2_maps = 1);
+                        std::vector<unsigned char> &out, const KhdaysGameFiles &game = {}, int kh2_maps = 1,
+                        KhdaysRoomSizes *sizes = nullptr);
+
+/* Whether a mod adds a room to world `world` (its code) */
+bool khdays_rooms_added_to(const std::string &world);
 
 /* A world's archive a mod replaces (`archive`, the studio's --replace-room's) beside the game's own (`game`): each room
  * whose collision is not the game's and whose floors its record's heights do not hold (a floor above the player's or

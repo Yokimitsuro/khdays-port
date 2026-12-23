@@ -94,10 +94,16 @@ std::filesystem::path u8(const std::string &path)
     return std::filesystem::path(std::u8string(path.begin(), path.end()));
 }
 
+// Where this thread's room notes the files it looks for (replacements' `read`)
+thread_local std::vector<FileRead> *noted = nullptr;
+
 std::vector<unsigned char> read_mod_file(const std::string &relative, std::string &path_out)
 {
     char path[512];
-    if (!khdays_mods_find(relative.c_str(), path, static_cast<int>(sizeof(path))))
+    const bool found = khdays_mods_find(relative.c_str(), path, static_cast<int>(sizeof(path))) != 0;
+    if (noted != nullptr)
+        noted->push_back(file_read(relative, found ? path : ""));
+    if (!found)
         return {};
     path_out = path;
     std::ifstream in(u8(path), std::ios::binary);
@@ -2533,7 +2539,7 @@ static std::map<std::size_t, std::vector<std::string>> room_models(const std::st
 
 std::map<std::size_t, std::vector<unsigned char>>
 replacements(const std::string &code, std::size_t members,
-             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked)
+             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked, std::vector<FileRead> *read)
 {
     std::map<std::size_t, std::vector<unsigned char>> out;
     const auto models = room_models(code, unpacked(0));
@@ -2635,8 +2641,15 @@ replacements(const std::string &code, std::size_t members,
     // (each room's from its own files alone: several at once, half the machine's threads at most)
     std::atomic<std::size_t> next{1};
     const auto work = [&] {
+        std::vector<FileRead> mine;
+        noted = read != nullptr ? &mine : nullptr;
         for (std::size_t m = next++; m < members; m = next++)
             make(m);
+        noted = nullptr;
+        if (read != nullptr) {
+            std::lock_guard<std::mutex> hold(lock);
+            read->insert(read->end(), mine.begin(), mine.end());
+        }
     };
     std::vector<std::thread> others;
     const unsigned count = std::clamp(std::thread::hardware_concurrency() / 2U, 1U, 8U);

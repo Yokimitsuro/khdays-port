@@ -751,6 +751,11 @@ bool khdays_rooms_serves(const std::string &game_path)
             game_path.compare(game_path.size() - chain.size(), chain.size(), chain) == 0);
 }
 
+bool khdays_rooms_added_to(const std::string &world)
+{
+    return std::any_of(rooms.begin(), rooms.end(), [&](const Added &a) { return a.world == world; });
+}
+
 bool khdays_rooms_own_heights(const std::vector<unsigned char> &game, std::vector<unsigned char> &archive)
 {
     P2 own, p;
@@ -805,7 +810,8 @@ static void dump(const std::string &world, const std::vector<unsigned char> &out
 }
 
 bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned char> &source,
-                        std::vector<unsigned char> &out, const KhdaysGameFiles &game, int kh2_maps)
+                        std::vector<unsigned char> &out, const KhdaysGameFiles &game, int kh2_maps,
+                        KhdaysRoomSizes *sizes)
 {
     if (game_path == "UI/btl/mapchr.p2")
         return merge_pictures(source, out);
@@ -820,35 +826,41 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     P2 p;
     if (!read_p2(source, &p))
         return false;
-    // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are: made once,
-    // as the archive is merged with the maps (then without them). Both keep one layout: each such member takes the
-    // larger of its two collisions' room, the other padded (an LZ stream ends at its own size), so every other member
-    // stands at the same place in both -- a model is named by its member's place (names.cpp file_data,
-    // kh2_map::claims), and a cutscene's stage is read without them while the field's room is read with them (rom.cpp)
-    static std::map<std::string, std::map<std::size_t, std::vector<unsigned char>>> made_packed;
+    // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are. With the
+    // maps and without both keep one layout: each such member takes the larger of its two collisions' room (`sizes`),
+    // the other padded (an LZ stream ends at its own size), so every other member stands at the same place in both -- a
+    // model is named by its member's place (names.cpp file_data, kh2_map::claims), and a cutscene's stage is read
+    // without them while the field's room is read with them (rom.cpp)
+    KhdaysRoomSizes own;
+    KhdaysRoomSizes &room_sizes = sizes != nullptr ? *sizes : own;
+    std::map<std::size_t, std::vector<unsigned char>> made_packed;
     if (kh2_maps != 0) {
-        auto &made = made_packed[world];
-        made.clear();
         for (const auto &[member, bytes] : khdays::kh2_collision::replacements(
-                 world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); }))
-            made[member] = khdays::assets::lz11_literals(bytes);
-    }
-    const auto found = made_packed.find(world);
-    const bool remade = found != made_packed.end() && !found->second.empty();
-    if (found != made_packed.end()) {
-        for (const auto &[member, packed] : found->second) {
-            if (member >= p.entries.size())
+                 world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); }, &room_sizes.read))
+            made_packed[member] = khdays::assets::lz11_literals(bytes);
+        if (!room_sizes.known)
+            for (const auto &[member, packed] : made_packed)
+                if (member < p.entries.size())
+                    room_sizes.sizes[member] = std::max(p.entries[member].size(), packed.size());
+        for (const auto &[member, packed] : made_packed) {
+            const auto room = room_sizes.sizes.find(member);
+            if (room == room_sizes.sizes.end() || packed.size() > room->second) {
+                khdays_log("rooms: wd_%s #%zu's collision is larger than the last start's: the game's collision kept "
+                           "until the next start, which makes room for it (start the game again)",
+                           world.c_str(), member);
+                room_sizes.outgrown = true;
                 continue;
-            const std::size_t room = std::max(p.entries[member].size(), packed.size());
-            if (kh2_maps != 0) {
-                p.entries[member] = packed;
-                p.descs[member] = 0x80000000u;
             }
-            p.entries[member].resize(room, 0);
-            p.descs[member] = static_cast<unsigned>(room) | (p.descs[member] & 0x80000000u);
+            p.entries[member] = packed;
+            p.descs[member] = 0x80000000u;
         }
-        if (kh2_maps == 0)
-            made_packed.erase(found); // (both made)
+    }
+    const bool remade = !room_sizes.sizes.empty();
+    for (const auto &[member, room] : room_sizes.sizes) {
+        if (member >= p.entries.size() || p.entries[member].size() > room)
+            continue;
+        p.entries[member].resize(room, 0);
+        p.descs[member] = static_cast<unsigned>(room) | (p.descs[member] & 0x80000000u);
     }
     // the rooms whose collision a fitted one is (a record's +3: its collision member): their heights put on the map's
     // floor as the game reads them (kh2_placements.h)

@@ -56,6 +56,7 @@ int khdays_runtime_init(int argc, char **argv)
     if (!khdays_host_start()) {
         return 0;
     }
+    khdays_rom_kh2_maps_begin(); /* (the settings read) */
     khdays_boot_environment();
     khdays_io_reset();
     khdays_io_guard_init();

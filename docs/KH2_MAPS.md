@@ -1254,6 +1254,18 @@ is served is chosen when the game starts reading it (`khdays_kh2_maps_wanted`), 
 made room. A change therefore applies from the next area. Multiplayer is off for now; maps shared by every copy of
 a room are for later.
 
+The start does not wait for the collisions (`rooms/kh2_collision_sizes.h`). Laying the image out takes only the room
+each made collision needs in its archive, so those sizes are kept in `saves/room_sizes.txt`, with every file they came
+from: each mod file looked for (where it was found, its size and time, or that no mod had it), the game's archive and
+this build's exe. While all of them are as they were, a start lays the archives out by the sizes, and one thread makes
+the collisions once the settings are read, only with the maps on; a read of a world's archive with the maps, and a
+map's frame, wait for it (`rom.cpp make_worlds_later`). With the maps off nothing is made until they are turned on: the
+first area after that waits about a second. Anything changed, or another build, and the start makes them itself once
+again. So does a world whose archive a mod replaces or adds a room to, every time. Should a collision not fit the kept
+size, that world keeps Days's rooms for the run and its sizes are forgotten. Measured 2026-12-23, start to the game's
+first overlay: 2.4 s before, 1.4 to 1.5 s after, with the maps on or off (2.5 s when the sizes are made again); the
+thread takes about 1.1 s for the eight worlds.
+
 A map stands in its room by the room's frame (docs/KH2_MAP_ROOMS.md): its collision settings' `map_frame <sx> <sy>
 <sz> <yaw> <pitch> <roll> <x> <y> <z>` (`days::MapFrame`: each axis scaled, turned about z, x then y, moved; the
 room's units and degrees). The map is drawn by that frame (`kh2_map.cpp` begin: its pieces and its own effects with

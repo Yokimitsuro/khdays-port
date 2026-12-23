@@ -17,13 +17,23 @@
 
 namespace khdays::kh2_collision {
 
+// A mod's file a collision is made from as it was looked for: by its name in the mods, where it was found (empty: in
+// none), its size and when it was changed.
+struct FileRead final {
+    std::string relative, path;
+    std::uint64_t size = 0;
+    std::int64_t changed = 0;
+};
+FileRead file_read(const std::string &relative, const std::string &path); // (kh2_collision_sizes.cpp)
+
 // The collisions of world `code` (its archive's `members` entries; `unpacked(member)` the game's, as it stores them
 // unpacked) the mods' settings replace, by member: each made again, in the game's form. Each made or refused is said
 // in the session log. Each is made in its room's own frame, the map put there by its frame (`map_frame`), the room's
-// exits and places where Days has them, their heights put on the map's ground.
+// exits and places where Days has them, their heights put on the map's ground. `read`: every file looked for added.
 std::map<std::size_t, std::vector<unsigned char>>
 replacements(const std::string &code, std::size_t members,
-             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked);
+             const std::function<std::vector<unsigned char>(std::size_t)> &unpacked,
+             std::vector<FileRead> *read = nullptr);
 
 // How each collision of world `code` replacements made (by member) puts the room's heights on its map's ground
 // (docs/KH2_MAP_ROOMS.md); none for a collision whose heights stay.

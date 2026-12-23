@@ -60,7 +60,8 @@ extern "C" const char *khdays_mods_started_path(int index)
 /* no KH2 map makes a collision here (runtime/rooms/kh2_collision.h) */
 namespace khdays::kh2_collision {
 std::map<std::size_t, std::vector<unsigned char>>
-replacements(const std::string &, std::size_t, const std::function<std::vector<unsigned char>(std::size_t)> &)
+replacements(const std::string &, std::size_t, const std::function<std::vector<unsigned char>(std::size_t)> &,
+             std::vector<FileRead> *)
 {
     return {};
 }
@@ -78,6 +79,16 @@ bool game_face(std::uint16_t key)
     return (key & 2) != 0;
 }
 } // namespace khdays::kh2_collision
+/* a mod's file, found in `mods_files` */
+static fs::path mods_files;
+extern "C" int khdays_mods_find(const char *relative, char *path, int size)
+{
+    const std::string at = (mods_files / relative).generic_string();
+    if (!fs::exists(at) || at.size() + 1 > static_cast<std::size_t>(size))
+        return 0;
+    std::memcpy(path, at.c_str(), at.size() + 1);
+    return 1;
+}
 /* nor moves a room's places (runtime/rooms/kh2_placements.h) */
 namespace khdays::kh2_placements {
 void fit_room(const std::string &, int, std::shared_ptr<const khdays::assets::days::RoomMove>) {}
@@ -1370,8 +1381,68 @@ static void a_rocks_back_sealed()
     CHECK(!laid_by_height(ring));
 }
 
+/* the made collisions' sizes kept between starts (runtime/rooms/kh2_collision_sizes.h): given back while every file
+ * they came from is as it was, and not once one changed, came, went, or the program did */
+static void sizes_kept_between_starts()
+{
+    using namespace khdays::kh2_collision;
+    const fs::path folder = fs::temp_directory_path() / "khdays-rooms-sizes-test";
+    fs::remove_all(folder);
+    fs::create_directories(folder / "mod");
+    const auto put = [&](const char *name, const char *bytes) {
+        std::ofstream(folder / name, std::ios::binary | std::ios::trunc) << bytes;
+    };
+    put("program.exe", "one");
+    put("wd_nm", "archive");
+    put("mod/a room.txt", "settings");
+    mods_files = folder / "mod";
+    const fs::path saves = folder / "saves", program = folder / "program.exe", archive = folder / "wd_nm";
+    const RoomSizes sizes{{3, 0x120}, {17, 0x4000}};
+    const auto looked = [&](const char *name) {
+        char path[512];
+        return file_read(name, khdays_mods_find(name, path, static_cast<int>(sizeof(path))) ? path : "");
+    };
+    const auto keep = [&] {
+        open_sizes(saves, program);
+        keep_sizes("nm", archive, sizes, {looked("a room.txt"), looked("none.txt"), looked("a room.txt")});
+        CHECK(save_sizes());
+        open_sizes(saves, program); // the next start's
+    };
+    open_sizes(saves, program);
+    CHECK(!kept_sizes("nm", archive)); // (no start before)
+    keep();
+    CHECK(kept_sizes("nm", archive) == sizes);
+    CHECK(!kept_sizes("tt", archive));
+    put("mod/a room.txt", "other settings"); // one changed
+    CHECK(!kept_sizes("nm", archive));
+    keep();
+    put("mod/none.txt", "here now"); // one came
+    CHECK(!kept_sizes("nm", archive));
+    keep();
+    fs::remove(folder / "mod" / "a room.txt"); // one went
+    CHECK(!kept_sizes("nm", archive));
+    keep();
+    put("wd_nm", "another archive");
+    CHECK(!kept_sizes("nm", archive));
+    keep();
+    CHECK(kept_sizes("nm", archive) == sizes);
+    put("program.exe", "another build");
+    open_sizes(saves, program);
+    CHECK(!kept_sizes("nm", archive));
+    keep();
+    forget_sizes("nm");
+    open_sizes(saves, program);
+    CHECK(!kept_sizes("nm", archive));
+    keep();
+    fs::resize_file(saves / "room_sizes.txt", fs::file_size(saves / "room_sizes.txt") - 5); // (written in part)
+    open_sizes(saves, program);
+    CHECK(!kept_sizes("nm", archive));
+    fs::remove_all(folder);
+}
+
 int main(void)
 {
+    sizes_kept_between_starts();
     a_tops_rock_over_its_edge();
     waves_about_a_rock();
     a_rocks_back_sealed();

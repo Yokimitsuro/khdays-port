@@ -8262,6 +8262,7 @@ void begin(const char *file, u32 offset, float ride)
     } else if (drawing != nullptr) {
         // the places are the room's own, so the map is drawn in the room's frame, put there by its room's collision
         // settings' `map_frame`
+        khdays_rom_kh2_maps_wait(); // (any world's room may give the frame)
         if (const auto frame = khdays::kh2_collision::map_frame(drawing->file, drawing->object)) {
             const auto &f = *frame;
             if (!drawing->frame_told) {

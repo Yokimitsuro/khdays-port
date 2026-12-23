@@ -77,6 +77,14 @@ int khdays_rom_added_file(const char *path, unsigned int *bounds);
  * 0 if no mod has it. */
 int khdays_mods_find(const char *relative, char *path, int size);
 
+/* The mission worlds' collisions made from KH2's maps, when the start left them for later (their sizes kept from
+ * another start: rooms/kh2_collision_sizes.h): begun on a thread of their own if KH2's maps are wanted now (once the
+ * settings are read). */
+void khdays_rom_kh2_maps_begin(void);
+/* ... and waited for: all of them made when this returns, begun first if they were not. Nothing to do with the maps
+ * unwanted. A read of a world's archive with the maps waits by itself. */
+void khdays_rom_kh2_maps_wait(void);
+
 /* A reader of its own for a thread other than the game's (the sound's):
  * the same bytes as khdays_rom_read, through its own open files. */
 typedef struct KhdaysRomReader KhdaysRomReader;

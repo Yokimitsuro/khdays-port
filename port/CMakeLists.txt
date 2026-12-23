@@ -471,7 +471,6 @@ add_test(NAME khdays-kh2-effects COMMAND khdays-kh2-effects-test)
 add_executable(khdays-kh2-effect-dump tools/kh2_effect_dump.cpp)
 target_link_libraries(khdays-kh2-effect-dump PRIVATE khdays-kh2-sequence)
 target_compile_options(khdays-kh2-effect-dump PRIVATE /W4 /std:c++20 /EHsc)
-
 add_executable(khdays-kh2-limit-timing-test tests/kh2_limit_timing_test.c)
 target_include_directories(khdays-kh2-limit-timing-test PRIVATE "${DECOMP}/include")
 target_compile_options(khdays-kh2-limit-timing-test PRIVATE /W4 /std:c17)
@@ -648,6 +647,7 @@ add_executable(khdays-native
     runtime/rooms/added.cpp            # ... and the rooms the mods add to them
     runtime/rooms/kh2_map.cpp          # ... and KH2's maps drawn in a room model's place
     runtime/rooms/kh2_collision.cpp    # ... and their collision made the room's
+    runtime/rooms/kh2_collision_sizes.cpp # ... whose sizes are kept between starts
     runtime/rooms/kh2_camera_cast.cpp  # ... met by the KH2 camera
     runtime/rooms/kh2_placements.cpp   # ... and the room's own places moved onto them
     runtime/rooms/kh2_maps_switch.c    # ... all of it on or off (settings, multiplayer)
@@ -1010,7 +1010,7 @@ if(KHDAYS_DECOMPRESSED)
 endif()
 add_test(NAME khdays-missions COMMAND khdays-missions-test "${KHDAYS_DECOMPRESSED_FIRST}")
 # The rooms the mods add (runtime/rooms/): a world's archive with them, their indices and models; the slots past 24.
-add_executable(khdays-rooms-test tests/rooms_test.cpp runtime/rooms/added.cpp
+add_executable(khdays-rooms-test tests/rooms_test.cpp runtime/rooms/added.cpp runtime/rooms/kh2_collision_sizes.cpp
                runtime/rooms/kh2_camera_cast.cpp runtime/rooms/slots.c
                runtime/missions/worlds.c host/render/png_io.c ../assets/src/message.cpp
                ../assets/src/days_collision.cpp ../assets/src/days_collision_build.cpp # a moved part's pins
