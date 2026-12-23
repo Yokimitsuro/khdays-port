@@ -7,7 +7,7 @@ files, from the PS3 build (`EBOOT.ELF`, its names), checked on tt08; what the po
 
 ## In the HD pack
 
-`tools/hd/kh2_models.py`'s `MAPS` copies each map and its HD pictures into the mod's `kh2map/`: `kh2map/<name>.map`,
+`tools/hd/kh2_maps.py`'s `MAPS` copies each map and its HD pictures into the mod's `kh2map/`: `kh2map/<name>.map`,
 `kh2map/<name>/-<n>.dds` (`installer/hd_inputs.txt` lists them); KH2's area files are not read. A room
 model that a map takes the place of has settings beside the mod's other models,
 `graphics/<file>/mdl/<model>.kh2map.txt`:
@@ -591,7 +591,7 @@ none under its own (21.77), so both are left out (`drop`, with its heights). CH_
 `solid` gives the camera its tops too, or it would sink through under a player up there. The record's heights (21.5, docs/RUNTIME_MAP.md section 34) hold the player under
 Days's ceiling as before. Days's wall south of the windows (a T from above: `polygon11`'s part past z 29.4, the rest of
 that shape the terrace's) is kept, its 32 x 32 picture `bb04_025` KH2's own: page 24 of bb04, which holds the pattern
-twice, one over the other (its upper half taken, `TEXTURES` in `tools/hd/kh2_models.py`). Days's open-door models
+twice, one over the other (its upper half taken, `TEXTURES` in `tools/hd/kh2_maps.py`). Days's open-door models
 (`#23`, `#24`) carry no 0x80 flag, so `Ov002_StepPeerObjectLoading` never loads them. bb04 does not glow (world 5 area
 4, flags 0x0).
 
@@ -921,7 +921,7 @@ Days's vertex colours (tops 1 0.97 0.81, sides 0.81 0.77 0.6 on average) are bro
 on texture 16 (512) cut its dark rim off: `snap 0.03` puts the tops' on the whole picture. The sides, in the slab's
 picture, read as the floor; they are KH1's arena blocks' sides (the maintainer's choice): `keep <sides> picture
 kh1map/he00_02/-33d05.dds lay 3.7 2 0.0117 0.9375 tint 1.23 1.3 1.67`. The picture (kh1_third's he00_02.img, its HD
-page -33d05.dds, 512 by 256, installed by tools/hd/kh2_models.py's KH1_PICTURES) holds four rows of 16 swirls, each row
+page -33d05.dds, 512 by 256, installed by tools/hd/kh2_maps.py's KH1_PICTURES) holds four rows of 16 swirls, each row
 64 texels from a multiple of 64 (dark under the ledge above, bright at its own). It tiles upwards but not across: its
 swirls are about 31.5 texels apart, the gap across its edges 39 and its edge columns differ, so laid whole it showed a
 seam every picture. Its columns 6 to 480 (474 texels, 15 swirls, from one gap's middle to another's) do tile.
@@ -1236,11 +1236,15 @@ scale its opaque packets' polygon alpha and its translucent ones' corner alpha (
 from 0 to 245 and played 93 to 245; room 10: `ride_groups 229 a69 8c3`, `ride_switch 17 871`, `ride_switch 245 8c3`,
 `F_EH010` 162 over the departure, `F_EH000` 162 over the hold, `F_EH040` with part 1 hidden. An object's model and
 pictures are read as a piece's (`load_ride_object`: its .mdlx's type 4 and 7 entries, HD pages in `kh2map/<name>/`;
-`tools/hd/kh2_models.py` `MAP_OBJECTS`). Until 2026-12-02 KH2's ride was stretched evenly over Days's: first its 360
+`tools/hd/kh2_maps.py` `MAP_OBJECTS`). Until 2026-12-02 KH2's ride was stretched evenly over Days's: first its 360
 motion ticks (the switch at Days's end), then its 550 (the switch at 6.5 seconds, KH2's motions crawling while Days's
 shaft had moved in 3).
 
 ## On and off
+
+The maps are in the HD PACK only when the player ticks the installer's KH1 and KH2 maps (`build-hd --maps`,
+`tools/hd/kh2_maps.py`): 2.3 GB, apart from KH2's models for that. Without them the switch changes nothing: a room with
+no settings keeps the game's draw, collision and places.
 
 The settings' Enhancements > KH2 maps (`[enhancements] kh2_maps`, off by default) turns the maps on or off. They
 are always off in a multiplayer session (`khdays_net_in_session`): a copy without the maps would stand, collide and
@@ -2288,7 +2292,7 @@ its light colours by face, its pieces (BOB). Verified in the PC exe (KINGDOM HEA
 - **Groups**: the `.wdt` area's mask is only the start; the area's script (`<w><area + 1>.ard`) switches pieces by story
   flags, and a second script machine others (docs/FORMATS.md). Each room's settings say which state they take and why.
 
-The rooms (Days's room: KH1's room and area, the frame; settings in `tools/hd/kh2_models/graphics/mi/wd/`):
+The rooms (Days's room: KH1's room and area, the frame; settings in `tools/hd/kh2_maps/graphics/mi/wd/`):
 
 A frame's height puts KH1's floor on the floor Days's actors stand on: its drawn walls' foot and its collision's plain
 `ground`. Some Days rooms lay a second ground over it (aw 0: a footstep kind's sheet at 0 over the floor at -0.092);

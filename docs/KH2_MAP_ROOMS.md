@@ -12,9 +12,10 @@ maps at KH2's own size instead, moving the room's places onto them; it was retir
 ## 1. Measure the frame
 
 The frame puts the map into the room: `p' = shift + Ry(yaw) Rx(pitch) Rz(roll) (scale * p)` (`days::MapFrame`,
-days_collision_build.h), most often one scale, a turn about y and a shift. Measure it from above: project
-both rooms' upright faces (the walls) onto the floor plan, the KH2 map's and Days's room model's (the studio's `--room-model`), and find the scale, turn and translation that lay Days's walls on
-the map's; the floors give the height. One plan fit is the method; show the overlay picture.
+days_collision_build.h), most often one scale, a turn about y and a shift. Measure it from above: project both rooms'
+upright faces (the walls) onto the floor plan, the KH2 map's and Days's room model's (the studio's `--room-model`),
+and find the scale, turn and translation that lay Days's walls on the map's; the floors give the height. One plan fit
+is the method; show the overlay picture.
 
 Measure the drawn room, not its collision. Days's collision walls stand inside its drawn ones by differing amounts
 (0.2 to 0.65 in Twilight Town's room 1 and Beast's Castle's room 7), so a frame from them comes out wrong where the
@@ -23,7 +24,7 @@ round numbers (-5, 0, -15), which is how Days's makers placed it.
 
 ## 2. The settings
 
-The room's collision settings (`tools/hd/kh2_models/graphics/mi/wd/wd_<code>#<member>/collision.kh2map.txt`, the HD
+The room's collision settings (`tools/hd/kh2_maps/graphics/mi/wd/wd_<code>#<member>/collision.kh2map.txt`, the HD
 pack's `graphics/mi/wd/...`) take the line:
 
 ```
@@ -278,7 +279,7 @@ KH2's dangle faces (`nocatch` on every other ground: `Ov022_FindClimbTarget` ref
 A KH1 map whose rooms are not Days's proportions is bent, cut and partly made new, and the settings that do it run to
 thousands of numbers. They are generated: `tools/hd/kh1_rooms/make.py` makes all 49 files again from the player's own
 files (KH1's maps in the HD mod, Days's rooms and collision in the extracted game) and compares them with the ones
-under `tools/hd/kh2_models/graphics/`.
+under `tools/hd/kh2_maps/graphics/`.
 
     cmake --build build/port/obj-release-x64 --target khdays-map-dump
     python tools/hd/kh1_rooms/make.py <a folder outside the repository>             # all, compared (about 80 s)
@@ -296,7 +297,7 @@ under `tools/hd/kh2_models/graphics/`.
 | `cabin`, `deck` | Neverland 1; 0, 4, 6 | `pp/cabin_fit.py`; `deck_fit.py`, `deck_parts.py`, `ship4_fit.py` |
 
 - It needs the studio built or installed (its room export), Python's numpy, scipy and Pillow, and the HD mod made with KH1
-  (`tools/hd/kh2_models.py --kh1`); `--help` lists the options for another mod, game or studio folder.
+  (`tools/hd/kh2_maps.py`); `--help` lists the options for another mod, game or studio folder.
 - It needs the graphics dump, where the studio's export finds each room's model and pictures: once,
   `khdays-native --dump-graphics <the repository>/saves/dump/graphics` (every graphic, without starting the game). The
   dump made while playing ("Dump graphics") has only what was shown. The studio leaves out what the dump lacks and

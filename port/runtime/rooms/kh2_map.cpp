@@ -6404,7 +6404,7 @@ void load_prop(Map &map, const char *game_file, u32 offset)
     const auto data = read_mod_file(map.file, path);
     try {
         if (data.empty())
-            throw std::runtime_error("not in the mods: run the HD tool (tools/hd/kh2_models.py)");
+            throw std::runtime_error("not in the mods: run the HD tool (tools/hd/kh2_maps.py)");
         std::vector<const MapPiece *> pieces;
         for (const MapPiece &piece : map.prop_pieces)
             pieces.push_back(&piece);
@@ -6591,7 +6591,7 @@ void load_marks(Map &map, const char *game_file, u32 offset)
             char found[512];
             try {
                 if (!khdays_mods_find(kept.picture.c_str(), found, static_cast<int>(sizeof(found))))
-                    throw std::runtime_error("no mod has it: run the HD tool (tools/hd/kh2_models.py) with --kh1");
+                    throw std::runtime_error("no mod has it: run the HD tool (tools/hd/kh2_maps.py)");
                 const KhdaysTextureBlocks *levels = nullptr;
                 khdays::assets::DecodedTexture texture;
                 read_map_picture(found, levels, texture);
@@ -6694,7 +6694,7 @@ const khdays::assets::DecodedTexture *rock_picture(Rocks &rocks, const std::stri
         char found[512];
         try {
             if (!khdays_mods_find(file.c_str(), found, static_cast<int>(sizeof(found))))
-                throw std::runtime_error("no mod has it: run the HD tool (tools/hd/kh2_models.py) with --bbs");
+                throw std::runtime_error("no mod has it: run the HD tool (tools/hd/kh2_maps.py) with --bbs");
             it->second = khdays::assets::read_dds(u8(found));
         } catch (const std::exception &e) {
             khdays_log("kh2 map: %s not read (%s): the game's own picture drawn", file.c_str(), e.what());
@@ -7032,7 +7032,7 @@ void load(Map &map)
     std::string path;
     const auto data = read_mod_file(map.file, path);
     if (data.empty()) {
-        khdays_log("kh2 map: %s not found in the mods: run the HD tool (tools/hd/kh2_models.py); the game's room "
+        khdays_log("kh2 map: %s not found in the mods: run the HD tool (tools/hd/kh2_maps.py); the game's room "
                    "drawn",
                    map.file.c_str());
         map.failed = true;

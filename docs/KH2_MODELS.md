@@ -1463,7 +1463,8 @@ other HD tools. The models, motions and HD pictures are the player's: copied as 
 as `installer/hd_inputs.txt` lists them. The settings are the port's own, in the repository under
 `tools/hd/kh2_models/`, a tree laid out as the mod's, with `kh2_secondary_presets.txt` once at its top and
 copied beside each model: **change them there**, as a rebuild overwrites the mod's copies (to try a
-change, edit the mod's copy in game, then bring it back).
+change, edit the mod's copy in game, then bring it back). The rooms' maps are another tool's, `tools/hd/kh2_maps.py`,
+with its own settings beside it (docs/KH2_MAPS.md).
 
 `TEXTURES` puts some of KH2's HD pictures in place of Days's textures, as the mods'
 `graphics/<file>/tex/<texture>@<palette>.png` (docs/RUNTIME_MAP.md, the replaced textures): each a picture of an

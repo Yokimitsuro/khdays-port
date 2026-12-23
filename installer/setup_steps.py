@@ -266,8 +266,8 @@ def tool_made_by(tool: str, template: list[str]) -> str:
         waiting += [module + ".py" for module in IMPORTS.findall(source.decode("utf-8"))]
     if tool in ("kh2_gauge.py", "heart_points.py"):
         parts += [(HERE.parent / rel).read_bytes() for rel in HD_MENU_SUPPORT]
-    if tool == "kh2_models.py":
-        parts += [(HERE.parent / rel).read_bytes() for rel in model_settings()]
+    if tool in TOOL_SETTINGS:
+        parts += [(HERE.parent / rel).read_bytes() for rel in tool_settings(tool)]
     return hashlib.sha256(b"".join(parts)).hexdigest()
 
 
@@ -477,8 +477,8 @@ def to_recycle_bin(path: Path) -> None:
 
 # ---- The HD pieces -----------------------------------------------------------------------------
 
-# The tools that make the maintainer's mods/HD PACK (the HD menus and HUD, both collections; KH2's models, 1.5+2.5) and the
-# theater's videos (1.5+2.5), each with its arguments: {mare}, {settings} the 1.5+2.5 theater's and
+# The tools that make the maintainer's mods/HD PACK (the HD menus and HUD, both collections; KH2's models and KH1's
+# and KH2's maps, 1.5+2.5) and the theater's videos (1.5+2.5), each with its arguments: {mare}, {settings} the theater's and
 # settings menu's files (their original/ folder), {ddd} 2.8's kh3d_first (its original/ and
 # remastered/), {kh2} KH2's kh2_first extraction, {hand} its title sheet, {movies} the theater's videos.
 HD_MENU_TOOLS = [
@@ -505,8 +505,18 @@ HD_MENU_TOOLS = [
             "{kh1}",
             "{kh1_second}",
             "{kh1_third}",
-            "{kh1_fourth}",
             "{kh1_fifth}",
+        ],
+    ),
+    (
+        "kh2_maps.py",
+        [
+            "{kh2}",
+            "{kh2_gauge}",
+            "--kh1",
+            "{kh1_second}",
+            "{kh1_third}",
+            "{kh1_fourth}",
             "--bbs",
             "{bbs_third}",
         ],
@@ -521,21 +531,31 @@ HD_MENU_SUPPORT = (
     "port/tools/heart_model_export.cpp",
 )
 MODEL_TOOLS = ("kh2_models.py",)  # the HD tools of KH2's models (build-hd --models), apart from the menus' (--menus)
-MODEL_SETTINGS = "tools/hd/kh2_models"  # kh2_models.py's: the port's settings for KH2's models, by their place
+MAP_TOOLS = ("kh2_maps.py",)  # and of KH1's and KH2's maps (--maps), 2.3 GB: only for a player who asks for them
+HD_SHARED = ("tools/hd/kh2_files.py",)  # what some of them import, run by none
+# The tools with settings of the port's own, each in a folder named as it is
+TOOL_SETTINGS = {tool: f"tools/hd/{tool.removesuffix('.py')}" for tool in MODEL_TOOLS + MAP_TOOLS}
 
 
-def model_settings() -> list[str]:
-    """Each of kh2_models.py's settings files, by its place in the repository (and in an install)."""
-    folder = HERE.parent / MODEL_SETTINGS
-    return sorted(p.relative_to(HERE.parent).as_posix() for p in folder.rglob("*") if p.is_file())
+def tool_settings(*tools: str) -> list[str]:
+    """Each settings file of `tools` (none named: of all), by its place in the repository (and in an install)."""
+    folders = [HERE.parent / folder for tool, folder in TOOL_SETTINGS.items() if not tools or tool in tools]
+    return sorted(p.relative_to(HERE.parent).as_posix() for f in folders for p in f.rglob("*") if p.is_file())
 
 
 HD_VIDEO_TOOLS = [
     ("theater_movies.py", ["{mare}", "--movies", "{movies}", "--videos", "--subtitles", "--music"]),
 ]
-# The HD pieces a player chooses: the menus (HD_MENU_TOOLS, both collections, and the port's own mods after
-# them) and the videos (HD_VIDEO_TOOLS, 1.5+2.5); each collection is checked for what the chosen ones read.
-PIECES = ("menus", "videos")
+# The HD pieces each collection is checked for: the menus (HD_MENU_TOOLS but the maps', both collections, and the
+# port's own mods after them), the maps (MAP_TOOLS, 1.5+2.5) and the videos (HD_VIDEO_TOOLS, 1.5+2.5).
+PIECES = ("menus", "maps", "videos")
+
+
+def piece_of(tool: str) -> str:
+    """The piece (PIECES) an HD tool makes."""
+    return "maps" if tool in MAP_TOOLS else "videos" if tool in dict(HD_VIDEO_TOOLS) else "menus"
+
+
 # theater_movies.py's scene map (which of the theater's scene videos the port plays), beside the tools
 # in the repository's layout, so the videos it names are made too
 SCENE_MAP = "port/movies/hd_scenes.txt"
@@ -637,7 +657,7 @@ def tool_arguments(template: list[str], places: dict[str, Path]) -> list[str]:
 def tools_digest(repository: Path) -> str:
     """What the trace depends on: the HD tools and the scene map, as they are in `repository`."""
     parts = [(repository / "tools" / "hd" / t).read_bytes() for t, _ in HD_MENU_TOOLS + HD_VIDEO_TOOLS]
-    parts += [(repository / rel).read_bytes() for rel in (*HD_MENU_SUPPORT, *model_settings())]
+    parts += [(repository / rel).read_bytes() for rel in (*HD_MENU_SUPPORT, *HD_SHARED, *tool_settings())]
     return hashlib.sha256(b"".join(parts + [(repository / SCENE_MAP).read_bytes()])).hexdigest()
 
 
@@ -645,7 +665,12 @@ def _inputs_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--mare", type=Path, required=True, help="<1.5+2.5>/Image/Mare.hed_out/original (an extraction)")
     p.add_argument("--settings", type=Path, required=True, help="<1.5+2.5>/Image/SettingMenu.hed_out/original")
     p.add_argument("--ddd", type=Path, required=True, help="<2.8>/Image/dt (or en)/kh3d_first.hed_out")
-    p.add_argument("--kh2", type=Path, required=True, help="<1.5+2.5>/Image/dt (or en)/kh2_first.hed_out")
+    p.add_argument(
+        "--kh2",
+        type=Path,
+        required=True,
+        help="<1.5+2.5>/Image/dt (or en)/kh2_first.hed_out (Recom, kh1_* and bbs_third.hed_out beside it)",
+    )
     p.add_argument("--kh2-gauge", type=Path, help="kh2_fifth.hed_out (default: beside --kh2)")
     p.add_argument("--kh2-sixth", type=Path, help="kh2_sixth.hed_out (default: beside --kh2)")
     p.add_argument(
@@ -682,6 +707,13 @@ def trace_inputs(args: argparse.Namespace) -> dict[str, Any]:
     places["kh2_gauge"] = kh2_gauge
     kh2_sixth = args.kh2_sixth or args.kh2.with_name("kh2_sixth.hed_out")
     places["kh2_sixth"] = kh2_sixth
+    # the other archives the tools read, extracted beside --kh2 (each its own name in the collection)
+    beside = {
+        "recom": "Recom",
+        "kh1": "kh1_first",
+        **{name: name for name in ("kh1_second", "kh1_third", "kh1_fourth", "kh1_fifth", "bbs_third")},
+    }
+    places |= {place: args.kh2.with_name(f"{archive}.hed_out") for place, archive in beside.items()}
     places["gauge_settings"] = Path("no-existing-gauge-settings")
     places["minimap_settings"] = Path("no-existing-minimap-settings")
     # the archives the sources are extractions of, and how a file there names its entry
@@ -696,6 +728,11 @@ def trace_inputs(args: argparse.Namespace) -> dict[str, Any]:
         ("kh2_fifth", kh2_gauge / "remastered", "remastered"),
         ("kh2_sixth", kh2_sixth / "original", "original"),
         ("kh2_sixth", kh2_sixth / "remastered", "remastered"),
+        *(
+            (archive, places[place] / layout, layout)
+            for place, archive in beside.items()
+            for layout in ("original", "remastered")
+        ),
         ("movies", args.movies, "plain"),
     ]
     # each piece's own: what its tools read (an entry two pieces read is in both)
@@ -708,7 +745,8 @@ def trace_inputs(args: argparse.Namespace) -> dict[str, Any]:
             "tools/decompress_data.py",
             SCENE_MAP,
             *HD_MENU_SUPPORT,
-            *model_settings(),
+            *HD_SHARED,
+            *tool_settings(),
         ]
         for rel in copied:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -723,7 +761,7 @@ def trace_inputs(args: argparse.Namespace) -> dict[str, Any]:
         try:
             for i, (tool, template) in enumerate(HD_MENU_TOOLS + HD_VIDEO_TOOLS):
                 progress(i, len(HD_MENU_TOOLS) + len(HD_VIDEO_TOOLS), tool)
-                log = logs["menus" if (tool, template) in HD_MENU_TOOLS else "videos"]
+                log = logs[piece_of(tool)]
                 command_line = [
                     sys.executable,
                     "-c",
@@ -876,6 +914,13 @@ MESSAGES.update(
             "de": "Die Modelle aus KH2 brauchen KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
             "it": "I modelli di KH2 richiedono KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
         },
+        "hd-maps-need-1525": {
+            "en": "KH1's and KH2's maps need KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
+            "es": "Los mapas de KH1 y KH2 necesitan KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
+            "fr": "Les cartes de KH1 et KH2 ont besoin de KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
+            "de": "Die Karten aus KH1 und KH2 brauchen KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
+            "it": "Le mappe di KH1 e KH2 richiedono KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
+        },
         "hd-needs-1525": {
             "en": "The HD videos need KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
             "es": "Los vídeos HD necesitan KINGDOM HEARTS HD 1.5+2.5 ReMIX.",
@@ -931,8 +976,8 @@ def hd_inputs(pieces: tuple[str, ...] = PIECES) -> dict[str, list[str]]:
 def check_folder(kind: str, folder: Path, pieces: tuple[str, ...] = PIECES) -> list[str]:
     """What `folder` lacks of what the HD `pieces` read from collection `kind` (empty: all there): the
     archives and entries their tools read, with the menus the port's own mods' (made after them) and KH2's
-    executable (its table unscrambles the archives they read); the videos only the theater's archive and
-    the movies (a collection whose other archives differ, as the Japanese one's, still gives the videos)."""
+    executable (its table unscrambles the archives they and the maps read); the videos only the theater's archive
+    and the movies (a collection whose other archives differ, as the Japanese one's, still gives the videos)."""
     import collection_archive
 
     inputs = hd_inputs(pieces)
@@ -959,7 +1004,7 @@ def check_folder(kind: str, folder: Path, pieces: tuple[str, ...] = PIECES) -> l
         absent = [m for m in inputs["movies"] if not (movies / m).is_file()]
         if absent:
             missing.append(f"{movies.relative_to(folder).as_posix()}: {len(absent)} files ({absent[0]}...)")
-    if kind == "1.5+2.5" and "menus" in pieces:
+    if kind == "1.5+2.5" and {"menus", "maps"} & set(pieces):
         try:
             collection_archive.load_table(folder / KH2_EXE)
         except (OSError, collection_archive.ArchiveError):
@@ -1028,7 +1073,9 @@ def find_collections(args: argparse.Namespace) -> dict[str, Any]:
     lambda p: (
         p.add_argument("kind", choices=sorted(COLLECTION_ARCHIVES)),
         p.add_argument("folder", type=collection_path),
-        p.add_argument("--pieces", type=pieces_of, default=PIECES, help="menus, videos or both (default: both)"),
+        p.add_argument(
+            "--pieces", type=pieces_of, default=PIECES, help="menus, maps, videos: those named (default: all)"
+        ),
     ),
 )
 def check_collection(args: argparse.Namespace) -> dict[str, Any]:
@@ -1058,6 +1105,9 @@ def _build_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("install", type=Path)
     p.add_argument("--menus", action="store_true", help="the HD menus and HUD (mods/HD PACK): both collections")
     p.add_argument("--models", action="store_true", help="KH2's models (kh2_models.py, into mods/HD PACK): 1.5+2.5")
+    p.add_argument(
+        "--maps", action="store_true", help="KH1's and KH2's maps (kh2_maps.py, 2.3 GB) with KH2's models: 1.5+2.5"
+    )
     p.add_argument("--videos", action="store_true", help="the theater's videos and subtitles: 1.5+2.5")
     p.add_argument("--1525", dest="c1525", type=collection_path, help="the KINGDOM HEARTS HD 1.5+2.5 ReMIX folder")
     p.add_argument(
@@ -1074,6 +1124,8 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
         raise Refusal("hd-needs-both")
     if args.models and args.c1525 is None:
         raise Refusal("hd-models-need-1525")
+    if args.maps and args.c1525 is None:
+        raise Refusal("hd-maps-need-1525")
     if args.videos and args.c1525 is None:
         raise Refusal("hd-needs-1525")
     # an update leaves the pieces already made from the same collections by the same tools (their folder
@@ -1082,15 +1134,17 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
     menu_inputs = {"1.5+2.5": str(args.c1525), "2.8": str(args.c28) if args.c28 is not None else ""}
     video_inputs = {"1.5+2.5": str(args.c1525)}
     mod, cutscenes = install / "mods" / HD_MOD, install / "data" / "cutscenes"
-    # the tools of the groups chosen: KH2's models (1.5+2.5) apart from the menus and HUD (both collections); a group
-    # not chosen keeps what it made before
-    chosen = {tool for tool, _ in HD_MENU_TOOLS if (args.models if tool in MODEL_TOOLS else args.menus)}
+    # the tools of the groups chosen: KH2's models (1.5+2.5, the maps' too: their effects) and the maps apart from the
+    # menus and HUD (both collections); a group not chosen keeps what it made before
+    groups = dict.fromkeys(MODEL_TOOLS, args.models or args.maps) | dict.fromkeys(MAP_TOOLS, args.maps)
+    chosen = {tool for tool, _ in HD_MENU_TOOLS if groups.get(tool, args.menus)}
     menus = [tool for tool in menu_tools_to_make(made_before, menu_inputs, mod) if tool in chosen] if chosen else []
     videos = args.videos and not hd_made(made_before, "hd-videos", video_inputs, cutscenes)
     if not menus and not videos:
         return {"pieces": [], "skipped": True, "message": words("hd-ready", args.language)}
     # each collection checked for what the pieces made now read of it (2.8: the menus' alone)
-    chosen = tuple(p for p, wanted in (("menus", bool(menus)), ("videos", videos)) if wanted)
+    making_now = {piece_of(tool) for tool in menus} | ({"videos"} if videos else set())
+    chosen = tuple(p for p in PIECES if p in making_now)
     for kind, folder in (("1.5+2.5", args.c1525), ("2.8", args.c28)):
         pieces_here = chosen if kind == "1.5+2.5" else tuple(p for p in chosen if p == "menus")
         if folder is not None and pieces_here:
@@ -1111,7 +1165,7 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
         for tool, _ in HD_MENU_TOOLS + HD_VIDEO_TOOLS:
             (root / "tools" / "hd").mkdir(parents=True, exist_ok=True)
             shutil.copy2(tools["hd"] / tool, root / "tools" / "hd" / tool)
-        for rel in (*HD_MENU_SUPPORT, *model_settings()):
+        for rel in (*HD_MENU_SUPPORT, *HD_SHARED, *tool_settings()):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(HERE.parent / rel, root / rel)
         shutil.copy2(tools["rom"] / "decompress_data.py", root / "tools")

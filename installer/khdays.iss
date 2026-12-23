@@ -110,7 +110,7 @@ var
   HelperReady: Boolean;
   DataOk: Boolean;
   HdPage: TInputQueryWizardPage;
-  HdMenus, HdKh2, HdVideos: TNewCheckBox;
+  HdMenus, HdKh2, HdMaps, HdVideos: TNewCheckBox;
   HdStatus: TNewStaticText;
   SteamPage: TWizardPage;
   SteamAdd: TNewCheckBox;
@@ -286,7 +286,8 @@ begin
     RomStatus.Caption := CustomMessage('RomCheckFailed');
 end;
 
-{ ---- The HD collections: the HD menus and HUD (both), KH2's models and mods, the HD videos (1.5+2.5) ---- }
+{ ---- The HD collections: the HD menus and HUD (both), KH2's models and mods, KH1's and KH2's maps, the HD
+  videos (1.5+2.5) ---- }
 
 procedure HdChanged(Sender: TObject);
 begin
@@ -296,6 +297,9 @@ begin
   HdVideos.Enabled := Trim(HdPage.Values[0]) <> '';
   if not HdMenus.Enabled then HdMenus.Checked := False;
   if not HdKh2.Enabled then HdKh2.Checked := False;
+  { the maps' effects come with KH2's models }
+  HdMaps.Enabled := HdKh2.Checked;
+  if not HdMaps.Enabled then HdMaps.Checked := False;
   if not HdVideos.Enabled then HdVideos.Checked := False;
 end;
 
@@ -367,13 +371,21 @@ begin
   HdKh2.Width := HdPage.SurfaceWidth;
   HdKh2.Height := ScaleY(20);
   HdKh2.Caption := CustomMessage('HdKh2');
+  HdMaps := TNewCheckBox.Create(HdPage);
+  HdMaps.Parent := HdPage.Surface;
+  HdMaps.Top := HdKh2.Top + HdKh2.Height + ScaleY(6);
+  HdMaps.Left := ScaleX(18);
+  HdMaps.Width := HdPage.SurfaceWidth - HdMaps.Left;
+  HdMaps.Height := ScaleY(20);
+  HdMaps.Caption := CustomMessage('HdMaps');
   HdVideos := TNewCheckBox.Create(HdPage);
   HdVideos.Parent := HdPage.Surface;
-  HdVideos.Top := HdKh2.Top + HdKh2.Height + ScaleY(6);
+  HdVideos.Top := HdMaps.Top + HdMaps.Height + ScaleY(6);
   HdVideos.Width := HdPage.SurfaceWidth;
   HdVideos.Height := ScaleY(20);
   HdVideos.Caption := CustomMessage('HdVideos');
   HdMenus.OnClick := @HdChanged;
+  HdKh2.OnClick := @HdChanged;
   HdStatus := TNewStaticText.Create(HdPage);
   HdStatus.Parent := HdPage.Surface;
   HdStatus.Top := HdVideos.Top + HdVideos.Height + ScaleY(10);
@@ -403,9 +415,13 @@ begin
   HdPage.Edits[0].OnChange := @HdChanged;
   HdPage.Edits[1].OnChange := @HdChanged;
   HdChanged(nil);
-  Wanted := ExpandConstant('{param:HD|menus,kh2,videos}');
+  { the maps, 2.3 GB, only when asked for, here or last time: an update keeps the player's choice }
+  Wanted := 'menus,kh2,videos';
+  if GetPreviousData('HdMaps', '0') = '1' then Wanted := Wanted + ',maps';
+  Wanted := ExpandConstant('{param:HD|' + Wanted + '}');
   HdMenus.Checked := HdMenus.Enabled and (Pos('menus', Wanted) > 0);
   HdKh2.Checked := HdKh2.Enabled and (Pos('kh2', Wanted) > 0);
+  HdMaps.Checked := HdKh2.Checked and (Pos('maps', Wanted) > 0);
   HdVideos.Checked := HdVideos.Enabled and (Pos('videos', Wanted) > 0);
   HdChanged(nil);
 end;
@@ -421,6 +437,10 @@ begin
     for the theater's archive and the movies }
   Pieces := '';
   if HdMenus.Checked then Pieces := 'menus';
+  if HdMaps.Checked then begin
+    if Pieces <> '' then Pieces := Pieces + ',';
+    Pieces := Pieces + 'maps';
+  end;
   if HdVideos.Checked then begin
     if Pieces <> '' then Pieces := Pieces + ',';
     Pieces := Pieces + 'videos';
@@ -576,6 +596,10 @@ begin
   SetPreviousData(PreviousDataKey, 'RomPath', RomChecked);
   SetPreviousData(PreviousDataKey, 'Hd1525', HdFolder(0));
   SetPreviousData(PreviousDataKey, 'Hd28', HdFolder(1));
+  if HdMaps.Checked then
+    SetPreviousData(PreviousDataKey, 'HdMaps', '1')
+  else
+    SetPreviousData(PreviousDataKey, 'HdMaps', '0');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -693,6 +717,7 @@ begin
       Args := 'build-hd "' + ExpandConstant('{app}') + '"';
       if HdMenus.Checked then Args := Args + ' --menus';
       if HdKh2.Checked then Args := Args + ' --models';
+      if HdMaps.Checked then Args := Args + ' --maps';
       if HdVideos.Checked then Args := Args + ' --videos';
       if HdFolder(0) <> '' then Args := Args + ' --1525 "' + HdFolder(0) + '"';
       if HdMenus.Checked and (HdFolder(1) <> '') then Args := Args + ' --28 "' + HdFolder(1) + '"';

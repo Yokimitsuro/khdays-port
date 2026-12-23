@@ -66,10 +66,14 @@ class Inputs(unittest.TestCase):
         self.assertEqual(set(videos), {"Mare", "movies"})
         self.assertTrue(videos["movies"])
         self.assertNotIn("movies", menus)
-        # both together: every entry once
-        both = s.hd_inputs()
-        for archive in set(menus) | set(videos):
-            self.assertEqual(sorted(both[archive]), sorted(set(menus.get(archive, [])) | set(videos.get(archive, []))))
+        # the maps read KH1's, KH2's and Birth by Sleep's archives, none of the other pieces' own
+        maps = s.hd_inputs(("maps",))
+        self.assertEqual({a.partition("_")[0] for a in maps}, {"kh1", "kh2", "bbs"})
+        # all together: every entry once
+        everything = s.hd_inputs()
+        for archive, listed in everything.items():
+            each = {entry for piece in (menus, maps, videos) for entry in piece.get(archive, [])}
+            self.assertEqual(sorted(listed), sorted(each))
 
     def test_minimap_generator_wiring(self):
         self.assertIn(("minimap_icons.py", ["--settings", "{minimap_settings}", "--kh2", "{kh2}"]), s.HD_MENU_TOOLS)

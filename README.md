@@ -242,6 +242,10 @@ of the game:
 - **KH2 models:** with the HD menus' HD PACK, Roxas, the Organization, Riku, Mickey, Donald
   and Goofy are KH2's, with their motions, cloth and weapons, and attacks, magic and Limits
   show KH2's effects, from your own 1.5+2.5 ([docs/KH2_MODELS.md](docs/KH2_MODELS.md)).
+- **KH2 maps:** Days' rooms drawn, walked and placed as Kingdom Hearts II's and
+  Kingdom Hearts' own maps, from your own 1.5+2.5: tick them in the installer
+  (2.3 GB), then turn them on in the settings; off by default, and in
+  multiplayer ([docs/KH2_MAPS.md](docs/KH2_MAPS.md)).
   On by default; off shows Days' own models.
 - **Mouse camera:** moving the mouse turns and tilts the field camera, through
   the same part of the game as the analog camera, at a speed of its own

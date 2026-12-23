@@ -58,7 +58,8 @@ examples as a mod ready to copy, its plugin built (`mods-examples/HelloWorld`, `
 Optional, from the player's own copies, on the HD page: **HD menus and HUD** (both KINGDOM HEARTS
 HD 1.5+2.5 ReMIX and HD 2.8 Final Chapter Prologue: the tools' `mods/HD PACK`, with the Menu Overhaul), **KH2's
 models and mods** (1.5+2.5: `kh2_models.py`'s Roxas and keyblades into the HD PACK, and the port's KH2 Prizes, KH2
-Enemies and Walk mods) and **HD videos**
+Enemies and Walk mods), with them **KH1's and KH2's maps** (1.5+2.5: `kh2_maps.py`'s rooms into the HD PACK, 2.3 GB; off
+unless ticked, and an update keeps the choice; the rooms' effects come with KH2's models) and **HD videos**
 (1.5+2.5: the game's movies and the theater's scenes that `port/movies/hd_scenes.txt` names, with
 their subtitles, in `data/cutscenes`, about 6.5 GB; the installer carries the scene map beside the
 tools). The helper reads the entries the tools need straight from the collections' archives (`collection_archive.py`: the
@@ -174,7 +175,7 @@ gets the release's page instead, as does a download that fails or does not match
 ## Without its pages
 
 For a test or a tester: `/VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /ROM=<rom file>` installs
-without showing anything (add `/HD1525=<folder> /HD28=<folder> /HD=menus,videos` for the HD pieces,
+without showing anything (add `/HD1525=<folder> /HD28=<folder> /HD=menus,kh2,maps,videos` for the HD pieces,
 `/STEAM=yes` to add the port to Steam -- a running Steam is then closed without asking and not
 reopened); a file that is not the supported ROM stops it before anything is installed. The
 uninstaller takes `/VERYSILENT /SUPPRESSMSGBOXES` too (the saves are then kept; the Steam entry is
@@ -229,7 +230,9 @@ port's entry is inserted into or removed from that block as text, so every other
 Steam wrote it, and only when the block exists (the player has run a game under Proton).
 The HD menu/HUD build also runs `kh2_models.py`: KH2's Roxas and keyblade over Days', their models,
 motions and HD pictures copied from the player's `kh2_first` and `kh2_fifth`, with the port's settings for
-them from `tools/hd/kh2_models/` (docs/KH2_MODELS.md, "In the HD pack").
+them from `tools/hd/kh2_models/` (docs/KH2_MODELS.md, "In the HD pack"). `kh2_maps.py` puts KH1's and KH2's maps in
+Days's rooms with the settings in `tools/hd/kh2_maps/`, only when asked (`build-hd --maps`; docs/KH2_MAPS.md, "On and
+off"). What both use is in `kh2_files.py`, so a change to one does not make the other's files again.
 The HD menu/HUD build also runs `heart_points.py` against the extracted Days ROM.
 It assembles the heart counter's palettes into an editable PNG and creates its
 `hart` BAR image/sequence entries. The installed native executable provides a

@@ -42,18 +42,6 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
         for n in models.EFFECT_PAGES.get(name, range(1)):
             page = models.EFFECT_PAGE_NAMES.get(name, "-{}.dds").format(n)
             (pages / page).write_bytes(f"{name} {n}".encode())
-    for name, archive in models.MAPS.items():  # a map and two HD pictures
-        target = places[archive] / "original" / "map" / f"{name}.map"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(target.name.encode())
-        pages = places[archive] / "remastered" / "map" / f"{name}.map"
-        pages.mkdir(parents=True)
-        for n in range(2):
-            (pages / f"-{n}.dds").write_bytes(f"{name} {n}".encode())
-    for name, archive in models.MAP_OBJECTS.items():  # a map's lift's
-        target = places[archive] / "original" / "obj" / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(name.encode())
     for name, page, archive, *_ in models.TEXTURES:  # a picture 4 x 2, its top-left corner red, else blue
         from PIL import Image
 
@@ -103,16 +91,15 @@ class Models(unittest.TestCase):
             for *_, part, turns, textures in models.TEXTURES:
                 for texture in textures:
                     with Image.open(mod / texture) as turned:
-                        wide, high = (4, 2) if part is None else (4, 1)  # half the picture: bb04's wall
-                        self.assertEqual(turned.size, (high, wide) if turns == 1 else (wide, high))
+                        self.assertIsNone(part)
+                        self.assertEqual(turned.size, (2, 4) if turns == 1 else (4, 2))
                         red = (turned.width - 1, 0) if turns == 1 else (0, 0)
-                        corner = (255, 0, 0, 255) if part is None or part[1] < 0.5 else (0, 0, 255, 255)
-                        self.assertEqual(turned.getpixel(red), corner)
+                        self.assertEqual(turned.getpixel(red), (255, 0, 0, 255))
                         self.assertEqual(turned.getpixel((turned.width - 1 - red[0], 0)), (0, 0, 255, 255))
             self.assertTrue((mod / "graphics/mi/wd/wd_al#30/tex/thorn@thorn_pl.png").is_file())
-            # KH2's maps into kh2map/: the map, its HD pictures under its name
-            self.assertEqual((mod / "kh2map/tt08.map").read_bytes(), b"tt08.map")
-            self.assertEqual((mod / "kh2map/tt08/-1.dds").read_bytes(), b"tt08 1")
+            # none of the rooms' maps, their own tool's (kh2_maps.py)
+            self.assertEqual([p.name for p in mod.iterdir() if p.name.endswith("map")], [])
+            self.assertEqual(list(mod.rglob("*.kh2map.txt")), [])
             hits = (mod / "graphics/ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit.kh2fx.txt").read_text(encoding="utf-8")
             self.assertIn("pax kh2fx/W_EX010.a.us", hits)
             for source in (models.SETTINGS / "graphics").rglob("*"):
@@ -242,41 +229,14 @@ class Models(unittest.TestCase):
                 (folder / "remastered" / file).mkdir(parents=True)
                 for pixels in (0x78, 0x98):  # in the .dpx, which starts at 0x80
                     (folder / "remastered" / file / f"-{0x80 + pixels:x}.dds").write_bytes(b"%x" % pixels)
-            for file, (archive, pages) in models.KH1_PICTURES.items():  # taken as they are
-                folder = root / f"{archive}.hed_out" / "remastered" / file
-                folder.mkdir(parents=True, exist_ok=True)
-                for page in pages:
-                    (folder / page).write_bytes(page.encode())
-            for room, archive in models.KH1_MAPS.items():  # a room: its .bin and .img, their remastered assets
+            for area, archive, kind in models.KH1_OBJECT_EFFECTS.values():  # an area whose object carries an effect
                 folder = root / f"{archive}.hed_out"
                 (folder / "original").mkdir(parents=True, exist_ok=True)
-                for ext in (".bin", ".img"):  # (a room's .bin may hold an effect already: kept)
-                    if not (folder / "original" / f"{room}{ext}").exists():
-                        (folder / "original" / f"{room}{ext}").write_bytes(f"{room}{ext}".encode())
-                    (folder / "remastered" / f"{room}{ext}").mkdir(parents=True, exist_ok=True)
-                (folder / "remastered" / f"{room}.bin" / "-a0.mvbl").write_bytes(b"model")
-                (folder / "remastered" / f"{room}.img" / "-10.dds").write_bytes(b"page")
-            areas = {}
-            for area, archive in models.KH1_AREAS.items():  # an area: its .ard, its objects' remastered assets
-                folder = root / f"{archive}.hed_out"
-                carried = [kind for file, _, kind in models.KH1_OBJECT_EFFECTS.values() if file == f"{area}.ard"]
-                areas[area] = area_with(carried[0]) if carried else f"{area}.ard".encode()
-                (folder / "original" / f"{area}.ard").write_bytes(areas[area])
-                (folder / "remastered" / f"{area}.ard").mkdir(parents=True, exist_ok=True)
-                for pixels in (0x78, 0x98) if carried else ():
-                    (folder / "remastered" / f"{area}.ard" / f"-{0x80 + pixels:x}.dds").write_bytes(b"%x" % pixels)
-                (folder / "remastered" / f"{area}.ard" / "-20cc0.cvbl").write_bytes(b"object")
-                (folder / "remastered" / f"{area}.ard" / "-20dc0.dds").write_bytes(b"picture")
-            for model, archive in models.KH1_MODELS.items():  # a model file: its .mdls and .mset, its assets
-                folder = root / f"{archive}.hed_out"
-                (folder / "original").mkdir(parents=True, exist_ok=True)
-                for ext in (".mdls", ".mset"):
-                    (folder / "original" / f"{model}{ext}").write_bytes(f"{model}{ext}".encode())
-                (folder / "remastered" / f"{model}.mdls").mkdir(parents=True, exist_ok=True)
-                (folder / "remastered" / f"{model}.mdls" / "-c0.cvbl").write_bytes(b"model")
-            archives = {a for a, _ in [*models.KH1_EFFECTS.values(), *models.KH1_PICTURES.values()]}
-            archives |= set(models.KH1_MAPS.values()) | set(models.KH1_AREAS.values())
-            archives |= set(models.KH1_MODELS.values())
+                (folder / "original" / area).write_bytes(area_with(kind))
+                (folder / "remastered" / area).mkdir(parents=True, exist_ok=True)
+                for pixels in (0x78, 0x98):
+                    (folder / "remastered" / area / f"-{0x80 + pixels:x}.dds").write_bytes(b"%x" % pixels)
+            archives = {a for a, _ in models.KH1_EFFECTS.values()}
             kh1s = sorted({kh1, *(root / f"{a}.hed_out" for a in archives)})
             mod = root / "mod"
             models.make(first, fifth, sixth, mod, kh1=kh1s)
@@ -295,25 +255,6 @@ class Models(unittest.TestCase):
                 self.assertEqual((mod / f"kh1fx/{name}.dpx").read_bytes(), dpx)
                 self.assertEqual((mod / f"kh1fx/{name}/-0.dds").read_bytes(), b"98")
                 self.assertEqual((mod / f"kh1fx/{name}/-1.dds").read_bytes(), b"78")
-            for room in models.KH1_MAPS:
-                for ext in (".bin", ".img"):
-                    source = root / f"{models.KH1_MAPS[room]}.hed_out" / "original" / f"{room}{ext}"
-                    self.assertEqual((mod / f"kh1map/{room}{ext}").read_bytes(), source.read_bytes())
-                self.assertEqual((mod / f"kh1map/{room}/bin/-a0.mvbl").read_bytes(), b"model")
-                self.assertEqual((mod / f"kh1map/{room}/-10.dds").read_bytes(), b"page")
-                self.assertEqual((mod / f"kh1fx/{stem}/-0.dds").read_bytes(), b"98")
-                self.assertEqual((mod / f"kh1fx/{stem}/-1.dds").read_bytes(), b"78")
-            for file, (_, pages) in models.KH1_PICTURES.items():
-                for page in pages:
-                    self.assertEqual((mod / "kh1map" / Path(file).stem / page).read_bytes(), page.encode())
-            for area in models.KH1_AREAS:
-                self.assertEqual((mod / f"kh1map/{area}.ard").read_bytes(), areas[area])
-                self.assertEqual((mod / f"kh1map/{area}/-20cc0.cvbl").read_bytes(), b"object")
-                self.assertEqual((mod / f"kh1map/{area}/-20dc0.dds").read_bytes(), b"picture")
-            for model in models.KH1_MODELS:
-                for ext in (".mdls", ".mset"):
-                    self.assertEqual((mod / f"kh1map/{model}{ext}").read_bytes(), f"{model}{ext}".encode())
-                self.assertEqual((mod / f"kh1map/{model}/-c0.cvbl").read_bytes(), b"model")
             with self.assertRaises(SystemExit) as stop:
                 models.make(first, fifth, sixth, root / "mod2", kh1=[kh1])
             self.assertIn("--kh1 lacks", str(stop.exception))
@@ -321,29 +262,6 @@ class Models(unittest.TestCase):
             with self.assertRaises(SystemExit) as stop:
                 models.make(first, fifth, sixth, root / "mod2", kh1=kh1s)
             self.assertIn("is not KH1's texcommon.dpd", str(stop.exception))
-
-    def test_bbs_pictures(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            for room, pictures in models.BBS_PICTURES.items():
-                assets = root / "remastered/arc/map" / f"{room}.arc"
-                assets.mkdir(parents=True)
-                for name, number in pictures.items():
-                    (assets / f"JP_{room}_arc{number}.dds").write_bytes(name.encode())
-            models.bbs_pictures(root, root / "mod")
-            for room, pictures in models.BBS_PICTURES.items():
-                for name in pictures:
-                    self.assertEqual((root / "mod/bbsmap" / room / f"{name}.dds").read_bytes(), name.encode())
-            with self.assertRaises(SystemExit) as stop:
-                models.bbs_pictures(root / "none", root / "mod")
-            self.assertIn("is missing", str(stop.exception))
-            # every picture the settings name is installed, and from an entry the installer extracts
-            named = set()
-            for path in (models.SETTINGS / "graphics").rglob("*.kh2map.txt"):
-                named |= set(re.findall(r"bbsmap/(\w+)/(\w+)\.dds", path.read_text(encoding="utf-8")))
-            self.assertEqual(named, {(room, name) for room, p in models.BBS_PICTURES.items() for name in p})
-            for room in models.BBS_PICTURES:
-                self.assertIn(f"arc/map/{room}.arc", setup.hd_inputs()["bbs_third"])
 
     def test_a_missing_file_is_named(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -533,20 +451,17 @@ class Models(unittest.TestCase):
                     "{kh1}",
                     "{kh1_second}",
                     "{kh1_third}",
-                    "{kh1_fourth}",
                     "{kh1_fifth}",
-                    "--bbs",
-                    "{bbs_third}",
                 ],
             ),
             setup.HD_MENU_TOOLS,
         )
         self.assertIn("tools/hd/kh2_models.py", installer.TOOLS)
         self.assertEqual(
-            set(setup.model_settings()),
+            set(setup.tool_settings("kh2_models.py")),
             {p.relative_to(ROOT).as_posix() for p in models.SETTINGS.rglob("*") if p.is_file()},
         )
-        inputs = setup.hd_inputs()
+        inputs = setup.hd_inputs(("menus",))
         for name, archive in models.SOURCES.items():
             self.assertIn(f"obj/{name}", inputs[f"kh2_{archive}"])
         self.assertIn(models.RECOM_COMMON, inputs["Recom"])

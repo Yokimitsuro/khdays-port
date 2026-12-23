@@ -83,19 +83,19 @@ static const char *const texts[TXT_COUNT][5] = {
     [TXT_HUD_KH2_MODELS] = {"KH2 models", "Modèles de KH2", "Modelle aus KH2", "Modelli di KH2", "Modelos de KH2"},
     [TXT_HUD_KH2_MAPS] = {"KH2 maps", "Cartes de KH2", "Karten aus KH2", "Mappe di KH2", "Mapas de KH2"},
     [TXT_HUD_KH2_MAPS_NOTE] =
-        {"KH2's maps in place of Days' rooms -- drawn, walked and placed as KH2's -- made by the HD PACK from your "
-         "1.5+2.5. Off shows Days' own. Always off in multiplayer. Applies from the next area.",
+        {"KH2's maps in place of Days' rooms -- drawn, walked and placed as KH2's -- made from your 1.5+2.5 if "
+         "the installer's KH1 and KH2 maps are ticked. Off shows Days' own. Always off in multiplayer. Applies from the next area.",
          "Les cartes de KH2 à la place des salles de Days -- affichées, parcourues et placées comme celles de KH2 -- "
-         "créées par le HD PACK depuis votre 1.5+2.5. Désactivé, celles de Days sont affichées. Toujours désactivé en "
-         "multijoueur. S’applique à partir de la zone suivante.",
-         "Karten aus KH2 anstelle der Räume von Days -- gezeichnet, begehbar und platziert wie in KH2 -- vom HD PACK "
-         "aus deiner 1.5+2.5 erstellt. Aus zeigt die von Days. Im Mehrspielermodus immer aus. Gilt ab dem nächsten "
-         "Gebiet.",
+         "créées depuis votre 1.5+2.5 si les cartes de KH1 et KH2 sont cochées dans l’installateur. Désactivé, celles "
+         "de Days sont affichées. Toujours désactivé en multijoueur. S’applique à partir de la zone suivante.",
+         "Karten aus KH2 anstelle der Räume von Days -- gezeichnet, begehbar und platziert wie in KH2 -- aus deiner "
+         "1.5+2.5 erstellt, wenn im Installer die Karten aus KH1 und KH2 angehakt sind. Aus zeigt die von Days. Im "
+         "Mehrspielermodus immer aus. Gilt ab dem nächsten Gebiet.",
          "Le mappe di KH2 al posto delle stanze di Days -- disegnate, percorse e disposte come in KH2 -- create "
-         "dall’HD PACK dalla tua 1.5+2.5. Disattivato mostra quelle di Days. Sempre disattivato in multigiocatore. Si "
+         "dalla tua 1.5+2.5 se nell’installer sono spuntate le mappe di KH1 e KH2. Disattivato mostra quelle di Days. Sempre disattivato in multigiocatore. Si "
          "applica dalla zona successiva.",
          "Los mapas de KH2 en lugar de las salas de Days -- dibujados, recorridos y colocados como en KH2 -- hechos "
-         "por el HD PACK desde tu 1.5+2.5. Desactivado muestra las de Days. Siempre desactivado en multijugador. Se "
+         "desde tu 1.5+2.5 si marcas los mapas de KH1 y KH2 en el instalador. Desactivado muestra las de Days. Siempre desactivado en multijugador. Se "
          "aplica desde la siguiente zona."},
     [TXT_HUD_CORRIDORS] = {"KH2 Dark Corridors", "Couloirs des Ténèbres de KH2", "Korridore der Finsternis aus KH2",
                            "Corridoi Oscuri di KH2", "Pasillos Oscuros de KH2"},

@@ -29,7 +29,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-SETTINGS = HERE.parent / "kh2_models"  # the repository's: graphics/...
+SETTINGS = HERE.parent / "kh2_maps"  # the repository's: graphics/...
 sys.path[:0] = [str(HERE.parent), str(ROOT / "tools" / "mods"), str(ROOT / "tools" / "mods" / "overhaul")]
 import ds_tex  # noqa: E402
 import nitro3d  # noqa: E402
@@ -412,7 +412,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("work", type=Path, help="a folder outside the repository")
     p.add_argument("rooms", nargs="*", metavar="room", help=f"{', '.join(ROOMS)} (default: all)")
-    p.add_argument("--write", action="store_true", help="the settings made copied into tools/hd/kh2_models")
+    p.add_argument("--write", action="store_true", help="the settings made copied into tools/hd/kh2_maps")
     p.add_argument("--new-light", action="store_true", help="the town lit from KH1's mesh alone")
     p.add_argument("--mod", type=Path, default=build / "mods" / "HD PACK", help="the mod holding kh1map/")
     p.add_argument("--game", type=Path, default=game[0] if game else None, help="the game's extracted nitrofs folder")
@@ -434,7 +434,7 @@ def main() -> int:
         p.error("no extracted game under data/extracted: run port/build.py first, or name its nitrofs with --game")
     for f in ("nm00_01", "nm00_02", "nm00_05"):
         if not (a.mod / "kh1map" / f"{f}.bin").exists():
-            p.error(f"no kh1map/{f}.bin in {a.mod}: run tools/hd/kh2_models.py with --kh1 first")
+            p.error(f"no kh1map/{f}.bin in {a.mod}: run tools/hd/kh2_maps.py first")
     m = Maker(a)
     shutil.rmtree(m.work / "out", ignore_errors=True)
     for d in ("nm", "nm5", "nmx", "nm6", "aw", "al", "pp", "out"):
