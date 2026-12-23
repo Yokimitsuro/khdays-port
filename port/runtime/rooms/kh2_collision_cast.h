@@ -34,6 +34,12 @@ void khdays_kh2_collision_model(void *model);
 void khdays_kh2_collision_cast_ref(KhdaysRef world);
 void khdays_kh2_collision_model_ref(KhdaysRef model);
 
+/* Days's wall test (Coll_TestSweptSphereFace) measures along x and z against a distance that has the height in it: its
+ * own walls stand upright, but one leaning by `normal_y` is met off its place by that times its height. For a wall the
+ * port built leaning (kh2_collision.cpp marks its plane's spare half) the heights a sweep starts and ends at are put
+ * in too. All fx32, the normal fx16. */
+void khdays_kh2_leaning_wall(int normal_y, int start_y, int end_y, int *start, int *end);
+
 /* Whether `face` of the room `model` holds stops `who` as its room picks faces, the flags left as they are (another
  * thread's reading): 1 or 0; -1 a face the game alone turns on and off (its flag 0x4000 says), or a room of the game's
  * own. */

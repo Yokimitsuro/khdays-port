@@ -1780,6 +1780,14 @@ quads, every wall triangle over a sixteenth of the limit has its longest edge ha
 that edge (no T-junction between walls), until none is; a join is refused whose two triangles would be over it.
 Grounds and ceilings stay whole; the game's own faces kept (a gate's, a `col_wall`'s) are as it has them.
 
+Days's swept wall test (`Coll_TestSweptSphereFace`, every sphere cast's: an attack's part, an enemy's move) reads x
+and z alone against a plane distance with the height in it, so it takes a wall as upright: one leaning by `n.y` was
+met `n.y` times its height off its place. Days's own walls stand upright. Built ones often lean, and Halloween Town's
+rooms 6 and 9 lie 23 under zero: 666 walls of each were over 0.25 off, by up to 5, and attacks went through the rocks
+(2026-12-23; bodies and the camera use the port's own tests). Many other rooms had a few. Since then a built wall that
+leans has its plane's spare half (face +0x1a, 0 in Days's) set to 1 (`mark_leaning`), and the test puts the
+heights in for it (`khdays_kh2_leaning_wall`); the game's own faces are tested as before.
+
 tt08 into room 6's #24: of ID_'s 368 faces and CH_'s 147, 198 walls stop attacks alone (the visible planters, the
 bushes' tops: attacks only, no body stands on them), 76 walls stop characters alone, 55 everyone, 29 floors (24 stone,
 5 ground 0), the six steps (0x284: attacks and feet) left out; its shutter's wall (group 3) named `col_wall`, the wall
@@ -1871,10 +1879,10 @@ KH2's enemy faces (below, "Enemies").
   faces of KH2's enemy bit 0x20 as the room's blob holds them. From 2026-11-25 they took KH2's body pass instead; Riku
   (eh room 1) hung at an edge after his ground slam there (2026-12-05). The game's compiled code run offline on all 40
   KH2 rooms (tt, eh, he, bb; walkers and fliers of radius 0.3 to 4) found: no walker through a floor; walls crossed
-  only by radii under 1 (bb 9/15's west wall, tt 20's east wall, eh 4's slanted rocks; Days's xz-only wall test meets
-  a slanted face where its plane crosses y = 0), a few small ones wedged in corners, and spheres of 2 or more resting
-  on the he arena platforms' lips (z +-18.5), as Days's own rooms hold its large enemies less often. Not yet judged
-  in game.
+  only by radii under 1 (bb 9/15's west wall, tt 20's east wall, eh 4's slanted rocks; Days's xz-only wall test met
+  a slanted face where its plane crosses y = 0, until 2026-12-23), a few small ones wedged in corners, and spheres of 2
+  or more resting on the he arena platforms' lips (z +-18.5), as Days's own rooms hold its large enemies less often.
+  Not yet judged in game.
 - `KHDAYS_TRACE_KH2_BODY` says, every 15th move, a mover's place, its move as asked and as resolved, its ground and
   contacts, and any move undone or landing not taken (with the sphere it used).
 - F12 writes the player's (radius 0xd00) last 300 moves in our rooms to the session log, oldest first (`kh2 body:

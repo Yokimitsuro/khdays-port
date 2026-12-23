@@ -3981,6 +3981,14 @@ HOOKS["itcm@01fff7f0"] = [
         _KH2_CAST + "    CollCast_Init(&state, params);\n",
     )
 ]
+HOOKS["itcm@01ffe4f4"] = [
+    (  # Coll_TestSweptSphereFace: a leaning wall of the port's (its plane's spare half marked) met where it stands
+        " fraction=0;\n startDistance-=planeDistance;\n",
+        " if (face->plane.pad06) { extern void khdays_kh2_leaning_wall(int, int, int, int *, int *);\n"
+        "  khdays_kh2_leaning_wall(face->plane.normal.y, shiftedStart.y, shiftedEnd.y, &startDistance, &endDistance); }\n"
+        " fraction=0;\n startDistance-=planeDistance;\n",
+    )
+]
 HOOKS["ov107@020ca414"] = [
     (  # Ov107_QuerySphereContacts
         "    Ov107_CollectSphereContacts(&pair, inner->f8c,",

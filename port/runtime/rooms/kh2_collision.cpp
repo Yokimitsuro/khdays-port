@@ -2263,6 +2263,22 @@ Held *find_held(KhdaysRef model)
 // by world, member: each room's heights put on its map's floor
 std::map<std::string, std::map<std::size_t, std::shared_ptr<const days::RoomMove>>> made_fits;
 
+// The walls built that lean told to the game's wall test (khdays_kh2_leaning_wall) by their plane's spare half, which
+// RoomPoly_BuildPlanes leaves as it is; the game's own faces, kept, are tested as it does
+void mark_leaning(days::RoomCollision &made, const days::CollisionReport &built)
+{
+    constexpr std::size_t kWalls = 1, kSpare = 6;
+    for (std::size_t i = 0; i < made.faces[kWalls].size() && i < built.face_triangles[kWalls].size(); ++i) {
+        days::RoomFace &f = made.faces[kWalls][i];
+        std::array<double, 3> a{}, b{};
+        for (std::size_t k = 0; k < 3; ++k)
+            a[k] = f.v[1][k] - f.v[0][k], b[k] = f.v[2][k] - f.v[0][k];
+        const bool leans = a[2] * b[0] - a[0] * b[2] != 0.0; // (its normal's height, no unit)
+        if (leans && !built.face_triangles[kWalls][i].empty())
+            f.planes[kSpare] = 1;
+    }
+}
+
 // The room's grounds (its own frame) and the map's (the triangles of `source` named a ground that stop someone)
 days::GroundTriangles room_grounds(const days::RoomCollision &c)
 {
@@ -2600,6 +2616,7 @@ replacements(const std::string &code, std::size_t members,
             days::CollisionReport built;
             if (!days::build_collision(source, original, rules, &made, &built, &why))
                 throw std::runtime_error(why);
+            mark_leaning(made, built);
             std::vector<unsigned char> blob = days::write_collision(made);
             const std::size_t bytes = blob.size();
             {
@@ -2764,6 +2781,13 @@ extern "C" void khdays_kh2_collision_model_ref(KhdaysRef model)
         }
     }
     h->applied = who;
+}
+
+extern "C" void khdays_kh2_leaning_wall(int normal_y, int start_y, int end_y, int *start, int *end)
+{
+    const auto along = [&](int y) { return static_cast<int>((static_cast<std::int64_t>(normal_y) * y + 0x800) >> 12); };
+    *start += along(start_y);
+    *end += along(end_y);
 }
 
 extern "C" int khdays_kh2_collision_face_stops(KhdaysRef model, KhdaysRef face, int who)
