@@ -1,7 +1,6 @@
 # The World That Never Was's room 16 (mi/wd/wd_eh: its room model #36 eh_18; collision #35, left as the game has it),
-# a room only the cutscenes use, drawn as KINGDOM HEARTS II's eh18 in eh_18's place. From above (CLAUDE.md, "Placing a
-# KH2 map in a Days room") Days's room is eh18's centre platform and stairs, unturned and in its place, 0.95 times its
-# size: its upright faces and collision walls lie on eh18's a median 0.087 units apart, 87% within 0.25, at 1.05 (its
+# a room only the cutscenes use, drawn as KINGDOM HEARTS II's eh18 in eh_18's place. From above Days's room is
+# eh18's centre platform and stairs, unturned and in its place, 0.95 times its size: its upright faces and collision walls lie on eh18's a median 0.087 units apart, 87% within 0.25, at 1.05 (its
 # platform's rim 7.1 against eh18's 7.45; its stairs drop to -3.96 at z 14.84, eh18's to -4.2 at z 15.6).
 map kh2map/eh18.map
 # Groups 0 (the room) and 10, the heart's first stage (piece 0), as most of eh18.ard's map programs set (0x409). Left

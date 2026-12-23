@@ -12,9 +12,8 @@ maps at KH2's own size instead, moving the room's places onto them; it was retir
 ## 1. Measure the frame
 
 The frame puts the map into the room: `p' = shift + Ry(yaw) Rx(pitch) Rz(roll) (scale * p)` (`days::MapFrame`,
-days_collision_build.h), most often one scale, a turn about y and a shift. Measure it from above (CLAUDE.md,
-"Placing a KH2 map in a Days room"): project both rooms' upright faces (the walls) onto the floor plan, the KH2 map's
-and Days's room model's (the studio's `--room-model`), and find the scale, turn and translation that lay Days's walls on
+days_collision_build.h), most often one scale, a turn about y and a shift. Measure it from above: project
+both rooms' upright faces (the walls) onto the floor plan, the KH2 map's and Days's room model's (the studio's `--room-model`), and find the scale, turn and translation that lay Days's walls on
 the map's; the floors give the height. One plan fit is the method; show the overlay picture.
 
 Measure the drawn room, not its collision. Days's collision walls stand inside its drawn ones by differing amounts

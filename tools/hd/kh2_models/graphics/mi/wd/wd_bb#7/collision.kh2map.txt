@@ -1,6 +1,6 @@
 # Beast's Castle's room 1 collision (mi/wd/wd_bb #7) made again from KINGDOM HEARTS II's bb13, its ID_ and CH_
 # (docs/KH2_MAPS.md, "The collision"): all of bb13's ID_ is group 0. Days's room is bb13's own bridge, 0.985 times its
-# plan, not turned, its floor bb13's (y 0). Measured from above (CLAUDE.md, "Placing a KH2 map in a Days room"): Days's
+# plan, not turned, its floor bb13's (y 0). Measured from above: Days's
 # collision walls onto bb13's upright faces a median 0.023 units, 95% within 0.25 (unscaled: 0.050, 88%).
 map kh2map/bb13.map
 groups 1

@@ -1,6 +1,6 @@
 # The World That Never Was's lift (mi/wd/wd_eh rooms 9 and 10, their collision #21) made again from KINGDOM HEARTS
 # II's eh07, its ID_ and CH_ (docs/KH2_MAPS.md, "The lift"): its hall and both corridors, groups 0, 1 and 3 (eh08's
-# collision the same). From above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's walls lie on eh07's unscaled,
+# collision the same). From above Days's walls lie on eh07's unscaled,
 # unturned and in place, a median 0.03 units apart (Days's corridors end sooner, at its gates); both floors at y 0.
 map kh2map/eh07.map
 groups b

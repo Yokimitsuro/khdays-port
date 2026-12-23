@@ -1,6 +1,6 @@
 # Beast's Castle's room 9 collision (mi/wd/wd_bb #36) made again from KINGDOM HEARTS II's bb11, its ID_ and CH_
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, stretched as the map's settings draw it (Days's
-# room is bb11 at its own size, wider and deeper). From above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's
+# room is bb11 at its own size, wider and deeper). From above Days's
 # walls lie on the stretched bb11's a median 0.054 units apart, 71% within 0.25, its step's face 0.092 south of
 # bb11's (the map_frame's shift). The room's places all stand on bb11's floors, clear of its walls (its wall globs on them).
 map kh2map/bb11.map

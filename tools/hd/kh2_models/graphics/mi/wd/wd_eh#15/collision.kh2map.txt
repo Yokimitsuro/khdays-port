@@ -1,9 +1,8 @@
 # The World That Never Was's room 6 collision (mi/wd/wd_eh #15) made again from KINGDOM HEARTS II's eh06, its ID_ and
 # CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (all of eh06's ID_ is group 0). Days built the
 # walk from eh06 itself (its material eh_06): its plan 0.980 times eh06's, not turned, its heights eh06's own, 0.05
-# higher (floors at 0.05, 2.05, 3.55, 4.05 and 6.05; eh06's 0, 2, 3.5, 4 and 6). Measured from above (CLAUDE.md,
-# "Placing a KH2 map in a Days room"): Days's collision walls onto eh06's upright faces a median 0.10 units, 74% within
-# 0.25, 94% within 0.5.
+# higher (floors at 0.05, 2.05, 3.55, 4.05 and 6.05; eh06's 0, 2, 3.5, 4 and 6). Measured from above:
+# Days's collision walls onto eh06's upright faces a median 0.10 units, 74% within 0.25, 94% within 0.5.
 map kh2map/eh06.map
 groups 401
 # gate12 (south, the map's z 42.4) lands 1.0 past eh06's wall across its corridor (z 41.0 to 41.4, x -5.5 to 5.0, from

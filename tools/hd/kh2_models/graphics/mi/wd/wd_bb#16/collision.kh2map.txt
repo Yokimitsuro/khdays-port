@@ -1,6 +1,6 @@
 # Beast's Castle's room 4 collision (mi/wd/wd_bb #16) made again from KINGDOM HEARTS II's bb00, its ID_ and CH_
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn. Days's room is bb00's own, in bb00's place: from
-# above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's walls lie on bb00's a median 0.078 units apart, 75% within
+# above Days's walls lie on bb00's a median 0.078 units apart, 75% within
 # 0.25, unscaled and unturned (0.98 and 1.02: 0.13 and 0.11). Its floors are bb00's: the hall at 0, the north landing
 # at 3.6, the stairs' landings within 0.25.
 map kh2map/bb00.map

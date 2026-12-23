@@ -1,6 +1,6 @@
 # Beast's Castle's room 7 collision (mi/wd/wd_bb #30) made again from KINGDOM HEARTS II's bb07, its ID_ and CH_
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, stretched as the map's settings draw it. Days
-# built the room from bb07 at its own size, wider: from above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's
+# built the room from bb07 at its own size, wider: from above Days's
 # drawn walls, statues, couch, windows and doorway's north side stand on bb07's unmoved, its west room 2.55 wider, its
 # corridor 8.18 longer at its east end and 5.68 deeper about its middle.
 map kh2map/bb07.map

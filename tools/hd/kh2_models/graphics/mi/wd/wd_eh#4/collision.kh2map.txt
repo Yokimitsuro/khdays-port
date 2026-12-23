@@ -1,9 +1,8 @@
 # The World That Never Was's room 1 collision (mi/wd/wd_eh #4; room 22's too) made again from KINGDOM HEARTS II's eh03,
 # its ID_ and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (all of eh03's ID_ is group 0).
 # Days built the room from eh03 itself (its materials eh_03*): its plan 0.914 times eh03's, not turned, its heights
-# eh03's own (floors at 1.4-1.66, 2.71-2.81 and 4.1 in both). Measured from above (CLAUDE.md, "Placing a KH2 map in a
-# Days room"): Days's collision walls onto eh03's upright faces a median 0.063 units, 84% within 0.25. The room has
-# no exits of its own (no gate faces, no markers).
+# eh03's own (floors at 1.4-1.66, 2.71-2.81 and 4.1 in both). Measured from above: Days's
+# collision walls onto eh03's upright faces a median 0.063 units, 84% within 0.25. The room has no exits of its own (no gate faces, no markers).
 map kh2map/eh03.map
 groups 3fffff00403
 # map_frame: the map's place in the room (its heights Days's), its scale on x, y and z, its turn about y, x and z

@@ -1,6 +1,6 @@
 # Beast's Castle's room 8 collision (mi/wd/wd_bb #33) made again from KINGDOM HEARTS II's bb12, its ID_ and CH_
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn. Days's room is bb12 at its own size, unturned,
-# 8.6 further east and 12.8 further south: from above (CLAUDE.md, "Placing a KH2 map in a Days room") its walls lie on
+# 8.6 further east and 12.8 further south: from above its walls lie on
 # bb12's a median 0.067 units apart, 95% within 0.25 (0.99 and 1.01 worse). The room's places stand on bb12's floors,
 # clear of its walls (its wall globs on them).
 map kh2map/bb12.map

@@ -1,6 +1,6 @@
 # Beast's Castle's room 5 collision (mi/wd/wd_bb #21) made again from KINGDOM HEARTS II's bb04, its ID_ and CH_
 # (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, and 4. Days built the room from bb04 at its own size:
-# from above (CLAUDE.md, "Placing a KH2 map in a Days room") its walls stand on bb04's, its floor at the same height.
+# from above its walls stand on bb04's, its floor at the same height.
 # Only its gallery is lower (9.12 to bb04's 11.57): its places there keep their height over the gallery's floor.
 map kh2map/bb04.map
 # Group 4's faces are the great chandelier's, whichever of its two models is drawn (the map's settings: group 5's).
