@@ -239,8 +239,9 @@ of the game:
   A ([docs/KH2_CAMERA.md](docs/KH2_CAMERA.md)).
 - **KH2 first person view:** with the KH2 camera on, Select switches to first person
   as in Kingdom Hearts II: the player fades out, and you can look around and strafe.
-- **KH2 models:** with the HD menus' HD PACK, Roxas and his keyblades are KH2's,
-  with their motions and cloth, from your own 1.5+2.5 ([docs/KH2_MODELS.md](docs/KH2_MODELS.md)).
+- **KH2 models:** with the HD menus' HD PACK, Roxas, the Organization, Riku, Mickey, Donald
+  and Goofy are KH2's, with their motions, cloth and weapons, and attacks, magic and Limits
+  show KH2's effects, from your own 1.5+2.5 ([docs/KH2_MODELS.md](docs/KH2_MODELS.md)).
   On by default; off shows Days' own models.
 - **Mouse camera:** moving the mouse turns and tilts the field camera, through
   the same part of the game as the analog camera, at a speed of its own

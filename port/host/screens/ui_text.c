@@ -136,16 +136,21 @@ static const char *const texts[TXT_COUNT][5] = {
          "arriba del mando) mientras la baraja se queda con Atacar. Desactivado: la baraja de Days. Su rótulo se "
          "aplica desde la siguiente zona."},
     [TXT_HUD_KH2_MODELS_NOTE] =
-        {"Roxas and his keyblades with KH2's models, motions and clothes, made by the HD PACK from your 1.5+2.5. Off "
-         "shows Days' own. Changes apply at once.",
-         "Roxas et ses Keyblades avec les modèles, mouvements et vêtements de KH2, créés par le HD PACK depuis votre "
-         "1.5+2.5. Désactivé, ceux de Days sont affichés. S’applique aussitôt.",
-         "Roxas und seine Schlüsselschwerter mit Modellen, Bewegungen und Kleidung aus KH2, vom HD PACK aus deiner "
-         "1.5+2.5 erstellt. Aus zeigt die von Days. Gilt sofort.",
-         "Roxas e i suoi Keyblade con modelli, movimenti e abiti di KH2, creati dall’HD PACK dalla tua 1.5+2.5. "
-         "Disattivato mostra quelli di Days. Si applica subito.",
-         "Roxas y sus llaves espada con los modelos, movimientos y ropa de KH2, hechos por el HD PACK desde tu 1.5+2.5. "
-         "Desactivado muestra los de Days. Se aplica al momento."},
+        {"Roxas, the Organization, Riku, Mickey, Donald and Goofy with KH2's models, motions, clothes and weapons, and "
+         "KH2's effects for attacks, magic and Limits, made by the HD PACK from your 1.5+2.5. Off shows Days' own. "
+         "Changes apply at once.",
+         "Roxas, l’Organisation, Riku, Mickey, Donald et Dingo avec les modèles, mouvements, vêtements et armes de KH2, "
+         "et les effets de KH2 pour les attaques, la magie et les Limites, créés par le HD PACK depuis votre 1.5+2.5. "
+         "Désactivé, ceux de Days sont affichés. S’applique aussitôt.",
+         "Roxas, die Organisation, Riku, Micky, Donald und Goofy mit Modellen, Bewegungen, Kleidung und Waffen aus KH2, "
+         "dazu die Effekte aus KH2 für Angriffe, Magie und Limits, vom HD PACK aus deiner 1.5+2.5 erstellt. Aus zeigt "
+         "die von Days. Gilt sofort.",
+         "Roxas, l’Organizzazione, Riku, Topolino, Paperino e Pippo con modelli, movimenti, abiti e armi di KH2, e gli "
+         "effetti di KH2 per attacchi, magie e Limiti, creati dall’HD PACK dalla tua 1.5+2.5. Disattivato mostra "
+         "quelli di Days. Si applica subito.",
+         "Roxas, la Organización, Riku, Mickey, Donald y Goofy con los modelos, movimientos, ropa y armas de KH2, y los "
+         "efectos de KH2 para ataques, magia y Límites, hechos por el HD PACK desde tu 1.5+2.5. Desactivado muestra "
+         "los de Days. Se aplica al momento."},
     [TXT_HUD_PAUSE_TARGET] = {"Target in pause menu", "Cible dans le menu Pause", "Ziel im Pausenmenü",
                               "Bersaglio nel menu pausa", "Objetivo en el menú de pausa"},
     [TXT_HUD_INFORMATION_HUD] = {"HUD and control during INFORMATION", "ATH et commandes pendant INFORMATION",
@@ -705,7 +710,7 @@ static const char *const texts[TXT_COUNT][5] = {
          "Culling: lo que de los modelos de un mod (sus salas, sus personajes) queda fuera de la vista se descarta "
          "antes de dibujarlo, así los mapas grandes van mucho más rápido. Desactivado lo dibuja todo, para "
          "comparar."},
-    [TXT_VIDEO_DUMP] ={"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
+    [TXT_VIDEO_DUMP] = {"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
                         "Volcar gráficos"},
     [TXT_VIDEO_DUMP_NOTE] = {"Writes every texture and graphic shown to saves/dump, and the colours each 2D sheet is "
                              "drawn with, to make replacements.",

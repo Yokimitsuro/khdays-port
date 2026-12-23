@@ -16,7 +16,7 @@ enum {
     KHDAYS_OPT_NOTIFICATIONS,
     KHDAYS_OPT_HEART_POINTS,
     KHDAYS_OPT_PRIZES,     /* KH2's prizes: the prize pictures a mod gives an effect (ui/prize_effects.h) */
-    KHDAYS_OPT_KH2_MODELS, /* KH2's Roxas and keyblades: the models whose bones.txt says `switch kh2_models` */
+    KHDAYS_OPT_KH2_MODELS, /* KH2's characters, weapons and effects: the settings saying `switch kh2_models` */
     KHDAYS_OPT_CORRIDORS,  /* KH2's Dark Corridors in place of Days's standing ovals (runtime/mods/kh2_corridors.h) */
     KHDAYS_OPT_KH2_MAPS,   /* KH2's maps in place of Days's rooms (runtime/rooms/kh2_maps_switch.h) */
     KHDAYS_OPT_REACTION_COMMANDS, /* KH2's reaction command bar, Days's Talk on its button (ui/reaction_command.h) */
