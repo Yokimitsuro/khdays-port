@@ -1,0 +1,9 @@
+# The boss Riku's lobbed orb (Ms/54.p entry 42, B13E004_03: the model of his first part, Ov260_SubPartAConstruct's
+# +0x384 rig at 0.5, lobbed from his hand toward a spot near his target by Ov260_LobTick at 0x2a80,
+# Ov260_PlacePartSpan) as Re:Chain of Memories' own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: EFFECT/1620/EF1620.EFF's holy_burst.dpx entry 11
+# (block 0, emitter 11; no records: unbound, repeating; a flat sprite), facing the camera at the orb's place, at its
+# own size, removed at once when Days's orb goes (`kill`: played out, it lingered where the orb struck).
+switch kh2_models
+pax recomfx/EF1620.dpx
+B13E004_03 11 kill

@@ -8,6 +8,7 @@
 #include "../runtime/core/vram.h"
 #include "../runtime/core/window.h"
 
+#include <windows.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -572,6 +573,37 @@ static int find_groups(void)
     return 1;
 }
 
+/* KHDAYS_PROFILE: each part's emitters timed, and the layout after (`part` -1 starts a span, KHDAYS_UI_PARTS ends
+ * the collection); every 300 collections the milliseconds a collection of each. */
+static void collect_time(int part)
+{
+    static int profile = -1, collections;
+    static LARGE_INTEGER from;
+    static double ms[KHDAYS_UI_PARTS + 1];
+    LARGE_INTEGER now, hz;
+    if (profile < 0) {
+        profile = getenv("KHDAYS_PROFILE") != NULL;
+    }
+    if (!profile) {
+        return;
+    }
+    QueryPerformanceCounter(&now);
+    if (part >= 0) {
+        QueryPerformanceFrequency(&hz);
+        ms[part] += (double)(now.QuadPart - from.QuadPart) * 1000.0 / (double)hz.QuadPart;
+    }
+    from = now;
+    if (part == KHDAYS_UI_PARTS && ++collections == 300) {
+        fprintf(stderr, "display: HUD collection, ms a frame:");
+        for (int p = 0; p <= KHDAYS_UI_PARTS; ++p) {
+            fprintf(stderr, " %s %.3f", p < KHDAYS_UI_PARTS ? khdays_ui_part_name(p) : "layout", ms[p] / collections);
+        }
+        fprintf(stderr, "\n");
+        memset(ms, 0, sizeof ms);
+        collections = 0;
+    }
+}
+
 void khdays_ui_collect(int wide_margin, int upper)
 {
     int grouped;
@@ -596,9 +628,12 @@ void khdays_ui_collect(int wide_margin, int upper)
     memset(captured_layers, 0, sizeof(captured_layers));
     for (int part = 0; part < KHDAYS_UI_PARTS; ++part) {
         if (emitters[part] != NULL && khdays_ui_mode(part) != KHDAYS_UI_OFF) {
+            collect_time(-1);
             emitters[part]();
+            collect_time(part);
         }
     }
+    collect_time(-1);
     /* the layout's sections apply while an element of their id is there */
     if (id_room < entry_count) {
         const char **grown = (const char **)realloc((void *)ids, (size_t)entry_count * sizeof(*ids));
@@ -742,6 +777,7 @@ void khdays_ui_collect(int wide_margin, int upper)
             add_record(n->e.screen, 1, n); /* (the check's list keeps the DS's place) */
         }
     }
+    collect_time(KHDAYS_UI_PARTS);
 }
 
 const uint32_t *khdays_ui_records(int screen, int list, uint32_t *count)

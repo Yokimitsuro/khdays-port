@@ -1,0 +1,10 @@
+# Twilight Town's Tram Common (mi/wd/wd_tt's room 4: its room models #14 tt_06_1 the sky and backdrop, #15 tt_06_2 the
+# room; collision #16) drawn as KINGDOM HEARTS II's own map, tt06 (docs/KH2_MAPS.md): drawn in tt_06_2's place, #14
+# hidden. Its groups the area's most common (tt06.ard's map programs: BgFlag 0x557 in five: groups 0, 1, 2, 4, 6, 8, 10;
+# group 0 the room, 4 the panel closing the raised north way (z -37), 8 its pieces about the room; 1, 2 a triangle
+# each). Left out: group 5, what stands behind group 4 when a program opens it (895 triangles; shown only without 4), 3
+# (two triangles, in some programs), 20 and 21 (a fight's invisible walls).
+map kh2map/tt06.map
+groups 557
+# tt06 glows: its area's arif record (03system.bin, world 2 area 6) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

@@ -1,0 +1,9 @@
+# The boss Saix going berserk (Ms/53.p entry 65, 016_hatudo: Ov259_Construct's part 1, on his own place and turn,
+# Ov259_OnMessage's 1, which also swaps his shells on; sent by Ov259_LandingTick) as KH2's own, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's choice: B_EX160.a.us's record
+# 21 started at Days's frame 50 (`at`; its animation runs 71), bound as KH2 binds it (bone 98, flag 0x67: by its place
+# alone) to the joint carrying Bip01_Spine1 (his kh2_98, saix_h.bones.txt).
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+body 21 Bip01_Spine1
+016_hatudo 21 at 50

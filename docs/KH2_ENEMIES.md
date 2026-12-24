@@ -2122,7 +2122,7 @@ An object's `.mdlx` holds its collision shapes in its BAR entry of type 0x17: a 
 its x, its y and z the other way -- the Rabid Dog's rush sphere (kind 6, group 2) at (0, -55, -170) is 55 up and 170
 ahead, every kind's aim point (0x307) above it (-50 the Rabid Dog, -80 the Soldier, -140 the Wight Knight). Read from the Soldier's 17 and the Shadow's 10: a group (byte 0), a kind word (+4: 0x300 the body's
 cylinder, 0x302 a sphere on a bone, 0x306 an attack's sphere, 5 a large box), a bone (+6; 0x4000 none), an offset x, y,
-z, then sizes (height, radius). The Soldier's body is group 0 (a cylinder 115 high, 90 round; spheres on bones 2, 28,
+z, then the centre's height above the feet (+0xE, `Hofs`) and the radius (+0x10); +0x12 a height (`YS::COLLISION_ELEM_0`; the "kind word" is the type +4 and shape +5). The Soldier's body is group 0 (a cylinder 115 high, 90 round; spheres on bones 2, 28,
 31); its attacks are groups 1, 2, 3, 4 and 7 (spheres of radius 40 to 110 on bones 88, 63, 2); group 6 is five boxes
 700 round it: a reaction command's zones (kind 5, its command at + 2: 34, Cyclone; below, "Reaction command zones").
 A motion's range 10 names the group an attack uses: the port tests the group's attack spheres (kind 0x306) on their
@@ -2165,6 +2165,10 @@ Hades's flame is ten particle spawners (`0xc9`) on his head's bone 103, at its t
 the bone), each sprite moved 30 toward the camera in view space (the key's + 0xe, + 0x10 to + 0x18): KH2's PC build,
 in the rooms that take that offset as a depth bias, raises the sprite's GS depth by it (larger is nearer), so the
 flame shows in front of his hair's mesh. Pushed away instead (the port's first reading), it hid behind his head.
+The PS3 build's `pppRyjDrawMegaBirth_0` takes that offset two ways: under its event patch (`g_EventPatch` 1) its z
+alone as a depth bias on the projected sprite, otherwise the whole offset added to the sprite's place for its depth
+alone (W_EX010's hits, z -80, drawn nearer). The KH2 enemies' effects take the first, as above
+(`EffectInstance::set_event_depth`, set in `shell/enemies.cpp`); the `.kh2fx.txt` effects and the corridor the second.
 Its ten layers stand 8 to 12 along the bone's -y, back over his swept hair: an element on a bone is placed in the
 bone's own frame, which KH2 never turns (`FUN_1401a7af0` turns the bone matrix's columns alone, its y and z by -1
 into its world); turning the frame's y too (the port's first reading) put them at his forehead.

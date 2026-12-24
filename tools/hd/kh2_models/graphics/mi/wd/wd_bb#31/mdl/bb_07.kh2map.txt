@@ -1,0 +1,43 @@
+# Beast's Castle's room 7 (mi/wd/wd_bb: its room model #31 bb_07; collision #30) drawn as KINGDOM HEARTS II's own bb07
+# (docs/KH2_MAPS.md) in bb_07's place, placed by the collision settings' map_frame.
+map kh2map/bb07.map
+# bb07.ard's map programs 0 and 1 (1a shows the room alone): the room and its four statues (30, 32, 40, 42).
+groups 50140000001
+# Days built the room from bb07 at its own size (its drawn north wall, doorway's north side, statues, couch, pictures,
+# windows and doorway's lintel where bb07 has them), wider: its west room 2.55 wider about its window, its corridor
+# 8.18 longer east of the north wall's couch and 5.68 deeper about its middle (bb07's units, the map unmoved).
+# The west room: two lines either side of its south window (its own size, in the middle of the room as Days's).
+stretch x -19.33 -1.275
+stretch x -26.775 -1.275
+# The corridor's east end, past the couch and pictures on the north wall, before the south wall's door.
+stretch x 10.5 8.18
+# Across the middle (the doorway, the ceiling's ridge and the rug's plain field drawn out; corners on it move half).
+stretch z 0.005 5.68
+# Kept their size: the crest over the doorway and the east wall's couch centred (as Days's), the north wall's couch,
+# its pictures, their frames and shadows where they stand (their pictures alone, not the wall or floor in the box).
+stretch_whole -18.05 10.6 -2.7 -17.0 16.6 2.75 tex 6 at -17.7 0.005
+stretch_whole 16.4 -0.01 -2.4 17.79 1.6 2.45 at 17.6 0.005
+stretch_whole 5.2 -0.01 -4.25 12.95 10.0 -2.9 tex 16 17 18 20
+# The east wall's window its own size, centred: the line drew it apart, so on that wall below the vault (y 13) the
+# window's halves are put back together 2.84 along (the knots' 1:1 parts) and the plain wall either side drawn out.
+stretch_warp z x 25.97 27.0 0 -2.6 -2.6 -2.07 0.77 -0.001 2.839 5.691 2.851 7.77 4.93 8.28 8.28 y -1 13.01
+# Repeated, not drawn out: the ceiling's bays along the corridor (a rib every 3.94), the rug's borders along it (their
+# pattern every 0.79) and across its two ends (every 0.75), its plain field (a page's square 2 wide), and the west
+# room's rug's borders (every 0.865) and field across.
+stretch_repeat 2.0 12.95 -4.35 17.9 17.5 4.25 3.94 x
+stretch_repeat 8.99 -0.01 2.59 11.01 0.01 3.01 0.79 x
+stretch_repeat 8.99 -0.01 -3.01 11.01 0.01 -2.59 0.79 x
+stretch_repeat -17.01 -0.01 -2.61 -16.59 0.01 2.61 0.75 z tex 0
+stretch_repeat 14.99 -0.01 -2.61 15.51 0.01 2.61 0.75 z tex 0
+stretch_repeat -16.61 -0.01 -2.61 15.01 0.01 2.61 2.0 tex 21
+stretch_repeat -19.81 -0.01 -1.91 -19.39 0.01 2.71 0.865 z
+stretch_repeat -25.41 -0.01 -1.91 -24.99 0.01 2.71 0.865 z
+stretch_repeat -25.01 -0.01 -1.91 -19.79 0.01 2.71 2.0 z tex 21
+# Drawn out evenly: the corridor's vault across (its panels bend where its ribs and beams do not: a line through them
+# left gaps between), its end walls reaching over it; the stairs' top step along, its extra corners as the steps below.
+stretch_even z -18.1 13.29 -4.1 18.1 17.0 4.1 tex 0 2 3
+stretch_even x -26.41 -0.21 -3.41 -18.49 0.01 -2.89 tex 25
+# The pictures that tile carried on across the lines and repeated: the plain walls and plaster (1, 3), the window's
+# light on the floor (13), the floor (15); the pages of strips (0: the skirting and the bands; 2) along their strips.
+stretch_tile 1 3 13 15 0:s 2:s
+# No glow: bb07's arif record (03system.bin, world 5 area 7) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow)

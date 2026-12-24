@@ -220,12 +220,18 @@ static int language(void)
 int khdays_savelist_available(int lang)
 {
     static const char *const codes[] = {"", "en", "fr", "de", "it", "es"};
+    /* each language's answer once (the mods are fixed as the game starts): asked every game frame (Pad_Sample),
+       and each khdays_mods_find is a file system query */
+    static volatile LONG known[6]; /* 0 not asked, 1 no, 2 yes */
     char relative[64], path[1024];
     if (lang < 1 || lang > 5) {
         return 0;
     }
-    snprintf(relative, sizeof(relative), "layouts/save/%s/save.txt", codes[lang]);
-    return khdays_mods_find(relative, path, (int)sizeof(path));
+    if (known[lang] == 0) {
+        snprintf(relative, sizeof(relative), "layouts/save/%s/save.txt", codes[lang]);
+        InterlockedExchange(&known[lang], khdays_mods_find(relative, path, (int)sizeof(path)) ? 2 : 1);
+    }
+    return known[lang] == 2;
 }
 
 static int in_title(void)

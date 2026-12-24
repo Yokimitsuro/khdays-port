@@ -22,6 +22,9 @@ int khdays_host_player_slot_taken(void);
  * taken. */
 const char *khdays_host_user_folder(void);
 
+/* This program's own file (UTF-8) into `path`; 0 when it is not known. */
+int khdays_host_own_program(char *path, int size);
+
 /* Whether another copy of the port is running on this machine right now. */
 int khdays_host_other_copies(void);
 

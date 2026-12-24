@@ -1,0 +1,7 @@
+# Mickey's mi_w00600's hits as KH2's own: obj/W_EX200.a.us's elements 0 and 1 (KH2's ids 1 and 2: W_EX200 has no
+# appearing),
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX200.a.us
+mi_w00600_hit00 0
+mi_w00600_hit01 1

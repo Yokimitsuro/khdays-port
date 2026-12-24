@@ -47,6 +47,10 @@ int khdays_names_model(const char *file, u32 offset, char *out, int size);
  * BTP0's PAT0 names it ("e_ro_eye02"), into `out`. 0 if none starts there. */
 int khdays_names_animation(const char *file, u32 offset, char *out, int size);
 
+/* The same animation by its file too, as models are named: "<file>[#<entry>]/anm/<animation>"
+ * ("ba/ma/t1_mo.p.z/anm/ef_thd_0"), telling apart packs that use one name. 0 if none starts there. */
+int khdays_names_animation_path(const char *file, u32 offset, char *out, int size);
+
 /* khdays-native --dump-graphics [DIR] (default saves/dump/graphics), without the game running: every
  * texture of every NitroSystem resource in the ROM as DIR/<name>.png (with each palette the models'
  * materials use, else the first), every model as <name>.gltf, every 2D tile sheet as an indexed
@@ -58,11 +62,19 @@ int khdays_graphics_dump(const char *directory);
 }
 
 #include <cstddef>
+#include <string>
 #include <vector>
+
+#include "khdays/assets/texture.h"
 
 /* For the models (models.cpp): the BMD0 that holds the model at `offset`
  * into `file`'s data, read from the ROM, and the model's index in it. */
 bool khdays_names_model_bmd0(const char *file, u32 offset, std::vector<unsigned char> &bmd0, std::size_t &index);
+/* Where a model of the game's is, by the name the dump writes it under ("mi/wd/wd_pp#11/mdl/pp_05"): its file as
+ * origin.c names it and its data's offset there, as the two about it take them. */
+bool khdays_names_find_model(const std::string &label, std::string &file, u32 &offset);
+/* The texture `name` of `file`'s data as the game has it (with the palette the dump takes), from the ROM. */
+bool khdays_names_model_texture(const char *file, const std::string &name, khdays::assets::DecodedTexture &out);
 #endif
 
 #endif

@@ -6,10 +6,12 @@
 #include "frame_package.h"
 #include "field_wipe.h"
 #include "../kh2_enemies/shell.h"
+#include "../rooms/kh2_map_fog.h"
 #include "../../gfx/describe.h"
 #include "gfx_check.h"
 #include "../../gpu/gpu2d.h"
 #include "../../gfx/g3d.h"
+#include "../core/phases.h"
 #include "../mods/sheet_colours.h"
 #include "../mods/tiles2d.h"
 #include "../movies/video.h"
@@ -39,6 +41,7 @@
 #include "../../ui/text.h"
 #include "../../ui/situation.h"
 #include "../core/session_log.h"
+#include "../rooms/kh2_placements.h"
 #include "../../gpu/gpu3d.h"
 #include "../../host/app/host.h"
 #include "../../host/app/instance.h"
@@ -46,6 +49,8 @@
 #include "../menus/retry.h"
 #include "../core/runtime.h"
 #include "../core/vram.h"
+#include "../core/frame_trace.h"
+#include "../core/load_watch.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -269,6 +274,55 @@ static int engine_upper; /* engine A on the upper screen at the VBlank before */
 static u32 swap_history; /* bit n: engine A changed screens n VBlanks ago */
 static u32 engine_swaps; /* how many of the last 8 VBlanks engine A changed screens in */
 
+/* The samples of the one-screen picture's lower-shown (onescreen.c: the dots 4 + 8x, 4 + 8y) a mod's polygon covers
+ * in the list engine A showed on the lower screen, with the frame it did: the DS's picture (gpu3d.c) leaves mods'
+ * models out, so a scene all KH2 (a map and its characters: an Olympus Coliseum Sora memory) read as black. */
+static uint32_t lower_mod[24];
+static u32 lower_mod_frame = ~0u;
+
+static void mod_cover(const KhdaysG3dList *list, uint32_t rows[24])
+{
+    static KhdaysG3dList expanded; /* (a KH2 map's batches as their polygons) */
+    memset(rows, 0, 24 * sizeof(rows[0]));
+    list = khdays_g3d_expanded(list, &expanded);
+    if (list == NULL) {
+        return;
+    }
+    for (int i = 0; i < list->npolys; ++i) {
+        const KhdaysG3dPolygon *p = &list->polys[i];
+        /* a KH2 effect's not: a large one (the air slide's) over a dark screen read as the memories shown */
+        if ((p->flags & (KHDAYS_G3D_MOD | KHDAYS_G3D_HUD | KHDAYS_G3D_EFFECT)) != KHDAYS_G3D_MOD || p->count < 3) {
+            continue;
+        }
+        const KhdaysG3dVertex *v = &list->verts[p->first];
+        float x0 = v[0].x, x1 = v[0].x;
+        for (int k = 1; k < p->count; ++k) {
+            x0 = v[k].x < x0 ? v[k].x : x0;
+            x1 = v[k].x > x1 ? v[k].x : x1;
+        }
+        const int c0 = x0 < 4.0f ? 0 : (int)ceilf((x0 - 4.0f) / 8.0f),
+                  c1 = x1 > 252.0f ? 31 : (int)((x1 - 4.0f) / 8.0f);
+        const int r0 = p->ymin < 4.0f ? 0 : (int)ceilf((p->ymin - 4.0f) / 8.0f);
+        const int r1 = p->ymax > 188.0f ? 23 : (int)((p->ymax - 4.0f) / 8.0f);
+        for (int r = r0; r <= r1 && x1 >= 4.0f && p->ymax >= 4.0f; ++r) {
+            for (int c = c0; c <= c1; ++c) {
+                const float sx = 4.0f + 8.0f * (float)c, sy = 4.0f + 8.0f * (float)r;
+                int above = 0,
+                    below = 0; /* the sample on one side of every edge: inside (clipped polygons are convex) */
+                for (int k = 0; k < p->count; ++k) {
+                    const KhdaysG3dVertex *a = &v[k], *b = &v[(k + 1) % p->count];
+                    const float cross = (b->x - a->x) * (sy - a->y) - (b->y - a->y) * (sx - a->x);
+                    above |= cross > 0.0f;
+                    below |= cross < 0.0f;
+                }
+                if (!(above && below)) {
+                    rows[r] |= 1u << c;
+                }
+            }
+        }
+    }
+}
+
 /* KHDAYS_HEADLESS: only the frames a shot saves are drawn, with the two before them (they settle the
  * windows' vertical latch). The game reads nothing from the drawing, so it runs the same. */
 static int headless;
@@ -283,6 +337,35 @@ static unsigned mark_count;
 void khdays_display_mark(void)
 {
     InterlockedIncrement(&mark_requests);
+}
+
+/* KHDAYS_MARKS="<frame> ...": F12 pressed at those VBlanks (headless runs: the marks' logs and pictures) */
+static void scripted_marks(u32 frame)
+{
+    static int read;
+    static u32 frames[16];
+    static int count;
+    if (!read) {
+        const char *list = getenv("KHDAYS_MARKS");
+        read = 1;
+        while (list != NULL && *list != 0 && count < 16) {
+            char *end;
+            const unsigned long f = strtoul(list, &end, 10);
+            if (end == list)
+                break;
+            frames[count++] = (u32)f;
+            list = end;
+        }
+    }
+    for (int i = 0; i < count; ++i) {
+        if (frames[i] == frame) {
+            khdays_log_mark();
+            khdays_display_mark();
+            khdays_kh2_mark();
+            khdays_load_watch_ask();
+            khdays_frame_trace_mark();
+        }
+    }
 }
 
 static int marked(u32 frame)
@@ -669,10 +752,30 @@ static int reference_draws(u32 frame, int want)
            record_dir != NULL || trace_2d != NULL || shot_at(frame);
 }
 
+/* A KH2 map's fog, glow, spot and depth planes as the map was drawn last (rooms/kh2_map_fog.h), into `p`. */
+static void kh2_map_looks(KhdaysFramePackage *p)
+{
+    if (!khdays_kh2_map_fog(p->kh2_fog)) {
+        memset(p->kh2_fog, 0, sizeof(p->kh2_fog));
+    }
+    p->kh2_glow = (uint32_t)khdays_kh2_map_glow();
+    if (!khdays_kh2_map_spot(p->kh2_spot)) {
+        memset(p->kh2_spot, 0, sizeof(p->kh2_spot));
+    }
+    const int depth = khdays_kh2_map_depth(p->kh2_depth);
+    if (depth == 0) {
+        memset(p->kh2_depth, 0, sizeof(p->kh2_depth));
+    }
+    p->kh2_depth_rasterized = depth == 2 ? 1u : 0u;
+}
+
 /* Right after the 3D engine drew: puts what it drew, and what it drew it
- * from, into the package of the frame that shows it (the next one). */
+ * from, into the package of the frame that shows it (the next one). The KH2 map's looks with it: the map drawn last
+ * is this list's, while at that frame's start the game has drawn the next (the 3D on both screens: the other
+ * screen's, its shot through a long lens fogged as the other's). */
 static void capture_3d(KhdaysFramePackage *p)
 {
+    kh2_map_looks(p);
     memcpy(p->layer3d, layer3d, sizeof(layer3d));
     memcpy(p->io3d, khdays_io_host + 0x300, sizeof(p->io3d));
     p->disp3dcnt = IO16(0x060);
@@ -1046,6 +1149,8 @@ static void record_package(const KhdaysFramePackage *p)
         fwrite(&nids, sizeof(nids), 1, f);
         for (uint32_t k = 0; k < nids; ++k) {
             const KhdaysTextureReplacement *r = khdays_textures_replacement((int)ids[k]);
+            if (r != NULL && r->rgba == NULL)
+                r = NULL; /* (an atlas picture's blocks: written as none) */
             const uint32_t head[3] = {ids[k], r != NULL ? (uint32_t)r->width : 0, r != NULL ? (uint32_t)r->height : 0};
             fwrite(head, sizeof(head), 1, f);
             if (r != NULL) {
@@ -1208,10 +1313,19 @@ static void begin_package(KhdaysFramePackage *p, u32 frame, int want, int captur
     if (!khdays_kh2_enemies_screen_trail(p->trail)) {
         memset(p->trail, 0, sizeof(p->trail));
     }
+    if (p != prepared || !(p->wants & KHDAYS_WANT_3D)) {
+        kh2_map_looks(p); /* (a package with its 3D took them with it: capture_3d) */
+    }
     if (want & KHDAYS_WANT_SITUATION) {
         /* the one-screen picture's inputs: a few of the game's bytes */
         khdays_situation_take(&p->situation, frame);
         p->situation.engine_swaps = engine_swaps;
+        /* the lower screen's 3D of this VBlank or of the capture it shows (one or two VBlanks before, one skipped) */
+        if (lower_mod_frame != ~0u && frame - lower_mod_frame <= 2u) {
+            memcpy(p->situation.lower_mod, lower_mod, sizeof(lower_mod));
+        } else {
+            memset(p->situation.lower_mod, 0, sizeof(p->situation.lower_mod));
+        }
         p->wants |= KHDAYS_WANT_SITUATION;
     } else {
         p->situation.taken = 0;
@@ -1372,13 +1486,18 @@ static void draw_frame(u32 frame, int want, int capture, KhdaysGpuInput *in, LAR
     }
 }
 
-/* The 3D engine renders during the next frame what it has now: in software, unless the window draws
- * the 3D itself from the list and nothing here needs the software's picture (no recording, check,
- * shot or trace). */
+/* Whether the 3D engine renders this frame in software (draw_3d_for_next): the window does not draw the 3D
+ * itself from the list, or something here needs the software's picture (a recording, check, shot or trace). */
+static int software_3d_wanted(u32 frame, int want)
+{
+    return !((want & KHDAYS_WANT_3D) && record_dir == NULL && !check_composition && !host_checks() &&
+             trace_2d == NULL && !shot_at(frame + 1));
+}
+
+/* The 3D engine renders during the next frame what it has now. */
 static void draw_3d_for_next(u32 frame, int want)
 {
-    if ((want & KHDAYS_WANT_3D) && record_dir == NULL && !check_composition && !host_checks() && trace_2d == NULL &&
-        !shot_at(frame + 1)) {
+    if (!software_3d_wanted(frame, want)) {
         const int swapping = show_list();
         if (!software_3d_off) {
             memset(layer3d, 0, sizeof(layer3d));
@@ -1392,7 +1511,9 @@ static void draw_3d_for_next(u32 frame, int want)
         software_3d_off = 0;
         memcpy(before, layer3d, sizeof(layer3d));
         show_list();
+        const unsigned long long started = khdays_phase_start();
         khdays_gpu3d_draw(khdays_g3d_shown(), khdays_io_host, khdays_vram_pages(), layer3d);
+        khdays_phase_end(KHDAYS_PHASE_SOFT_3D, started);
         layer3d_list = list3d_serial;
         if (memcmp(before, layer3d, sizeof(layer3d)) != 0) {
             ++layer3d_version; /* the next VBlank shows something new */
@@ -1492,49 +1613,227 @@ static uint16_t capture_blend(uint16_t a, uint16_t b, unsigned eva, unsigned evb
     return out;
 }
 
+/* A capture to take: what display_capture read of the registers, and what its source A is drawn from. */
+typedef struct CaptureJob {
+    u32 cnt;
+    unsigned mode, eva, evb;
+    int w, h, dest, from_memory, draw3d, shown, last_valid;
+    u32 write_at, read_at;
+    const u8 *source_b;
+    u8 *to;
+    KhdaysGpuInput in;
+    KhdaysGpu2dState window_a;
+    const KhdaysG3dList *list;
+    const uint8_t *cells; /* engine A's text cells the window draws apart (left out of the capture) */
+} CaptureJob;
+
 /* Source A: engine A's frame as BGR555 with the alpha bit (the 2D always opaque, the 3D where drawn). The
  * 3D is the list this frame shows: layer3d, or drawn now when the window draws the 3D or layer3d holds an
  * older list. */
-static void capture_source_a(u32 cnt, const KhdaysGpuInput *in, const KhdaysGpu2dState *window_a)
+static void capture_source_a(const CaptureJob *job)
 {
     const uint32_t *shown3d = layer3d;
-    if (software_3d_off || layer3d_list != list3d_serial) {
-        khdays_gpu3d_draw(khdays_g3d_shown(), khdays_io_host, khdays_vram_pages(), capture_layer);
+    if (job->draw3d) {
+        const unsigned long long started = khdays_phase_start();
+        khdays_gpu3d_draw(job->list, job->in.io, job->in.vram, capture_layer);
+        khdays_phase_end(KHDAYS_PHASE_SOFT_3D, started);
         shown3d = capture_layer;
     }
-    if (cnt & (1u << 24)) {
+    if (job->cnt & (1u << 24)) {
         for (int i = 0; i < PIXELS; ++i) {
             const uint32_t p = shown3d[i];
             capture_a[i] = (uint16_t)(((p >> 24) & 31 ? 0x8000u : 0u) | ((p >> 1) & 31) | ((p >> 9) & 31) << 5 |
                                       ((p >> 17) & 31) << 10);
         }
     } else {
-        KhdaysGpuInput with3d = *in;
+        KhdaysGpuInput with3d = job->in;
         with3d.layer3d = shown3d;
-        with3d.left_out_cells = khdays_ui_captured_cell_bits(0);
-        khdays_gpu2d_graphics(&with3d, window_a, capture_a);
+        with3d.left_out_cells = job->cells;
+        khdays_gpu2d_graphics(&with3d, &job->window_a, capture_a);
         for (int i = 0; i < PIXELS; ++i) {
             capture_a[i] |= 0x8000u;
         }
     }
 }
 
-/* The capture armed for this frame, if any. `window_a`: engine A's windows at the frame's start. */
-static void display_capture(const KhdaysGpuInput *in, const KhdaysGpu2dState *window_a)
+/* The capture's picture written into its bank. */
+static void capture_take(const CaptureJob *job)
+{
+    if (job->mode != 1) {
+        capture_source_a(job);
+    }
+    for (int y = 0; y < job->h; ++y) {
+        for (int x = 0; x < job->w; ++x) {
+            const u32 n = (u32)(y * job->w + x) * 2u; /* both banks read and written in order */
+            const uint16_t a = capture_a[y * KHDAYS_SCREEN_W + x];
+            const uint16_t b =
+                job->from_memory ? 0 : *(const uint16_t *)(job->source_b + ((job->read_at + n) & 0x1ffffu));
+            *(uint16_t *)(job->to + ((job->write_at + n) & 0x1ffffu)) = job->mode == 0 ? a
+                                                                        : job->mode == 1
+                                                                            ? b
+                                                                            : capture_blend(a, b, job->eva, job->evb);
+        }
+    }
+}
+
+/* What the host and the next frame learn of a capture once it is written. */
+static void capture_taken(const CaptureJob *job)
+{
+    const int dest = job->dest;
+    ++bank_captures[dest];
+    if (job->mode == 0 || (job->mode != 1 && job->evb == 0)) {
+        bank_plain[dest] = bank_captures[dest]; /* engine A's picture alone */
+    }
+    bank_sum_at[dest] = job->write_at;
+    bank_sum_bytes[dest] = (u32)(job->w * job->h * 2);
+    bank_sums[dest] = bank_sum(dest);
+    if (!job->shown && job->last_valid) {
+        /* nothing shows the bank: the next frame shows the same as this one */
+        memcpy(last_drawn.vram + khdays_vram_bank_offset[dest], job->to, khdays_vram_bank_size[dest]);
+    }
+}
+
+/* With the 3D on both screens the capture of each VBlank is taken on a thread of its own, from a copy of
+ * what it reads (VRAM, the registers, palettes, OAM, the DS's own polygons of the list shown), while the
+ * game runs its next frame (which moves the banks: engine B shows the last capture), and written into its
+ * bank at the next VBlank, before anything reads it. KHDAYS_CAPTURE_SERIAL=1 takes it on the game's thread.
+ * The same bytes either way (checked over 1,920 captures). */
+static HANDLE capture_thread, capture_go, capture_done;
+static CaptureJob capture_job;
+static int capture_pending, capture_serial = -1;
+static u8 snap_vram[KHDAYS_VRAM_TOTAL], snap_io[0x2000], snap_palette[0x800], snap_oam[0x800];
+static u8 capture_out[0x20000]; /* the worker's bank, copied into the real one where it is at the next VBlank */
+static uint8_t snap_cells[KE_LEFT_CELL_WORDS * 4];
+static KhdaysVramPages snap_pages;
+static KhdaysG3dList snap_list;
+
+static DWORD WINAPI capture_worker(LPVOID unused)
+{
+    (void)unused;
+    for (;;) {
+        WaitForSingleObject(capture_go, INFINITE);
+        capture_take(&capture_job);
+        SetEvent(capture_done);
+    }
+}
+
+/* Waits for the capture taken on its thread, writes it into its bank where VRAMCNT has the bank now (the game
+ * moves the banks between the capture and the next VBlank: the result as if written before), then counts it. */
+static void capture_wait(void)
+{
+    if (!capture_pending) {
+        return;
+    }
+    const unsigned long long started = khdays_phase_start();
+    WaitForSingleObject(capture_done, INFINITE);
+    khdays_phase_end(KHDAYS_PHASE_CAPTURE_WAIT, started);
+    capture_pending = 0;
+    capture_job.to = khdays_vram_bank_written(capture_job.dest);
+    for (u32 n = 0; n < (u32)(capture_job.w * capture_job.h * 2); ++n) {
+        const u32 at = (capture_job.write_at + n) & 0x1ffffu;
+        capture_job.to[at] = capture_out[at];
+    }
+    capture_taken(&capture_job);
+}
+
+/* The DS's own polygons of the list shown (the software 3D draws no others), copied. */
+static const KhdaysG3dList *snap_shown_list(void)
+{
+    const KhdaysG3dList *from = khdays_g3d_shown();
+    int32_t polys = 0, verts = 0;
+    for (int i = 0; i < from->npolys; ++i) {
+        if (!(from->polys[i].flags & (KHDAYS_G3D_BEYOND_DS | KHDAYS_G3D_MOD))) {
+            ++polys;
+            verts += from->polys[i].count;
+        }
+    }
+    if (!khdays_g3d_list_reserve(&snap_list, polys, verts)) {
+        return NULL;
+    }
+    snap_list.npolys = snap_list.nverts = 0;
+    for (int i = 0; i < from->npolys; ++i) {
+        const KhdaysG3dPolygon *q = &from->polys[i];
+        if (q->flags & (KHDAYS_G3D_BEYOND_DS | KHDAYS_G3D_MOD)) {
+            continue;
+        }
+        KhdaysG3dPolygon *to = &snap_list.polys[snap_list.npolys++];
+        *to = *q;
+        to->first = snap_list.nverts;
+        memcpy(&snap_list.verts[snap_list.nverts], &from->verts[q->first], sizeof(from->verts[0]) * (size_t)q->count);
+        snap_list.nverts += q->count;
+    }
+    snap_list.swap_params = from->swap_params;
+    return &snap_list;
+}
+
+/* Hands `job` to the capture's thread, its inputs copied; 0 when it cannot (taken here then). */
+static int capture_hand_over(CaptureJob *job)
+{
+    const u8 *banks[4];
+    if (capture_thread == NULL) {
+        capture_go = CreateEventW(NULL, FALSE, FALSE, NULL);
+        capture_done = CreateEventW(NULL, FALSE, FALSE, NULL);
+        if (capture_go != NULL && capture_done != NULL) {
+            capture_thread = CreateThread(NULL, 0, capture_worker, NULL, 0, NULL);
+        }
+        if (capture_thread == NULL) {
+            capture_serial = 1;
+            fprintf(stderr, "display: no thread for the display capture (taken on the game's thread)\n");
+            return 0;
+        }
+    }
+    job->list = snap_shown_list();
+    if (job->list == NULL) {
+        return 0;
+    }
+    khdays_vram_snapshot(snap_vram, &snap_pages, banks);
+    memcpy(snap_io, job->in.io, sizeof(snap_io));
+    memcpy(snap_palette, job->in.palette, sizeof(snap_palette));
+    memcpy(snap_oam, job->in.oam, sizeof(snap_oam));
+    if (job->cells != NULL) {
+        memcpy(snap_cells, job->cells, sizeof(snap_cells));
+        job->cells = snap_cells;
+    }
+    job->in.io = snap_io;
+    job->in.palette = snap_palette;
+    job->in.oam = snap_oam;
+    job->in.vram = &snap_pages;
+    for (int b = 0; b < 4; ++b) {
+        if (job->source_b == job->in.bank[b]) {
+            job->source_b = banks[b];
+        }
+        job->in.bank[b] = banks[b];
+    }
+    capture_job = *job;
+    capture_job.to = capture_out;
+    capture_pending = 1;
+    SetEvent(capture_go);
+    return 1;
+}
+
+/* The capture armed for this frame, if any. `window_a`: engine A's windows at the frame's start; `apart`: the
+ * capture may be taken on its own thread (nothing on this one draws the software 3D before the next VBlank). */
+static void display_capture(const KhdaysGpuInput *in, const KhdaysGpu2dState *window_a, int apart)
 {
     static const int sizes[4][2] = {{128, 128}, {256, 64}, {256, 128}, {256, 192}};
     const u32 cnt = IO32(0x64);
-    const unsigned mode = (cnt >> 29) & 3; /* 0 source A, 1 source B, 2-3 both blended */
-    const unsigned eva = (cnt & 31) > 16 ? 16 : cnt & 31, evb = ((cnt >> 8) & 31) > 16 ? 16 : (cnt >> 8) & 31;
-    const int w = sizes[(cnt >> 20) & 3][0], h = sizes[(cnt >> 20) & 3][1];
-    const int dest = (int)((cnt >> 16) & 3);
-    const u32 write_at = ((cnt >> 18) & 3) * 0x8000u, read_at = ((cnt >> 26) & 3) * 0x8000u;
-    const u8 *source_b = khdays_vram_bank((int)((IO32(0x000) >> 18) & 3)); /* engine A's VRAM block */
-    const int from_memory = (cnt & (1u << 25)) != 0;
-    u8 *to = khdays_vram_bank_written(dest);
+    CaptureJob job;
     if (!(cnt & 0x80000000u)) {
         return;
     }
+    memset(&job, 0, sizeof(job));
+    job.cnt = cnt;
+    job.mode = (cnt >> 29) & 3; /* 0 source A, 1 source B, 2-3 both blended */
+    job.eva = (cnt & 31) > 16 ? 16 : cnt & 31;
+    job.evb = ((cnt >> 8) & 31) > 16 ? 16 : (cnt >> 8) & 31;
+    job.w = sizes[(cnt >> 20) & 3][0];
+    job.h = sizes[(cnt >> 20) & 3][1];
+    job.dest = (int)((cnt >> 16) & 3);
+    job.write_at = ((cnt >> 18) & 3) * 0x8000u;
+    job.read_at = ((cnt >> 26) & 3) * 0x8000u;
+    job.source_b = khdays_vram_bank((int)((IO32(0x000) >> 18) & 3)); /* engine A's VRAM block */
+    job.from_memory = (cnt & (1u << 25)) != 0;
+    job.to = khdays_vram_bank_written(job.dest);
     IO32(0x64) = cnt & ~0x80000000u;
     memcpy(last_drawn.io_a + 0x64, khdays_io_host + 0x64, 4); /* the register alone changes no picture */
     log_capture(cnt);
@@ -1542,49 +1841,42 @@ static void display_capture(const KhdaysGpuInput *in, const KhdaysGpu2dState *wi
         /* the DS writes a capture only into a bank mapped to the LCDC (GBATEK, DISPCAPCNT's write block): the
          * mission review's last capture (ov003, armed every VBlank until its teardown) is taken after the
          * results have mapped that bank to their BG and loaded their characters there */
-        const u8 bank_cnt = IO8(khdays_vram_cnt_reg[dest]);
+        const u8 bank_cnt = IO8(khdays_vram_cnt_reg[job.dest]);
         if (!(bank_cnt & 0x80) || (bank_cnt & 7) != 0) {
             static int said;
             if (!said) {
                 said = 1;
                 khdays_log(
                     "display: a capture into bank %c, its VRAMCNT %02x not the LCDC's: not written, as on the DS",
-                    'A' + dest, bank_cnt);
+                    'A' + job.dest, bank_cnt);
             }
             return;
         }
     }
-    if (mode != 1) {
-        capture_source_a(cnt, in, window_a);
-    }
-    if (mode != 0 && from_memory) {
+    if (job.mode != 0 && job.from_memory) {
         static int said;
         if (!said) {
             said = 1;
             khdays_log("display: a capture from the main memory display FIFO is not modelled (read as black)");
         }
     }
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            const u32 n = (u32)(y * w + x) * 2u; /* both banks read and written in order */
-            const uint16_t a = capture_a[y * KHDAYS_SCREEN_W + x];
-            const uint16_t b = from_memory ? 0 : *(const uint16_t *)(source_b + ((read_at + n) & 0x1ffffu));
-            *(uint16_t *)(to + ((write_at + n) & 0x1ffffu)) = mode == 0   ? a
-                                                              : mode == 1 ? b
-                                                                          : capture_blend(a, b, eva, evb);
-        }
+    job.in = *in;
+    job.window_a = *window_a;
+    job.draw3d = software_3d_off || layer3d_list != list3d_serial;
+    job.list = khdays_g3d_shown();
+    job.cells = khdays_ui_captured_cell_bits(0);
+    job.shown = bank_shown(job.dest);
+    job.last_valid = last_drawn.valid;
+    if (capture_serial < 0) {
+        capture_serial = getenv("KHDAYS_CAPTURE_SERIAL") != NULL;
     }
-    ++bank_captures[dest];
-    if (mode == 0 || (mode != 1 && evb == 0)) {
-        bank_plain[dest] = bank_captures[dest]; /* engine A's picture alone */
+    /* apart only with the 3D on both screens (the capture shown by engine B, read by nothing else) */
+    if (apart && !capture_serial && engine_swaps != 0u && job.draw3d && !khdays_gfx_check_on() &&
+        capture_hand_over(&job)) {
+        return;
     }
-    bank_sum_at[dest] = write_at;
-    bank_sum_bytes[dest] = (u32)(w * h * 2);
-    bank_sums[dest] = bank_sum(dest);
-    if (!bank_shown(dest) && last_drawn.valid) {
-        /* nothing shows the bank: the next frame shows the same as this one */
-        memcpy(last_drawn.vram + khdays_vram_bank_offset[dest], to, khdays_vram_bank_size[dest]);
-    }
+    capture_take(&job);
+    capture_taken(&job);
 }
 
 void khdays_display_vblank(u32 frame)
@@ -1593,6 +1885,7 @@ void khdays_display_vblank(u32 frame)
     int want;
     LARGE_INTEGER t0, ta, t1, t2;
     int skip_2d = 0;
+    capture_wait();                              /* the last VBlank's capture, before anything reads its bank */
     const KhdaysGpu2dState window_a = states[0]; /* engine A's windows at the frame's start */
     if (IO32(0x64) & 0x80000000u) {
         capture_used = 1;
@@ -1603,7 +1896,14 @@ void khdays_display_vblank(u32 frame)
         const int a_upper = (IO16(0x304) & 0x8000) != 0;
         engine_swaps = khdays_situation_recent(&swap_history, a_upper != engine_upper);
         engine_upper = a_upper;
+        if (engine_swaps != 0u && !a_upper && (IO32(0x000) & 8u)) { /* the list this frame shows, its 3D on */
+            const unsigned long long started = khdays_phase_start();
+            mod_cover(khdays_g3d_shown(), lower_mod);
+            khdays_phase_end(KHDAYS_PHASE_VBLANK_COVER, started);
+            lower_mod_frame = frame;
+        }
     }
+    scripted_marks(frame);
     if (InterlockedExchange(&mark_requests, 0) != 0 && mark_frame == ~0u) {
         mark_frame = frame + 2u; /* F12: two VBlanks on, so the frame before it draws its 3D */
     }
@@ -1623,6 +1923,7 @@ void khdays_display_vblank(u32 frame)
         }
         khdays_g3d_set_widen(widen);
     }
+    const unsigned long long parts_from = khdays_phase_start();
     khdays_ui_hud_settings_frame();
     khdays_ui_kh2_hp_frame(frame);
     khdays_ui_information_frame(frame);
@@ -1635,9 +1936,10 @@ void khdays_display_vblank(u32 frame)
     khdays_ui_kh2_party_frame(frame);
     khdays_ui_kh2_labels_frame(frame);
     khdays_ui_kh2_portrait_frame(frame);
+    khdays_phase_end(KHDAYS_PHASE_VBLANK_PARTS, parts_from);
     if (!drawn(frame)) {
         gpu_input(&in);
-        display_capture(&in, &window_a);
+        display_capture(&in, &window_a, 1);
         show_list();
         prepared = NULL;
         return;
@@ -1647,7 +1949,7 @@ void khdays_display_vblank(u32 frame)
     const int parts_changed = khdays_ui_take_changed();
     if (only_shown(frame) && !parts_changed && unchanged()) {
         gpu_input(&in);
-        display_capture(&in, &window_a);
+        display_capture(&in, &window_a, 1);
         show_list();
         return;
     }
@@ -1662,6 +1964,7 @@ void khdays_display_vblank(u32 frame)
         want |= KHDAYS_WANT_2D; /* the screens' descriptions, which the elements are composed with */
     }
     gpu_input(&in);
+    unsigned long long phase_from = khdays_phase_start();
     if (skip_2d) {
         QueryPerformanceCounter(&t0);
         skip_2d_frame(&in);
@@ -1669,12 +1972,17 @@ void khdays_display_vblank(u32 frame)
     } else {
         draw_frame(frame, want, capture_used, &in, &t0, &ta, &t1);
     }
-    display_capture(&in, &window_a);
+    khdays_phase_end(KHDAYS_PHASE_VBLANK_2D, phase_from);
+    phase_from = khdays_phase_start();
+    display_capture(&in, &window_a, !software_3d_wanted(frame, want));
+    khdays_phase_end(KHDAYS_PHASE_VBLANK_CAPTURE, phase_from);
     draw_3d_for_next(frame, want);
     prepared = NULL;
     if (want & KHDAYS_WANT_3D) {
+        phase_from = khdays_phase_start();
         prepared = package();
         capture_3d(prepared);
+        khdays_phase_end(KHDAYS_PHASE_VBLANK_PACKAGE, phase_from);
     }
     QueryPerformanceCounter(&t2);
     if (profile) {

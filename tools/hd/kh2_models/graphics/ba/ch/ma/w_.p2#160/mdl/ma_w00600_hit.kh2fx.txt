@@ -1,0 +1,8 @@
+# Marluxia's scythe's hits (ba/ch/ma/w_.p2 entry 160's ma_w00600_hit: ma_w00600_hit00 and _hit01, 15 frames each) as
+# KH2's own: obj/N_CM000_BTL.a.us's records 3 (directory number 3, block 3's emitter 0) and 27 (number 20, emitter 2),
+# both unbound bursts up to ~480 cm across, 30 of KH2's steps: the maintainer's choice of both. Drawn at the hit's
+# place, facing the camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/N_CM000_BTL.a.us
+ma_w00600_hit00 3
+ma_w00600_hit01 27

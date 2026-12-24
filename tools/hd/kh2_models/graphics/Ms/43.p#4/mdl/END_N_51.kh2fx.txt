@@ -1,0 +1,9 @@
+# The Samurai's defeat (Ms/43.p entry 4, END_N_51, its one animation END_N_51: its sub-state 3,
+# Ov240_GuardBreakEntry, the framework's action 3, starts it at the actor) as KH2's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: KH2's M_EX910.a.us record 2 (its Id 2,
+# No 2: block 2, emitter 0; bound to the object, 0x4000, flag 1: on the model's frame, 115.8 cm up, scale 1.475),
+# placed as its record says.
+# Started at its first visible step (`skip`: the first at a fifth of its brightest, alpha x colour, effect dump).
+switch kh2_models
+pax kh2fx/M_EX910.a.us
+END_N_51 2 skip 4

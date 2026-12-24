@@ -60,6 +60,16 @@ class Nitro3dTest(unittest.TestCase):
         struct.pack_into("<II", model, 4, 0x20, len(model))
         self.assertEqual(n3.node_parents(bytes(model), 0, 3), [-1, 0, 1])
 
+    def test_shape_matrices(self):
+        # node 0 drawn as it is, node 1 a full billboard (stored to 1), node 2 under it (billboarded too), node 3 a
+        # Y-axis billboard, then the stored matrix loaded and drawn again
+        sbc = bytes(
+            [0x06, 0, 0, 0, 0x05, 0, 0x27, 1, 1, 0x05, 1, 0x06, 2, 1, 0, 0x05, 2, 0x08, 3, 0x05, 3, 0x03, 1, 0x05, 4, 1]
+        )
+        model = bytearray(0x20) + sbc
+        struct.pack_into("<II", model, 4, 0x20, len(model))
+        self.assertEqual(n3.shape_matrices(bytes(model), 0), [(0, ""), (1, "BB"), (2, "BB"), (3, "BBY"), (1, "BB")])
+
     def test_basis(self):
         # 45 degrees about z: first row (c, s, 0), second (-s, c, 0) in 13 bits (4096 a unit), shifted up 3 bits;
         # the second row's z (0) in the low bits; the third row their cross product

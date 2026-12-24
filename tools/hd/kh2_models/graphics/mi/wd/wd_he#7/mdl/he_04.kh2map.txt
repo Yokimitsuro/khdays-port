@@ -1,0 +1,83 @@
+# Olympus Coliseum's room 2 (mi/wd/wd_he: its room model #7 he_04; collision #6), drawn as KINGDOM HEARTS II's own he04
+# (docs/KH2_MAPS.md) in he_04's place, placed by the collision settings' map_frame.
+map kh2map/he04.map
+# he04.ard's map programs set BgFlag 1 or 3: group 0 the room, 1 the closed sign across the north doorway, shown only
+# while the game draws its own sign (he_close, wd_he#8/mdl/he_close.kh2map.txt), so left out here.
+groups 1
+# Days built the room from he04 about twice as large: its walls at x -9.84 and 9.93 (he04's +-5) and, with the map
+# 0.19 further south (map_frame), z -9.68 and 10.55, its north passage 0.51 longer, its brick wall 1.83 higher. The
+# room opens between its walls and the ceiling's middle, so the corner columns, the alcoves with what stands in them,
+# the doors and the stool keep their size and come where Days has them; the wall rises 1.5 (two of he04's brick rows,
+# the band at 5.25 to Days's 5.59). The cornice above it stays as he04 has it (its strips do not tile across), so the
+# ceiling is at 6.75, not Days's 9.42.
+stretch z -7.0 -0.51
+stretch z -3.5 -4.87
+stretch z 3.5 5.36
+stretch x -3.5 -4.84
+stretch x 3.5 4.93
+stretch y 3.74 1.5
+# The north doorway and its passage stay as high as he04 has them (Days's are about as high: its frame 5.06, its
+# passage 4.51): the wall rises over them.
+stretch_hold y -1.55 -0.5 -8.05 1.55 4.55 -4.45 tex 2 4
+# Every piece of wall, band and cornice lit where it ends as he04's own light drawn out with the room (the vertex
+# colours): the copies and laid pieces below then do not repeat the light of what they were copied from. The north
+# wall's bricks west of the doorway lit as their mirror image east of it (he04 shades them about the rules board, which
+# drawn out looked smeared; the pictures there are already the east's mirrored); its bands keep their own.
+stretch_light -5.05 -1 -5.05 0 7 -4.45 mirror x 0 tex 2
+stretch_light -9 -1 -9 9 7 9 tex 2 3 4
+# Every picture here is clamped to its own (GS region clamp), each face one picture or a part of one, so nothing is
+# drawn out: the floor (1), the ceiling (6), the bricks (2) and the braided frieze (3) along the walls, and the column
+# fluting (15) upwards keep their size and place in the room. The bricks repeat every two rows (64 texels, 0.75):
+# the wall is made taller by copies of its 0.75 under the line (`stretch_repeat ... y`), the line at 3.74, under the
+# band.
+# The floor's faces lay its tiled picture each a little differently about the west alcove (he04's own): all laid as
+# the middle's is, so no seam shows where the lines open them.
+stretch_still -5.05 -0.05 -5.05 5.05 0.05 5.05 like 1.25 0 1.25 tex 1
+stretch_still -9 -1 -9 9 7 9 tex 1 6 2:s 3:s 15:t
+# On the north wall the 1.5 over the palmette rows is two copies of its plain rows (1.5 to 2.25, the picture's lower
+# half), the palmettes left beside the doorway at he04's height as Days has them.
+stretch_repeat -5.05 0.7 -5.05 5.05 3.8 -4.95 0.75 y at 3.75 from 2.25 tex 2
+# Over the alcoves the wall is 0.74 under the line: drawn out to 0.75 (1.3 percent) for each copy.
+stretch_repeat -5.05 2.95 -2.55 -4.95 3.8 2.55 0.75 y tex 2
+stretch_repeat 4.95 2.95 -2.55 5.05 3.8 2.55 0.75 y tex 2
+stretch_repeat -5.05 0.7 -8.05 5.05 3.8 5.05 0.75 y tex 2
+# The passage's ceiling (bricks along it, its faces each a different part of the picture): repeated, not drawn out.
+stretch_repeat -1.05 4.05 -8.05 1.05 4.15 -4.45 0.5 z tex 2
+# Beside the north doorway the two rows under the band hold the palmettes (the picture's top left), left where they
+# are; their bricks laid along the wall, four more (85.3 texels, 1.167 here) on each side, turned back and forth (a
+# brick's joints are where they were).
+stretch_lay x 1.5 2.26 -5.05 5.0 3.8 -4.95 1.5 3.249 3.249 4.416 4.416 3.249 3.249 4.416 4.416 3.249 3.249 5.0 follow 3.0 tex 2
+stretch_lay x -5.0 2.26 -5.05 -1.5 3.8 -4.95 -5.0 -3.249 -3.249 -4.416 -4.416 -3.249 -3.249 -4.416 -4.416 -3.249 -3.249 -1.5 follow 3.0 tex 2
+# The north wall's band (3) runs on over the doorway as Days's does: laid anew from the west corner to the east one as
+# eight of its whole pictures (2.5 each, beside the corners; the pieces by the doorway are squeezed), 1.2 percent
+# shorter, each ending where the next begins (short of the corners by a thousandth: not the side walls' bands' ends).
+stretch_lay x -4.999 3.7 -5.05 4.999 4.55 -4.95 -4.999 -2.5 2.5 4.999 2.5 4.999 2.5 4.999 2.5 4.999 2.5 4.999 2.5 4.999 2.5 4.999 follow 4.0 tex 3
+# Over the doorway's frame (4.5) the wall up to the band: its plain rows from either side a picture over (3.5, the
+# bricks' joints kept; 0.8 percent wider, over the wall beside), mirrored about the middle as the wall is. The frame's
+# top is its front's lintel (4.1 to 4.5) laid back onto it (`tilt`, 0.4 deep drawn to the frame's 0.5), the joints
+# where the front's are; the cornice's underside over it from the cornice's underside before the frame (cut short of
+# its front and sides, then widened to the frame's).
+copy kh2map/he04.map 3.5 1.5 -5.05 4.999 2.25 -4.95 3.5 1.5 -5.0 0 4.5 -9.87 0 scale 1.008 1 1 cut light tex 2
+copy kh2map/he04.map -4.999 1.5 -5.05 -3.5 2.25 -4.95 -3.5 1.5 -5.0 0 4.5 -9.87 0 scale 1.008 1 1 cut light tex 2
+copy kh2map/he04.map -1.5 4.1 -4.55 1.5 4.5 -4.45 0 4.5 -4.5 0 4.5 -9.87 0 scale 1 1.2544 1 tilt -90 tex 2
+copy kh2map/he04.map -1.49 4.45 -4.55 1.49 4.55 -4.01 0 4.5 -4.01 0 6.0 -9.37 0 scale 1.008 1 1.03 cut light tex 4
+# Over the south door he04 has 0.25 of wall up to the band; the 1.75 there now is the wall beside it, two bricks over
+# (the rows' joints kept), mirrored about the door's middle as he04's is, lit as the wall there (`light`).
+hide_faces -1.55 3.45 4.95 1.55 3.8 5.05 tex 2
+copy kh2map/he04.map 2.338 2.0 4.95 3.838 3.75 5.05 2.338 2.0 5.0 0 3.5 10.36 0 cut light tex 2
+copy kh2map/he04.map 2.338 2.0 4.95 3.838 3.75 5.05 2.338 2.0 5.0 0 3.5 10.36 0 scale -1 1 1 cut light tex 2
+# The cornice's strips (4): laid along each wall, their middle (the doorway's) once and pieces on either side turned
+# back and forth, so that each strip runs on unbroken and its mitres stay in the corners; the pieces as long on each
+# side as the lines open it there (a quarter of it), the middle left in its place.
+stretch_lay x -3.7 4.45 -5.05 3.7 5.3 -3.7 -3.7 -2.8 -2.8 -1.59 -1.59 -2.8 -2.8 -1.59 -1.59 -2.8 -2.8 2.8 2.8 1.5675 1.5675 2.8 2.8 1.5675 1.5675 2.8 2.8 3.7 tex 4
+stretch_lay x -3.7 4.45 3.7 3.7 5.3 5.05 -3.7 -2.8 -2.8 -1.59 -1.59 -2.8 -2.8 -1.59 -1.59 -2.8 -2.8 2.8 2.8 1.5675 1.5675 2.8 2.8 1.5675 1.5675 2.8 2.8 3.7 tex 4
+stretch_lay z -5.05 4.45 -3.7 -3.7 5.3 3.7 -3.7 -2.8 -2.8 -1.5825 -1.5825 -2.8 -2.8 -1.5825 -1.5825 -2.8 -2.8 2.8 2.8 1.46 1.46 2.8 2.8 1.46 1.46 2.8 2.8 3.7 tex 4
+stretch_lay z 3.7 4.45 -3.7 5.05 5.3 3.7 -3.7 -2.8 -2.8 -1.5825 -1.5825 -2.8 -2.8 -1.5825 -1.5825 -2.8 -2.8 2.8 2.8 1.46 1.46 2.8 2.8 1.46 1.46 2.8 2.8 3.7 tex 4
+# What the player examines put on Days's places (its faces' middles; z less the map's 0.19): the rules board (rules2_2:
+# 2.93 x 1.26, he04's 2.2 x 0.93, sized to it), and in the alcoves the two trophies on the west (torofy2, torofy3)
+# and the shield and the trophy on the east (tate4, torofy5) with their shadows (texture 7), on he04's sills.
+move_part -4.05 1 -5 -1.75 2 -4.9 -2.9 1.03 -4.96 -3.425 0.98 -9.83 0 scale 1.3318 1.3548 1 tex 20
+move_part -6.1 1.45 1.2 -5.4 2.2 1.92 -5.75 1.5 1.56 -10.24 1.5 1.21 0 tex 7 10 11
+move_part -6.15 1.45 -2.05 -5.35 2.2 -1.08 -5.75 1.5 -1.56 -10.24 1.5 -1.355 0 tex 7 16 17
+move_part 5.5 1.45 1.29 6 1.9 1.84 5.745 1.5 1.56 10.425 1.5 1.42 0 tex 7 13 14
+move_part 5.6 1.45 -1.7 5.9 2.05 -1.42 5.75 1.5 -1.56 10.43 1.5 -1.63 0 tex 7 18 19

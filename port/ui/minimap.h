@@ -18,6 +18,9 @@ void khdays_minimap_emit(void);
 int khdays_minimap_cell(int engine, int bg, unsigned entry);
 void khdays_minimap_commands(KhdaysSequenceImage *out);
 void khdays_minimap_radar_commands(KhdaysSequenceImage *out);
+/* KH2's radar in place of Days's map (minimap.json's kh2map, its mask made, the setting and HD on): its scale,
+ * offsets and opacity (map_scale, map_offset_x/y, map_opacity), 1; else 0. Any thread. */
+int khdays_minimap_radar_place(float *scale, float *offset_x, float *offset_y, float *opacity);
 #ifdef __cplusplus
 }
 #endif

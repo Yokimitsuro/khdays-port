@@ -1,0 +1,24 @@
+# Beast's Castle's room 9 collision (mi/wd/wd_bb #36) made again from KINGDOM HEARTS II's bb11, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, stretched as the map's settings draw it (Days's
+# room is bb11 at its own size, wider and deeper). From above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's
+# walls lie on the stretched bb11's a median 0.054 units apart, 71% within 0.25, its step's face 0.092 south of
+# bb11's (the map_frame's shift). The room's places all stand on bb11's floors, clear of its walls (its wall globs on them).
+map kh2map/bb11.map
+groups 10040000021
+stretch x -3.0 -2.34
+stretch x 3.0 2.34
+stretch z -10.4 -5.114
+stretch z 2.0 2.556
+# Whole, as they are drawn: the low ramp over the door lying on the floor (0.068 high), the cabinet against the step.
+stretch_whole -5.35 -0.01 -4.95 -2.3 0.1 -0.85
+stretch_whole -5.85 -0.01 -6.01 -2.7 3.95 -5.55
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0920
+# The exits are Days's: gate16 (z -16.39 on the map) in the open doorway of the upper floor's back wall (-16.11),
+# before its corridor; gate13 (a nohit gate, -6.0) in the step's doorway, before the passage under the upper floor.
+# Mission 1052's shadow globs (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the first four met): the side walls are 0.6 further out than Days's, out
+# of reach (groups 0 and 2); group 3 clear of the pillar beside it, which turned it along the wall
+place 10 8 -2 10.25 8 -2.092
+place -9.9 8 6 -10.275 8 5.908
+place 7.712 3.5 13.3 8.212 3.625 13.208

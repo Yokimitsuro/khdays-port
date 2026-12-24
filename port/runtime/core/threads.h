@@ -25,6 +25,10 @@ void khdays_thread_adopt(unsigned int context);
  * calling thread is switched back to. */
 void khdays_thread_switch(unsigned int context);
 
+/* Whether another of the game's threads is ready and only waits for the running one to sleep (its idle thread, the
+ * lowest priority there is, apart). A wait of the port's on the running thread must sleep then, as the game's does. */
+int khdays_thread_waits_turn(void);
+
 /* KHDAYS_TRACE_THREADS: one line for an init or a switch (the context's
  * entry, stack and cpsr), with the SDK's thread list. */
 void khdays_thread_trace(const char *what, unsigned int context);

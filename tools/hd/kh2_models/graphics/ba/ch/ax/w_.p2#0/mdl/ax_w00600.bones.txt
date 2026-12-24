@@ -1,0 +1,15 @@
+# Axel's chakram (ba/ch/ax/w_.p2 entry 0's ax_w00600, held in both hands) drawn as his KH2 model's own: B_EX110's
+# chakrams, mesh 3 (left, all on bone 148) and mesh 4 (right, on 235), 107 cm across, the rest of him hidden.
+# At KH2's size, not rescaled (the maintainer's; obj/B_EX320.mdlx is the same mesh at 2.5 times).
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# Each hand draws its own chakram: on the body's bone 147 (`weapon ax_h_L 147 rotate 180 -90 0`) the left one, 148
+# carried as it rests on 147; on 234 (`weapon ax_h_R 234`) the right one, 235. The other hand's mesh is not drawn.
+# In his KH2 motions each turns on its hand as they turn it (`follow`: 148 a constant 16.7 degrees off 147). A thrown
+# chakram keeps the hand that threw it.
+held_by 147 kh2_148 follow 148
+held_by 234 kh2_235 follow 235
+
+# Everything but the chakrams: the body (0-2, 5-7).
+hide_mesh 0 1 2 5 6 7

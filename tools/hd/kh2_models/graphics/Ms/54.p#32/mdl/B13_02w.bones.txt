@@ -6,3 +6,6 @@
 # Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
 switch kh2_models
 held kh2_2 body
+# Days hides its sword object once he powers up (B13_02w_002, played on track 1 by pose 0xc in Ov260_SetPose, hides
+# nodes 1-4: his energy sword, B13E011, takes its place); KH2's keyblade stays, the energy sword drawn along it
+game_visibility off

@@ -13,8 +13,10 @@
 #include "io.h"
 #include "rom.h"
 #include "runtime.h"
+#include "load_watch.h"
 #include "session_log.h"
 #include "../movies/scene_trace.h"
+#include "../lab/event_lab.h"
 #include "../characters/characters.h"
 #include "../characters/forms.h"
 #include "../plugins/actors.h"
@@ -54,6 +56,7 @@ int khdays_runtime_init(int argc, char **argv)
     if (!khdays_host_start()) {
         return 0;
     }
+    khdays_rom_kh2_maps_begin(); /* (the settings read) */
     khdays_boot_environment();
     khdays_io_reset();
     khdays_io_guard_init();
@@ -120,9 +123,68 @@ static void trace_player(u32 frame)
         actor = in_game_ram(entry) ? *(const volatile u32 *)KHDAYS_W(entry + 0x20) : 0;
         if (in_game_ram(actor)) {
             const volatile s32 *pos = (const volatile s32 *)KHDAYS_W(actor + 0x48c);
-            fprintf(stderr, "player: frame %u, entry %u, actor %08x at (%.2f, %.2f, %.2f)\n", frame, i, actor,
-                    pos[0] / 4096.0, pos[1] / 4096.0, pos[2] / 4096.0);
+            khdays_log("player: frame %u, entry %u, actor %08x at (%.2f, %.2f, %.2f)", frame, i, actor, pos[0] / 4096.0,
+                       pos[1] / 4096.0, pos[2] / 4096.0);
         }
+    }
+}
+
+/* KHDAYS_PLACE_PLAYER="FRAME X Y Z": at that frame every copy of the local player's position in the game's memory
+ * (entry 0 of the table above; the actor's, its moves', the camera's target) is set to X Y Z (world units) and kept
+ * there for ten frames, for headless runs to reach a place the player marked */
+static void place_player(u32 frame)
+{
+    static int read;
+    static u32 at;
+    static s32 where[3];
+    if (!read) {
+        const char *v = getenv("KHDAYS_PLACE_PLAYER");
+        double x, y, z;
+        read = 1;
+        at = ~0u;
+        if (v != NULL && sscanf(v, "%u %lf %lf %lf", &at, &x, &y, &z) == 4) {
+            where[0] = (s32)(x * 4096.0);
+            where[1] = (s32)(y * 4096.0);
+            where[2] = (s32)(z * 4096.0);
+        }
+    }
+    if (at != ~0u && frame >= at && frame < at + 10u) {
+        khdays_place_player(frame - at, where);
+    }
+}
+
+void khdays_place_player(unsigned int since, const int where[3])
+{
+    static u32 copies[32];
+    static int ncopies;
+    if (since == 0) {
+        ncopies = 0;
+        const u32 base = *(const volatile u32 *)KHDAYS_W(0x020b2e7c);
+        const u32 entry = in_game_ram(base) ? *(const volatile u32 *)KHDAYS_W(base + 4) : 0;
+        const u32 actor = in_game_ram(entry) ? *(const volatile u32 *)KHDAYS_W(entry + 0x20) : 0;
+        if (!in_game_ram(actor)) {
+            return;
+        }
+        const volatile s32 *now = (const volatile s32 *)KHDAYS_W(actor + 0x48c);
+        const s32 x = now[0], y = now[1], z = now[2];
+        for (u32 a = 0x02000000u; a < 0x40000000u && ncopies < 32; a += 4u) {
+            if ((a & 0xfffu) == 0 && !in_game_ram(a)) {
+                a += 0xffcu;
+                continue;
+            }
+            const volatile s32 *q = (const volatile s32 *)KHDAYS_W(a);
+            if ((a & 0xfffu) <= 0xff0u && q[0] == x && q[1] == y && q[2] == z) {
+                copies[ncopies++] = a;
+            }
+        }
+        khdays_log("player: placed at (%.2f %.2f %.2f): %d copies of its position", where[0] / 4096.0,
+                   where[1] / 4096.0, where[2] / 4096.0, ncopies);
+    }
+    for (int n = 0; n < ncopies; ++n) {
+        volatile s32 *pos = (volatile s32 *)KHDAYS_W(copies[n]);
+        pos[0] = where[0];
+        pos[1] = where[1];
+        pos[2] = where[2];
     }
 }
 
@@ -372,6 +434,41 @@ unsigned int khdays_runtime_scene(void)
     return *(const volatile u32 *)KHDAYS_W(0x0204bda8 + 8);
 }
 
+/* KHDAYS_TEST_MEMORIES=1: as the field loads ov022 (overlays.c), the halfword Ov022_FillSceneVTable reads next
+ * (data_0204bda4) is set to 0x2a, so that battle scene opens with ov106 (Sora's memories on the lower screen,
+ * frame-rate mode 2) as mission 304's second boss does, without playing to it; put back at the next VBlank (the
+ * field's prompt mask shares it). A test of the port's speed there. */
+static int memories_held = -1;
+static u16 memories_before;
+
+void khdays_test_memories_overlay(int id)
+{
+    static int on = -1;
+    if (on < 0) {
+        on = getenv("KHDAYS_TEST_MEMORIES") != NULL;
+    }
+    if (on && id == 22 && memories_held < 0) {
+        memories_before = *(volatile u16 *)KHDAYS_W(0x0204bda4);
+        *(volatile u16 *)KHDAYS_W(0x0204bda4) = 0x2a;
+        memories_held = 1;
+    }
+}
+
+/* Whether KHDAYS_TEST_MEMORIES brought ov106 in: its frame-rate mode 2 is then held at main's pacing
+ * (game_link.c), as Ov106_MainState sets it each frame once mission 304's script gives its caption. */
+int khdays_test_memories_active(void)
+{
+    return memories_held >= 0;
+}
+
+static void test_memories(void)
+{
+    if (memories_held > 0) {
+        *(volatile u16 *)KHDAYS_W(0x0204bda4) = memories_before;
+        memories_held = 0;
+    }
+}
+
 void khdays_host_frame(void)
 {
     /* the scene controller at 0x0204bda8: object, table entry, current id, pending id, argument */
@@ -391,7 +488,11 @@ void khdays_host_frame(void)
         khdays_characters_forms_frame(); /* the forms' rules the field answers */
     }
     khdays_scene_trace_frame(frame);
+    test_memories();
+    khdays_lab_frame(frame, khdays_scene_lab_phase());
     trace_player(frame);
+    place_player(frame);
+    khdays_load_watch_frame(frame);
     trace_heap(frame);
     trace_mission(frame, scene[2] == 2);
     if (frame % 60 == 0) {

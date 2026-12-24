@@ -37,9 +37,11 @@ b_ro_A004 22 finish 24 blend 8
 # Ledge: KH2's grab (30) holds its loop from tick 110, so the game's hang starts there; the hand on the
 # ledge moved onto the game's (KH2 cm, the model's axes: x left, y up, z forward). The climb (34) glides
 # from there to where the game's climb ends against its idle.
-b_ro_A009 30 offset -0.8 -5.4 -42.4
-b_ro_A010 30 start_loop offset -0.8 -5.4 -42.4
-b_ro_A011 34 offset -0.8 -5.4 -42.4 to -0.8 -10.8 2.6
+# In a room made from a KH2 map 10 cm further back (`kh2_map_offset`, the maintainer's): there he sank into its
+# walls; the climb glides it back to 0.
+b_ro_A009 30 offset -0.8 -5.4 -42.4 kh2_map_offset 0 0 -10
+b_ro_A010 30 start_loop offset -0.8 -5.4 -42.4 kh2_map_offset 0 0 -10
+b_ro_A011 34 offset -0.8 -5.4 -42.4 to -0.8 -10.8 2.6 kh2_map_offset 0 0 -10 to 0 0 0
 # Damage: KH2 returns to its calm idle after these, then readies (slot 24, R010) back into the battle stance:
 # `finish 24` plays the rest of the damage and that readying when the game goes back to its idle (any action
 # drops it, as it leaves the idle)

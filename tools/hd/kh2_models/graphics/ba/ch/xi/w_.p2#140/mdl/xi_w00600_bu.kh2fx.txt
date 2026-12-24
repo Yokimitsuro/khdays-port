@@ -1,0 +1,12 @@
+# Xigbar's bullet (ba/ch/xi/w_.p2 entry 140, xi_w00600_bu: 140 + the weapon row's +0x30 >> 12, Ov032_CreateSubObject),
+# as KH2's own while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov032_SpawnShot
+# fires it from the firing hand (Ov022_SpawnShot; 0.8-1.2 units a tick, 5-25 units, 30 ticks at most), drawn yawed and
+# pitched along its way (Ov022_DrawShot, its +z ahead), playing xi_w99990_bu00 (1 frame) or, for a full shot,
+# xi_w99990_bu01 (6 frames): its own entry's, named for no weapon. The maintainer's choice: B_EX140.a.us's pax ID 17
+# (record 1, effect 2: block 1, emitter 1; unbound, repeating; its streak along +z, the tail behind) for both, on the
+# model's frame (`frame`), at the record's size 1.504 with the game's scale taken out, started once for the flight
+# and removed when the bullet goes (`once kill`).
+switch kh2_models
+pax kh2fx/B_EX140.a.us
+xi_w99990_bu00 1 frame once kill unscaled
+xi_w99990_bu01 1 frame once kill unscaled

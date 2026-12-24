@@ -1,0 +1,9 @@
+# Lexaeus's axe sword (ba/ch/le/w_.p2 entry 0's le_w00600) drawn as his KH2 model's own: N_CM020_BTL's, mesh 3 (all
+# on bone 227), the rest of him hidden. KH2's size.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# 227's rest frame on the bone holding it (the body's `weapon le_h_R 227 rotate 0 180 -90`).
+held kh2_227 rest
+
+hide_mesh 0 1 2 4 5

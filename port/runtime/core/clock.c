@@ -24,6 +24,19 @@ static double rate = 1.0;
 static LONGLONG rate_ticks;
 static u64 rate_cycles;
 
+/* KHDAYS_LAB_TURBO (runtime/lab/event_lab.h): the time is the game's alone, moved on by what it waits for and a
+ * little by each look at it (so a loop watching the clock ends): a run is the same run however fast the PC is. */
+static volatile LONG64 virtual_cycles;
+static int turbo = -1;
+
+static int turbo_now(void)
+{
+    if (turbo < 0) {
+        turbo = getenv("KHDAYS_LAB") != NULL && getenv("KHDAYS_LAB_TURBO") != NULL;
+    }
+    return turbo;
+}
+
 static LONGLONG counter_now(void)
 {
     LARGE_INTEGER now;
@@ -55,6 +68,9 @@ u64 khdays_clock_cycles(void)
 {
     LONGLONG now;
     u64 cycles;
+    if (turbo_now()) {
+        return (u64)InterlockedAdd64(&virtual_cycles, 16);
+    }
     AcquireSRWLockShared(&pause_lock);
     now = (paused ? paused_at : counter_now()) - paused_ticks;
     cycles = cycles_at(now - start.QuadPart);
@@ -229,11 +245,16 @@ void khdays_clock_wake(void)
     SetEvent(wake_event);
 }
 
-static void sleep_until(u64 cycle, int wakeable)
+void khdays_clock_sleep_until_or_woken(u64 cycle)
 {
-    if (wakeable) {
-        InitOnceExecuteOnce(&wake_once, create_wake_event, NULL, NULL);
+    if (turbo_now()) {
+        const LONG64 now = InterlockedAdd64(&virtual_cycles, 0);
+        if ((LONG64)cycle > now) {
+            InterlockedCompareExchange64(&virtual_cycles, (LONG64)cycle, now);
+        }
+        return;
     }
+    InitOnceExecuteOnce(&wake_once, create_wake_event, NULL, NULL);
     for (;;) {
         const u64 now = khdays_clock_cycles();
         u64 ms;
@@ -242,38 +263,18 @@ static void sleep_until(u64 cycle, int wakeable)
         }
         if (paused) {
             /* the time stands still: nothing to wait for yet */
-            if (!wakeable) {
-                Sleep(10);
-            } else if (WaitForSingleObject(wake_event, 10) == WAIT_OBJECT_0) {
+            if (WaitForSingleObject(wake_event, 10) == WAIT_OBJECT_0) {
                 return;
             }
             continue;
         }
         ms = (cycle - now) * 1000 / KHDAYS_CLOCK_HZ;
         /* Sleep coarsely, then spin the last millisecond. */
-        if (ms > 1) {
-            if (wakeable) {
-                if (WaitForSingleObject(wake_event, (DWORD)(ms - 1)) == WAIT_OBJECT_0) {
-                    return;
-                }
-            } else {
-                Sleep((DWORD)(ms - 1));
-            }
-        } else {
-            if (wakeable && WaitForSingleObject(wake_event, 0) == WAIT_OBJECT_0) {
-                return;
-            }
+        if (WaitForSingleObject(wake_event, ms > 1 ? (DWORD)(ms - 1) : 0) == WAIT_OBJECT_0) {
+            return;
+        }
+        if (ms <= 1) {
             YieldProcessor();
         }
     }
-}
-
-void khdays_clock_sleep_until(u64 cycle)
-{
-    sleep_until(cycle, 0);
-}
-
-void khdays_clock_sleep_until_or_woken(u64 cycle)
-{
-    sleep_until(cycle, 1);
 }

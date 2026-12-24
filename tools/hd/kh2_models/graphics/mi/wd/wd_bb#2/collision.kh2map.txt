@@ -1,0 +1,38 @@
+# Beast's Castle's room 0 collision (mi/wd/wd_bb #2) made again from KINGDOM HEARTS II's bb06, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (mi/wd/wd_bb#3's settings), but the gate's barred
+# doors' (3): the same wall as the drawn ones' (1), without the broken bars on the floor.
+map kh2map/bb06.map
+groups 4411000000b9
+# Days's courtyard is bb06's drawn out, as the map's settings draw it, and the four centre statues moved out with the oval.
+stretch x -26 -14.1
+stretch x 26 14.1
+stretch z 15.7 11.75
+move_group 32 -14.275 0 0.757 -21.6 0.006 4.43 0
+move_group 36 14.275 0 0.757 21.6 0.006 4.43 0
+move_group 42 -14.275 0 7.295 -21.6 0.006 14.43 0
+move_group 46 14.275 0 7.295 21.6 0.006 14.43 0
+# The centre's paved oval drawn 1.54 times as large (the map's settings' `move_part`): its stone grounds, 1 cm over the
+# dirt plane under the whole courtyard, moved with it, so its steps are stone where it is drawn (KH2's are).
+move_part -14.5 -0.005 -8.6 14.5 0.013 17.0 0 0 4 0 0.006 9.43 0 scale 1.54 1 1.54
+# From above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's room is bb06's 1.1 times as large, unmoved and unturned:
+# the gatehouse (31.07 to Days's 31.0), the gate (38.83; 38.92), the south wall (36.96; 37.0), the castle's front. Its
+# heights are 1.1346 times (the castle's landing 2.6 to 2.95, the statues 3.74 to 4.24), which one scale for every axis has not.
+# map_frame: the map's place in the room (its heights Days's: its scale on x, y and z, its turn about y, x and z
+# (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.1 1.1346 1.1 0 0 0 0 0 0
+# The secret passage's opening, as the map's settings cut it; what was in it is exit 18's wall (Days's own stood 1.1
+# further back, at its castle's wall).
+hole z -18.5818 -0.01 -14.7727 -17.0455 1.7099 -13.2 gate18
+# Exits 1 (the gate) and 2 (the castle's door) stood behind bb06's doors (its collision 38.67 and -23.49): 0.1 before.
+keep gate01 -1.9 38.9 2 39 shift 0 0 -0.39
+keep gate02 -1.6 -23.6 1.6 -23.5 shift 0 0 0.19
+# Their thorns and light walls (the world's entry 1) before bb06's doors, and exit 18's trigger, thorns and hidden door
+# (z -15.54, -16.0 and -16.149) out to bb06's wall there, which bulges to z -14.8 (Days's is flat, -16).
+place 0 0 38.8025 0.0000 0.0000 34.9545
+place 0 2.94873 -23.4153 0.0000 2.5989 -21.1545
+place -19.5435 0 -15.5393 -17.7668 0.0000 -12.8636
+place -19.5435 0 -16 -17.7668 0.0000 -13.2727
+place -19.6028 0.887451 -16.1487 -17.8207 0.7822 -13.6809
+# The east and west walls' chests (missions 1001 and 1007): 0.9 before bb06's walls, as before Days's.
+place -48.254 0 12.191 -43.2818 0.0000 11.0827
+place 46.987 0 12 43.2818 0.0000 10.9091

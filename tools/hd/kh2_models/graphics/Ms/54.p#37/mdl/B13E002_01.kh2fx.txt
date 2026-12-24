@@ -1,0 +1,13 @@
+# The boss Riku gathering his orb in his left hand (Ms/54.p entry 37, B13E002_01: Ov260_Construct's part 1, mode 1 of
+# Ov260_ActorMessageHandler: on Bip01_L_Hand turned as he faces, Ov260_ModelNodeCallback's +0x3e4; sent by
+# Ov260_ThrowTick and Ov260_LobTick at 0xaa0 of their timer, before the orb is released) as KH2's own, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: KH2's P_EH000.a.us
+# record 0 (block 0, emitter 0) when Days's animation reaches frame 10 (nothing drawn before: its lines are all `at`)
+# and again at frame 32 (Days's gathering plays twice, frames 0-10 and 12-22), then record 1 (block 0, emitter 1) at
+# frame 56 (Days's beam out along +z, 56-71), each on the model's own frame (`frame`) at Days's point (`place 0 0 0`:
+# the records' offsets, 13 cm along KH2 Riku's bone 52 and 154 cm up and 82 forward of him, left out).
+switch kh2_models
+pax kh2fx/P_EH000.a.us
+B13E002_01 0 at 10 frame place 0 0 0
+B13E002_01 0 at 32 frame place 0 0 0
+B13E002_01 1 at 56 frame place 0 0 0

@@ -1,0 +1,10 @@
+# The boss Saix's warp (Ms/53.p entry 73, warp: Ov259_Construct's parts 9 and 12, at the point their message carries,
+# scaled 3.0, Ov259_OnMessage's 9 and 12: Ov259_HoverTick, Ov259_LungeEntry, Ov259_RiseTick_2, Ov259_TickDive) as the
+# player's warp, ba/ef/appe.p.z's ef_appe_0 (M_EX920.a.us's elements 0 and 35, as its settings), at KH2's size
+# (`unscaled`: Days's 3.0 left out), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss
+# Saix").
+switch kh2_models
+pax kh2fx/M_EX920.a.us
+warp 0 root own place 0 -150 0 turn 0 3.14 0 size 1 facing skip 4 unscaled
+warp 35 after 0 root own place 0 -100 0 turn 0 0 3.14 size 2 1 2 colour 180842 skip 4 unscaled
+warp 35 after 0 root own place 0 -100 0 turn 0 0 3.14 size -2 1 2 colour 180842 skip 4 unscaled

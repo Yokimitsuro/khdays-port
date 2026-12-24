@@ -22,12 +22,26 @@ void khdays_textures_shown(const KhdaysG3dList *list);
  * the texture drawn instead, or -1. */
 void khdays_textures_mark(KhdaysG3dList *list);
 
+/* A picture the card keeps as a texture of its own (KHDAYS_REPLACEMENT_ATLAS: host/render/gpu_hd.c's atlases), its
+ * stored levels as its file holds them: BC3's 4x4 blocks of 16 bytes or RGBA (red first), level 0 first, each half
+ * the one before, `offsets` each level's first byte in `data` and the end (levels + 1). Kept, never freed. */
+#define KHDAYS_BLOCKS_BC3 0u
+#define KHDAYS_BLOCKS_RGBA8 1u
+typedef struct KhdaysTextureBlocks {
+    uint32_t format;
+    int width, height, levels;
+    const uint8_t *data;
+    const uint32_t *offsets;
+} KhdaysTextureBlocks;
+
 /* A texture drawn instead of the game's: 8-bit RGBA in a word each (red in
- * the low byte), rows top to bottom. */
+ * the low byte), rows top to bottom; or (KHDAYS_REPLACEMENT_ATLAS) `blocks`, `rgba` NULL. */
 typedef struct KhdaysTextureReplacement {
     int width, height;
     const uint32_t *rgba;
     uint32_t info; /* what it is: 0 a picture, else KHDAYS_REPLACEMENT_* */
+    const KhdaysTextureBlocks *blocks;
+    uint32_t key; /* an atlas picture's KHDAYS_KEY_*: how a KH2 map's opaque pass tests its alpha */
 } KhdaysTextureReplacement;
 
 /* A 2D tile sheet (tiles2d.h): its tiles in rows of `columns` (bits 16-31),
@@ -49,6 +63,16 @@ typedef struct KhdaysTextureReplacement {
 /* A still picture whose texels are followed by their smaller copies (gfx/mips.h), made as it was read: the
  * renderer copies them instead of making them as it uploads it. */
 #define KHDAYS_REPLACEMENT_SMALLER 0x40u
+/* A KINGDOM HEARTS II picture (a KH2 model's or map's): read smoothed whatever the setting, as KH2's HD build always
+ * filters its textures (RSXDeviceImpl::flushContext 0x69f578). */
+#define KHDAYS_REPLACEMENT_KH2 0x80u
+/* `blocks`, sampled by the card's own filtering as KH2's HD build samples its pictures (KHDAYS_REPLACEMENT_KH2 too). */
+#define KHDAYS_REPLACEMENT_ATLAS 0x100u
+
+/* An atlas picture's key: bits 0-7 the vertex alpha a KH2 map's opaque pass tests the filtered alpha against (TEST
+ * 0x5010d: As = alpha x vertex alpha over 16 of 128; 0 no test), KHDAYS_KEY_GLARE its glare's texels marked (kh2_map.cpp:
+ * those whose alpha is over 0x80 glow, kn::send_BG_KICK). */
+#define KHDAYS_KEY_GLARE 0x100u
 
 /* A texture from a file's data, as the port draws it, into `rgba` (width x
  * height x 4 bytes, the sizes of `param`): `param` its TEXIMAGE_PARAM (the
@@ -86,6 +110,18 @@ int khdays_textures_add(const char *name, int width, int height, const uint8_t *
 
 /* The same for texels of any kind, with what they are (`info`). */
 int khdays_textures_add_info(const char *name, int width, int height, const uint32_t *texels, uint32_t info);
+
+/* The id already added under `name` (its texels then need not be made again), or -1. */
+int khdays_textures_known(const char *name);
+
+/* A picture KH2's maps put on an object's texture (kh2_map.cpp, `wear`), added under KHDAYS_WORN and the texture's own
+ * name: drawn in its place while the maps are on. khdays_textures_worn says one was added. */
+#define KHDAYS_WORN "worn:"
+void khdays_textures_worn(void);
+
+/* `blocks` (kept, never freed; one may serve several names) as a 3D texture drawn instead under `name`, sampled from
+ * the card's atlases (KHDAYS_REPLACEMENT_ATLAS | ON_DEMAND | KH2 with `info`), tested as `key` says. */
+int khdays_textures_add_blocks(const char *name, const KhdaysTextureBlocks *blocks, uint32_t info, uint32_t key);
 
 /* Indices (one a pixel) as an indexed PNG at `path`, its directories made,
  * with `colours` RGB entries of `palette`, index 0 transparent; says why

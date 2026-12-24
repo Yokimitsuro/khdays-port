@@ -1,0 +1,22 @@
+# Beast's Castle's room 4 (mi/wd/wd_bb: its room model #17 bb_00; collision #16) drawn as KINGDOM HEARTS II's own
+# bb00 (docs/KH2_MAPS.md) in bb_00's place, placed by the collision settings' map_frame (its own place).
+map kh2map/bb00.map
+# bb00.ard's map program 4b (BgFlag 400005014000003d: groups 0, 2-5, 30, 32, 40, 42, 62) without its groups 5 and 62,
+# which lock the player in (its collision settings): its east doorway shut by group 2's door, group 1 (the room past
+# it) left out, as Days's room has a wall there. Its other programs (7c, 75, 64, 0, 6f, 1a, 7b: 50140000009b; 1:
+# 50140000008b) show group 1 and the upper landing's group 7 instead.
+groups 5014000001d
+# Days's examine points, its room model's own shapes kept on the map: the prints on the floor (asiato2), the claw
+# marks on the wall by the south door (tumeato) and on the column (tumeato2), and ti on the west stair wall. bb00's wall stands 0.135 behind the
+# wall's marks but its skirting and a band 0.035 to 0.05 before them: they come 0.08 out. bb00's column is 0.20 to 0.28
+# before the column's (thicker than Days's): they come 0.3 out and 0.03 west, onto its face.
+keep asiato2
+keep tumeato shift 0 0 -0.08
+keep tumeato2 shift -0.03 0 0.3
+# ti stands 0.43 to 0.79 before bb00's stair wall (turned from Days's): 0.4 back along its facing, onto the wall.
+keep ti shift -0.37 0 -0.16
+# No glow: bb00's arif record (03system.bin, world 5 area 0) has flags 0x1, not bit 4 (YS::AREAINFO::IsGlow)
+# The world's first shot (ev/EV_BB.p2's 0, camera animation 99 of ev/ecam.p2) comes in through the south wall, from z 30.8
+# to -18, where Days's room has nothing but its columns: bb00's door, its frame and the wall about them, seen from behind,
+# are not drawn until the camera is past them. The columns on either side stay: Days's shot has its own there.
+hide_shot -0.5 2 22.49 0.5 4.4 31 -6.8 -0.01 22.49 6.8 13.6 23.1 tex 4 13 17 19 35 36 44 48

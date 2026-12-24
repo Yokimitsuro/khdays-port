@@ -1,0 +1,11 @@
+# Xigbar's Limit's shot (ba/ch/xi/li_e0.p.z, ef_xi_Limit2; its animations in li_ea0), as KH2's own while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov032_ShotStep fires it once a shot from his
+# place + (0.07, 5.5, 1.06) along his heading, drawn along its way (+z ahead): ef_xi_Limit2_01 (15 frames) for a
+# normal shot, _02 (15) for a charged one. The maintainer's choice: B_EX140.a.us's pax ID 82 (record 52, effect 46:
+# block 7, emitter 8) and pax ID 36 (record 12, effect 11: block 4, emitter 2), both unbound, repeating, their streaks
+# along +z; on the model's frame (`frame`; Days's shapes on its own matrices), at their records' sizes (1.504, 2.998)
+# with the game's scale taken out, started once for the flight and removed when the shot goes (`once kill`).
+switch kh2_models
+pax kh2fx/B_EX140.a.us
+ef_xi_Limit2_01 52 frame once kill unscaled
+ef_xi_Limit2_02 12 frame once kill unscaled

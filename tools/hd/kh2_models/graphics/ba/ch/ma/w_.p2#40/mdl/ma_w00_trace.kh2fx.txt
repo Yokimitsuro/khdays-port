@@ -1,0 +1,11 @@
+# Marluxia's scythe's swing trail (ma_w00_trace: one shape, tra, its animations ma_w00_trace000-011 and their `b`s)
+# as KH2's own: obj/N_CM000_BTL.a.us's record 45 (directory number 36), on the KH2 scythe drawn for ma_w00600 (bone
+# 258), shown while the game's trail shows, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md).
+# The file has six trails, each started by one attack's motion (trigger id 1): 50A 44, 52A 45, 53A 46, 54A 47, 55A 48,
+# 70A 64. 45 alone repeats (its emitter loops 0-18; the others one swing of 10-43 steps), running through 52A's two
+# hits, so it runs as W_EX010's does through every Days trail and closes with KH2's loop end (the maintainer asked for
+# the looping one if there was one). Its points: both on bone 258, at (126, 0, 18) and (126.5, 0, -150.6) cm.
+switch kh2_models
+pax kh2fx/N_CM000_BTL.a.us
+trail 45
+weapon ba/ch/ma/w_.p2#0/mdl/ma_w00600

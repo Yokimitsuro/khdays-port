@@ -1,0 +1,11 @@
+# Twilight Town's Usual Spot (mi/wd/wd_tt's room 0: its room model #2 tt_02; collision #3) drawn as KINGDOM HEARTS
+# II's own map, tt02 (docs/KH2_MAPS.md; studio/data/kh2_rooms.txt: `tt 0 tt02`): drawn in tt_02's place. Its groups
+# the area's: most of tt02.ard's map programs set BgFlag 0x1b (groups 0, 1, 3, 4: group 1 the doorway's hanging piece;
+# group 2, x 4.7..5.0, only in one program's 0x1001d, left out).
+map kh2map/tt02.map
+groups 1b
+# tt02 glows: its area's arif record (03system.bin, world 2 area 2) has flags 0x13, bit 4 (YS::AREAINFO::IsGlow)
+glow
+# The two boxes on the oil drum by the doorway (and their shadows, the alpha pass's texture 0), left out: Days has none, and
+# Roxas and Axel's scene sets its own object on the drum (`ev/EV_TT.p2`'s 21: `mi/ob/B4` at 4.708, 1.376, -3.695).
+hide_faces 4.4 1.372 -4.5 5.5 1.75 -3.4 tex 0 4

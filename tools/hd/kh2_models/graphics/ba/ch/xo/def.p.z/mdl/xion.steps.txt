@@ -1,0 +1,54 @@
+# Xion's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# no KH2 motions for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.100). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+# No replacement model yet: Days lines only, ready for one at this path (graphics/ba/ch/xo/def.p.z/mdl/xion).
+stand b_xo_A000 b_xo_e000
+move b_xo_A001 b_xo_e002
+
+# Days's animations
+b_xo_A000 7 9 16 8
+b_xo_A001 2 3 9 2
+b_xo_A003 0 4 0 5
+b_xo_A004 2 7 3 6
+b_xo_A008 3 12 26 13
+b_xo_A005 11 12 19 13
+b_xo_A007 14 12 24 13
+b_xo_A006 10 13
+b_xo_Ca002 1 12 13 12 15 13
+b_xo_Ca003 3 12 26 13 33 12
+b_xo_Ca004 6 13 22 13
+b_xo_A012 9 12 9 13
+b_xo_B000 11 13 23 12
+b_xo_B001 9 13 19 13 28 13
+b_xo_B002 15 12
+b_xo_B006 13 13
+b_xo_B007 22 12 23 13
+b_xo_B008 11 13
+b_xo_B009 13 13 21 12 31 13 36 12
+b_xo_B012 7 12 8 13
+b_xo_B013 4 13 14 12
+b_xo_B014 32 12 32 13
+b_xo_E014 18 13
+b_xo_E013 19 13 23 12
+b_xo_E011 21 13
+b_xo_e000 9 9 20 8
+b_xo_e002 9 2 17 3
+b_xo_E005 0 4 0 5
+b_xo_E006 2 7 3 6
+b_xo_E007 12 12 15 13
+b_xo_E008 11 13
+b_xo_E009 11 13
+b_xo_E010 3 12
+b_xo_D000 21 12
+b_xo_L001 27 12 35 12 48 12
+b_xo_D001 5 12 6 13 24 12 29 13

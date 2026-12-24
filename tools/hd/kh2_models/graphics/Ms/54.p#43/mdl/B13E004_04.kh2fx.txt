@@ -1,0 +1,11 @@
+# The boss Riku's lobbed orb landing (Ms/54.p entry 43, B13E004_04: his first part's item 0, data_ov260_020d2a80;
+# Ov260_MessageHandler's mode 0 at the point, sent by Ov260_HelperFlightTick when the ray of its step meets the room,
+# before its shockwave, Ov260_ShockwaveTick) as Re:Chain of Memories' own, while Settings, Enhancements, KH2 models is
+# on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: EFFECT/1601/EF1601.EFF's impals.dpx entry 6
+# (block 0, emitter 6; no records: unbound), facing the camera at its place, at its own size.
+# On KH2's world axes at its place (`world`: its turned models, pppMatrix, are laid out in the world, its sprites
+# facing the camera themselves; drawn facing the camera whole it tilted as the camera did).
+switch kh2_models
+pax recomfx/EF1601.dpx
+world
+B13E004_04 6

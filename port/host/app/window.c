@@ -3,6 +3,7 @@
  * player's profile, the settings menu opens on Esc or the pad's settings button, sound_output.c plays.
  * Closing the window ends the process (docs/PLATFORM.md, "The PC's side"). */
 #include "host.h"
+#include "../../runtime/lab/event_lab.h"
 #include "hud_settings.h"
 #include "devices.h"
 #include "press_edges.h"
@@ -15,6 +16,7 @@
 #include "../../runtime/menus/newgame.h"
 #include "../../runtime/menus/savelist.h"
 #include "../../runtime/battle/stop_magic.h"
+#include "../../runtime/rooms/kh2_placements.h"
 #include "../../runtime/plugins/plugins.h"
 #include "../settings/settings_model.h"
 #include "../settings/settings_sample.h"
@@ -38,6 +40,8 @@
 #include "../screens/ui_font.h"
 #include "../screens/ui_text.h"
 #include "../../runtime/core/clock.h"
+#include "../../runtime/core/frame_trace.h"
+#include "../../runtime/core/load_watch.h"
 #include "../../runtime/display/display.h"
 #include "../../runtime/display/frame_package.h"
 #include "../../runtime/core/language.h"
@@ -73,15 +77,18 @@ static Uint64 last_redraw;          /* SDL_GetTicks of the last redraw */
 #define MOVIE_REDRAW_MS 8           /* an HD video drawn at least this often (ms) */
 #define MOVIE_REDRAW_LATE_MS 25     /* ... and, while events keep coming, at most this late (ms) */
 
-/* The frame packages. There are three, so neither thread ever waits for the
- * other: the game thread fills one, the newest finished one waits in
- * `mailbox`, and the window shows the third. `mailbox` holds the waiting
- * package's index, with FRESH set until the window takes it. Only the window
- * clears FRESH, so a swap never loses a package either thread holds. */
+/* The frame packages. Neither thread ever waits for the other: the game
+ * thread fills one, the newest finished one waits in `mailbox`, and the
+ * window shows a third. `mailbox` holds the waiting package's index, with
+ * FRESH set until the window takes it. Only the window clears FRESH, so a swap
+ * never loses a package either thread holds. The window takes each into its
+ * spare, the fourth, so it can pass over one and keep showing its own
+ * (khdays_present_passes_over). */
 enum { FRESH = 4 };
-static KhdaysFramePackage *packages[3];
+static KhdaysFramePackage *packages[4];
 static int game_slot;         /* the game thread's */
 static int host_slot = 1;     /* the host thread's */
+static int spare_slot = 3;    /* the host thread's too, free */
 static SDL_AtomicInt mailbox; /* = 2 at the start */
 /* What the window asks the game thread to put in each package. */
 static SDL_AtomicInt wants;   /* KHDAYS_WANT_* */
@@ -826,7 +833,25 @@ static SDL_Window *open_window(const KhdaysProfile *profile)
         w = 342 * (k > 1 ? k : 1);
         h = H * (k > 1 ? k : 1);
     }
-    return SDL_CreateWindow("Kingdom Hearts 358/2 Days (native)", w, h, SDL_WINDOW_RESIZABLE);
+    /* KHDAYS_WINDOW_HIDDEN: never shown, for the card's tests on a KHDAYS_INPUT script (gpu_present.c compare_3d);
+     * the event lab's batch likewise, never taking the focus (runtime/lab/event_lab.h) */
+    return SDL_CreateWindow(
+        "Kingdom Hearts 358/2 Days (native)", w, h,
+        SDL_WINDOW_RESIZABLE |
+            (SDL_getenv("KHDAYS_WINDOW_HIDDEN") != NULL || khdays_lab_hidden() ? SDL_WINDOW_HIDDEN : 0));
+}
+
+/* The event lab's window: its keys, its state in the title. */
+static int khdays_lab_window_event(const SDL_Event *event, SDL_Window *window)
+{
+    char status[160];
+    if (event->type != SDL_EVENT_KEY_DOWN || event->key.repeat ||
+        !khdays_lab_key((int)event->key.scancode, (event->key.mod & SDL_KMOD_SHIFT) != 0)) {
+        return 0;
+    }
+    khdays_lab_status(status, sizeof(status));
+    SDL_SetWindowTitle(window, status);
+    return 1;
 }
 
 /* The window's thread: opens everything, then handles SDL's events until the
@@ -1040,9 +1065,33 @@ static int host_thread(void *unused)
             /* clear this first, so a frame published from now on sends its own event */
             SDL_SetAtomicInt(&frame_pending, 0);
             if (SDL_GetAtomicInt(&mailbox) & FRESH) {
-                host_slot = SDL_SetAtomicInt(&mailbox, host_slot) & 3;
+                /* (two passed over at most in a row: the screens change each game frame, two VBlanks; a longer
+                 * run of the other screen's goes to the presenting, so its situation still follows the game) */
+                static int passed;
+                const int taken = SDL_SetAtomicInt(&mailbox, spare_slot) & 3;
+                if (!khdays_lab_on() && passed < 2 && khdays_present_passes_over(packages[taken])) {
+                    ++passed;
+                    spare_slot = taken; /* the other screen's 3D: the shown package kept, smoothed between */
+                    khdays_present_passed_over();
+                    tell_game();
+                    redraw(window, renderer);
+                    continue;
+                }
+                passed = 0;
+                spare_slot = host_slot;
+                host_slot = taken;
                 khdays_present_package(packages[host_slot]);
                 latency_shown = packages[host_slot]->frame;
+                if (khdays_lab_on()) {
+                    if (khdays_lab_hidden()) {
+                        khdays_lab_frame_drawn(); /* nothing to show: the game's next frame */
+                        continue;
+                    }
+                    redraw(window, renderer);
+                    khdays_lab_frame_drawn();
+                    tell_game();
+                    continue;
+                }
             } else if (SDL_SetAtomicInt(&frame_new, 0)) {
                 SDL_LockMutex(frame_lock);
                 khdays_present_screens(frame);
@@ -1116,9 +1165,15 @@ static int host_thread(void *unused)
             }
             continue;
         }
+        if (khdays_lab_interactive() && khdays_lab_window_event(&event, window)) {
+            continue;
+        }
         if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F12) {
             khdays_log_mark();     /* F12 marks the session log: "the player saw something here" */
             khdays_display_mark(); /* and saves what the DS shows then (runtime/display/display.c) */
+            khdays_kh2_mark();     /* the camera and a cutscene's stage (runtime/rooms/kh2_placements.h) */
+            khdays_load_watch_ask();   /* the game's file loader (runtime/core/load_watch.h) */
+            khdays_frame_trace_mark(); /* KHDAYS_PROFILE: the last 30 s of frames (runtime/core/frame_trace.h) */
         }
         if (khdays_room_screen_event(&event)) {
             /* a field of the list of rooms takes what is typed (Escape there is its own); the
@@ -1201,7 +1256,7 @@ int khdays_host_start(void)
         return 1;
     }
     if (packages[0] == NULL) {
-        for (int n = 0; n < 3; ++n) {
+        for (int n = 0; n < 4; ++n) {
             packages[n] = (KhdaysFramePackage *)SDL_calloc(1, sizeof(KhdaysFramePackage));
             if (packages[n] == NULL) {
                 return 0;
@@ -1300,6 +1355,7 @@ void khdays_host_frame_publish(KhdaysFramePackage *package)
         event.type = frame_event;
         SDL_PushEvent(&event);
     }
+    khdays_lab_publish_wait(); /* the event lab: the card has drawn it, and no pause holds the game */
 }
 
 /* Copies the latest snapshot. Headless (no window), everything is 0. */

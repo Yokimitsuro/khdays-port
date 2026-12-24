@@ -48,9 +48,11 @@ b_ri_A004 22 finish 24 blend 8
 # the game's climb ends against its idle: there the game's hips are 28.4 cm over its idle's (A000) and 1.3 further
 # back, KH2's 40.9 over its idle's (slot 0) and 9.0 further back. Slot 34 starts with the hips 14 cm over slot 30's
 # loop (the hand where it was), eased by the blend.
-b_ri_A009 30 blend 8 offset 3.1 39.8 -47.8
-b_ri_A010 30 start_loop blend 8 offset 3.1 39.8 -47.8
-b_ri_A011 34 follow blend 8 offset 3.1 39.8 -47.8 to -3.5 -12.5 7.7
+# In a room made from a KH2 map 10 cm further back (`kh2_map_offset`, the maintainer's): there he sank into its
+# walls; the climb glides it back to 0.
+b_ri_A009 30 blend 8 offset 3.1 39.8 -47.8 kh2_map_offset 0 0 -10
+b_ri_A010 30 start_loop blend 8 offset 3.1 39.8 -47.8 kh2_map_offset 0 0 -10
+b_ri_A011 34 follow blend 8 offset 3.1 39.8 -47.8 to -3.5 -12.5 7.7 kh2_map_offset 0 0 -10 to 0 0 0
 # Damage, as roxas_b_h's: KH2 returns to its calm idle after these, then readies (slot 24, A010) back into the
 # battle stance when the game goes back to its idle
 b_ri_A008 50 finish 24 blend 8

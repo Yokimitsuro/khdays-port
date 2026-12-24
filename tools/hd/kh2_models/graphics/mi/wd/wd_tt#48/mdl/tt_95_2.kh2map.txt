@@ -1,0 +1,3 @@
+# Room 15's second model (mi/wd/wd_tt#48 tt_95_2: Days's sky, tt13_019, tt08_98, tt08_105, and hexagon pieces,
+# tt08_141, tt08_142): left out, KH2's tt08 drawn in tt_95_1's place (wd_tt#47/mdl/tt_95_1.kh2map.txt).
+hide

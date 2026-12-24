@@ -1,0 +1,9 @@
+# Vexen's shield's hits (ba/ch/ve/w_.p2 entry 160's ve_w00600_hit: ve_w00600_hit00 and _hit01, 15 frames each) as
+# KH2's own: obj/W_EX030_B0.a.us's one effect (record 0, Id 1, block 0's emitter 0: unbound, 26 of KH2's steps, about
+# 250-300 cm across, drawn from KH2's resident pictures alone) on both: the maintainer's choice. Drawn at the hit's
+# place, facing the camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+# W_EX030_B0 has no trail: his trails stay the game's.
+switch kh2_models
+pax kh2fx/W_EX030_B0.a.us
+ve_w00600_hit00 0
+ve_w00600_hit01 0

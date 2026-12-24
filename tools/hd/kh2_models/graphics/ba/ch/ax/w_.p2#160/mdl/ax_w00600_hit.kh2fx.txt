@@ -1,0 +1,8 @@
+# Axel's chakrams' hits (ba/ch/ax/w_.p2 entry 160's ax_w00600_hit: ax_w00600_hit00 and _hit01, 15 frames each) as
+# KH2's own: obj/B_EX110_LV99.a.us's records 3 (directory number 3, unbound, a burst within 20 of KH2's steps) and 46
+# (directory number 35, unbound, one card ~80 cm across, gone by step 30): the maintainer's choice of both. Drawn at the
+# hit's place, facing the camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/B_EX110_LV99.a.us
+ax_w00600_hit00 3
+ax_w00600_hit01 46

@@ -1,0 +1,3 @@
+# Station Heights' fight room's second model (mi/wd/wd_tt's room 3): its sky and far backdrop, left out, KH2's tt04
+# drawn in tt_04_boss_1's place (wd_tt#11/mdl/tt_04_boss_1.kh2map.txt).
+hide

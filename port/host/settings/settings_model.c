@@ -31,10 +31,11 @@ static const char *languages[KHDAYS_LANGUAGE_LAST + 1];
 enum { RESOLUTION_CHOICES = 17 };
 static const char *resolutions[RESOLUTION_CHOICES], *aspects[KHDAYS_ASPECT_COUNT], *scalings[2],
     *movies[KHDAYS_MOVIES_COUNT], *paces[2], *screens_choices[2], *two_screens_choices[KHDAYS_TWO_SCREENS_COUNT],
-    *backends[KHDAYS_BACKEND_COUNT], *displays[KHDAYS_DISPLAY_COUNT], *antialiasings[2];
+    *backends[KHDAYS_BACKEND_COUNT], *displays[KHDAYS_DISPLAY_COUNT], *antialiasings[2], *anisotropies[5];
 static const int antialiasing_values[2] = {1, 2};
+static const int anisotropy_values[5] = {1, 2, 4, 6, 16}; /* (16: past KH2's 6) */
 static const char *autosaves[3], *save_files[2];
-static const char *hud_anchors[9], *mission_visibility[2];
+static const char *hud_anchors[9], *mission_visibility[2], *memories_choices[3];
 static const int hud_anchor_values[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
 /* the choices' order on screen: file 99 (the default) first */
 static const int autosave_values[3] = {KHDAYS_AUTOSAVE_FILE99, KHDAYS_AUTOSAVE_PLAYED, KHDAYS_AUTOSAVE_OFF};
@@ -114,6 +115,9 @@ void khdays_model_refresh(const KhdaysProfile *work)
         hud_anchors[i] = khdays_text(TXT_HUD_ANCHOR_0 + i);
     mission_visibility[0] = khdays_text(TXT_HUD_ALWAYS);
     mission_visibility[1] = khdays_text(TXT_HUD_PAUSE_ONLY);
+    memories_choices[KHDAYS_MEMORIES_SPLIT] = khdays_text(TXT_MEMORIES_SPLIT);
+    memories_choices[KHDAYS_MEMORIES_MINIMAP] = khdays_text(TXT_MEMORIES_MINIMAP);
+    memories_choices[KHDAYS_MEMORIES_OFF] = khdays_text(TXT_OFF);
     stick_roles[0] = khdays_text(TXT_NOTHING);
     stick_roles[1] = khdays_text(TXT_DPAD_MOVE);
     stick_roles[2] = khdays_text(TXT_CAMERA);
@@ -138,6 +142,11 @@ void khdays_model_refresh(const KhdaysProfile *work)
     }
     antialiasings[0] = khdays_text(TXT_OFF);
     antialiasings[1] = "FXAA";
+    anisotropies[0] = khdays_text(TXT_OFF);
+    anisotropies[1] = "2x";
+    anisotropies[2] = "4x";
+    anisotropies[3] = "6x";
+    anisotropies[4] = "16x";
     displays[KHDAYS_DISPLAY_WINDOW] = khdays_text(TXT_VIDEO_DISPLAY_WINDOW);
     displays[KHDAYS_DISPLAY_BORDERLESS] = khdays_text(TXT_VIDEO_DISPLAY_BORDERLESS);
     displays[KHDAYS_DISPLAY_FULLSCREEN] = khdays_text(TXT_VIDEO_DISPLAY_FULLSCREEN);
@@ -388,6 +397,9 @@ static void build_enhancements(Builder *b, KhdaysProfile *w)
                khdays_text(TXT_ENH_CHASE_FREE_NOTE));
     add_switch(b, KHDAYS_SET_CHARACTER_SHADOWS, TXT_CHARACTER_SHADOWS, &e->character_shadows, 1,
                khdays_text(TXT_CHARACTER_SHADOWS_NOTE));
+    add_choice(b, KHDAYS_SET_HUD_SORA_MEMORIES, TXT_ENH_SORA_MEMORIES, &e->hud[KHDAYS_OPT_SORA_MEMORIES],
+               memories_choices, 3)
+        ->note = khdays_text(TXT_ENH_SORA_MEMORIES_NOTE);
     add(b, KHDAYS_ROW_HEADING, KHDAYS_SET_NONE, khdays_text(TXT_HUD_REPLACEMENTS));
     add_switch(b, KHDAYS_SET_HUD_FONT, TXT_HUD_FONT, &e->hud[KHDAYS_OPT_FONT], 1,
                khdays_text(TXT_HUD_REPLACEMENT_NOTE));
@@ -415,6 +427,8 @@ static void build_enhancements(Builder *b, KhdaysProfile *w)
                khdays_text(TXT_HUD_KH2_MODELS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_CORRIDORS, TXT_HUD_CORRIDORS, &e->hud[KHDAYS_OPT_CORRIDORS], 1,
                khdays_text(TXT_HUD_CORRIDORS_NOTE));
+    add_switch(b, KHDAYS_SET_HUD_KH2_MAPS, TXT_HUD_KH2_MAPS, &e->hud[KHDAYS_OPT_KH2_MAPS], 1,
+               khdays_text(TXT_HUD_KH2_MAPS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_REACTION_COMMANDS, TXT_HUD_REACTION_COMMANDS, &e->hud[KHDAYS_OPT_REACTION_COMMANDS], 1,
                khdays_text(TXT_HUD_REACTION_COMMANDS_NOTE));
     add_switch(b, KHDAYS_SET_HUD_PAUSE_TARGET, TXT_HUD_PAUSE_TARGET, &e->hud[KHDAYS_OPT_PAUSE_TARGET], 1,
@@ -480,6 +494,9 @@ static void build_video(Builder *b, KhdaysProfile *w)
     r->values = antialiasing_values;
     needs_graphics_card(b, r, TXT_VIDEO_ANTIALIASING_NOTE);
     r->safe = 1; /* off */
+    r = add_choice(b, KHDAYS_SET_ANISOTROPY, TXT_VIDEO_ANISOTROPY, &v->anisotropy, anisotropies, 5);
+    r->values = anisotropy_values;
+    needs_graphics_card(b, r, TXT_VIDEO_ANISOTROPY_NOTE);
     needs_graphics_card(b, add_choice(b, KHDAYS_SET_ASPECT, TXT_VIDEO_ASPECT, &v->aspect, aspects, KHDAYS_ASPECT_COUNT),
                         TXT_VIDEO_ASPECT_NOTE);
     needs_graphics_card(b, add_choice(b, KHDAYS_SET_SCREENS, TXT_VIDEO_SCREENS, &v->one_screen, screens_choices, 2),

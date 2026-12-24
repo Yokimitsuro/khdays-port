@@ -1,0 +1,16 @@
+# Station Heights' fight room collision (mi/wd/wd_tt #13, room 3's: mission 102's Guardian) made again from KINGDOM
+# HEARTS II's tt04 as room 2's is (wd_tt#10/collision.kh2map.txt): its groups as the map's drawn (0xfffc0000407: group
+# 0 its floors and walls). tt04's own fight walls (groups 20, 21, 62) are not these and stay out.
+map kh2map/tt04.map
+groups fffc0000407
+# Days's drawn room is tt04 at 1.2 times its size in every direction, in its place and unturned: 148 of its 171 upright
+# corners stand on tt04's, a median 0.006 units apart, and its floors and roofs at 1.2 times tt04's heights. (Days's own
+# collision walls stand inside the drawn ones, unevenly, and are no measure of the room.)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+# The fight's walls, kept: its three `nohit` (invisible) walls closing the plaza -- across the north-west passage
+# (x -13.8..-11.4, z -20.3..-17.5), the north-east pocket (x 15.4..17.2, z -15..-9) and the south-west exit's way
+# (x -19.1, z 11.1..15.1) --, where Days has them. Days's floor at -12.4 under all of it, which nothing reaches under
+# tt04's, is left out.
+keep nohit -30 -30 30 30

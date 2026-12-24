@@ -1,0 +1,10 @@
+# The boss Riku's charge in his left hand (Ms/54.p entry 51, B13E009_01: Ov260_Construct's part 8, mode 8 of
+# Ov260_ActorMessageHandler: on Bip01_L_Hand turned as he faces, Ov260_ModelNodeCallback's +0x3e4, looped; sent by
+# Ov260_TickRecovery, released by Ov260_DashEntryTick's mode 0xd) as KH2's own, while Settings, Enhancements, KH2 models
+# is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: KH2's P_EH000.a.us record 5 (block 1, emitter 0:
+# unbound, 52 steps), on the model's own frame (`frame`) at the record's size (0.164, 0.164, 0.3), looped while Days's
+# loops (`loop`: it would end after 52 steps), turned a half turn about its y (`turn 0 3.14159 0`: unturned it
+# faced the wrong way).
+switch kh2_models
+pax kh2fx/P_EH000.a.us
+B13E009_01 5 frame loop turn 0 3.14159 0

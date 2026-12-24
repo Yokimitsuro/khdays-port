@@ -1,0 +1,9 @@
+# Autoglide's sparkles (ef_autoglide, its animation ef_autoglide) as KH2's own: element 0 of P_EX330 (record 0: a
+# repeating emitter, bound by its place alone, flag 4), one per character on its pelvis (`body`: the KH2 model's joint
+# carrying the game's node Bip01_Pelvis, KH2's bone 2), while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The game draws nine copies of the model scattered about the glider
+# (Ov022_SetUpDustEffect, Ov022_StepDustEmitter): all of them one effect, closing when the game stops drawing them.
+switch kh2_models
+pax kh2fx/P_EX330.a.us
+body Bip01_Pelvis
+ef_autoglide 0

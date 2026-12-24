@@ -20,6 +20,7 @@
 #include "../core/window.h"
 #include "../menus/mission_start.h"
 #include "../mods/installed.h"
+#include "../lab/event_lab.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -111,6 +112,8 @@ static int tracing_scenes(void)
 /* Ov002_ConstructGameplayScene's record (prepare.py HOOKS): its argument, else data_0204c240; the
  * mission at +2, the event script at +4. KHDAYS_TEST_EVENT=<mission>/<script> puts that script in
  * place of the first field's; KHDAYS_TEST_DAY=<day> sets the story's day there. */
+static int test_mission = -1, test_script; /* KHDAYS_TEST_EVENT's, once read */
+
 void khdays_scene_field_record(void *record, int from_argument)
 {
     static int test = -1, mission, script;
@@ -119,6 +122,10 @@ void khdays_scene_field_record(void *record, int from_argument)
     if (test < 0) {
         const char *v = getenv("KHDAYS_TEST_EVENT");
         test = v != NULL && sscanf(v, "%d/%d", &mission, &script) == 2;
+        if (test) {
+            test_mission = mission;
+            test_script = script;
+        }
     }
     if (tracing_scenes()) {
         fprintf(stderr, "scene: f%u field record (%s):", khdays_events_vblank_count(),
@@ -152,9 +159,79 @@ void khdays_scene_field_record(void *record, int from_argument)
  * stretch. */
 static uint32_t skip_state, skip_frame;
 
+/* KHDAYS_LAB_WORLD=<code> (TT, AL, ...) with KHDAYS_TEST_SCENE=5:<entry>: slot 5 of the event's scene table holds that
+ * world's archive, as Ov023_LoadScripts opens it for a mission of that world (pWorldText, the scene's +0x1db50), so a
+ * world's scene plays whatever mission the walk reached. */
+unsigned int Msg_OpenContainerAndReadHeader(unsigned int path, int heap); /* the game's: references */
+
+static void test_world(uint32_t root)
+{
+    const char *world = getenv("KHDAYS_LAB_WORLD");
+    char path[32]; /* (on the game's stack, in its window) */
+    unsigned int archive;
+    if (world == NULL) {
+        return;
+    }
+    snprintf(path, sizeof(path), "ev/EV_%s.p2", world);
+    archive = Msg_OpenContainerAndReadHeader(KHDAYS_REF(path), 0xf);
+    if (archive == 0u) {
+        khdays_lab_finish(5, "the world's event archive did not open");
+    }
+    *(volatile uint32_t *)KHDAYS_W(root + 0x1db50u) = archive;
+    fprintf(stderr, "scene: KHDAYS_LAB_WORLD: slot 5 holds %s\n", path);
+}
+
 /* KHDAYS_TEST_SCENE=<slot>:<entry> (4:6 for EV_S#6): the first scene path the event's script holds
  * ("4:196" on day 7: Game_ActionLoadArenaResource loads entry 196 of the archive in slot 4) is
- * written over with this one where it fits, so the event plays that scene. */
+ * written over with this one where it fits, so the event plays that scene. In the lab every scene load of the script
+ * (command 0.2, an operand of type 2 naming "4:" or "5:") is made to name it, so nothing else plays first; an
+ * operand is an offset from the script's strings (ByteCode_ResolveOperand). */
+static void lab_all_loads(uint8_t *start, uint8_t *data, const char *text)
+{
+    uint32_t at = 4u, room_best = 0u, best = 0u;
+    uint32_t pool;
+    memcpy(&pool, start, 4);
+    /* the longest scene path has the room for the one wanted */
+    for (uint32_t c = 4u; c + 4u <= pool;) {
+        const uint32_t words = (uint32_t)(start[c + 2] | start[c + 3] << 8) & 0x7ffu;
+        if (words == 0u) {
+            break;
+        }
+        if (start[c] == 0u && start[c + 1] == 2u && words >= 3u && (start[c + 4] | start[c + 5] << 8) == 2) {
+            uint32_t value;
+            memcpy(&value, start + c + 8, 4);
+            if ((data[value] == '4' || data[value] == '5') && data[value + 1] == ':') {
+                const uint32_t room = (((uint32_t)strlen((char *)data + value)) + 4u) & ~3u;
+                if (room > room_best) {
+                    room_best = room;
+                    best = value;
+                }
+            }
+        }
+        c += words * 4u;
+    }
+    if (room_best < strlen(text) + 1u) {
+        khdays_lab_finish(5, "the event's script has no scene path to hold the scene");
+    }
+    memset(data + best, 0, room_best);
+    memcpy(data + best, text, strlen(text));
+    while (at + 4u <= pool) {
+        const uint32_t words = (uint32_t)(start[at + 2] | start[at + 3] << 8) & 0x7ffu;
+        if (words == 0u) {
+            break;
+        }
+        if (start[at] == 0u && start[at + 1] == 2u && words >= 3u && (start[at + 4] | start[at + 5] << 8) == 2) {
+            uint32_t value;
+            memcpy(&value, start + at + 8, 4);
+            if ((data[value] == '4' || data[value] == '5') && data[value + 1] == ':') {
+                memcpy(start + at + 8, &best, 4);
+            }
+        }
+        at += words * 4u;
+    }
+    fprintf(stderr, "scene: the lab: every scene load of the event names \"%s\"\n", text);
+}
+
 static void test_scene(void *st)
 {
     static int done = -1;
@@ -171,6 +248,12 @@ static void test_scene(void *st)
     start = (uint8_t *)KHDAYS_W(u32_at(KHDAYS_REF(st) + STATE_ENTRIES + ENTRY_START) - 4u); /* depth 0's script */
     memcpy(&word, start, 4);
     data = start + word;
+    if (khdays_lab_on()) {
+        lab_all_loads(start, data, v);
+        test_world(u32_at(EVENT_ROOT + 4u));
+        done = 1;
+        return;
+    }
     for (int at = 0; at + 8 < 0x800; ++at) {
         size_t room = 0;
         if (data[at] < '0' || data[at] > '9' || data[at + 1] != ':' || (at > 0 && data[at - 1] != '\0')) {
@@ -191,6 +274,41 @@ static void test_scene(void *st)
             return;
         }
     }
+}
+
+/* The lab's scene (KHDAYS_LAB_SCENE, EV_TT#1): 0 before it runs, 1 while a script entry of the event's machine is that
+ * scene, by its bytes, whether or not it has a skip target; 2 once it no longer is. */
+int khdays_scene_lab_phase(void)
+{
+    static int phase;
+    static uint32_t found;
+    const char *wanted = getenv("KHDAYS_LAB_SCENE");
+    const uint32_t root = khdays_overlay_loaded(OV_EVENT) ? u32_at(EVENT_ROOT + 4u) : 0u;
+    int here = 0;
+    if (wanted == NULL) {
+        return 0;
+    }
+    if (khdays_game_ram(root)) {
+        const uint32_t state = root + EVENT_STATE;
+        const uint32_t depth = u32_at(state + STATE_DEPTH);
+        for (uint32_t d = 0; d <= depth && d < 8u && !here; ++d) {
+            const uint32_t begin = u32_at(state + STATE_ENTRIES + d * ENTRY_SIZE + ENTRY_START);
+            char key[48];
+            if (begin == found && found != 0u) {
+                here = 1;
+            } else if (phase == 0 && begin != 0u && khdays_scenes_recognise(begin, key, (int)sizeof(key)) &&
+                       strcmp(key, wanted) == 0) {
+                found = begin;
+                here = 1;
+            }
+        }
+    }
+    if (phase == 0 && here) {
+        phase = 1;
+    } else if (phase == 1 && !here) {
+        phase = 2;
+    }
+    return phase;
 }
 
 /* Game_RunActionScript's step (diag.c khdays_trace_script): `st` the machine's state. */
@@ -370,7 +488,7 @@ static void test_scene_frame(uint32_t frame)
             snprintf(wanted, sizeof(wanted), "EV_S#%s", v + 2);
         }
     }
-    if (!armed) {
+    if (!armed || khdays_lab_on()) { /* (the lab's run ends itself: khdays_lab_frame) */
         return;
     }
     now = view_now();
@@ -412,8 +530,68 @@ static void state_at_close(uint32_t frame)
 
 static void trace_frame(uint32_t frame);
 
+/* What the stages' hub script would have done before the test's script (mission 304's 99 does both):
+ * KHDAYS_TEST_SOLO=1 the party down to the player (Ov002_ArmPartyReset: data_02042a1d 1, data_02042a1c 0),
+ * KHDAYS_TEST_STATE="<field>:<bits>=<value> ..." the game's state fields (Game_ActionAssign's mode 4). */
+static void test_event_hub(uint32_t frame)
+{
+    const char *solo = getenv("KHDAYS_TEST_SOLO"), *list = getenv("KHDAYS_TEST_STATE");
+    if (solo != NULL && atoi(solo) != 0) {
+        *(volatile uint8_t *)KHDAYS_W(0x02042a1du) = 1u;
+        *(volatile uint8_t *)KHDAYS_W(0x02042a1cu) = 0u;
+        fprintf(stderr, "scene: f%u KHDAYS_TEST_SOLO: the party is the player alone\n", frame);
+    }
+    while (list != NULL && *list != '\0') {
+        char *end;
+        const long field = strtol(list, &end, 0);
+        long bits = 0, value = 0;
+        if (end == list || *end != ':') {
+            break;
+        }
+        bits = strtol(end + 1, &end, 0);
+        if (*end != '=') {
+            break;
+        }
+        value = strtol(end + 1, &end, 0);
+        GameState_SetField((int)field, (int)bits, (int)value);
+        fprintf(stderr, "scene: f%u KHDAYS_TEST_STATE: field 0x%lx (%ld bits) = %ld\n", frame, field, bits, value);
+        list = end;
+        while (*list == ' ') {
+            ++list;
+        }
+    }
+}
+
+/* KHDAYS_TEST_EVENT=<mission>/<script> in a mission whose first script names the next itself (a field opens
+ * every mission at its script 0, whose last step, Ov002_ScriptPostLinkMessage -> Ov002_UpdateHudRecord, writes
+ * the next script's number at the field's +0x8baa: mission 304's 0 gives 11): that number is replaced by the
+ * test's once, before the field loads it (Ov002_EnterDialogSceneIfAllowed, a later frame). */
+static void test_event_frame(uint32_t frame)
+{
+    static int was = -1, replaced = -1;
+    if (test_mission < 0 || test_script <= 0 || !khdays_overlay_loaded(2)) {
+        return;
+    }
+    const uint32_t field = u32_at(FIELD_ROOT);
+    if (!khdays_game_ram(field) || u16_at(field + FIELD_MISSION) != (uint16_t)test_mission) {
+        return;
+    }
+    const int now = (int16_t)u16_at(field + FIELD_SCRIPT);
+    if (replaced < 0 && was == 0 && now > 0 && now != test_script) {
+        replaced = now;
+        fprintf(stderr, "scene: f%u KHDAYS_TEST_EVENT: mission %d's script 0 continues to %d in place of %d\n", frame,
+                test_mission, test_script, now);
+        test_event_hub(frame);
+    }
+    if (replaced > 0 && now == replaced) { /* the script's step writes it again each frame it waits */
+        *(volatile uint16_t *)KHDAYS_W(field + FIELD_SCRIPT) = (uint16_t)test_script;
+    }
+    was = now;
+}
+
 void khdays_scene_trace_frame(uint32_t frame)
 {
+    test_event_frame(frame);
     test_scene_frame(frame);
     state_at_close(frame);
     if (khdays_movie_hd_scene_paused()) {

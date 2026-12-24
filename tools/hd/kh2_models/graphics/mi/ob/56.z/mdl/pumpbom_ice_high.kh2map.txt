@@ -1,0 +1,11 @@
+# Dr. Finkelstein's ice pumpkin bomb in EV_NM 73 (mi/ob/56.z pumpbom_ice_high) drawn as KINGDOM HEARTS FINAL MIX's
+# (nm04.ard's mo_pumpbom_0), blue as the missions' (mo/mo#69; docs/KH2_MAPS.md, "Halloween Town's pumpkin bombs"):
+# sized to Days's 0.702 by 0.486 by 0.702, its foot and face on Days's. Days's stem goes with it (KH1's has none).
+map kh1map/nm00_02.bin
+room *
+objects nm04 0
+prop_object mo_pumpbom_0
+prop_shape kabocha
+prop_unraised  # (it stands among the characters, not with the room)
+kh1_place mo_pumpbom_0 0 0 0 90 scale 0.6287 0.4883 0.6287
+kh1_hue mo_pumpbom_0 190  # (blue, as Days's: the maintainer's)

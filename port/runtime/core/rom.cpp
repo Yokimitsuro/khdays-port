@@ -15,11 +15,16 @@ extern "C" {
 }
 #include "../menus/saveworld.h"
 #include "../rooms/added.h"
+#include "../rooms/kh2_maps_switch.h"
+#include "../rooms/kh2_placements.h" // khdays_kh2_cutscene
 
 #include "khdays/assets/message.h" // lz_decompress
 #include "khdays/vfs/filesystem.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,8 +32,10 @@ extern "C" {
 #include <fstream>
 #include <list>
 #include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -116,8 +123,34 @@ struct GameFile {
     fs::path path; // resolved through the VFS
     u32 size;
     std::vector<u8> bytes; // the port's wording of a file (text_patches.h), served from memory
+    // a world's archive whose rooms KH2's maps stand in for: the same without them (rooms/kh2_maps_switch.h), both
+    // padded to one size; which one is served is chosen as the game reads its start (its header, once a world's load; its
+    // members are read later, as each room's needed)
+    std::vector<u8> without_kh2_maps;
+    int serving_kh2_maps = -1; // 0 without, 1 with (`bytes`)
+    int later = -1;            // the one of `worlds_later` whose bytes are those with the maps
+    // a cutscene's stage's member (its bytes' range): read with the game's own collision while the cutscene runs (its
+    // places are the room's own, the map drawn in the room's frame, rooms/kh2_map.cpp); 0, 0 none
+    u32 stage_from = 0, stage_to = 0;
 };
 std::vector<GameFile> files;
+
+// The worlds' archives with KH2's maps the start left for later, their layout known by the sizes kept from another
+// start (rooms/kh2_collision_sizes.h): made in turn by one thread, begun when the maps are first wanted. The list is
+// whole before the thread starts; it writes each one's bytes, read by the others once `worlds_made`.
+struct WorldLater {
+    std::string game_path;
+    fs::path source;
+    KhdaysRoomSizes sizes;
+    u32 size = 0; // the archive's, as laid out
+    std::vector<u8> bytes;
+    bool without = false; // they did not fit that layout: Days's own rooms until the next start
+};
+std::vector<WorldLater> worlds_later;
+std::atomic<bool> worlds_made{false};
+std::mutex worlds_lock;
+std::condition_variable worlds_told;
+std::thread worlds_thread;
 std::vector<std::string> game_paths; // by file id: the FNT's name, or _unnamed/file_NNNNN.bin
 std::map<std::string, u32> file_ids; // the game's paths, as the FNT names them
 std::vector<Region> regions;         // sorted by start
@@ -241,6 +274,8 @@ OpenFile &handle(KhdaysRomReader &reader, int id)
     return f;
 }
 
+void make_worlds_later();
+
 void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, u32 size)
 {
     const u32 at = offset - r.start;
@@ -249,8 +284,54 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
     case SYSTEM_BLOB: std::memcpy(out, blobs[r.index].bytes.data() + at, size); return;
     case FAT: std::memcpy(out, fat.data() + at, size); return;
     case GAME_FILE: {
-        if (!files[r.index].bytes.empty()) {
-            std::memcpy(out, files[r.index].bytes.data() + at, size);
+        GameFile &g = files[r.index];
+        if (!g.without_kh2_maps.empty()) {
+            // (only the game's own read of its start begins a load: names.cpp's readers read headers in a room's middle)
+            const bool game = &reader == &card_reader;
+            if ((game && at == 0) || g.serving_kh2_maps < 0) {
+                bool wanted = khdays_kh2_maps_wanted() != 0;
+                if (wanted && g.later >= 0) { // (waited for before any thread is told it is served)
+                    make_worlds_later();
+                    wanted = !worlds_later[static_cast<std::size_t>(g.later)].without;
+                }
+                g.serving_kh2_maps = wanted;
+                if (game)
+                    khdays_kh2_maps_served(g.serving_kh2_maps);
+            }
+            const std::vector<u8> &with_maps =
+                g.later >= 0 ? worlds_later[static_cast<std::size_t>(g.later)].bytes : g.bytes;
+            // a cutscene's stage (Ov023_CmdLoadActor -> Archive_LoadFile reads its member at its own place): the member
+            // its 1.0 names (`2:<member>`), read with the game's own collision while the cutscene runs, whenever its
+            // reads come; every other member as served (both versions keep one layout, so a read may mix them)
+            if (g.serving_kh2_maps == 0 || khdays_kh2_cutscene() == 0) {
+                g.stage_from = g.stage_to = 0;
+            } else if (khdays_kh2_stage_member() >= 0 && with_maps.size() >= 0x10) {
+                const std::vector<u8> &b = with_maps;
+                const u32 count = (b[2] | (b[3] << 8)) & 0x1ffu, base = le32(b.data() + 0xc);
+                const u32 sizes = 0x10 + ((count + 1) / 2) * 4, e = static_cast<u32>(khdays_kh2_stage_member());
+                if (e < count && sizes + 4 * e + 4 <= b.size()) {
+                    const u32 from = base + ((b[0x10 + 2 * e] | (b[0x11 + 2 * e] << 8)) << 9);
+                    const u32 to = from + (le32(b.data() + sizes + 4 * e) & 0x7fffffffu);
+                    if (from != g.stage_from || to != g.stage_to)
+                        khdays_log("rom: %s member %u read with the game's own collision while the cutscene runs (its "
+                                   "stage)",
+                                   g.path.filename().string().c_str(), e);
+                    g.stage_from = from;
+                    g.stage_to = to;
+                }
+            }
+            const bool kh2 = g.serving_kh2_maps != 0;
+            const std::vector<u8> &served = kh2 ? with_maps : g.without_kh2_maps;
+            std::memcpy(out, served.data() + at, size);
+            if (kh2 && g.stage_to > g.stage_from) {
+                const u32 from = std::max(at, g.stage_from), to = std::min(at + size, g.stage_to);
+                if (from < to)
+                    std::memcpy(out + (from - at), g.without_kh2_maps.data() + from, to - from);
+            }
+            return;
+        }
+        if (!g.bytes.empty()) {
+            std::memcpy(out, g.bytes.data() + at, size);
             return;
         }
         OpenFile &f = handle(reader, r.index);
@@ -275,7 +356,8 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
 
 // A world's archive, the map pictures or a language's map chains with what the rooms the mods add put in them and a
 // replaced world's rooms' own heights (runtime/rooms/added.h) into `out`; false when they change nothing.
-static bool added_rooms(const std::string &game_path, const fs::path &source, std::vector<u8> &out)
+static bool added_rooms(const std::string &game_path, const fs::path &source, std::vector<u8> &out, int kh2_maps = 1,
+                        KhdaysRoomSizes *sizes = nullptr)
 {
     khdays_rooms_load();
     std::ifstream in(source, std::ios::binary);
@@ -296,11 +378,109 @@ static bool added_rooms(const std::string &game_path, const fs::path &source, st
         }
         return b;
     };
-    if (khdays_rooms_merge(game_path, bytes, out, game))
-        return true;
-    if (raised)
-        out = std::move(bytes);
-    return raised;
+    if (!khdays_rooms_merge(game_path, bytes, out, game, kh2_maps, sizes)) {
+        if (kh2_maps && !raised)
+            return false;
+        out = std::move(bytes); // the game's own, its heights raised (and as `without_kh2_maps`)
+    }
+    return true;
+}
+
+// A world's archive's code when its collisions' sizes can be kept: the game's own archive, no mod's room added to it
+static std::string kept_world(const std::string &game_path)
+{
+    if (game_path.rfind("mi/wd/wd_", 0) != 0 || khdays::vfs::find_in_mods(fs::path("files") / utf8_path(game_path)))
+        return {};
+    khdays_rooms_load();
+    const std::string code = game_path.substr(9);
+    return khdays_rooms_added_to(code) ? std::string{} : code;
+}
+
+// World `code`'s archive laid out by the sizes kept from another start, its collisions with KH2's maps left for later;
+// false when they must be made now
+static bool world_later(const std::string &code, const std::string &game_path, const fs::path &source, GameFile &out)
+{
+    auto kept = khdays::kh2_collision::kept_sizes(code, source);
+    if (!kept)
+        return false;
+    out = {source, static_cast<u32>(fs::file_size(source)), {}};
+    if (kept->empty())
+        return true; // (no map replaces any of its collisions)
+    WorldLater w;
+    w.game_path = game_path;
+    w.source = source;
+    w.sizes.sizes = std::move(*kept);
+    w.sizes.known = true;
+    if (!added_rooms(game_path, source, out.without_kh2_maps, 0, &w.sizes))
+        return false;
+    out.size = w.size = static_cast<u32>(out.without_kh2_maps.size());
+    out.later = static_cast<int>(worlds_later.size());
+    worlds_later.push_back(std::move(w));
+    return true;
+}
+
+namespace {
+
+void make_worlds()
+{
+    const auto from = std::chrono::steady_clock::now();
+    for (WorldLater &w : worlds_later) {
+        std::vector<u8> made;
+        if (!added_rooms(w.game_path, w.source, made, 1, &w.sizes) || w.sizes.outgrown || made.size() != w.size) {
+            khdays_log("rom: %s with KH2's maps does not fit the sizes kept from another start: Days's own rooms until "
+                       "the game is started again",
+                       w.game_path.c_str());
+            khdays::kh2_collision::forget_sizes(w.game_path.substr(9));
+            w.without = true;
+            continue;
+        }
+        w.bytes = std::move(made);
+    }
+    khdays_log(
+        "rom: %zu worlds' collisions made from KH2's maps in %lld ms, off the game's thread", worlds_later.size(),
+        static_cast<long long>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from).count()));
+    {
+        const std::lock_guard<std::mutex> hold(worlds_lock);
+        worlds_made = true;
+    }
+    worlds_told.notify_all();
+}
+
+void begin_worlds_later()
+{
+    static std::once_flag once;
+    std::call_once(once, [] {
+        // (joined before the statics it writes go: those handlers run last registered first)
+        std::atexit([] {
+            if (worlds_thread.joinable())
+                worlds_thread.join();
+        });
+        worlds_thread = std::thread(make_worlds);
+    });
+}
+
+void make_worlds_later()
+{
+    if (worlds_made)
+        return;
+    begin_worlds_later();
+    std::unique_lock<std::mutex> hold(worlds_lock);
+    worlds_told.wait(hold, [] { return worlds_made.load(); });
+}
+
+} // namespace
+
+extern "C" void khdays_rom_kh2_maps_begin(void)
+{
+    if (!worlds_later.empty() && khdays_kh2_maps_wanted())
+        begin_worlds_later();
+}
+
+extern "C" void khdays_rom_kh2_maps_wait(void)
+{
+    if (!worlds_later.empty() && khdays_kh2_maps_wanted())
+        make_worlds_later();
 }
 
 // The VFS reads the mods on as the game started, in the list's order (runtime/mods/list.h).
@@ -328,6 +508,10 @@ extern "C" int khdays_rom_init(void)
         khdays_host_tell_no_data(utf8(ec ? fs::path("data/extracted") : searched).c_str(), nullptr);
         return 0;
     }
+    char program[1024];
+    khdays::kh2_collision::open_sizes(utf8_path(khdays_host_user_folder()),
+                                      khdays_host_own_program(program, sizeof(program)) ? utf8_path(program)
+                                                                                        : fs::path());
     khdays_days_check_originals(utf8(khdays::vfs::data_root() / "nitrofs").c_str());
     const fs::path system = khdays::vfs::data_root() / "system";
     header = read_whole(system / "header.bin");
@@ -403,17 +587,55 @@ extern "C" int khdays_rom_init(void)
             khdays_origin_want();
         }
         std::vector<u8> worded;
+        const std::string kept = kept_world(game_path);
+        KhdaysRoomSizes sizes;
+        bool known = false; // its sizes were kept
         if (khdays_text_patch(game_path, *path, worded)) {
             const u32 bytes = static_cast<u32>(worded.size());
             files[id] = {*path, bytes, std::move(worded)};
-        } else if (khdays_rooms_serves(game_path) && added_rooms(game_path, *path, worded)) {
-            const u32 bytes = static_cast<u32>(worded.size()); // the mods' rooms put after the world's own, their maps
-            files[id] = {*path, bytes, std::move(worded)};
+        } else if (!kept.empty() && (known = world_later(kept, game_path, *path, files[id]))) {
+            if (files[id].later >= 0)
+                khdays_origin_want(); // (as below)
+        } else if (khdays_rooms_serves(game_path) && added_rooms(game_path, *path, worded, 1, &sizes)) {
+            // the mods' rooms put after the world's own, with KH2's maps; a world's again without them when they change
+            // it (rooms/kh2_maps_switch.h), the two padded to one size for the FAT
+            std::vector<u8> without;
+            sizes.known = true;
+            if (game_path.rfind("mi/wd/wd_", 0) == 0 && added_rooms(game_path, *path, without, 0, &sizes) &&
+                without != worded) {
+                // one layout (added.cpp): every member at the same place in all, as the models are named by it
+                const auto place = [](const std::vector<u8> &b, u32 e) {
+                    return b.size() >= 0x12 + 2 * e ? b[0x10 + 2 * e] | (b[0x11 + 2 * e] << 8) : -1;
+                };
+                const u32 members = worded.size() >= 4 ? ((worded[2] | (worded[3] << 8)) & 0x1ffu) : 0u;
+                u32 differs = members;
+                for (u32 e = 0; e < members && differs == members; ++e)
+                    if (place(worded, e) != place(without, e))
+                        differs = e;
+                if (differs == members)
+                    khdays_log("rom: %s with KH2's maps' collisions and without: one layout (%u "
+                               "members)",
+                               game_path.c_str(), members);
+                else
+                    khdays_log("rom: %s with KH2's maps' collisions and without: member %u stands "
+                               "elsewhere (its models are named by their place: a cutscene's stage may be drawn as the "
+                               "game's)",
+                               game_path.c_str(), differs);
+                const std::size_t longest = std::max(worded.size(), without.size());
+                worded.resize(longest, 0);
+                without.resize(longest, 0);
+            } else {
+                without.clear();
+            }
+            const u32 bytes = static_cast<u32>(worded.size());
+            files[id] = {*path, bytes, std::move(worded), std::move(without)};
             if (game_path.rfind("mi/wd/wd_", 0) == 0)
                 khdays_origin_want(); // their models named from the start, drawn as the mods' (models.cpp)
         } else {
             files[id] = {*path, static_cast<u32>(fs::file_size(*path)), {}};
         }
+        if (!kept.empty() && !known)
+            khdays::kh2_collision::keep_sizes(kept, *path, sizes.sizes, std::move(sizes.read));
         const u32 size = files[id].size;
         game_paths[id] = game_path;
         u32 placed = start;
@@ -432,6 +654,9 @@ extern "C" int khdays_rom_init(void)
     }
     std::sort(regions.begin(), regions.end(), [](const Region &a, const Region &b) { return a.start < b.start; });
     image_end = rom_end;
+    if (!khdays::kh2_collision::save_sizes())
+        std::fprintf(stderr, "rom: cannot write room_sizes.txt in the saves folder: KH2's maps' collisions are made at "
+                             "every start (check the folder can be written)\n");
     return 1;
 }
 

@@ -14,6 +14,7 @@
 #include "../../runtime/display/frame_package.h"
 #include "../../runtime/core/session_log.h"
 #include "../../runtime/mods/textures.h"
+#include "../../ui/minimap.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -330,9 +331,12 @@ static void mission_panel(KhdaysSituation *s)
 
 /* The port's own state "lower-shown": with the 3D on both screens the lower screen shows a picture --
  * Sora's memories, the game's noise over them (mission 61's Guard Armor) -- not black, nor faded out
- * by its brightness. Once shown it stays until it has been dark for LOWER_DARK_FRAMES, so a dark frame
- * of the noise does not switch the picture back and forth. */
+ * by its brightness; its dots under a mod's model (in->lower_mod) lit. Once shown it stays until it has been
+ * dark for LOWER_DARK_FRAMES, so a dark frame of the noise does not switch the picture back and forth. */
 #define LOWER_DARK_FRAMES 8
+/* How far the memories have faded in, 0 to 1: up a LOWER_DARK_FRAMES'th each frame lit, down each dark one, so the
+ * battle's views of them (`halves`, `memories-map`) fade in as they light and out over the frames before they go */
+static float lower_presence;
 
 static void lower_shown(const KhdaysSituationInputs *in, KhdaysSituation *s)
 {
@@ -342,6 +346,7 @@ static void lower_shown(const KhdaysSituationInputs *in, KhdaysSituation *s)
     int lit = 0, all = 0;
     if (s->scene != KHDAYS_SIT_FIELD_3D_BOTH) {
         shown = dark = 0;
+        lower_presence = 0.0f;
         return;
     }
     if (mode == 0 || factor < 12) {
@@ -349,7 +354,8 @@ static void lower_shown(const KhdaysSituationInputs *in, KhdaysSituation *s)
             for (int x = 4; x < 256; x += 8) {
                 const uint32_t c = pixel(&pixels, 1, x, y);
                 const uint32_t r = c & 0xffu, g = (c >> 8) & 0xffu, b = (c >> 16) & 0xffu;
-                lit += (r > g ? (r > b ? r : b) : (g > b ? g : b)) > 40u;
+                /* a mod's model there counts as lit: the DS's picture leaves it out (a KH2 map's scene) */
+                lit += (r > g ? (r > b ? r : b) : (g > b ? g : b)) > 40u || ((in->lower_mod[y / 8] >> (x / 8)) & 1u);
                 ++all;
             }
         }
@@ -360,8 +366,17 @@ static void lower_shown(const KhdaysSituationInputs *in, KhdaysSituation *s)
     } else if (shown && ++dark >= LOWER_DARK_FRAMES) {
         shown = 0;
     }
+    lower_presence += shown && dark == 0 ? 1.0f / LOWER_DARK_FRAMES : -1.0f / LOWER_DARK_FRAMES;
+    lower_presence = lower_presence < 0.0f ? 0.0f : lower_presence > 1.0f ? 1.0f : lower_presence;
+    /* the settings' Sora's memories: Off leaves them out of a battle (an event still shows them), Minimap where the
+     * map is in one */
     if (shown) {
+        const int setting = khdays_hud_setting(KHDAYS_OPT_SORA_MEMORIES);
         s->states |= 1u << KHDAYS_ST_LOWER_SHOWN;
+        if (setting == KHDAYS_MEMORIES_MINIMAP)
+            s->states |= 1u << KHDAYS_ST_MEMORIES_MINIMAP;
+        else if (setting == KHDAYS_MEMORIES_OFF)
+            s->states |= 1u << KHDAYS_ST_MEMORIES_OFF;
     }
 }
 
@@ -1313,6 +1328,12 @@ void khdays_onescreen_prepare(const KhdaysFramePackage *p, int columns, KhdaysCo
     khdays_composition_set_mission_panel(khdays_hud_setting(KHDAYS_OPT_MISSION_ANCHOR),
                                          khdays_hud_setting(KHDAYS_OPT_MISSION_PAUSE_ANCHOR),
                                          khdays_hud_setting(KHDAYS_OPT_MISSION_VISIBILITY) == 1);
+    {
+        float radar_scale = 0.0f, radar_x = 0.0f, radar_y = 0.0f, radar_opacity = 1.0f;
+        const int kh2 = khdays_minimap_radar_place(&radar_scale, &radar_x, &radar_y, &radar_opacity);
+        khdays_composition_set_radar(kh2, radar_scale, radar_x, radar_y, radar_opacity);
+        khdays_composition_set_memories_presence(lower_presence);
+    }
     khdays_composition_for(&situation, columns, composition);
     model_window(p, columns, composition);
     shop_window(p, columns, composition);

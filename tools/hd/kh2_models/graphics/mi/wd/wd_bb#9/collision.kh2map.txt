@@ -1,0 +1,32 @@
+# Beast's Castle's room 2 collision (mi/wd/wd_bb #9) made again from KINGDOM HEARTS II's bb08, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (the landing's south doorway open, the armour at
+# the top of the stairs, groups 3 and 4, and their walls left out). Days's room is bb08 at its own size, unturned, 14.9
+# further east: from above (CLAUDE.md, "Placing a KH2 map in a Days room") its walls lie on bb08's a median 0.057
+# units apart, 76% within 0.25, but in the west hall, which Days built 5.39 wider: stretched as the map's settings
+# draw it (everything west of x -16.5, its line of symmetry, moved 5.39 west), so Days's west wall and exit 12 stand on bb08's. Floors equal.
+map kh2map/bb08.map
+groups 150540175745
+stretch -16.5 -5.39
+# The four chandeliers moved whole onto the hall's new middle (each box's middle on the line, so half the stretch), at
+# their own size: 176 triangles each, about x -16.5, 16.18 to 24 high, at z 1.5, 8.7, 15.9 and 23.1; their collision
+# faces, 12 each, with them. Each box holds its own alone.
+stretch_whole -17.75 16.17 0.17 -15.25 24.01 2.83
+stretch_whole -17.75 16.17 7.37 -15.25 24.01 10.03
+stretch_whole -17.75 16.17 14.57 -15.25 24.01 17.23
+stretch_whole -17.75 16.17 21.77 -15.25 24.01 24.43
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 14.9000 0.0000 0.0000
+# Exit 10, the landing's north door (gate10, z -26.15), stood 0.05 behind bb08's wall there (z -26.1): 0.15 north,
+# 0.1 before it. Its thorns (z -25.76) stand before bb08's wall already. Exit 14 (z -0.16) shuts bb08's open
+# south doorway (z 0.1) and exit 9 (the corridor's east end) stands in bb08's open corridor; exit 12, on the west
+# hall's wall, on bb08's stretched one.
+keep gate10 16.2 -26.2 19.6 -26.1 shift 0 0 0.15
+# The lip over the landing's south door (Days's, drawn by the model settings): its top (a ground naming slide and
+# nocatch), its face (a wall at z -0.66) and its underside (a ceiling at 8.21); bb08 has none.
+keep slide 13.8 -0.7 22.2 0.05
+keep walls 13.8 -0.7 22.2 -0.6
+keep ceilings 13.8 -0.7 22.2 0.05
+# Exit 12's thorns (the world's entry 1, key 12) stood 0.04 to 0.14 behind bb08's closed door there, hidden: 0.11
+# before it.
+place -13.899902 0 -20 -28.55 0 -20

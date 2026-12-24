@@ -69,7 +69,7 @@ void draw_notices(App& app);  // below
 // The windows over the studio's page, open or not.
 struct Windows {
     bool settings = false, themes = false, console = false, plugin = false, characters = false, missions = false,
-         take_out = false;
+         take_out = false, room_places = false;
 };
 
 void draw_frame(App& app, Windows& open) {
@@ -85,17 +85,20 @@ void draw_frame(App& app, Windows& open) {
     // the themes and the settings at the right end of the same row
     const ImGuiStyle& style = ImGui::GetStyle();
     const float buttons =
-        ImGui::CalcTextSize(tr(app.language, S::mw_button)).x +
+        ImGui::CalcTextSize(tr(app.language, S::mw_button)).x + ImGui::CalcTextSize(tr(app.language, S::rp_button)).x +
         ImGui::CalcTextSize(tr(app.language, S::chars_button)).x +
         ImGui::CalcTextSize(tr(app.language, S::plugin_button)).x +
         ImGui::CalcTextSize(tr(app.language, S::console)).x + ImGui::CalcTextSize(tr(app.language, S::themes)).x +
-        ImGui::CalcTextSize(tr(app.language, S::settings)).x + style.FramePadding.x * 12 + style.ItemSpacing.x * 5;
+        ImGui::CalcTextSize(tr(app.language, S::settings)).x + style.FramePadding.x * 14 + style.ItemSpacing.x * 6;
     ImGui::SameLine();
     const float room = ImGui::GetContentRegionAvail().x;
     if (room > buttons)
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + room - buttons);
     if (ImGui::Button(tr(app.language, S::mw_button)))
         open.missions = true;
+    ImGui::SameLine();
+    if (ImGui::Button(tr(app.language, S::rp_button)))
+        open.room_places = true;
     ImGui::SameLine();
     if (ImGui::Button(tr(app.language, S::chars_button)))
         open.characters = true;
@@ -154,6 +157,8 @@ void draw_frame(App& app, Windows& open) {
     }
     if (open.take_out)
         draw_take_out_all(app, &open.take_out);
+    if (open.room_places)
+        draw_room_places(app, &open.room_places);
 }
 
 // The results a person must see (App::tell), over the window: a success in

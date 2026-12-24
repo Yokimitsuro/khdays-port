@@ -63,7 +63,7 @@ std::vector<std::uint8_t> read_file(const fs::path &path)
 }
 
 // Motion `name` of a motion set (obj/<name>.mset: a BAR of motions, each a BAR holding the motion itself).
-assets::kh2::Motion motion_of(const fs::path &mset, const std::string &name)
+assets::kh2::PieceMotion motion_of(const fs::path &mset, const std::string &name)
 {
     const auto data = read_file(mset);
     for (const auto &entry : assets::kh2::bar_entries(data.data(), data.size(), 0)) {

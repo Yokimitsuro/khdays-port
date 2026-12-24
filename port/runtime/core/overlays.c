@@ -13,6 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+void khdays_test_memories_overlay(int id); /* KHDAYS_TEST_MEMORIES (runtime.c) */
+
 typedef struct Overlay {
     u32 start, end; /* RAM range, BSS included */
     u32 size;       /* its RAM size, BSS not included (FSOverlayInfo's ram_size) */
@@ -87,6 +89,7 @@ void khdays_overlay_started(int id)
     }
     khdays_function_references_moved(); /* its functions' DS addresses are its now (window.c) */
     khdays_log("overlay %d started", id);
+    khdays_test_memories_overlay(id);
     if (getenv("KHDAYS_TRACE_OVERLAYS") != NULL) {
         /* the scene controller's current and pending ids (runtime.c) */
         const volatile u32 *scene = (const volatile u32 *)KHDAYS_W(0x0204bda8);

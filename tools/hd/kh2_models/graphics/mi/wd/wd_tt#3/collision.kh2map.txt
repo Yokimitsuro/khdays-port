@@ -1,0 +1,11 @@
+# Twilight Town's Usual Spot collision (mi/wd/wd_tt #3, room 0's) made again from KINGDOM HEARTS II's tt02, its ID_
+# and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn but group 1 (0x19): group 1's six faces
+# stand across the doorway (x 4.9..5.55), beside the room's exit, gate06 (a wall the player presses: kept from the
+# game's collision); they would stand in front of it.
+map kh2map/tt02.map
+groups 19
+# Days's drawn room is tt02 at its own size and place: its upright corners stand on tt02's, a median 0.018 apart, its
+# floor the same (docs/KH2_MAPS.md, room 0).
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000

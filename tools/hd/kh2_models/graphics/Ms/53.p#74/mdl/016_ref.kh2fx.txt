@@ -1,0 +1,6 @@
+# The boss Saix's reflect (Ms/53.p entry 74, 016_ref: Ov259_Construct's part 10, at the point its message carries,
+# Ov259_OnMessage's 10, sent by Ov259_OnHit) as the player's reflect, ba/ef/re_g.p.z's ef_ref00 (the system PAX's
+# element 7), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix").
+switch kh2_models
+pax kh2fx/00effect.bar
+016_ref 7

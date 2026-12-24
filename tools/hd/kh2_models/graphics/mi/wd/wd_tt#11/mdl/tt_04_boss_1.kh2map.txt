@@ -1,0 +1,8 @@
+# Station Heights for its fight (mi/wd/wd_tt's room 3: its room models #11 tt_04_boss_1, #12 tt_04_boss_2 the sky and
+# backdrop; collision #13; mission 102's Guardian) drawn as KINGDOM HEARTS II's tt04, as room 2 is
+# (wd_tt#8/mdl/tt_04_1.kh2map.txt): tt_04_boss_1 is tt_04_1 (the same extents, 30 triangles fewer), in the same frame.
+# The fight's walls are Days's own (wd_tt#13/collision.kh2map.txt), drawn by neither.
+map kh2map/tt04.map
+groups fffc0000407
+# tt04 glows: its area's arif record (03system.bin, world 2 area 4) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

@@ -81,6 +81,22 @@ static const char *const texts[TXT_COUNT][5] = {
     [TXT_HUD_PRIZES] = {"KH2 prizes and chests", "Prix et coffres de KH2", "Preise und Truhen aus KH2",
                         "Premi e forzieri di KH2", "Premios y cofres de KH2"},
     [TXT_HUD_KH2_MODELS] = {"KH2 models", "Modèles de KH2", "Modelle aus KH2", "Modelli di KH2", "Modelos de KH2"},
+    [TXT_HUD_KH2_MAPS] = {"KH2 maps", "Cartes de KH2", "Karten aus KH2", "Mappe di KH2", "Mapas de KH2"},
+    [TXT_HUD_KH2_MAPS_NOTE] =
+        {"KH2's maps in place of Days' rooms -- drawn, walked and placed as KH2's -- made by the HD PACK from your "
+         "1.5+2.5. Off shows Days' own. Always off in multiplayer. Applies from the next area.",
+         "Les cartes de KH2 à la place des salles de Days -- affichées, parcourues et placées comme celles de KH2 -- "
+         "créées par le HD PACK depuis votre 1.5+2.5. Désactivé, celles de Days sont affichées. Toujours désactivé en "
+         "multijoueur. S’applique à partir de la zone suivante.",
+         "Karten aus KH2 anstelle der Räume von Days -- gezeichnet, begehbar und platziert wie in KH2 -- vom HD PACK "
+         "aus deiner 1.5+2.5 erstellt. Aus zeigt die von Days. Im Mehrspielermodus immer aus. Gilt ab dem nächsten "
+         "Gebiet.",
+         "Le mappe di KH2 al posto delle stanze di Days -- disegnate, percorse e disposte come in KH2 -- create "
+         "dall’HD PACK dalla tua 1.5+2.5. Disattivato mostra quelle di Days. Sempre disattivato in multigiocatore. Si "
+         "applica dalla zona successiva.",
+         "Los mapas de KH2 en lugar de las salas de Days -- dibujados, recorridos y colocados como en KH2 -- hechos "
+         "por el HD PACK desde tu 1.5+2.5. Desactivado muestra las de Days. Siempre desactivado en multijugador. Se "
+         "aplica desde la siguiente zona."},
     [TXT_HUD_CORRIDORS] = {"KH2 Dark Corridors", "Couloirs des Ténèbres de KH2", "Korridore der Finsternis aus KH2",
                            "Corridoi Oscuri di KH2", "Pasillos Oscuros de KH2"},
     [TXT_HUD_CORRIDORS_NOTE] =
@@ -120,16 +136,21 @@ static const char *const texts[TXT_COUNT][5] = {
          "arriba del mando) mientras la baraja se queda con Atacar. Desactivado: la baraja de Days. Su rótulo se "
          "aplica desde la siguiente zona."},
     [TXT_HUD_KH2_MODELS_NOTE] =
-        {"Roxas and his keyblades with KH2's models, motions and clothes, made by the HD PACK from your 1.5+2.5. Off "
-         "shows Days' own. Changes apply at once.",
-         "Roxas et ses Keyblades avec les modèles, mouvements et vêtements de KH2, créés par le HD PACK depuis votre "
-         "1.5+2.5. Désactivé, ceux de Days sont affichés. S’applique aussitôt.",
-         "Roxas und seine Schlüsselschwerter mit Modellen, Bewegungen und Kleidung aus KH2, vom HD PACK aus deiner "
-         "1.5+2.5 erstellt. Aus zeigt die von Days. Gilt sofort.",
-         "Roxas e i suoi Keyblade con modelli, movimenti e abiti di KH2, creati dall’HD PACK dalla tua 1.5+2.5. "
-         "Disattivato mostra quelli di Days. Si applica subito.",
-         "Roxas y sus llaves espada con los modelos, movimientos y ropa de KH2, hechos por el HD PACK desde tu 1.5+2.5. "
-         "Desactivado muestra los de Days. Se aplica al momento."},
+        {"Roxas, the Organization, Riku, Mickey, Donald and Goofy with KH2's models, motions, clothes and weapons, and "
+         "KH2's effects for attacks, magic and Limits, made by the HD PACK from your 1.5+2.5. Off shows Days' own. "
+         "Changes apply at once.",
+         "Roxas, l’Organisation, Riku, Mickey, Donald et Dingo avec les modèles, mouvements, vêtements et armes de KH2, "
+         "et les effets de KH2 pour les attaques, la magie et les Limites, créés par le HD PACK depuis votre 1.5+2.5. "
+         "Désactivé, ceux de Days sont affichés. S’applique aussitôt.",
+         "Roxas, die Organisation, Riku, Micky, Donald und Goofy mit Modellen, Bewegungen, Kleidung und Waffen aus KH2, "
+         "dazu die Effekte aus KH2 für Angriffe, Magie und Limits, vom HD PACK aus deiner 1.5+2.5 erstellt. Aus zeigt "
+         "die von Days. Gilt sofort.",
+         "Roxas, l’Organizzazione, Riku, Topolino, Paperino e Pippo con modelli, movimenti, abiti e armi di KH2, e gli "
+         "effetti di KH2 per attacchi, magie e Limiti, creati dall’HD PACK dalla tua 1.5+2.5. Disattivato mostra "
+         "quelli di Days. Si applica subito.",
+         "Roxas, la Organización, Riku, Mickey, Donald y Goofy con los modelos, movimientos, ropa y armas de KH2, y los "
+         "efectos de KH2 para ataques, magia y Límites, hechos por el HD PACK desde tu 1.5+2.5. Desactivado muestra "
+         "los de Days. Se aplica al momento."},
     [TXT_HUD_PAUSE_TARGET] = {"Target in pause menu", "Cible dans le menu Pause", "Ziel im Pausenmenü",
                               "Bersaglio nel menu pausa", "Objetivo en el menú de pausa"},
     [TXT_HUD_INFORMATION_HUD] = {"HUD and control during INFORMATION", "ATH et commandes pendant INFORMATION",
@@ -604,6 +625,18 @@ static const char *const texts[TXT_COUNT][5] = {
                                      "scheda grafica. L'HUD, i menu e il testo restano nitidi.",
                                      "El FXAA suaviza los bordes del 3D una vez dibujado, con poco trabajo para la "
                                      "tarjeta gráfica. El HUD, los menús y el texto siguen nítidos."},
+    [TXT_VIDEO_ANISOTROPY] = {"Anisotropic filtering", "Filtrage anisotrope", "Anisotrope Filterung",
+                              "Filtro anisotropico", "Filtrado anisotrópico"},
+    [TXT_VIDEO_ANISOTROPY_NOTE] = {"Keeps KH2's maps sharp far away and at a slant. 6x is what KH2 uses; 16x "
+                                   "is sharper still. Lower it on a slow graphics card.",
+                                   "Garde les décors de KH2 nets au loin et en biais. KH2 utilise 6x ; 16x est "
+                                   "encore plus net. Baissez-le sur une carte graphique lente.",
+                                   "Hält die Karten von KH2 in der Ferne und schräg scharf. KH2 nutzt 6x; 16x ist "
+                                   "noch schärfer. Auf einer langsamen Grafikkarte niedriger stellen.",
+                                   "Mantiene nitide le mappe di KH2 in lontananza e di sbieco. KH2 usa 6x; 16x è "
+                                   "ancora più nitido. Abbassalo su una scheda grafica lenta.",
+                                   "Mantiene nítidos los mapas de KH2 a lo lejos y en ángulo. KH2 usa 6x; 16x es "
+                                   "aún más nítido. Bájalo en una tarjeta gráfica lenta."},
     [TXT_VIDEO_SCREENS] = {"Screens", "Écrans", "Bildschirme", "Schermi", "Pantallas"},
     [TXT_VIDEO_SCREENS_TWO] = {"Two (DS)", "Deux (DS)", "Zwei (DS)", "Due (DS)", "Dos (DS)"},
     [TXT_VIDEO_SCREENS_ONE] = {"One", "Un", "Einer", "Uno", "Una"},
@@ -677,7 +710,7 @@ static const char *const texts[TXT_COUNT][5] = {
          "Culling: lo que de los modelos de un mod (sus salas, sus personajes) queda fuera de la vista se descarta "
          "antes de dibujarlo, así los mapas grandes van mucho más rápido. Desactivado lo dibuja todo, para "
          "comparar."},
-    [TXT_VIDEO_DUMP] ={"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
+    [TXT_VIDEO_DUMP] = {"Dump graphics", "Extraire les graphismes", "Grafiken ausgeben", "Esporta grafica",
                         "Volcar gráficos"},
     [TXT_VIDEO_DUMP_NOTE] = {"Writes every texture and graphic shown to saves/dump, and the colours each 2D sheet is "
                              "drawn with, to make replacements.",
@@ -1259,6 +1292,22 @@ static const char *const texts[TXT_COUNT][5] = {
          "Weiche animierte Silhouetten direkt unter Charakteren, auch mit Ersatzmodellen.",
          "Sagome animate e sfumate sotto i personaggi, inclusi i modelli sostitutivi.",
          "Siluetas animadas y suaves bajo los personajes, incluidos los modelos de reemplazo."},
+    [TXT_ENH_SORA_MEMORIES] = {"Sora's memories", "Souvenirs de Sora", "Soras Erinnerungen", "Ricordi di Sora",
+                               "Recuerdos de Sora"},
+    [TXT_ENH_SORA_MEMORIES_NOTE] =
+        {"On one screen, how Sora's memories show in a battle: beside Roxas's view, in place of the map, or not at "
+         "all. Events still show them.",
+         "Sur un écran, comment les souvenirs de Sora s'affichent en combat : à côté de la vue de Roxas, à la place "
+         "de la carte, ou pas du tout. Les scènes les montrent toujours.",
+         "Auf einem Bildschirm, wie Soras Erinnerungen im Kampf erscheinen: neben Roxas' Sicht, anstelle der Karte "
+         "oder gar nicht. Szenen zeigen sie weiterhin.",
+         "Su uno schermo, come appaiono i ricordi di Sora in battaglia: accanto alla visuale di Roxas, al posto "
+         "della mappa o per niente. Le scene li mostrano comunque.",
+         "En una pantalla, cómo se muestran los recuerdos de Sora en combate: junto a la vista de Roxas, en lugar "
+         "del mapa o nada. Las escenas los siguen mostrando."},
+    [TXT_MEMORIES_SPLIT] = {"Split screen", "Écran partagé", "Geteilter Bildschirm", "Schermo diviso",
+                            "Pantalla dividida"},
+    [TXT_MEMORIES_MINIMAP] = {"Minimap", "Mini-carte", "Minikarte", "Minimappa", "Minimapa"},
     [TXT_ENH_MOUSE] = {"Mouse camera", "Caméra à la souris", "Kamera mit der Maus", "Telecamera con il mouse",
                        "Cámara con el ratón"},
     [TXT_ENH_MOUSE_NOTE] = {"Moving the mouse turns the camera, up and down too. The window holds the mouse while "

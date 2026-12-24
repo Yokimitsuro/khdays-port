@@ -1,0 +1,8 @@
+# The boss Riku's hit (Ms/54.p entry 36, B13E001: Ov260_Construct's part 0, mode 0 of Ov260_ActorMessageHandler at the
+# point the message carries: Ov260_AttackSweep's impact where his swing strikes, and his thrown orb's,
+# Ov260_HomingShotTick, Ov260_HelperFlightTick) as KH2's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "The boss Riku"). The maintainer's choice: W_EX010_20.a.us's second hit, element 2, as the
+# playable Riku's ri_w14600's ro_w00600_hit01.
+switch kh2_models
+pax kh2fx/W_EX010_20.a.us
+B13E001 2

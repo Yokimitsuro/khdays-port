@@ -1,0 +1,44 @@
+# Beast's Castle's room 9 (mi/wd/wd_bb: its room model #37 bb_11; collision #36) drawn as KINGDOM HEARTS II's own
+# bb11 (docs/KH2_MAPS.md) in bb_11's place, placed by the collision settings' map_frame.
+map kh2map/bb11.map
+# bb11.ard's map programs set 1004000000b, 1004000002b, 10040000035 or 400001004000000b: group 0 the room, 1 and 2 the
+# four suits of armour on the upper floor (two states, left out as the maintainer asked), 3 and 4 the upper floor's
+# door to the corridor shut and open (both left out: Days draws its own door there, gate 16's), 5 the lower room's
+# south door (kept: Days has no exit there), 30 and 40 the statues by it, 62 a wall shutting the step's doorway
+# (only the lock-in program's).
+groups 10040000021
+# Days built the room from bb11 at its own size and heights (both upper floors at 5.5, the south door 3.4 wide in
+# both) but larger: 2.34 wider on each side (its walls at x +-11.34, bb11's +-9.0), its lower room 2.556 deeper to
+# the south (13.556 on the map, bb11's 11.0) and its upper floor 5.114 deeper to the north (-16.114, bb11's -11.0).
+# Drawn out along lines only the floor, the ceiling, faces along the line and the edges of a few floor pieces cross:
+# x -3.0 and 3.0 (outside the corridor and the doors between, which keep their size), z -10.4 on the upper floor
+# behind the armour's place and z 2.0 in the lower room. The corridor and stairs beyond move whole, onto Days's.
+stretch x -3.0 -2.34
+stretch x 3.0 2.34
+stretch z -10.4 -5.114
+stretch z 2.0 2.556
+# The stone floors, walls and ceilings (pictures that tile) keep their size and place, the room's lines only widening what
+# they cover; so do the floor's kerb (1), the beams and the step's edge (14) and the ceiling's dark (23), along them alone.
+# The dark on the walls (24), no two pieces of which are drawn at one size, is drawn out with them.
+stretch_still -9.1 -0.1 -13 9.1 12.1 11.6 tex 4 5 9 12 14:t 23:s
+stretch_still -9.1 -0.1 -13 9.1 0.05 11.1 tex 1:t
+stretch_tile 23:none 24:none
+# The ceiling's dark along the upper floor's back wall keeps its depth (1.375: its edge, at z -9.625, goes with the wall).
+stretch_warp z x -10 10 0 -16.114 -16.114 -9.625 -14.739 -5.5 -5.5 y 11.9995 12.0005
+# The panelling along the step's foot (texture 3, its rails and stiles 2) between the doorway and the side arches: its
+# middle panel, from stile to stile, three times; in the passage two more of its own.
+stretch_lay x 2.02 -0.02 -6.02 5.04 1.15 -5.9 2.02 4.035 2.95 4.035 2.95 5.04 tex 2 3
+stretch_lay x -5.04 -0.02 -6.02 -2.02 1.15 -5.9 -5.04 -2.945 -4.03 -2.945 -4.03 -2.02 tex 2 3
+stretch_lay z 1.43 -0.02 -12.24 1.52 1.15 -6.49 -12.238 -8.458 -10.348 -8.458 -10.348 -8.458 -10.348 -6.49 tex 2 3
+stretch_lay z -1.52 -0.02 -12.24 -1.43 1.15 -6.49 -12.238 -8.458 -10.348 -8.458 -10.348 -8.458 -10.348 -6.49 tex 2 3
+# The ceiling's two cross beams (texture 22, its bays 3.75 wide): six bays for four.
+stretch_lay x -7.5 11.2 -2.75 7.49 12.05 -0.85 -7.5 0 -3.75 0 0 3.745 0 7.49 tex 22
+stretch_lay x -7.5 11.2 5.75 7.49 12.05 7.65 -7.5 0 -3.75 0 0 3.745 0 7.49 tex 22
+# The upper floor's railing (textures 3 and 8): three panels of its own between the outer posts for two, four posts for
+# three (4.49 from post to post, bb11's 4.4), its broken ends with the walls.
+stretch_lay x -4.405 5.45 -6.3 4.395 6.75 -5.9 -4.405 -0.005 -4.405 -0.005 -0.005 4.395 tex 3 8
+# Whole at their own size: the door lying on the floor with its iron (and its faces for feet), the rolls behind the west arch.
+stretch_whole -5.17 -0.02 -4.79 -2.48 0.075 -1.05 tex 7 8
+stretch_whole -5.35 -0.01 -4.95 -2.3 0.1 -0.85 faces
+stretch_whole -4.75 -0.05 -9.65 -2.3 4.6 -6.6 tex 19
+# No glow: bb11's arif record (03system.bin, world 5 area 11) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow)

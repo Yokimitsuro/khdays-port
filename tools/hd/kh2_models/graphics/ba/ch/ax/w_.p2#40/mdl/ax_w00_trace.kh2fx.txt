@@ -1,0 +1,14 @@
+# Axel's chakram swing trails (ax_w00_trace: both chakrams' in one model; trace000-011 as his attacks b_ax_B000-B011)
+# as KH2's own: obj/B_EX110_LV99.a.us's record 2, its weapon trail, on the KH2 chakram drawn for each hand. Shape tra_b
+# is the left hand's (nearer ax_h_L in every frame shown): the record's own points, on bone 148 (ryj::PAX::MANAGER::
+# get_obj_data reads BonePos). Shape tra_a is the right hand's (nearer ax_h_R): the same record on bone 235, the right
+# chakram's, as long as 148 (maintainer's choice). Shown while the game shows its shape (docs/KH2_MODELS.md).
+switch kh2_models
+pax kh2fx/B_EX110_LV99.a.us
+# KH2's record 2 is one 8-step swing (no repeat), started once by B_EX110's 50A at frame 18 (YS::ANMATR::TriggerEffect).
+# Its colour (0x2b) is full from step 0, falling from step 5 (0x1f/0x27's rates) to its end at 8. Played 0-5 once,
+# then its last full step (4-5) looped while the game's shape shows (maintainer's choice), then 5-8 plays as its fade
+# at once, as W_EX010's (KH2's one-step loop 0-1, fade 1-5).
+trail 2 loop 4 5
+weapon ba/ch/ax/w_.p2#0/mdl/ax_w00600 kh2fx/B_EX110_LV99.a.us 2 tra_b
+weapon ba/ch/ax/w_.p2#0/mdl/ax_w00600 kh2fx/B_EX110_LV99.a.us 2 tra_a bones 235 235

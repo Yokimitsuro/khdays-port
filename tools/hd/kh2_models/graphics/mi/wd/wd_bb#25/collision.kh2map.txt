@@ -1,0 +1,25 @@
+# Beast's Castle's room 6 collision (mi/wd/wd_bb #25) made again from KINGDOM HEARTS II's bb09, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, stretched as the map's settings draw it. Days's
+# room is bb09 1.0917 times its plan (the plan, best before stretching: Days's corridor as long as bb09's at that scale;
+# its stairs, as deep as bb09's, 0.66 longer for it), larger still in parts. From above (CLAUDE.md, "Placing a KH2 map in
+# a Days room") Days's walls lie on the stretched bb09's a median 0.041 units apart, 91% within 0.25. The room's places
+# stand on bb09's floors, clear of its walls (its examine points by the marks they are for).
+map kh2map/bb09.map
+groups 50140000001
+# The stretches apply in order, each on the map as the lines before it left it: the lower room's first (x -1.6,
+# between its wall columns and the stairs), then the corridor's two, either side of its door (bb09's x 6.51 and 9.59,
+# about its axis, 8.05: its north end mirrors about 8.04, its south end and vault about 8.07), each side 1.85935 out,
+# so the door, its opening and the vault's ridge keep their size and stay in the middle.
+stretch x -1.6 0.3156
+stretch x 6.8256 -1.85935
+stretch x 9.9056 1.85935
+stretch z 15.3 5.674
+# Three small things across the corridor's lines moved whole with their side: a mark on its floor (z -7), the object by
+# the railing (z -0.5 to 0.8) and the one on the east wall's ledge (z 10.9 to 11.9).
+stretch_whole 6.35 2.64 -7.23 6.81 2.65 -6.60
+stretch_whole 4.99 2.56 -0.48 6.55 4.46 0.83
+stretch_whole 9.33 3.93 10.88 10.82 4.91 11.92
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.091700 1.000000 1.091700 0.0000 0.0000 0.0000 4.4718 0.0000 -9.4308
+# The exit is Days's: gate11 (the lower room's south door, z 22.43 on the map) 0.04 before bb09's stretched south wall.

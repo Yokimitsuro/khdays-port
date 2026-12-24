@@ -5,10 +5,13 @@
 
 #include "replay_game_stubs.h"
 
+#include <array>
 #include <cstdarg>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 extern "C" {
 #include "../gfx/character_shadow.h"
@@ -34,6 +37,7 @@ void khdays_walk_model_draw_end(void);
 #include "../runtime/characters/characters.h"
 #include "../runtime/kh2_enemies/shell.h"
 #include "../runtime/mods/names.h"
+#include "../runtime/rooms/kh2_map.h"
 
 namespace {
 std::string model_file, model_name;
@@ -98,6 +102,11 @@ int khdays_names_animation(const char *, u32, char *, int)
     return 0;
 }
 
+int khdays_names_animation_path(const char *, u32, char *, int)
+{
+    return 0;
+}
+
 // The model's own mod first, so its files are the ones read; then the others beside it
 int khdays_mods_find(const char *relative, char *path, int size)
 {
@@ -151,6 +160,113 @@ extern "C" int khdays_kh2_corridors_begin(const void *, const void *)
 extern "C" void khdays_kh2_corridors_node(unsigned) {}
 extern "C" void khdays_kh2_corridors_shape(void) {}
 
+// no KH2 maps in the rooms' place offline (rooms/kh2_map.h)
+namespace khdays::kh2_map {
+bool claims(const char *, unsigned int)
+{
+    return false;
+}
+void begin(const char *, unsigned int, float) {}
+bool object_shift(const char *, u32, std::array<float, 3> &)
+{
+    return false;
+}
+bool object_unfogged(const char *, u32)
+{
+    return false;
+}
+void object_shift_move(const float base[16], const std::array<float, 3> &, float out[16])
+{
+    for (int i = 0; i < 16; ++i)
+        out[i] = base[i];
+}
+void shape(const KhdaysG3dMaterial &, std::uint32_t) {}
+bool light(float[3], int *, float[3])
+{
+    return false;
+}
+std::vector<KeptShape> kept_shapes(const char *, unsigned int)
+{
+    return {};
+}
+bool kept_shape_move(const std::array<float, 3> &, float[16])
+{
+    return false;
+}
+bool ik_ray(const std::array<float, 3> &, const std::array<float, 3> &, std::array<float, 3> &)
+{
+    return false;
+}
+bool step(int, const std::array<float, 3> &, const std::array<float, 3> *, const std::array<float, 3> *,
+          const std::array<float, 3> &)
+{
+    return false;
+}
+void wade(const void *, const std::array<float, 3> &, const std::array<std::array<float, 3>, 2> *,
+          const std::array<float, 3> &, bool, bool)
+{
+}
+void end(const KhdaysG3dMaterial &) {}
+void eyes(const std::string &) {}
+void clip(const std::string &, float) {}
+float light_step()
+{
+    return 1.0F;
+}
+bool lights_effects()
+{
+    return false;
+}
+bool object_tint(const char *, u32, std::array<float, 3> &)
+{
+    return false;
+}
+void object_tint_end() {}
+} // namespace khdays::kh2_map
+extern "C" int khdays_kh2_map_fog(float *)
+{
+    return 0;
+}
+extern "C" int khdays_kh2_map_glow(void)
+{
+    return 0;
+}
+// no room made from a KH2 map's collision offline: the game's faces as they are
+extern "C" int khdays_kh2_collision_scope(int)
+{
+    return 0;
+}
+extern "C" void khdays_kh2_collision_scope_end(int) {}
+extern "C" int khdays_kh2_collision_face_stops(unsigned, unsigned, int)
+{
+    return -1;
+}
+// no cutscene's room drawn moved offline
+extern "C" int khdays_kh2_map_cutscene_room(float *)
+{
+    return 0;
+}
+
+// no KH2 effects in place of the game's offline either
+extern "C" int khdays_kh2_effects_begin(const void *, const void *)
+{
+    return 0;
+}
+extern "C" int khdays_kh2_effects_shape(const void *)
+{
+    return 1;
+}
+extern "C" void khdays_kh2_effects_model_node(const void *, const void *, unsigned) {}
+extern "C" void khdays_kh2_effects_trace_draw(const void *, int) {}
+namespace khdays::kh2_fx {
+void count_sent(const char *, unsigned, unsigned) {} // (KHDAYS_PROFILE's counts: none offline)
+} // namespace khdays::kh2_fx
+// no KH2 map offline, so no actor in one (kh2_body.cpp)
+extern "C" int khdays_kh2_actor_in_map(unsigned int)
+{
+    return 0;
+}
+
 extern "C" int khdays_host_graphics_flags(void) // the default settings (host.h)
 {
     return 0;
@@ -183,6 +299,11 @@ double khdays_link_frame_seconds(void)
 int khdays_link_paused(void)
 {
     return 0;
+}
+
+unsigned khdays_link_seat_actor(int)
+{
+    return 0; // no seats offline (model_steps.cpp)
 }
 
 // KHDAYS_REPLAY_LOG=1 also lets models.cpp's own traces through (KHDAYS_TRACE_MODELS and the like)
@@ -269,6 +390,11 @@ int khdays_g3d_base(float base[16])
     base[0] = base[5] = base[10] = base[15] = 1.0F;
     return 0;
 }
+extern "C" void khdays_g3d_camera_in_projection_set(void) {}
+extern "C" int khdays_g3d_camera_in_projection(void)
+{
+    return 0;
+}
 
 void khdays_g3d_matrices(float position[16], float vector[16], float projection[16])
 {
@@ -295,7 +421,15 @@ void khdays_g3d_light(const KhdaysG3dMaterial *, const float[3], float rgb[3])
     rgb[0] = rgb[1] = rgb[2] = 1.0F;
 }
 
+void khdays_g3d_words(const uint32_t *, uint32_t) {}
+void khdays_g3d_lights(int colors[4][3], int vectors[4][3])
+{
+    std::memset(colors, 0, sizeof(int[4][3]));
+    std::memset(vectors, 0, sizeof(int[4][3]));
+}
+
 void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *, int, uint32_t, uint32_t, int32_t, int, int) {}
+void khdays_g3d_mod_flash(uint32_t) {}
 void khdays_g3d_clip_polygon(const KhdaysG3dClipVertex *) {}
 void khdays_g3d_set_clip_owner(int) {}
 
@@ -307,7 +441,14 @@ int khdays_g3d_mod_cull_sides(float *, float *)
 
 void khdays_g3d_mod_skip(uint32_t, uint32_t) {}
 
+int khdays_g3d_posed_batch(const KhdaysG3dMeshTriangle *, uint32_t, uint32_t, uint32_t, int32_t,
+                           const KhdaysG3dBatchFrame *)
+{
+    return 0; // (no batch offline: the polygons sent one by one)
+}
+
 void khdays_g3d_set_tint(float, float, float) {}
+void khdays_g3d_unfogged(int) {}
 
 int khdays_shadow_sprite_active(void)
 {
@@ -363,6 +504,16 @@ int khdays_textures_add_info(const char *, int, int, const uint32_t *, uint32_t)
 int khdays_textures_add_changing(const char *, int, int, uint32_t)
 {
     return -1;
+}
+
+int khdays_textures_add_blocks(const char *, const KhdaysTextureBlocks *, uint32_t, uint32_t)
+{
+    return -1;
+}
+
+extern "C" const KhdaysTextureBlocks *khdays_texture_levels_rgba(const uint8_t *, int, int)
+{
+    return nullptr;
 }
 
 uint32_t *khdays_textures_change_begin(int)

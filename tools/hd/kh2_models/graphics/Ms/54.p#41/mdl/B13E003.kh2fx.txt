@@ -1,0 +1,13 @@
+# The boss Riku landing from a recoil (Ms/54.p entry 41, B13E003: Ov260_Construct's part 2, mode 2 of
+# Ov260_ActorMessageHandler at the point the message carries, sent by Ov260_TickRecoilFall at his landing point) as
+# Re:Chain of Memories' own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The
+# maintainer's choice: EFFECT/1500/EF1500.EFF's ex_1580.dpx effect 7 (its emitters counted in order: block 5,
+# emitter 0; its directory's entry 10; no records: unbound), facing the camera at its place, at its own size.
+# ex_1580.dpx lists some emitters twice, so its entries (what a line names) run ahead of the emitters counted in order
+# (docs/KH2_MODELS.md, "The boss Riku").
+# On KH2's world axes at its place (`world`: its turned models, pppMatrix, are laid out in the world, its sprites
+# facing the camera themselves; drawn facing the camera whole it tilted as the camera did).
+switch kh2_models
+pax recomfx/EF1500_ex_1580.dpx
+world
+B13E003 10

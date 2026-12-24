@@ -1,0 +1,11 @@
+# Twilight Town's room 15 (mi/wd/wd_tt: room models #47 tt_95_1, #48 tt_95_2, #50 tt_95_3; collision #49): a boss's
+# floor in the air (its collision's one ground at y 15.9, ringed by walls) over the Sandlot, with KINGDOM HEARTS II's
+# tt08 drawn below it in tt_95_1's place, #48 and #50 hidden. The room is left where the game has it (its collision,
+# its places, the boss and its attacks keep their own heights and places); the map is drawn moved into the room's
+# frame instead: tt_95_1 is the Sandlot in room 6's own frame (its meshes tt_08_2's to 0.01 units), tt08 at 1.2 times
+# its size in its place, so room 6's map_frame (wd_tt#24/collision.kh2map.txt). No gate here: groups 0x67, the shutter left out (tt_95_1's doorway is open).
+map kh2map/tt08.map
+groups 67
+room_frame 0.833333 0 0 0 0
+# tt08 glows: its area's arif record (03system.bin, world 2 area 8) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

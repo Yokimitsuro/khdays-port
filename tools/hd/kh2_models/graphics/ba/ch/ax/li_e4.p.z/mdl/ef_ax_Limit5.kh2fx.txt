@@ -1,0 +1,13 @@
+# Axel's Limit's three swirling shots (ef_ax_Limit5, thrown 120 degrees apart from ef_ax_Limit4's burst:
+# Ov031_emitTripleSpreadShots, channel 2) as KH2's own, from obj/B_EX110_LV99.a.us, while Settings, Enhancements, KH2
+# models is on (docs/KH2_MODELS.md, "KH2 effects"). _01 (li_ea4, 9 frames, looping) while one flies, _02 (21 frames) its
+# burst. The maintainer's choice of records: 32 (number 23, a fire ring ~120 cm out, played once: `once`, 4 steps in:
+# `skip 4`) on _01, on the shot's frame as Days's disc lies (`frame`), sized to it (0.375 units out: `size 0.31`), gone
+# when the burst starts (`kill`); on _02, 5 at size 2 and 37 (number 28) at the shot's place (its record's place left
+# out), twice, one upside down (half a turn about x).
+switch kh2_models
+pax kh2fx/B_EX110_LV99.a.us
+ef_ax_Limit5_01 32 frame size 0.31 once kill skip 4
+ef_ax_Limit5_02 5 size 2
+ef_ax_Limit5_02 37 after 0 place 0 0 0
+ef_ax_Limit5_02 37 after 0 place 0 0 0 turn 3.14 0 0

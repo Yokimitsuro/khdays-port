@@ -1,0 +1,3 @@
+# Wonderland's room 10's model #39 aw_0204_3, a part of the Bizarre Room: left out, KINGDOM HEARTS FINAL MIX's aw00_02
+# drawn in aw_0204_1's place (wd_aw#31/mdl/aw_0204_1.kh2map.txt).
+hide

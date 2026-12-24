@@ -1,0 +1,7 @@
+# The boss Saix's other hit (Ms/53.p entry 70, 016_hit01: Ov259_Construct's part 6, placed by Ov259_OnMessage at the
+# point its message carries: Ov259_HelperFlightStep's thrown claymore striking in moves 3-7) as KH2's own, while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's choice:
+# B_EX160.a.us's record 2 (unbound), facing the camera.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+016_hit01 2

@@ -1,0 +1,5 @@
+# Beast's Castle's movable statue (the courtyard's puzzle, room 0: a kickable, ov016's Ov016_KickableCreate) drawn as bb06's
+# own south-west corner statue (group 30, which the room's settings leave out), on its middle and turned from where bb06
+# has it facing (126.22 degrees) to the game model's front (+z), at the room's scale: 4.24 high, as Days's.
+map kh2map/bb06.map
+prop -11.2 -0.01 10.6 -9.7 3.8 12.3 -10.4875 0 11.5395 0 0 0 -126.22 scale 1.1 1.1346 1.1 tex 41

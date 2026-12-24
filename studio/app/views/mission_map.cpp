@@ -3,6 +3,7 @@
 // dragging it over the floor, added by choosing what and clicking the floor, changed beside the picture, and saved
 // all at once when the mission reads and builds as the port will.
 #include "../app.h"
+#include "../game_meshes.h"
 #include "../preview3d.h"
 
 #include "core/characters/game_items.h"
@@ -126,16 +127,16 @@ std::array<float, 3> corner(const RoomFace& f, std::size_t v) {
             static_cast<float>(f.v[v][2]) * kFx};
 }
 
-const Texture* texture_of(const GameModel& g, const std::string& name) {
-    const std::string key = g.label + "|" + name;
+const Texture* texture_of(const GameModel& g, const std::string& name, const std::string& palette) {
+    const std::string key = g.label + "|" + name + "@" + palette;
     const auto found = s.textures.find(key);
     if (found != s.textures.end())
         return found->second.rgba.empty() ? nullptr : &found->second;
     Texture t;
-    const auto file = g.textures.find(name);
-    if (file != g.textures.end()) {
+    const fs::path file = game_texture_file(g, name, palette);
+    if (!file.empty()) {
         const char* error = nullptr;
-        std::uint8_t* px = khdays_png_read(u8(file->second).c_str(), &t.width, &t.height, &error);
+        std::uint8_t* px = khdays_png_read(u8(file).c_str(), &t.width, &t.height, &error);
         if (px != nullptr) {
             t.rgba.assign(px, px + static_cast<std::size_t>(t.width) * static_cast<std::size_t>(t.height) * 4u);
             khdays_png_free(px);
@@ -366,38 +367,14 @@ void draw_room(App& app, ImVec2 size) {
     p.begin(w, h, vp, orbit_eye_direction(s.yaw, s.pitch));
     if (s.show_room) {
         for (const auto& rm : s.models) {
-            for (const auto& mesh : rm.game.model.meshes) {
-                if (mesh.material_alpha <= 0.0f)
-                    continue;
-                const Texture* t = mesh.texture_name.empty() ? nullptr : texture_of(rm.game, mesh.texture_name);
-                PreviewImage image;
-                if (t != nullptr)
-                    image = {t->rgba.data(), t->width, t->height, mesh.repeat, mesh.mirror};
-                const float tw = t != nullptr ? static_cast<float>(t->width) : 1.0f;
-                const float th = t != nullptr ? static_cast<float>(t->height) : 1.0f;
-                auto vertex = [&](const assets::NeutralVertex& v) {
-                    PreviewVertex o;
-                    std::array<float, 3> pos{0, 0, 0}, nrm{0, 0, 0};
-                    for (std::size_t k = 0; k < 4; ++k) {
-                        const std::uint32_t jt = v.joints[k];
-                        if (v.weights[k] <= 0.0f || jt >= rm.palette.size())
-                            continue;
-                        const auto q = mat_point(rm.palette[jt], v.position);
-                        const auto n = mat_vec(rm.palette[jt], v.normal);
-                        for (std::size_t c = 0; c < 3; ++c)
-                            pos[c] += v.weights[k] * q[c], nrm[c] += v.weights[k] * n[c];
-                    }
-                    o.position = pos;
-                    o.normal = nrm;
-                    o.uv = {v.texcoord[0] / tw, v.texcoord[1] / th};
-                    o.colour = {v.color[0] / 255.0f, v.color[1] / 255.0f, v.color[2] / 255.0f,
-                                v.color[3] / 255.0f * mesh.material_alpha};
-                    return o;
-                };
-                for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
-                    p.triangle(vertex(mesh.vertices[mesh.indices[i]]), vertex(mesh.vertices[mesh.indices[i + 1]]),
-                               vertex(mesh.vertices[mesh.indices[i + 2]]), image, !mesh.double_sided, {1, 1, 1});
-            }
+            // at rest, as the room's objects are first drawn
+            draw_game_meshes(
+                p, rm.game, rm.palette, game_looks(rm.game, {}, 0.0f),
+                [&rm](const std::string& texture, const std::string& palette) {
+                    const Texture* t = texture_of(rm.game, texture, palette);
+                    return t != nullptr ? PreviewImage{t->rgba.data(), t->width, t->height} : PreviewImage{};
+                },
+                [](std::array<float, 3>&, std::array<float, 3>&) {}, true);
         }
         if (s.mod_room) {
             std::vector<std::array<float, 3>> sky_points;

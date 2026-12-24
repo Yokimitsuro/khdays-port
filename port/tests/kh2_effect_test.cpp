@@ -77,8 +77,16 @@ void test_reading()
     const std::vector<std::uint8_t> dpx(bytes.begin() + directory, bytes.end());
     const auto bare = read_effect(dpx.data(), dpx.size());
     expect(bare.size() == 1 && bare[0].emitters.size() == 1 && bare[0].models.size() == 1, "a bare DPX read alike");
+    // Re:COM's other directory word, 0x83, the same layout
+    auto other = dpx;
+    other[0] = 0x83;
+    const auto recom = read_effect(other.data(), other.size());
+    expect(recom.size() == 1 && recom[0].emitters.size() == 1 &&
+               read_effect_elements(other.data(), other.size()).size() ==
+                   read_effect_elements(dpx.data(), dpx.size()).size(),
+           "a Re:COM DPX (0x83) read alike");
     auto neither = dpx;
-    neither[0] = 0x83;
+    neither[0] = 0x84;
     refused = false;
     try {
         read_effect(neither.data(), neither.size());
@@ -114,6 +122,29 @@ void test_run()
     for (int k = 0; k < 40 && !fx.done(); ++k)
         fx.tick(cam, nullptr);
     expect(fx.done(), "a non-repeating effect done after its length");
+}
+
+// an emitter's header (its +0x80 place, +0x90 turn, +0xa0 size) under the place it is started at (PS3 pppSetMatrix):
+// the quad's vertex 0 (-2, -12) turned a quarter about z, its x row sized 3, then 90 up (Re:COM's EF2060 0, -90, 0)
+void test_emitter_header()
+{
+    auto bytes = made_up(3, 0, false);
+    const std::size_t E = 0x40 + 0x80;
+    const float place[3] = {0, -90, 0}, size = 3;
+    const std::int32_t quarter = 0x4000;
+    std::memcpy(bytes.data() + E + 0x80, place, sizeof(place));
+    std::memcpy(bytes.data() + E + 0x98, &quarter, 4);
+    std::memcpy(bytes.data() + E + 0xa0, &size, 4);
+    const auto blocks = read_effect(bytes.data(), bytes.size());
+    const auto &e = blocks[0].emitters[0];
+    expect(near(e.place[1], -90) && e.turn[2] == quarter && near(e.scale[0], 3) && near(e.scale[1], 1),
+           "the emitter's header read");
+    EffectInstance fx(std::make_shared<const EffectBlock>(blocks[0]), 0, 1);
+    EffectCamera cam{identity(), identity(), identity()};
+    std::vector<EffectDraw> draws;
+    fx.tick(cam, &draws);
+    expect(!draws.empty() && near(draws[0].triangles[0].x, 12) && near(draws[0].triangles[0].y, -96),
+           "drawn by its header's matrix under the world");
 }
 
 void test_hold_and_stop()
@@ -328,6 +359,46 @@ void test_point_ap()
     expect(fx.objects() == 5, "two more after the wait");
 }
 
+// stop_spawning: the never-ending parent bearing children gone, no more children, no later layer; the children
+// born live out their 5 frames, then the effect is done long before its length
+void test_stop_spawning()
+{
+    const auto made = [](bool seal) {
+        MadeLayer parent;
+        parent.commands.push_back(command(0xac, 0x10, {0x20, 0x70}, [](auto &k) {
+            put(k, 4, std::int32_t(1));
+            put(k, 8, std::int32_t(0x20));
+            put(k, 0xc, std::uint8_t(3));
+            put(k, 0xd, std::uint8_t(2));
+        }));
+        MadeLayer child;
+        child.start = 0x7fffffff;
+        child.life = 5 * 0x1000;
+        child.commands = placed(0x57, 0, 0, 0, 0, 0);
+        child.commands.erase(child.commands.begin());
+        MadeLayer later;
+        later.start = 4 * 0x1000;
+        later.life = 20 * 0x1000;
+        later.commands = placed(0x57, 0, 0, 0, 0, 0);
+        EffectInstance fx(block_of(made_block({parent, child, later}, {triangle(1, 0, 0)}, {}, 60, false)), 0, 1);
+        const EffectCamera cam{identity(), identity(), identity()};
+        fx.tick(cam, nullptr);
+        expect(fx.objects() == 3, "two children born");
+        if (seal)
+            fx.stop_spawning();
+        int ticks = 1;
+        for (; ticks < 100 && !fx.done(); ++ticks) {
+            fx.tick(cam, nullptr);
+            if (seal)
+                expect(fx.objects() <= 2, "nothing born once sealed");
+        }
+        return ticks;
+    };
+    expect(made(false) == 60, "unsealed: played to its length");
+    const int sealed = made(true);
+    expect(sealed >= 5 && sealed <= 7, "sealed: done when its children's lives are over");
+}
+
 void test_vt_mime()
 {
     // vertex 0 half way from (0, 0, 0) to (100, 50, -20)
@@ -369,6 +440,51 @@ void test_uv_scroll()
     expect(near(v.u, 1.5F), "a texel's scroll on a page two texels wide");
 }
 
+// a vertex list naming the model one past the block's (KINGDOM HEARTS's xw_di_5000.wpn): read as counted from 1 when
+// the one before holds its vertices, else refused
+void test_vertex_list_counted_from_one()
+{
+    MadeLayer L;
+    L.commands = placed(0x57, 0, 0, 0, 0, 0);
+    MadeVertexList fits{1, {0, 1, 2}}, past{1, {0, 1, 3}};
+    const auto block = block_of(made_block({L}, {triangle(1, 0, 0)}, {fits}, 10, false));
+    expect(block->vertex_lists.size() == 1 && block->vertex_lists[0].model == 0, "model 1 of one read as model 0");
+    bool refused = false;
+    try {
+        static_cast<void>(block_of(made_block({L}, {triangle(1, 0, 0)}, {past}, 10, false)));
+    } catch (const std::runtime_error &) {
+        refused = true;
+    }
+    expect(refused, "a vertex past model 0's: refused");
+}
+
+// a model whose header flag 2 is clear shows its front alone (KH2's CULL_BACK): of two triangles, the one
+// counter-clockwise on the screen (x and y up) drawn, the clockwise one not; with flag 2 set, both
+void test_back_faces_culled()
+{
+    MadeModel m;
+    m.vertices = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    MadePrimitive front, back;
+    for (int q = 0; q < 3; ++q) {
+        front.vertex[q] = std::uint16_t(q);
+        back.vertex[q] = std::uint16_t((3 - q) % 3); // 0, 2, 1
+    }
+    m.primitives = {front, back};
+    for (const std::uint8_t flags : {std::uint8_t(5), std::uint8_t(7)}) {
+        m.flags = flags;
+        MadeLayer L;
+        L.commands = placed(0x57, 0, 0, 0, 0, 0);
+        EffectInstance fx(block_of(made_block({L}, {m}, {}, 10, false)), 0, 1);
+        std::vector<EffectDraw> draws;
+        const auto v = first_corner(fx, draws);
+        if (flags == 5)
+            expect(draws.size() == 1 && draws[0].triangles.size() == 3 && near(draws[0].triangles[1].x, 10),
+                   "one-sided: the front triangle alone");
+        else
+            expect(draws.size() == 1 && draws[0].triangles.size() == 6 && near(v.x, 0), "two-sided: both triangles");
+    }
+}
+
 // a model's primitives in its own order, or (0x80: the key's byte 8, bit 0) in depth buckets, far first: the near
 // triangle (z 0) first in the model, the far one (z 1, w 1: bucket 0) second
 void test_primitive_order()
@@ -388,11 +504,69 @@ void test_primitive_order()
         EffectInstance fx(block_of(made_block({L}, {m}, {}, 10, false)), 0, 1);
         std::vector<EffectDraw> draws;
         const auto v = first_corner(fx, draws);
-        expect(draws.size() == 1 && draws[0].triangles.size() == 6, "both triangles in one draw");
+        std::vector<std::uint32_t> keys;
+        for (const auto &d : draws)
+            keys.insert(keys.end(), d.triangle_keys.begin(), d.triangle_keys.end());
+        // by depth: each triangle in its own bucket of the instance's ordering table (setOT), a draw each
+        expect(by_depth ? draws.size() == 2 && draws[0].ot < draws[1].ot && draws[0].triangle_ot.empty()
+                        : draws.size() == 1 && draws[0].triangles.size() == 6,
+               by_depth ? "a draw a bucket, far first" : "both triangles in one draw");
         expect(near(v.z, by_depth ? 1.0F : 0.0F), by_depth ? "the far one first by depth" : "the model's own order");
-        expect(draws[0].triangle_keys == (by_depth ? std::vector<std::uint32_t>{2, 0} : std::vector<std::uint32_t>{0, 2}),
+        expect(keys == (by_depth ? std::vector<std::uint32_t>{2, 0} : std::vector<std::uint32_t>{0, 2}),
                "each triangle keyed by its primitive, whatever the order");
     }
+}
+
+// a model's depth from its pppKeZCrct, 100 before the eye (z 2 w - 10): pulled 60 nearer (Pos), z / w is that of 40;
+// pulled 120 the file's own is as it falls (past the eye), the settings' (set_depth_pull) held at a quarter, 25
+void test_depth_pull()
+{
+    const struct {
+        float pos, times, distance;
+    } cases[] = {{-60, 1, 40}, {-120, 1, -20}, {-30, 2, 40}, {-60, 2, 25}, {-60, 1.6F, 25}};
+    EffectCamera camera{identity(), identity(), identity()};
+    camera.projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 1, 0, 0, -10, 0};
+    for (const auto &c : cases) {
+        MadeLayer L;
+        L.commands = placed(0x57, 0, 0, 100, 0, 0);
+        L.commands.insert(L.commands.end() - 1, command(0x7c, 0x20, {0x60}, [&](auto &k) {
+                              put(k, 12, c.pos);
+                              for (std::size_t j = 0; j < 3; ++j)
+                                  put(k, 0x10 + 4 * j, 1.0F);
+                              put(k, 0x1c, std::uint8_t(1));
+                          }));
+        put(L.commands.back().keys[0], 0xc, std::uint8_t(1));
+        L.commands.back().slots[2] = 0x60;
+        EffectInstance fx(block_of(made_block({L}, {triangle(0, 0, 0)}, {}, 10, false)), 0, 1);
+        fx.set_depth_pull(c.times);
+        std::vector<EffectDraw> draws;
+        fx.tick(camera, &draws);
+        expect(!draws.empty() && !draws[0].triangles.empty(), "the pulled model drawn");
+        const auto &v = draws[0].triangles[0];
+        expect(near(v.w, 100), "drawn where it is");
+        expect(std::fabs(v.z / v.w - (2 * c.distance - 10) / c.distance) < 1e-4F, "its depth at the pulled distance");
+    }
+}
+
+// an instance's draws (pppPartDraw): the immediate ones (the model draw's key byte 8 bit 1: flag 4) in their order,
+// then the ordering table's (a model whole at its place's bucket) -- the first layer's table draw after the second's
+void test_ordering_table()
+{
+    MadeModel m;
+    m.vertices = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    m.primitives.resize(1);
+    for (int q = 0; q < 3; ++q)
+        m.primitives[0].vertex[q] = std::uint16_t(q);
+    m.flags = 7;
+    MadeLayer table, now;
+    table.commands = placed(0x57, 0, 0, 0, 0, 0);
+    now.commands = placed(0x57, 5, 0, 0, 0, 0);
+    put(now.commands.back().keys[0], 8, std::uint8_t(2));
+    EffectInstance fx(block_of(made_block({table, now}, {m}, {}, 10, false)), 0, 1);
+    std::vector<EffectDraw> draws;
+    const auto v = first_corner(fx, draws);
+    expect(draws.size() == 2 && near(v.x, 5) && draws[0].ot < 0 && draws[1].ot >= 0,
+           "the immediate draw first, the table's after");
 }
 
 } // namespace
@@ -517,24 +691,151 @@ void test_shape_line()
                "each the length over the count further, from half the length behind");
 }
 
+// the screen's distortions: a camera 100 in front (w the depth: x / w the screen's -1..1), a model's corner at x 10
+EffectCamera looking_from_100() {
+    EffectCamera c{identity(), identity(), identity()};
+    c.view[14] = 100.0F;
+    c.projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, -1, 0};
+    return c;
+}
+
+// pppSnoMdlDttNorm (0xee) of model 0: its strength `t`, ztest and blend bytes
+MadeCommand dtt_norm(float t, std::uint8_t ztest = 0, std::uint8_t blend = 0) {
+    return command(0xee, 0x20, {0x60, 0x50}, [&](auto& k) {
+        put(k, 4, std::int32_t(0));  // the model
+        put(k, 8, t);                // DttX
+        k[0x14] = 1;                 // Page: the last frame
+        k[0x17] = ztest;
+        k[0x1c] = blend;
+    });
+}
+
+// a lit triangle (kind 1) whose corners' normals all point along z (away from the camera)
+MadeModel lit_triangle() {
+    MadeModel m;
+    m.vertices = {{10, 0, 0}, {0, 0, 0}, {0, 1, 0}};
+    m.normals = {{0, 0, 4096}};
+    MadePrimitive p;
+    p.kind = 1;
+    p.vertex[0] = 0;
+    p.vertex[1] = 1;
+    p.vertex[2] = 2;
+    m.primitives.push_back(p);
+    return m;
+}
+
+void test_model_normals() {
+    const auto block = block_of(made_block({}, {lit_triangle()}, {}, 10, false));
+    const auto& m = block->models.at(0);
+    expect(m.normals.size() == 1 && near(m.normals[0][2], 1.0F) && near(m.normals[0][0], 0.0F) &&
+               m.primitives.at(0).normal[0] == 0,
+           "a lit triangle's normals read (4.12 fixed)");
+}
+
+// each corner drawn at its own place, showing the screen where it lies moved along its normal by the strength
+void test_screen_distortion_along_normals() {
+    for (const float t : {0.0F, 50.0F}) {
+        MadeLayer L;
+        L.commands = placed(0x57, 0, 0, 0, 0, 0);
+        L.commands.back() = dtt_norm(t);
+        EffectInstance fx(block_of(made_block({L}, {lit_triangle()}, {}, 10, false)), 0, 1);
+        std::vector<EffectDraw> draws;
+        fx.tick(looking_from_100(), &draws);
+        expect(draws.size() == 1 && draws[0].screen && draws[0].triangles.size() == 3, "a screen draw");
+        const auto& v = draws.at(0).triangles.at(0);
+        // drawn at x 10 / 100; showing x 10 / (100 + t): moved away, nearer the middle
+        expect(near(v.x / v.w, 0.1F) && near(v.u, 0.5F + 0.5F * 10.0F / (100.0F + t)) && near(v.v, 0.5F),
+               "a corner showing the screen where it lies moved along its normal");
+        expect(draws[0].depth_test && draws[0].alpha == 0x44, "depth tested, blended 0x44 by default");
+    }
+    MadeLayer L;
+    L.commands = placed(0x57, 0, 0, 0, 0, 0);
+    L.commands.back() = dtt_norm(0.0F, 1, 0x48);
+    EffectInstance fx(block_of(made_block({L}, {lit_triangle()}, {}, 10, false)), 0, 1);
+    std::vector<EffectDraw> draws;
+    fx.tick(looking_from_100(), &draws);
+    expect(draws.size() == 1 && !draws[0].depth_test && draws[0].alpha == 0x48, "ztest set: not tested; its blend");
+}
+
+// pppKeMdlDtt (0x91): a plain triangle's corners moved away from the object's middle, across the screen alone
+void test_screen_distortion_from_middle() {
+    MadeLayer L;
+    L.commands = placed(0x57, 0, 0, 0, 0, 0);
+    L.commands.back() = command(0x91, 0x18, {0x60, 0x50}, [](auto& k) {
+        put(k, 4, std::int32_t(0));  // the model
+        put(k, 8, 10.0F);            // DttX
+        k[0x14] = 1;                 // Page
+    });
+    // the colour slot's first byte shows it (pppKeMdlDttDraw)
+    EffectInstance fx(block_of(made_block({L}, {triangle(10, 0, 0)}, {}, 10, false)), 0, 1);
+    std::vector<EffectDraw> draws;
+    fx.tick(looking_from_100(), &draws);
+    expect(draws.size() == 1 && draws[0].screen, "a screen draw");
+    const auto& v = draws.at(0).triangles.at(0);
+    expect(near(v.x / v.w, 0.1F) && near(v.u, 0.5F + 0.5F * 20.0F / 100.0F) && near(v.v, 0.5F),
+           "a corner moved 10 away from the middle, at its own depth");
+}
+
+// pppRyjMegaBirthModelFilter (0xe5), a smoke's sheets about the camera: KH2's tested against the depth, KH1's
+// (sub_140343510) drawn over all there is, in the run's order
+void test_filter_untested_in_kh1()
+{
+    for (const bool kh1 : {false, true}) {
+        MadeLayer L;
+        L.commands.push_back(command(0xe5, 0xf8, {0x60, 0x50, 0x40}, [](auto &k) {
+            put(k, 4, std::int32_t(0));    // the model
+            put(k, 0xa, std::uint16_t(8)); // so many sheets, all born at once
+            put(k, 0xc, std::uint16_t(8));
+            put(k, 0x10, std::int16_t(-1)); // they do not age
+            k[0x34 + 3] = 0x40;             // their alpha: a random part of it
+            for (std::size_t j = 0; j < 3; ++j)
+                put(k, 0x68 + 4 * j, 1.0F); // size
+            put(k, 0xb8, 1.0F);             // their way
+            put(k, 0xd8, 500.0F);           // the ball
+            put(k, 0xd4, 1.0F);
+            put(k, 0xe0, 1.0F);
+        }));
+        EffectInstance fx(block_of(made_block({L}, {triangle(1, 2, 3)}, {}, 30, false)), 0, 1);
+        fx.set_kh1(kh1);
+        std::vector<EffectDraw> draws;
+        for (int t = 0; t < 4; ++t) {
+            draws.clear();
+            fx.tick(looking_from_100(), &draws);
+        }
+        expect(!draws.empty(), "some of the sheets drawn");
+        for (const EffectDraw &d : draws)
+            expect(d.depth_test == !kh1 && !d.depth_write && (d.ot < 0) == kh1, "a sheet's depth test and order");
+    }
+}
+
 int main()
 {
     try {
         test_reading();
         test_run();
+        test_emitter_header();
         test_hold_and_stop();
         test_stopped_draw();
         test_unknown_command_refused();
         test_rotation_orders();
         test_random_ranges();
         test_point_ap();
+        test_stop_spawning();
         test_vt_mime();
         test_textured_triangle();
         test_primitive_order();
+        test_depth_pull();
+        test_ordering_table();
+        test_back_faces_culled();
+        test_vertex_list_counted_from_one();
         test_uv_scroll();
         test_lightning();
         test_game_matrices();
         test_shape_line();
+        test_model_normals();
+        test_screen_distortion_along_normals();
+        test_screen_distortion_from_middle();
+        test_filter_untested_in_kh1();
     } catch (const std::exception &e) {
         std::fprintf(stderr, "kh2 effect: %s\n", e.what());
         return 1;

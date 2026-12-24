@@ -1,0 +1,8 @@
+# Roxas's Limit's burst (ef_ro_Limit2, its one animation ef_ro_Limit2, 21 frames, in li_e1 itself) as KH2's own, from
+# B_EX390.a.us's PAX, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The
+# maintainer's choice: record 22 (directory entry 18, block 3 emitter 6), which KH2 binds to the object itself with
+# its turn (bone 0x4000, flag 3; 1.7 cm down), so drawn on the model's frame. It ends on its own (about 35 of KH2's
+# steps); at its own size it spreads about as wide as Days's (8.8 m against 10 units) but rises to 14 m (Days's 4.6).
+switch kh2_models
+pax kh2fx/B_EX390.a.us
+ef_ro_Limit2 22

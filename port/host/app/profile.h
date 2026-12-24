@@ -184,6 +184,7 @@ typedef enum KhdaysTwoScreens {
 typedef struct KhdaysVideo {
     int internal_resolution; /* the 3D's scale: 1 (the DS's) or more, or KHDAYS_RESOLUTION_WINDOW */
     int antialiasing;        /* 1 off, 2 FXAA: the 3D's edges smoothed once it is drawn */
+    int anisotropy;          /* KH2's maps' anisotropic filtering, its samples: 1 off, 2, 4, 6 (KH2's) or 16 */
     int aspect;              /* KhdaysAspect */
     int smooth_scaling;      /* 0 sharp (the DS's pixels), 1 smooth */
     int texture_smoothing;

@@ -8,14 +8,19 @@ extern "C" {
 #include "../host/render/kh2_sequence_gpu.h"
 #include "../host/render/gpu_hd.h"
 #include "../host/render/gpu_raster3d.h"
+#include "../host/app/host.h" // khdays_host_flare_seen
 #include "../runtime/display/frame_package.h"
+#include "../runtime/rooms/kh2_map_fog.h"
 #include "../gfx/character_shadow.h"
+#include "../gfx/g3d_interp.h"
 #include "../runtime/mods/textures.h"
 #include "../gpu/gpu3d.h"
 #include "../ui/composition.h"
 }
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdlib>
 #include <cstdarg>
 #include <cstring>
 #include <iostream>
@@ -295,19 +300,34 @@ void character_shadows()
     p->list3d.widen = 1;
     require(khdays_raster3d_open(device));
     khdays_raster3d_set_fine(1);
-    for (int resolution : {1, 4}) {
-        require(khdays_raster3d_rasterize(p.get(), resolution, 0));
-        const auto got = scene_pixels(resolution);
-        const int side = 64 * resolution;
-        const int middle = int(got[std::size_t(side / 2 * side + side / 2)] & 255u);
-        if (middle < 118 || middle > 128)
-            throw std::runtime_error("shadow opacity or duplicate receiver blending");
-        if ((got[0] & 255u) < 250)
-            throw std::runtime_error("silhouette source leaked into scene");
-        for (const auto attr : scene_pixels(resolution, true))
-            if ((attr & 0xffffffu) != 8388096u)
-                throw std::runtime_error("shadow changed receiver depth");
-    }
+    // by raster3d.hlsl, then by the card's rasterizer (native3d.hlsl's receivers)
+    for (int native : {0, 1})
+        for (int resolution : {1, 4}) {
+            khdays_raster3d_set_native(native);
+            if (native && !khdays_raster3d_native())
+                continue;
+            // the depth without the receivers, which they must leave as it is (the DS's fog on, no polygon fogged: the
+            // card's rasterizer then keeps the depth)
+            p->disp3dcnt = 9 | 0x80;
+            p->list3d.npolys = 2;
+            require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+            const auto unshaded = scene_pixels(resolution, true);
+            p->list3d.npolys = 4;
+            require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+            const auto got = scene_pixels(resolution);
+            const int side = 64 * resolution;
+            const int middle = int(got[std::size_t(side / 2 * side + side / 2)] & 255u);
+            if (middle < 118 || middle > 128)
+                throw std::runtime_error("shadow opacity or duplicate receiver blending");
+            if ((got[0] & 255u) < 250)
+                throw std::runtime_error("silhouette source leaked into scene");
+            const auto attrs = scene_pixels(resolution, true);
+            for (std::size_t i = 0; i < attrs.size(); ++i)
+                if ((attrs[i] & 0xffffffu) != (unshaded[i] & 0xffffffu) || (attrs[i] & 0xffffffu) != 8388096u)
+                    throw std::runtime_error("shadow changed receiver depth: " + std::to_string(attrs[i] & 0xffffffu) +
+                                             " at " + std::to_string(resolution) + "x" + (native ? " (native)" : ""));
+            p->disp3dcnt = 9;
+        }
     // Both native and replacement alpha cutouts must reach the silhouette in a mask past the 32 there once were (the
     // masks grow to hold it).
     polygons[1].shadow = 40;
@@ -440,7 +460,7 @@ void clip_volume_under_effect()
     const unsigned clear = (31u << 10) | (31u << 16), clear_depth = 32767;
     std::memcpy(p->io3d + 0x50, &clear, 4);
     std::memcpy(p->io3d + 0x54, &clear_depth, 4);
-    p->disp3dcnt = 9;
+    p->disp3dcnt = 9 | 0x80; // (the DS's fog on, no polygon fogged: the card's rasterizer keeps the depth and IDs then)
     constexpr float near_z = -0.2F;
     struct Quad {
         float x0, x1, y0, y1, z, r, g, b;
@@ -457,8 +477,12 @@ void clip_volume_under_effect()
         {64, 70, 62, 76, -0.1F, 0, 0, 63, KHDAYS_G3D_MOD | KHDAYS_G3D_CLIP_OWNER, (16u << 16) | (7u << 24),
          1},                                                                 // faded coat
         {16, 80, 24, 56, -0.5F, 63, 63, 63, 0, (16u << 16) | (9u << 24), 1}, // the effect
+        // a KH1 or KH2 effect's behind the volume: tested, and drawn whatever lies nearer (KH1's smoke)
+        {40, 46, 73, 79, 0.2F, 0, 63, 0, KHDAYS_G3D_MOD | KHDAYS_G3D_EFFECT, solid, 1},
+        {26, 32, 73, 79, 0.2F, 0, 63, 0, KHDAYS_G3D_MOD | KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_NO_DEPTH_TEST, solid,
+         1},
     };
-    constexpr int count = 6;
+    constexpr int count = 8;
     KhdaysG3dPolygon polygons[count]{};
     KhdaysG3dVertex vertices[count * 4]{};
     constexpr int corners[]{0, 1, 3, 2};
@@ -473,6 +497,8 @@ void clip_volume_under_effect()
         poly.flags = q.flags;
         poly.replacement = -1;
         poly.translucent = q.translucent;
+        if (q.flags & KHDAYS_G3D_EFFECT)
+            poly.pltt = 0x44; // over what is there by its alpha
         for (int k = 0; k < 4; ++k) {
             auto &v = vertices[i * 4 + k];
             v.x = (corners[k] & 1) ? q.x1 : q.x0;
@@ -490,39 +516,48 @@ void clip_volume_under_effect()
     p->list3d.verts = vertices;
     p->list3d.nverts = count * 4;
     p->list3d.widen = 1;
-    for (int resolution : {1, 4}) {
-        require(khdays_raster3d_rasterize(p.get(), resolution, 0));
-        const auto color = scene_pixels(resolution), attr = scene_pixels(resolution, true);
-        const auto at = [&](const std::vector<std::uint32_t> &from, int x, int y) {
-            return from[std::size_t(y - 24) * resolution * 64u * resolution + std::size_t(x - 16) * resolution];
-        };
-        const auto expect = [&](const char *what, int x, int y, int r, int g, int b) {
-            const auto c = at(color, x, y);
-            if (std::abs(int(c & 255) - r) > 2 || std::abs(int((c >> 8) & 255) - g) > 2 ||
-                std::abs(int((c >> 16) & 255) - b) > 2)
-                throw std::runtime_error(std::string("clip volume: ") + what + ": got " +
-                                         std::to_string(c & 0xffffffu));
-        };
-        constexpr int over_black = (255 * 17) / 32; // a = 16 of 31, as plot's blend, over 0
-        expect("the coat", 36, 70, 255, 0, 0);
-        expect("the inside", 60, 70, 0, 0, 0);
-        expect("the faded coat over the inside", 67, 70, 0, 0, over_black);
-        expect("the effect over the coat", 36, 44, 255, over_black, over_black);
-        expect("the effect over the inside", 60, 44, over_black, over_black, over_black);
-        expect("the room", 20, 84, 0, 255, 0);
-        expect("the effect over the room", 20, 40, over_black, 255, over_black);
-        // the inside, under what blends on it or not, is a surface at the volume's near depth; with the ID of a
-        // piece of the coat blended on it, the rear plane's without
-        const auto near_depth = int(std::floor(near_z * 8388608.0F)) + 8388096;
-        const auto inside = [&](int x, int y, unsigned id) {
-            const auto a = at(attr, x, y);
-            if (std::abs(int(a & 0xffffffu) - near_depth) > 16 || ((a >> 24) & 63u) != id)
-                throw std::runtime_error("clip volume: the inside's depth or ID: " + std::to_string(a));
-        };
-        inside(60, 70, 0);
-        inside(60, 44, 0);
-        inside(67, 70, 7);
-    }
+    // by raster3d.hlsl, then by the card's rasterizer (gpu_native3d.c: clip3d.hlsl, native3d_inside.hlsl)
+    for (int native : {0, 1})
+        for (int resolution : {1, 4}) {
+            khdays_raster3d_set_native(native);
+            if (native && !khdays_raster3d_native())
+                continue;
+            require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+            const auto color = scene_pixels(resolution), attr = scene_pixels(resolution, true);
+            const auto at = [&](const std::vector<std::uint32_t> &from, int x, int y) {
+                return from[std::size_t(y - 24) * resolution * 64u * resolution + std::size_t(x - 16) * resolution];
+            };
+            const auto expect = [&](const char *what, int x, int y, int r, int g, int b) {
+                const auto c = at(color, x, y);
+                if (std::abs(int(c & 255) - r) > 2 || std::abs(int((c >> 8) & 255) - g) > 2 ||
+                    std::abs(int((c >> 16) & 255) - b) > 2)
+                    throw std::runtime_error(std::string("clip volume") + (native ? " (native)" : "") + ": " + what +
+                                             " at " + std::to_string(resolution) + "x: got " +
+                                             std::to_string(c & 0xffffffu));
+            };
+            constexpr int over_black = (255 * 17) / 32; // a = 16 of 31, as plot's blend, over 0
+            expect("the coat", 36, 70, 255, 0, 0);
+            expect("the inside", 60, 70, 0, 0, 0);
+            expect("the faded coat over the inside", 67, 70, 0, 0, over_black);
+            expect("the effect over the coat", 36, 44, 255, over_black, over_black);
+            expect("the effect over the inside", 60, 44, over_black, over_black, over_black);
+            expect("a tested effect behind the coat", 43, 76, 255, 0, 0);
+            expect("an untested effect behind the coat", 29, 76, 0, 128, 0); // (128: the GS's full)
+            expect("the room", 20, 84, 0, 255, 0);
+            expect("the effect over the room", 20, 40, over_black, 255, over_black);
+            // the inside, under what blends on it or not, is a surface at the volume's near depth; with the ID of a
+            // piece of the coat blended on it, the rear plane's without
+            const auto near_depth = int(std::floor(near_z * 8388608.0F)) + 8388096;
+            const auto inside = [&](int x, int y, unsigned id) {
+                const auto a = at(attr, x, y);
+                if (std::abs(int(a & 0xffffffu) - near_depth) > 16 || ((a >> 24) & 63u) != id)
+                    throw std::runtime_error(std::string("clip volume") + (native ? " (native)" : "") +
+                                             ": the inside's depth or ID: " + std::to_string(a));
+            };
+            inside(60, 70, 0);
+            inside(60, 44, 0);
+            inside(67, 70, 7);
+        }
     khdays_raster3d_close();
     std::cout << "Clip volume under a translucent effect passed\n";
 }
@@ -632,6 +667,330 @@ void native_marker_depth()
     khdays_raster3d_close();
     std::cout << "Native/PNG marker foreground, Z/W depth, translucent ID isolation and 2D occlusion passed\n";
 }
+// KH2's depth while a KH2 map is drawn (native3d.hlsl kh2_depth_at, kh2_map_fog.h khdays_kh2_depth_line), every
+// corner made as the game makes it: z / w through a perspective, w x 4096 (a DS polygon's whole). Days's characters
+// in front of and behind a wall; a PAX effect behind it, one moved in front by z alone (ZcrctPos); the map's alpha
+// pass on the wall (its own corners, KH2's tie: the later drawn shows) over all of it; layers close together near and past z / w 0.9999 (g3d_geometry.c's
+// MOD_FAR there) by distance; a sun (a sky's effect, at its distance) behind a wall by z, before one by w; the sky
+void kh2_depth_scene()
+{
+    khdays_gpu_hd_close();
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    auto p = std::make_unique<KhdaysFramePackage>();
+    const unsigned clear = 0u, clear_depth = 32767;
+    std::memcpy(p->io3d + 0x50, &clear, 4);
+    std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+    // the game's: Days's near 0.025 and far 1000, a view unit 1.2 of the room's, 0.01 of it a KH2 unit, tt07's near 4
+    const float n = 0.025F, f = 1000.0F, view = 1.2F;
+    const float m[16]{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0};
+    const float per_kh2 = 0.01F * view * 4096.0F;
+    require(khdays_kh2_depth_line(m, 4.0F * per_kh2, 4000000.0F * per_kh2, p->kh2_depth) == 1);
+    struct Corner {
+        float z, w;
+    };
+    // at `units` of the room out (z / w and w as g3d_geometry.c keeps them); `moved`: z nearer by that much of w
+    const auto at = [&](double units, bool whole, double moved = 0.0) {
+        const float zv = -float(units) * view;
+        const float cz = m[10] * zv + m[14], cw = m[11] * zv + m[15];
+        const float w = whole ? std::round(cw * 4096.0F) / 4096.0F : cw;
+        return Corner{(cz - float(moved) * w) / w, w * 4096.0F};
+    };
+    const auto far = [&](double units, float kept) { // past MOD_FAR: z / w `kept`
+        Corner c = at(units, false);
+        c.z = kept;
+        return c;
+    };
+    const auto past = [&](double units) { // moved past the eye: z / w over 1, its distance its own
+        Corner c = at(units, false);
+        c.z = 1.01F;
+        return c;
+    };
+    // the wall slants from 8 units out at x 16 to 14 at x 48 (1 / w across the screen as a plane's); the alpha pass's
+    // corners made as their own, on it
+    const auto slant = [](double x) { return 1.0 / (1.0 / 8.0 + (x - 16.0) / 32.0 * (1.0 / 14.0 - 1.0 / 8.0)); };
+    struct Quad {
+        float x0, x1, y0, y1;
+        Corner c;
+        float r, g, b;
+        int flags;
+        Corner c1{}; // at x1 (w 0: as at x0)
+    };
+    const int map = KHDAYS_G3D_MOD | KHDAYS_G3D_KH2_MAP;
+    const int effect = KHDAYS_G3D_MOD | KHDAYS_G3D_EFFECT;
+    const int pass = effect | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_KH2_MAP;
+    const int sky = KHDAYS_G3D_MOD | KHDAYS_G3D_SKY | (KHDAYS_G3D_SKY_DISTANCE << 8);
+    const int clip = KHDAYS_G3D_MOD | KHDAYS_G3D_CLIP;
+    const Quad quads[]{
+        {48, 80, 72, 88, at(8, false), 0, 0, 0, clip},                               // a coat's clip volume, its front
+        {48, 80, 72, 88, at(12, false), 0, 0, 0, clip},                              // and its back
+        {16, 48, 24, 56, at(slant(16), false), 63, 0, 0, map, at(slant(48), false)}, // the wall, slanting
+        {20, 28, 28, 36, at(12, true), 0, 63, 0, 0},                                 // a character behind it
+        {20, 28, 40, 48, at(8, true), 0, 63, 0, 0},                                  // and one before it
+        {48, 80, 24, 40, at(150, false), 0, 63, 63, map},                            // a layer
+        {48, 80, 24, 40, at(150.1, false), 63, 0, 63, map},                          // 0.1 behind it, after
+        {48, 80, 40, 56, far(1500, 0.9999F), 63, 63, 63, map},                       // a far layer
+        {48, 80, 40, 56, far(1520, 0.9999F), 63, 0, 63, map},                        // 20 behind it, after
+        {16, 48, 56, 72, at(400, false), 63, 0, 0, map},                             // a wall by z
+        {48, 80, 56, 72, far(600, 0.9999F), 0, 63, 0, map},                          // one by w
+        {32, 40, 28, 36, at(12, false), 63, 63, 63, effect},                         // an effect behind the wall
+        {32, 40, 40, 48, at(13, false, 7e-4), 63, 63, 63, effect},                   // one moved before it
+        {42, 48, 24, 56, at(slant(42), false), 0, 0, 63, pass, at(slant(48), false)},
+        {16, 80, 60, 68, far(450, 0.99995F), 63, 63, 63, sky | effect}, // the sun
+        {50, 56, 74, 86, at(10, false), 63, 63, 63, effect},            // an effect inside the volume
+        {58, 64, 74, 86, at(10, false, 0.0028), 63, 63, 63, effect},    // one moved before it
+        {66, 72, 74, 86, past(6), 63, 63, 63, effect},                  // one before it moved past the eye
+        {74, 80, 74, 86, past(10), 63, 63, 63, effect},                 // and one inside it
+        {16, 80, 24, 88, far(100000, 0.99995F), 0, 0, 63, sky},         // the sky, last
+    };
+    constexpr int count = int(sizeof(quads) / sizeof(quads[0]));
+    KhdaysG3dPolygon polygons[count]{};
+    KhdaysG3dVertex vertices[count * 4]{};
+    constexpr int corners[]{0, 1, 3, 2};
+    for (int i = 0; i < count; ++i) {
+        const Quad &q = quads[i];
+        auto &poly = polygons[i];
+        poly.first = i * 4;
+        poly.count = 4;
+        poly.ymin = q.y0;
+        poly.ymax = q.y1;
+        poly.attr = 0xc0u | (31u << 16) | (unsigned(i + 1) << 24);
+        poly.flags = q.flags;
+        poly.pltt = (q.flags & KHDAYS_G3D_EFFECT) ? 0x44u : 0u;
+        poly.replacement = -1;
+        for (int k = 0; k < 4; ++k) {
+            auto &v = vertices[i * 4 + k];
+            v.x = (corners[k] & 1) ? q.x1 : q.x0;
+            v.y = (corners[k] & 2) ? q.y1 : q.y0;
+            const Corner &c = (corners[k] & 1) && q.c1.w > 0.0F ? q.c1 : q.c;
+            v.z = c.z;
+            v.w = c.w;
+            v.r = q.r;
+            v.g = q.g;
+            v.b = q.b;
+            v.a = 1;
+        }
+    }
+    p->list3d.polys = polygons;
+    p->list3d.npolys = count;
+    p->list3d.verts = vertices;
+    p->list3d.nverts = count * 4;
+    p->list3d.widen = 1;
+    p->disp3dcnt = 1u | 0x80u;
+    khdays_raster3d_set_native(1);
+    if (!khdays_raster3d_native()) {
+        khdays_raster3d_close();
+        return;
+    }
+    require(khdays_raster3d_rasterize(p.get(), 1, 0));
+    const auto color = scene_pixels(1);
+    const auto channel = [&](int x, int y, int i) {
+        return int((color[std::size_t(y - 24) * 64u + std::size_t(x - 16)] >> (8 * i)) & 255u);
+    };
+    const auto expect = [&](const char *what, int x, int y, bool ok) {
+        if (!ok)
+            throw std::runtime_error(std::string("KH2 depth: ") + what + ": got " + std::to_string(channel(x, y, 0)) +
+                                     ", " + std::to_string(channel(x, y, 1)) + ", " + std::to_string(channel(x, y, 2)));
+    };
+    const auto red = [&](int x, int y) { return channel(x, y, 0) > 200 && channel(x, y, 1) < 50; };
+    expect("the character behind the wall", 24, 32, red(24, 32));
+    expect("the character before the wall", 24, 44, channel(24, 44, 1) > 200 && channel(24, 44, 0) < 50);
+    expect("the effect behind the wall", 36, 32, red(36, 32));
+    expect("the effect moved before the wall", 36, 44, channel(36, 44, 1) > 100);
+    for (int y = 24; y < 56; ++y)
+        for (int x = 42; x < 48; ++x)
+            expect("the alpha pass on the wall", x, y, channel(x, y, 2) > 100);
+    expect("the nearer layer", 64, 32, channel(64, 32, 1) > 200);
+    expect("the nearer far layer", 64, 48, channel(64, 48, 1) > 200);
+    expect("the sun behind the wall by z", 30, 64, red(30, 64) && channel(30, 64, 2) < 50);
+    expect("the sun before the wall by w", 64, 64, channel(64, 64, 2) > 100);
+    expect("the sky behind it all", 40, 80, channel(40, 80, 2) > 200 && channel(40, 80, 0) < 50);
+    expect("the sky not over the wall", 20, 50, red(20, 50));
+    expect("the effect inside the clip volume", 53, 80, channel(53, 80, 1) < 50);
+    expect("the effect moved before the clip volume", 61, 80, channel(61, 80, 1) > 100);
+    expect("the effect before it moved past the eye", 69, 80, channel(69, 80, 1) > 100);
+    expect("the effect inside it moved past the eye", 77, 80, channel(77, 80, 1) < 50);
+    khdays_raster3d_close();
+    std::cout << "KH2 depth (characters, effects, the alpha pass, far layers, the sun and the sky) passed\n";
+}
+
+// KH2's depth far out as the game makes it: every corner through one float matrix (the camera far from the room's
+// origin, turned), windows half a KH2 unit before a slanting wall 40 to 46 units out (4 of KH2's 2^-24 steps there,
+// near 4), drawn first: no pixel of them lost to the wall (tt05's windows fought it by z / w's rounding)
+// Three windows `sep` KH2 units before a wall slanting from 40 to 46 view units (times `far_k`) out, the windows drawn
+// first, or the wall (`wall_first`), or the wall after them as the map's alpha pass (`pass`: tt07's shading on its
+// walls behind its windows); each resolution's window pixels the wall hides, ours (lost) and KH2's own 24 bit Z's
+struct FarWindows {
+    int lost[2], kh2[2], seen[2];
+};
+FarWindows kh2_depth_far_windows_case(double far_k, double sep, bool wall_first, bool pass = false)
+{
+    FarWindows out{};
+    khdays_gpu_hd_close();
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    auto p = std::make_unique<KhdaysFramePackage>();
+    const unsigned clear = 0u, clear_depth = 32767;
+    std::memcpy(p->io3d + 0x50, &clear, 4);
+    std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+    const float n = 0.025F, f = 1000.0F, turn = 0.5236F, eye[3]{512.3F, 20.7F, -731.9F};
+    const float c = std::cos(turn), s = std::sin(turn);
+    // the view (the world turned about y, the eye at its origin) and the perspective, column major, made in float
+    const float view[16]{
+        c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, -(c * eye[0] - s * eye[2]), -eye[1], -(s * eye[0] + c * eye[2]), 1};
+    const float proj[16]{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0};
+    float m[16]{};
+    for (int col = 0; col < 4; ++col)
+        for (int row = 0; row < 4; ++row)
+            for (int k = 0; k < 4; ++k)
+                m[col * 4 + row] += proj[k * 4 + row] * view[col * 4 + k];
+    const float per_kh2 = 0.012F * 4096.0F; // (a KH2 unit 0.012 of the view's)
+    require(khdays_kh2_depth_line(m, 4.0F * per_kh2, 4000000.0F * per_kh2, p->kh2_depth) == 1);
+    // a screen point (the DS's pixel) `d` out, in the world (the view undone in double), then through `m` in float
+    struct Point {
+        float x, y, z, w;
+    };
+    const auto corner = [&](double px, double py, double d) {
+        const double vx = (px / 128.0 - 1.0) * d, vy = (1.0 - py / 96.0) * d, vz = -d;
+        const double wx = c * vx + s * vz + eye[0], wz = -s * vx + c * vz + eye[2], wy = vy + eye[1];
+        const float x = float(wx), y = float(wy), z = float(wz);
+        const float cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const float cz = m[2] * x + m[6] * y + m[10] * z + m[14], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+        return Point{(cx + cw) * 256.0F / (2.0F * cw), 192.0F - (cy + cw) * 192.0F / (2.0F * cw), cz / cw,
+                     cw * 4096.0F};
+    };
+    const auto wall = [&](double px) { return far_k / (1.0 / 40.0 + (px - 16.0) / 64.0 * (1.0 / 46.0 - 1.0 / 40.0)); };
+    const double before = sep * 0.012; // (a KH2 unit 0.012 of the view's), nearer along the view's ray
+    struct Quad {
+        double x0, x1, y0, y1, nearer;
+        float r, g, b;
+    };
+    const Quad wall_quad{16, 80, 24, 88, 0.0, 63, 0, 0};
+    const Quad window_quads[]{
+        {20, 36, 32, 80, before, 0, 63, 0}, {40, 56, 32, 80, before, 0, 63, 0}, {60, 76, 32, 80, before, 0, 63, 0}};
+    const Quad quads[]{wall_first ? wall_quad : window_quads[0], wall_first ? window_quads[0] : window_quads[1],
+                       wall_first ? window_quads[1] : window_quads[2], wall_first ? window_quads[2] : wall_quad};
+    constexpr int count = int(sizeof(quads) / sizeof(quads[0]));
+    KhdaysG3dPolygon polygons[count]{};
+    KhdaysG3dVertex vertices[count * 4]{};
+    constexpr int corners[]{0, 1, 3, 2};
+    for (int i = 0; i < count; ++i) {
+        const Quad &q = quads[i];
+        auto &poly = polygons[i];
+        poly.first = i * 4;
+        poly.count = 4;
+        poly.ymin = 1e9F;
+        poly.ymax = -1e9F;
+        poly.attr = 0xc0u | (31u << 16) | (unsigned(i + 1) << 24);
+        const bool as_pass = pass && q.nearer == 0.0;
+        poly.flags = KHDAYS_G3D_MOD | KHDAYS_G3D_KH2_MAP | (as_pass ? KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD : 0);
+        poly.pltt = as_pass ? 0x44u : 0u;
+        poly.replacement = -1;
+        for (int k = 0; k < 4; ++k) {
+            const double px = (corners[k] & 1) ? q.x1 : q.x0, py = (corners[k] & 2) ? q.y1 : q.y0;
+            const Point pt = corner(px, py, wall(px) - q.nearer);
+            auto &v = vertices[i * 4 + k];
+            v.x = pt.x;
+            v.y = pt.y;
+            v.z = pt.z;
+            v.w = pt.w;
+            v.r = q.r;
+            v.g = q.g;
+            v.b = q.b;
+            v.a = 1;
+            poly.ymin = std::min(poly.ymin, pt.y);
+            poly.ymax = std::max(poly.ymax, pt.y);
+        }
+    }
+    p->list3d.polys = polygons;
+    p->list3d.npolys = count;
+    p->list3d.verts = vertices;
+    p->list3d.nverts = count * 4;
+    p->list3d.widen = 1;
+    p->disp3dcnt = 1u | 0x80u;
+    khdays_raster3d_set_native(1);
+    if (!khdays_raster3d_native()) {
+        khdays_raster3d_close();
+        return out;
+    }
+    for (int r = 0; r < 2; ++r) {
+        const int resolution = r == 0 ? 1 : 4;
+        require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+        const auto color = scene_pixels(resolution);
+        int lost = 0, seen = 0;
+        for (const Quad &q : quads) {
+            if (q.nearer == 0.0)
+                continue;
+            for (int y = int(q.y0 + 1) * resolution; y < int(q.y1 - 1) * resolution; ++y)
+                for (int x = int(q.x0 + 1) * resolution; x < int(q.x1 - 1) * resolution; ++x) {
+                    const auto px =
+                        color[std::size_t(y - 24 * resolution) * 64u * resolution + std::size_t(x - 16 * resolution)];
+                    ++seen;
+                    lost += ((px >> 8) & 255u) < 128u; // (its green gone: the wall drawn or blended over it)
+                }
+        }
+        // KH2's own: T = F / (F - N) - F N / ((F - N) w) at each pixel's centre, in its 24 bit Z (fixed, nearer less)
+        int kh2_lost = 0;
+        for (const Quad &q : quads) {
+            if (q.nearer == 0.0)
+                continue;
+            const double i0 = 1.0 / (wall(q.x0) - q.nearer), i1 = 1.0 / (wall(q.x1) - q.nearer);
+            for (int y = int(q.y0 + 1) * resolution; y < int(q.y1 - 1) * resolution; ++y)
+                for (int x = int(q.x0 + 1) * resolution; x < int(q.x1 - 1) * resolution; ++x) {
+                    const double px = (x + 0.5) / resolution, t = (px - q.x0) / (q.x1 - q.x0);
+                    const double d_window = 1.0 / (i0 + (i1 - i0) * t), d_wall = wall(px);
+                    const auto kh2_z = [](double d) {
+                        const double nn = 4.0, ff = 4000000.0, w = d / 0.012;
+                        return std::floor((ff / (ff - nn) - ff * nn / ((ff - nn) * w)) * 16777215.0 + 0.5);
+                    };
+                    // (the later drawn passes less or equal: the wall drawn first, a window lost only behind it)
+                    kh2_lost += wall_first ? kh2_z(d_wall) < kh2_z(d_window) : kh2_z(d_wall) <= kh2_z(d_window);
+                }
+        }
+        out.lost[r] = lost;
+        out.kh2[r] = kh2_lost;
+        out.seen[r] = seen;
+    }
+    khdays_raster3d_close();
+    return out;
+}
+
+// KH2's depth far out as KH2's own (Axa::GX::GXDevice resetFrame 0x25e58: a fixed 24 bit Z, DEPTH_FORMAT 0; T not
+// reversed, setViewport 0x69dec0 with DEPTH_INVERSE 0). A decal drawn after the wall it lies on (kn::ModelBG's packet
+// order, its Z test less or equal) shows however far: tt07's nearest, 0.13 KH2 units before its wall, 20000 out. One
+// drawn first shows where KH2's 24 bits tell it from the wall (the shader's T from each pixel's own distance)
+void kh2_depth_far_windows()
+{
+    struct Case {
+        double far_k, sep;
+        bool wall_first, pass;
+    };
+    // (an alpha pass on the wall behind tt07's windows, 1 to 4 units: lost only to KH2's own ties, as in KH2)
+    for (const Case &c : {Case{1.0, 0.13, true, false}, Case{2.0, 0.13, true, false}, Case{6.0, 0.13, true, false},
+                          Case{6.0, 0.8, true, false}, Case{1.0, 0.5, false, false}, Case{1.0, 0.25, false, false},
+                          Case{2.0, 1.0, false, false}, Case{1.0, 1.0, false, true}, Case{2.0, 1.0, false, true},
+                          Case{1.0, 0.25, false, true}}) {
+        const FarWindows got = kh2_depth_far_windows_case(c.far_k, c.sep, c.wall_first, c.pass);
+        for (int r = 0; r < 2; ++r) {
+            if (got.seen[r] == 0) {
+                return; // (no native renderer here)
+            }
+            const bool ok =
+                c.pass ? std::abs(got.lost[r] - got.kh2[r]) <= got.seen[r] / 100 : got.kh2[r] == 0 && got.lost[r] == 0;
+            if (!ok)
+                throw std::runtime_error(
+                    "KH2 depth far out, windows " + std::to_string(c.sep) + " KH2 units before a wall " +
+                    std::to_string(int(40 * c.far_k / 0.012)) + " KH2 units out (" +
+                    (c.pass         ? "the alpha pass after them"
+                     : c.wall_first ? "drawn after it"
+                                    : "drawn before it") +
+                    ") at " + std::to_string(r == 0 ? 1 : 4) + "x: " + std::to_string(got.lost[r]) + " of " +
+                    std::to_string(got.seen[r]) + " pixels lost, KH2's 24 bit Z " + std::to_string(got.kh2[r]));
+        }
+    }
+    std::cout << "KH2 depth far out (windows before a wall, as KH2's 24 bit Z tells them) passed\n";
+}
+
 void synthetic()
 {
     khdays::assets::DecodedTexture atlas;
@@ -1355,6 +1714,259 @@ uint32_t khdays_textures_version(int i)
 void khdays_textures_read_begin(int) {}
 void khdays_textures_read_end(int) {}
 }
+// A mod's model in a flash (gfx/g3d.h KHDAYS_G3D_MOD_FLASH): a grey polygon wholly white at F 0, as it is without the
+// flash, half way between at F 128 -- the GS's fog, (F x colour + (255 - F) x white) >> 8 -- by both rasterizers.
+void mod_flash_scene()
+{
+    khdays_gpu_hd_close();
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    auto p = std::make_unique<KhdaysFramePackage>();
+    const unsigned clear = (31u << 16), clear_depth = 32767;
+    std::memcpy(p->io3d + 0x50, &clear, 4);
+    std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+    KhdaysG3dPolygon polygon{};
+    KhdaysG3dVertex vertices[4]{};
+    constexpr int corners[]{0, 1, 3, 2};
+    polygon.count = 4;
+    polygon.ymin = 24;
+    polygon.ymax = 88;
+    polygon.attr = 0xc0u | (31u << 16) | (1u << 24);
+    polygon.replacement = -1;
+    for (int j = 0; j < 4; ++j) {
+        auto &v = vertices[j];
+        v.x = (corners[j] & 1) ? 80.0f : 16.0f;
+        v.y = (corners[j] & 2) ? 88.0f : 24.0f;
+        v.z = -1.0f;
+        v.w = 4096.0f;
+        v.r = v.g = v.b = 31.0f; // grey: about half of 63
+        v.a = 1;
+    }
+    p->list3d.polys = &polygon;
+    p->list3d.npolys = 1;
+    p->list3d.verts = vertices;
+    p->list3d.nverts = 4;
+    p->list3d.widen = 1;
+    for (bool native : {false, true}) {
+        khdays_raster3d_set_native(native);
+        if (native && !khdays_raster3d_native())
+            continue;
+        p->disp3dcnt = native ? 1u | 0x80u : 1u;
+        const auto red_at_middle = [&](unsigned flags, unsigned pltt) {
+            polygon.flags = int(flags);
+            polygon.pltt = pltt;
+            require(khdays_raster3d_rasterize(p.get(), 1, 0));
+            return int(scene_pixels(1)[std::size_t(32 * 64 + 32)] & 255u);
+        };
+        const int plain = red_at_middle(KHDAYS_G3D_MOD, 0);
+        const int white = red_at_middle(KHDAYS_G3D_MOD | KHDAYS_G3D_MOD_FLASH, 0xffffff00u);
+        const int half = red_at_middle(KHDAYS_G3D_MOD | KHDAYS_G3D_MOD_FLASH, 0xffffff80u);
+        if (!(plain > 100 && plain < 156 && white >= 250 && half > plain + 40 && half < white))
+            throw std::runtime_error("mod flash (" + std::string(native ? "native" : "compute") + "): plain " +
+                                     std::to_string(plain) + ", F 0 " + std::to_string(white) + ", F 128 " +
+                                     std::to_string(half));
+    }
+    khdays_raster3d_close();
+    std::cout << "Mod model flash (both rasterizers) passed\n";
+}
+
+// KH2's lens flare test (gfx/g3d.h KhdaysG3dFlare, flare3d.hlsl): a rectangle before an opaque polygon wholly seen,
+// one behind it not at all, one half over its edge half; by both rasterizers, the answers read after the card is done.
+void flare_tests()
+{
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    auto p = std::make_unique<KhdaysFramePackage>();
+    const unsigned clear = (31u << 16), clear_depth = 32767;
+    std::memcpy(p->io3d + 0x50, &clear, 4);
+    std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+    KhdaysG3dPolygon polygon{};
+    KhdaysG3dVertex vertices[4]{};
+    constexpr int corners[]{0, 1, 3, 2};
+    polygon.count = 4;
+    polygon.ymin = 24;
+    polygon.ymax = 88;
+    polygon.attr = 0xc0u | (31u << 16) | (1u << 24);
+    polygon.replacement = -1;
+    polygon.flags = KHDAYS_G3D_MOD;
+    for (int j = 0; j < 4; ++j) {
+        auto &v = vertices[j];
+        v.x = (corners[j] & 1) ? 80.0f : 16.0f;
+        v.y = (corners[j] & 2) ? 88.0f : 24.0f;
+        v.z = 0.0f;
+        v.w = 4096.0f;
+        v.r = v.g = v.b = 31.0f;
+        v.a = 1;
+    }
+    p->list3d.polys = &polygon;
+    p->list3d.npolys = 1;
+    p->list3d.verts = vertices;
+    p->list3d.nverts = 4;
+    p->list3d.widen = 1;
+    const KhdaysG3dFlare tests[3]{{0x101, 40, 40, 56, 56, -0.5f, 4096.0f},
+                                  {0x102, 40, 40, 56, 56, 0.5f, 4096.0f},
+                                  {0x103, 72, 40, 88, 56, 0.5f, 4096.0f}};
+    const float expected[3]{1.0f, 0.0f, 0.5f};
+    for (bool native : {false, true}) {
+        khdays_raster3d_set_native(native);
+        if (native && !khdays_raster3d_native())
+            continue;
+        p->disp3dcnt = native ? 1u | 0x80u : 1u;
+        p->list3d.nflares = 3;
+        std::memcpy(p->list3d.flares, tests, sizeof(tests));
+        require(khdays_raster3d_rasterize(p.get(), 2, 0));
+        SDL_WaitForGPUIdle(device);
+        p->list3d.nflares = 0; // (the next frame collects what the card answered)
+        require(khdays_raster3d_rasterize(p.get(), 2, 0));
+        for (int t = 0; t < 3; ++t) {
+            float seen = -1.0f;
+            if (!khdays_host_flare_seen(tests[t].key, &seen) || std::abs(seen - expected[t]) > 0.01f)
+                throw std::runtime_error("flare test " + std::to_string(t) + " (" +
+                                         std::string(native ? "native" : "compute") + "): seen " +
+                                         std::to_string(seen) + ", expected " + std::to_string(expected[t]));
+        }
+    }
+    khdays_raster3d_close();
+    std::cout << "Lens flare tests (both rasterizers) passed\n";
+}
+
+// A model's posed triangles as one batch (khdays_g3d_posed_batch) blended with its older frame, finished by the card
+// (native3d_finish.hlsl), draw the very pixels of the polygons khdays_g3d_expanded finishes on the CPU; unblended
+// they differ.
+void posed_batch_scene()
+{
+    static const int resource = 0;
+    KhdaysG3dList frames[2]{}, between{}, expanded{}, some{};
+    KhdaysG3dInterp work{};
+    for (int f = 0; f < 2; ++f) {
+        khdays_g3d_reset();
+        const std::uint32_t projection_mode = 0, position_mode = 2, swap = 0;
+        const std::uint32_t m[16]{0x1000, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0, 0x1000, 1, 0, 0, 0, 0x1000};
+        khdays_g3d_command(0x10, &projection_mode);
+        khdays_g3d_command(0x16, m);
+        khdays_g3d_command(0x10, &position_mode);
+        khdays_g3d_set_batches(1);
+        khdays_g3d_set_tint(1.5f, 1.0f, 0.5f);
+        khdays_g3d_draw_begin(&resource);
+        constexpr float corners[2][3][3]{{{-5, -5, 10}, {5, -5, 10}, {0, 5, 10}},
+                                         {{-6, 2, 12}, {-1, 6, 9}, {-4, -3, 11}}};
+        KhdaysG3dMeshTriangle tris[2]{};
+        for (int t = 0; t < 2; ++t)
+            for (int c = 0; c < 3; ++c) {
+                auto &k = tris[t].corners[c];
+                k.x = corners[t][c][0] + 1.5f * float(f);
+                k.y = corners[t][c][1];
+                k.z = corners[t][c][2];
+                k.r = 40.0f + 10.0f * float(c);
+                k.g = 30.0f;
+                k.b = 20.0f + 20.0f * float(f);
+                k.a = 1.0f;
+            }
+        KhdaysG3dBatchFrame frame{};
+        constexpr float proj[16]{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, -0.2f, 0}; // z - 0.2, w z
+        std::memcpy(frame.m, proj, sizeof(proj));
+        frame.light[0] = frame.light[1] = frame.light[2] = 1.0f;
+        frame.limit = 1e30f;
+        require(khdays_g3d_posed_batch(tris, 2, 0xc0u | (31u << 16), 0, -1, &frame) != 0);
+        khdays_g3d_draw_end();
+        // a KH2 effect's two drops over it, half seen, each corner in clip space (khdays_g3d_effect_batch)
+        KhdaysG3dMeshTriangle drops[2]{};
+        for (std::uint32_t t = 0; t < 2; ++t) {
+            for (int c = 0; c < 3; ++c) {
+                auto &k = drops[t].corners[c];
+                k.x = 2.0f * float(c - 1) + 1.5f * float(t) + 0.5f * float(f);
+                k.y = c == 2 ? 2.0f : -1.5f;
+                k.z = 4.0f;
+                k.nx = 8.0f; // its w
+                k.r = 50.0f;
+                k.g = 10.0f + 20.0f * float(c);
+                k.b = 40.0f;
+                k.a = 0.5f;
+            }
+            drops[t].shots = 0x77u;
+            drops[t].unused[1] = t;
+        }
+        khdays_g3d_set_effect_order(1.0f);
+        require(khdays_g3d_effect_batch(drops, 2, -1, 0x44, 0) != 0);
+        khdays_g3d_set_tint(1.0f, 1.0f, 1.0f);
+        khdays_g3d_command(0x50, &swap);
+        khdays_g3d_vblank();
+        require(khdays_g3d_list_copy(&frames[f], khdays_g3d_shown()) != 0);
+        khdays_g3d_set_batches(0);
+    }
+    require(khdays_g3d_interpolate(&work, &frames[0], &frames[1], 0.25f, &between) != 0);
+    require(between.nbatches == 2 && between.batches[0].has_older != 0 && between.batches[1].has_older != 0);
+    const KhdaysG3dList *cpu = khdays_g3d_expanded(&between, &expanded);
+    require(cpu != nullptr && cpu->npolys == 4);
+    require(khdays_raster3d_open(device));
+    khdays_raster3d_set_fine(1);
+    khdays_raster3d_set_native(1);
+    if (khdays_raster3d_native()) {
+        auto p = std::make_unique<KhdaysFramePackage>();
+        const unsigned clear = (31u << 16), clear_depth = 32767;
+        std::memcpy(p->io3d + 0x50, &clear, 4);
+        std::memcpy(p->io3d + 0x54, &clear_depth, 4);
+        p->disp3dcnt = 1u | 0x80u;
+        const auto pixels_of = [&](const KhdaysG3dList &l) {
+            p->list3d = l;
+            require(khdays_raster3d_rasterize(p.get(), 1, 0));
+            return scene_pixels(1, false, 0, 0, 192);
+        };
+        const auto card = pixels_of(between), polygons = pixels_of(*cpu), newer = pixels_of(frames[1]);
+        p->list3d = KhdaysG3dList{};
+        std::size_t drawn = 0, differ = 0;
+        for (std::size_t i = 0; i < card.size(); ++i) {
+            drawn += card[i] != card[0];
+            differ += card[i] != polygons[i];
+        }
+        if (drawn < 500 || differ != 0 || card == newer)
+            throw std::runtime_error("posed batch: " + std::to_string(drawn) + " pixels drawn, " +
+                                     std::to_string(differ) + " unlike its polygons'" +
+                                     (card == newer ? ", not blended" : ""));
+        // a sequence's polygon between the two (a KH2 prize's picture before KH2's effects): the model is still the
+        // card's, the effect alone finished on the CPU, the same pixels
+        KhdaysG3dPolygon ordered[3]{between.polys[0], between.polys[0], between.polys[1]};
+        ordered[1].flags = KHDAYS_G3D_MOD | KHDAYS_G3D_SEQUENCE;
+        ordered[1].first = 0;
+        ordered[1].count = 3; // (its corners one point: it draws nothing itself)
+        ordered[1].pltt = 0;
+        ordered[1].ymin = ordered[1].ymax = 1.0f;
+        KhdaysG3dVertex point[3]{};
+        for (auto &v : point) {
+            v.x = v.y = 1.0f;
+            v.w = 1.0f;
+        }
+        KhdaysG3dList mixed = between;
+        mixed.verts = point;
+        mixed.nverts = 3;
+        mixed.polys = ordered;
+        mixed.npolys = 3;
+        require(khdays_g3d_expand_from(&mixed, 1, &some) != 0);
+        require(some.npolys == 4 && some.polys[0].count == 0 && some.polys[0].first == between.polys[0].first &&
+                some.polys[1].count == 3 && some.polys[2].count == 3 && some.polys[3].count == 3);
+        const KhdaysG3dList *all = khdays_g3d_expanded(&mixed, &expanded);
+        require(all != nullptr && all->npolys == 5);
+        const auto part = pixels_of(mixed), whole = pixels_of(*all);
+        p->list3d = KhdaysG3dList{};
+        drawn = differ = 0;
+        for (std::size_t i = 0; i < part.size(); ++i) {
+            drawn += part[i] != part[0];
+            differ += part[i] != whole[i];
+        }
+        if (drawn < 500 || differ != 0)
+            throw std::runtime_error("batches about a sequence: " + std::to_string(drawn) + " pixels drawn, " +
+                                     std::to_string(differ) + " unlike the list's finished on the CPU");
+    }
+    khdays_raster3d_close();
+    khdays_g3d_list_free(&some);
+    for (auto &l : frames)
+        khdays_g3d_list_free(&l);
+    khdays_g3d_list_free(&between);
+    khdays_g3d_list_free(&expanded);
+    khdays_g3d_interp_free(&work);
+    std::cout << "Posed batch finished by the card passed\n";
+}
+
 int main(int argc, char **argv)
 {
     if (!SDL_Init(SDL_INIT_VIDEO))
@@ -1378,6 +1990,11 @@ int main(int argc, char **argv)
         character_shadows();
         clip_volume_under_effect();
         native_marker_depth();
+        mod_flash_scene();
+        flare_tests();
+        kh2_depth_scene();
+        kh2_depth_far_windows();
+        posed_batch_scene();
         if (argc == 5 && std::string(argv[1]) == "--heart-compare")
             compare_heart_layouts(argv[2], argv[3], argv[4]);
         else if (argc == 3 && std::string(argv[1]) == "--heart-pickup-runtime")

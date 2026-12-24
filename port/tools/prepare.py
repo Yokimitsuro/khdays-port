@@ -1193,13 +1193,15 @@ HOOKS = {
     ],
     # Gfx_ApplyBaseTransform (Obj_RenderModel's draws: the enemies, the boss Saix) sends NNS_G3dGlb's projection and
     # camera itself, without a flush: the camera it sends is the frame's too, or the character shadows rebuilt what
-    # followed with whatever camera was flushed last (the boss Saix's shadow kept its circle, its floor "steep").
+    # followed with whatever camera was flushed last (the boss Saix's shadow kept its circle, its floor "steep"). It
+    # puts the camera in the projection and the base in the position (gfx/g3d.h khdays_g3d_camera_in_projection).
     "main@0201574c": [
         (
             "void Gfx_ApplyBaseTransform(void)\n{\n",
             "void Gfx_ApplyBaseTransform(void)\n{\n"
             "    { extern void khdays_g3d_frame_camera(const int *projection, const int *camera);\n"
-            "      khdays_g3d_frame_camera((const int *)&NNS_G3dGlb.projMtx, (const int *)&NNS_G3dGlb.cameraMtx); }\n",
+            "      khdays_g3d_frame_camera((const int *)&NNS_G3dGlb.projMtx, (const int *)&NNS_G3dGlb.cameraMtx); }\n"
+            "    { extern void khdays_g3d_camera_in_projection_set(void); khdays_g3d_camera_in_projection_set(); }\n",
         )
     ],
     # The card's chip ID, read after every ROM read to see the card is still in: with the port's
@@ -2156,8 +2158,7 @@ HOOKS = {
     "main@02030e7c": [
         (  # MsgQueue_Init_2: a new queue, nothing waiting
             "    gMsgQueue = ctx[n];\n",
-            "    gMsgQueue = ctx[n];\n"
-            "    { extern void khdays_msgqueue_reset(void); khdays_msgqueue_reset(); }\n",
+            "    gMsgQueue = ctx[n];\n    { extern void khdays_msgqueue_reset(void); khdays_msgqueue_reset(); }\n",
         )
     ],
     "main@02030f58": [
@@ -2550,7 +2551,9 @@ HOOKS["ov005@02052a7c"] = [  # Ov005_AllocateResultTextures
 ]
 # The cast's message (kind 0xc, its slot in five bits) carries the cell, Stop's level with it: a copy that receives
 # it takes Stop's place and that level, as the caster's does (Ov022_SetRecordValue).
-HOOKS["ov022@0208a2b4"] = _magic_track_reads("void Ov022_OnEndMessage(struct EndMessage *pMsg)\n", "pLevelAnim", "u8 *") + [
+HOOKS["ov022@0208a2b4"] = _magic_track_reads(
+    "void Ov022_OnEndMessage(struct EndMessage *pMsg)\n", "pLevelAnim", "u8 *"
+) + [
     (  # Ov022_OnEndMessage, a cast begun on another copy: its slot
         "        pCtx->nSlot = pMsg->nSlot;\n",
         "        { extern int khdays_stop_record(unsigned int pool, int value);\n"
@@ -3777,7 +3780,9 @@ HOOKS["ov022@020a5570"] = [
 HOOKS["ov022@020976f4"] = [
     (  # Ov022_StepLocalActorCues: the local player's reaction 0x2e, its Limit's voice (seqarc/LMT_VO0N_<code>_MULTI)
         "                pActor->hSpawn = Slot_Spawn(pActor->nKindId, 0, &pActor->vecAim, nSpawnFlags);\n",
-        "                { " + _SPEAKER + "                khdays_characters_speaker(((u8 *)pActor)[9], *(int *)((u8 *)pActor + 0xc));\n"
+        "                { "
+        + _SPEAKER
+        + "                khdays_characters_speaker(((u8 *)pActor)[9], *(int *)((u8 *)pActor + 0xc));\n"
         "                pActor->hSpawn = Slot_Spawn(pActor->nKindId, 0, &pActor->vecAim, nSpawnFlags);\n"
         "                khdays_characters_speaker(-1, -1); }\n",
     )
@@ -3820,7 +3825,9 @@ HOOKS["ov002@02071ba4"] = [
 HOOKS["ov002@02071990"] = [
     (  # Ov002_LoadWorldLinkResources: a world's rooms in none
         "    MI_CpuFill8(pCtx->aSlotMappings,0xff,24);\n",
-        "    MI_CpuFill8(pCtx->aSlotMappings,0xff,24);\n    { " + _ROOM_SLOTS + "    khdays_room_slots_clear(); }\n",
+        "    MI_CpuFill8(pCtx->aSlotMappings,0xff,24);\n    { " + _ROOM_SLOTS + "    khdays_room_slots_clear(); }\n"
+        # (the world held, for its rooms' places moved onto their KH2 maps: rooms/kh2_placements.h)
+        "    { extern void khdays_kh2_world_loaded(int world); khdays_kh2_world_loaded(nWorld); }\n",
     )
 ]
 HOOKS["ov002@0207185c"] = [
@@ -3948,6 +3955,183 @@ HOOK_POINTS = [
     # camera: the field's camera, once a frame
     ("ov002@0204f0a8", "void *Ov002_TickCamera(void)\n{", "ref", ()),
 ]
+
+
+# A room made from a KINGDOM HEARTS II map (runtime/rooms/kh2_collision.cpp, docs/KH2_MAPS.md "The collision"): its
+# faces keep KH2's who-it-stops bits, and each cast takes those of who casts, as KH2's setSelectMask picks them. The
+# three casts every room query goes through and the enemies' wall push-out choose the room's faces first; a scope
+# says who casts (rooms/kh2_collision_cast.h: 1 a party member or a scene's actor, 2 an attack's part, 3 the camera;
+# outside any, an enemy).
+_KH2_CAST = "    { extern void khdays_kh2_collision_cast(void *world); khdays_kh2_collision_cast(world); }\n"
+HOOKS["itcm@01fff7a4"] = [
+    (  # Collision_RunRayCast
+        "    CollCast_InitRayState(&state, params);\n",
+        _KH2_CAST + "    CollCast_InitRayState(&state, params);\n",
+    )
+]
+HOOKS["itcm@01fff83c"] = [
+    (  # Collision_RunSphereCast
+        "    CollCast_InitSphereState(&state, params);\n",
+        _KH2_CAST + "    CollCast_InitSphereState(&state, params);\n",
+    )
+]
+HOOKS["itcm@01fff7f0"] = [
+    (  # Collision_CastNearest
+        "    CollCast_Init(&state, params);\n",
+        _KH2_CAST + "    CollCast_Init(&state, params);\n",
+    )
+]
+HOOKS["itcm@01ffe4f4"] = [
+    (  # Coll_TestSweptSphereFace: a leaning wall of the port's (its plane's spare half marked) met where it stands
+        " fraction=0;\n startDistance-=planeDistance;\n",
+        " if (face->plane.pad06) { extern void khdays_kh2_leaning_wall(int, int, int, int *, int *);\n"
+        "  khdays_kh2_leaning_wall(face->plane.normal.y, shiftedStart.y, shiftedEnd.y, &startDistance, &endDistance); }\n"
+        " fraction=0;\n startDistance-=planeDistance;\n",
+    )
+]
+HOOKS["ov107@020ca414"] = [
+    (  # Ov107_QuerySphereContacts
+        "    Ov107_CollectSphereContacts(&pair, inner->f8c,",
+        "    { extern void khdays_kh2_collision_model(void *model); khdays_kh2_collision_model(inner); }\n"
+        "    Ov107_CollectSphereContacts(&pair, inner->f8c,",
+    )
+]
+
+
+def kh2_cast_scope(header: str, who: int, after: str = "") -> tuple[str, str]:
+    """A routine's header replaced by a wrapper of its name that runs it, renamed, with `who` casting (then `after`)."""
+    m = re.fullmatch(r"(?s)(\w[\w \t\*]*?)\s*\b([A-Za-z_]\w*)\((.*)\)\s*\{", header)
+    if m is None:
+        raise SystemExit(f"kh2 cast scope: not a function's header: {header!r}")
+    ret, name, params = m[1], m[2], m[3]
+    args = ", ".join(re.search(r"([A-Za-z_]\w*)\s*$", one)[1] for one in params.split(","))
+    inner = f"khdays_scoped_{name}"
+    call = f"{inner}({args})"
+    if ret.strip() == "void":
+        body = f"    {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n{after}"
+    else:
+        body = (
+            f"    const {ret} khdays_result = {call};\n    khdays_kh2_collision_scope_end(khdays_was);\n{after}"
+            "    return khdays_result;\n"
+        )
+    return header, (
+        f"static {ret} {inner}({params});\n{ret} {name}({params})\n{{\n"
+        "    extern int khdays_kh2_collision_scope(int who);\n"
+        "    extern void khdays_kh2_collision_scope_end(int previous);\n"
+        f"    const int khdays_was = khdays_kh2_collision_scope({who});\n" + body + "}\n"
+        f"static {ret} {inner}({params})\n{{"
+    )
+
+
+HOOKS.setdefault("main@0202da08", []).append(  # Mover_Step: a party member's, a scene's actor's, a knockback's
+    kh2_cast_scope("int Mover_Step(Mover *mover, VecFx32 *pos, int collide)\n{", 1)
+)
+HOOKS["ov022@020a0008"].append(  # Ov022_ActorUpdate: a party member's
+    kh2_cast_scope("void Ov022_ActorUpdate(struct Actor *pActor)\n{", 1)
+)
+HOOKS.setdefault("ov022@0208aa28", []).append(  # Ov022_CastMove: a thrown or flying part's
+    kh2_cast_scope("int Ov022_CastMove(struct ReactionCtx *pCtx, struct MoveProbe *pProbe)\n{", 2)
+)
+# A room made from a KINGDOM HEARTS II map: its movers' moves resolved by KH2's body collision (runtime/rooms/kh2_body.h,
+# docs/KH2_MAPS.md "The body"); the game's own rooms go on as they are. Enemies keep Days's own code, against KH2's
+# enemy faces (0x20).
+HOOKS["main@0202da08"].append(
+    (  # Mover_Step: the move made, its collision, fall and landing KH2's
+        "    if (collide) {\n        Actor_ResolveMove(&owner->pos, &disp, mover);\n    }\n",
+        "    { extern int khdays_kh2_mover_step(void *mover, void *disp, void *pos, int collide);\n"
+        "      if (khdays_kh2_mover_step(mover, &disp, pos, collide)) {\n"
+        "          mover->flags &= ~0x40;\n"
+        "          mover->flags &= ~0x1000;\n"
+        "          return 1;\n"
+        "      } }\n"
+        "    if (collide) {\n        Actor_ResolveMove(&owner->pos, &disp, mover);\n    }\n",
+    )
+)
+HOOKS.setdefault("ov107@020c41e4", []).append(  # Ov107_AiState_ResolveContacts: KH2's enemy faces
+    kh2_cast_scope("void Ov107_AiState_ResolveContacts(Actor *self, unsigned int tick)\n{", 0)
+)
+# The shadow globs' ticks (Ov107_ProcessObjectTick between): hung on (Ov294_TickEnemyAi), and kept off by
+# (Ov107_AiState_ResolveContacts) what is drawn, the faces that stop attacks, not the invisible walls before it
+for glob_tick, glob_name in (
+    ("ov294@020d1b9c", "Ov294_BroadcastTransform"),
+    ("ov295@020d39bc", "Ov295_CopyPoseBlockToTwoNodes"),
+    ("ov296@020d57dc", "Ov296_CopyPoseBlockToTwoNodes"),
+):
+    HOOKS.setdefault(glob_tick, []).append(kh2_cast_scope(f"void {glob_name}(char *obj, int delta) {{", 6))
+HOOKS.setdefault("ov022@020ac6c8", []).append(
+    (  # Ov022_StepStuckRespawnState: a party member brought back where a body walks to from its leader
+        "        vecSpawn.y += SPAWN_LIFT;\n",
+        "        { extern void khdays_kh2_partner_spot(int slot, const int *leader, int *spot);\n"
+        "          khdays_kh2_partner_spot(pActor->nSlotIndex, (const int *)pLeaderPos, (int *)&vecSpawn); }\n"
+        "        vecSpawn.y += SPAWN_LIFT;\n",
+    )
+)
+HOOKS.setdefault("ov002@0204ea58", []).append(  # Ov002_ResolveCameraAgainstCollision: the game's camera
+    kh2_cast_scope(
+        "int Ov002_ResolveCameraAgainstCollision(VecFx32 *pOutFocus, VecFx32 *pOutCamera,\n"
+        "                        VecFx32 *pFocus, VecFx32 *pCamera)\n{",
+        3,
+    )
+)
+
+# A room drawn as a KINGDOM HEARTS II map: the game's own places in it put on the map's ground as they are read
+# (runtime/rooms/kh2_placements.h, docs/KH2_MAP_ROOMS.md). A step putting something at a point has its literal
+# point moved just before its handler runs (both of the interpreter's calls); a chest (trbox) and an emblem (evi)
+# row's point as it is spawned (a moved copy: the table stays as read).
+HOOKS["main@02020e58"].append(
+    (  # Game_RunActionScript
+        "        r = hf(st, (int)(cmd + 4));\n",
+        "        { extern void khdays_kh2_script_step(void *machine, void *step); khdays_kh2_script_step(st, cmd); }\n"
+        "        r = hf(st, (int)(cmd + 4));\n",
+    )
+)
+HOOKS.setdefault("ov002@0206e1a4", []).append(
+    (  # Ov002_ScriptSpawnTimedSet: a chest of the mission's trbox set
+        "                    Ov002_SpawnTimedElementAt(pClass, pCursor->aRecords[0].nSlot,\n"
+        "                        pCursor->aRecords[0].nRoom, pPos,\n"
+        "                        (short)func_02020400(pCursor->aRecords[0].nAngleDegrees << 16, 360),\n"
+        "                        wStateField, 2, (short)nKey);\n",
+        "                    { extern void khdays_kh2_room_place(int room, int *xyz);\n"
+        "                      VecFx32 khdays_at = *pPos;\n"
+        "                      khdays_kh2_room_place(pCursor->aRecords[0].nRoom, (int *)&khdays_at);\n"
+        "                      Ov002_SpawnTimedElementAt(pClass, pCursor->aRecords[0].nSlot,\n"
+        "                          pCursor->aRecords[0].nRoom, &khdays_at,\n"
+        "                          (short)func_02020400(pCursor->aRecords[0].nAngleDegrees << 16, 360),\n"
+        "                          wStateField, 2, (short)nKey); }\n",
+    )
+)
+HOOKS.setdefault("ov002@0206e524", []).append(
+    (  # Ov002_SpawnStateSpots: an emblem of the mission's evi set (its row's +1 its room: Ov002_SpawnSpot's group)
+        "                        Ov002_SpawnSpot(Ov002_TakeEntryOfKind1(), 0xf,\n"
+        "                                            (u16)*(s8 *)(pRow + 4),\n"
+        "                                            *(s8 *)(pRow + 5), pPlace, 3, 0);\n",
+        "                        { extern void khdays_kh2_room_place(int room, int *xyz);\n"
+        "                          VecFx32 khdays_at = *pPlace;\n"
+        "                          khdays_kh2_room_place(*(s8 *)(pRow + 5), (int *)&khdays_at);\n"
+        "                          Ov002_SpawnSpot(Ov002_TakeEntryOfKind1(), 0xf,\n"
+        "                                              (u16)*(s8 *)(pRow + 4),\n"
+        "                                              *(s8 *)(pRow + 5), &khdays_at, 3, 0); }\n",
+    )
+)
+HOOKS.setdefault("ov002@020729cc", []).append(
+    (  # Ov002_CopyLinkItemPositions: an exit's point (the room's frame) onto the map, as the panel's other icons are
+        "                    *aOut = *(VecFx32 *)(*(char **)(pSlot + 0x7c) + 8);\n",
+        "                    *aOut = *(VecFx32 *)(*(char **)(pSlot + 0x7c) + 8);\n"
+        "                    { extern void khdays_kh2_room_place(int room, int *xyz);\n"
+        "                      extern int khdays_kh2_slot_room(int slot);\n"
+        "                      khdays_kh2_room_place(khdays_kh2_slot_room(nKind), (int *)aOut); }\n",
+    )
+)
+HOOKS.setdefault("ov002@0207145c", []).append(
+    (  # Ov002_BuildModelSlot: a gate part (a room's thorn, a fight's light wall, a shutter) placed onto the map
+        "    pBase = data_ov002_0207fa10;\n",
+        "    { extern void khdays_kh2_gate_part(int slot, const void *desc, void *out);\n"
+        "      static Ov002ModelDesc khdays_moved;\n"
+        "      khdays_kh2_gate_part(nId, pDesc, &khdays_moved);\n"
+        "      pDesc = &khdays_moved; }\n"
+        "    pBase = data_ov002_0207fa10;\n",
+    )
+)
 
 
 def hook_point_pair(index: int, header: str, result: str, kinds: tuple[str, ...]) -> tuple[str, str]:

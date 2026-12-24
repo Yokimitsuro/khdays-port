@@ -1,0 +1,19 @@
+# The World That Never Was's room 6 collision (mi/wd/wd_eh #15) made again from KINGDOM HEARTS II's eh06, its ID_ and
+# CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (all of eh06's ID_ is group 0). Days built the
+# walk from eh06 itself (its material eh_06): its plan 0.980 times eh06's, not turned, its heights eh06's own, 0.05
+# higher (floors at 0.05, 2.05, 3.55, 4.05 and 6.05; eh06's 0, 2, 3.5, 4 and 6). Measured from above (CLAUDE.md,
+# "Placing a KH2 map in a Days room"): Days's collision walls onto eh06's upright faces a median 0.10 units, 74% within
+# 0.25, 94% within 0.5.
+map kh2map/eh06.map
+groups 401
+# gate12 (south, the map's z 42.4) lands 1.0 past eh06's wall across its corridor (z 41.0 to 41.4, x -5.5 to 5.0, from
+# below the floor to y 26), named the gate, so Days's gate12 face is not kept. gate11 (north, z -39.1) stays Days's: eh06's
+# north doorway is open at its floor (y 6 to 14, x -10.4 to 1.5, its floor running on to z -80), its faces at z -36.9
+# the lintel and pillars alone; Days's face spans the corridor (x -14.3 to 5.2, y 3.5 to 16.3 on the map).
+name gate12 -5.55 40.95 5.05 41.45
+# map_frame: the map's place in the room (its heights Days's, 0.05 up), its scale on x, y and z, its turn about y, x and
+# z (degrees), and where it stands (docs/KH2_MAP_ROOMS.md)
+map_frame 0.980392 1.000000 0.980392 0.0000 0.0000 0.0000 5.0392 0.0500 -27.0471
+# Exit 12's light wall (the world's entry 1, key 12; 0.95 past Days's gate) with the wall named its gate, 0.2 past it,
+# its foot as high as Days's: on its own ground it stood 1.0 past the wall and 0.5 sunk.
+place 4.800049 -0.600098 14.5 -0.254 -0.65 41.613

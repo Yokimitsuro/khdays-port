@@ -1,0 +1,9 @@
+# Lexaeus's axe sword's hits (ba/ch/le/w_.p2 entry 160's le_w00600_hit: le_w00600_hit00 and _hit01, 15 frames each)
+# as KH2's own: obj/N_CM020_BTL.a.us's records 17 (directory number 14, block 3's emitter 0: about 1230 cm across at
+# its start, gone by KH2's step 20) and 18 (number 15, emitter 1: up to about 3300 cm across at step 10), both unbound:
+# the maintainer's choice. Drawn at the hit's place, facing the camera, while Settings, Enhancements, KH2 models is
+# on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/N_CM020_BTL.a.us
+le_w00600_hit00 17
+le_w00600_hit01 18

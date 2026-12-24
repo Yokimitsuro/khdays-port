@@ -1,0 +1,8 @@
+# An enemy's drain landing (Ms/SharedEffect.p2f entry 9, ef_attribute_01, its one animation ef_attribute_01; attach
+# slot 5, data_ov107_020cb9a4: Ov107_AiState_OnMessage plays it on the player hit, message 8/5, drawn at the player's
+# sphere, Ov107_RenderAtOwnerSphere) as Re:Chain of Memories' own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: EFFECT/4013/EF4013.EFF's ex_2230.dpx entry 12 (block
+# 5, emitter 1; unbound), facing the camera at the model's place, at size 1.
+switch kh2_models
+pax recomfx/EF4013.dpx
+ef_attribute_01 12 size 1

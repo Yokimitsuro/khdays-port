@@ -1,0 +1,8 @@
+# The Dusk's and Samurai's hit (Ms/NBShare.p entry 0, E01, its one animation E01: Ov239_ContactSweep and
+# Ov240_ContactSweep start it where one of their attacks lands, at the target's side along the push) as KH2's own,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: KH2's
+# M_EX990.a.us record 4 (its Id 4, No 4: block 3, emitter 0; unbound), facing the camera at the model's place, at
+# size 1 (an unbound element facing the camera takes no record's scale).
+switch kh2_models
+pax kh2fx/M_EX990.a.us
+E01 4

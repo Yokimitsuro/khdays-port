@@ -18,6 +18,7 @@
 #include "view.h"
 #include "../characters/characters.h"
 #include "../plugins/plugins.h"
+#include "../core/load_watch.h"
 #include "../core/sha256.h"
 #include "../menus/autosave.h"
 #include "../net/net_session.h"
@@ -661,6 +662,8 @@ static int heard(void)
 
 void khdays_scripts_frame(void)
 {
+    khdays_load_test_frame();
+    khdays_link_log_pace();
     if (tracing < 0) {
         tracing = getenv("KHDAYS_TRACE_MODS") != NULL;
     }

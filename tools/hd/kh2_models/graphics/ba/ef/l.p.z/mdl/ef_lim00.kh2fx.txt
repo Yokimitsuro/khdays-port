@@ -1,0 +1,25 @@
+# The Limits' shared effect (ef_lim00, ba/ef/l.p.z), every character's, as KH2's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The game plays it on three sequences of the actor's run
+# (Ov022_StartRun): ef_lim00_04 at once, ef_lim00_05 in its stage 1, and ef_lim00_01, then _02 once the slot is ready
+# and _03 when _02 ends (Ov022_StepRunSequences, func_ov022_02094b80: _02 a start, _03 its loop). Each drawn where the
+# game draws the model, on KH2's world axes (`world`; the records' bones, a character's, let go). The maintainer's
+# choice: ef_lim00_01 autoglide's sparkles (P_EX330's element 0) grey and coloured 94ffff; ef_lim00_05 B_EX390's
+# record 84 (pax id 84, entry 60), its 18.75 cm along its bone left out (`place 0 0 0`); ef_lim00_02 and _03
+# B_EX390's record 44 (pax id 44, entry 29: a repeating emitter, its own start and loop), started by _02 and run on
+# through _03 (`continues`), closed with KH2's loop end; its 8.2 cm along its bone left out, and its record's turn
+# (90 degrees about z, made for the chest bone, whose x runs up the spine) left out (`turn 0 0 0`): with it, on
+# KH2's world axes, its sparkles rose sideways (the maintainer's).
+# ef_lim00_04 (the main sequence, played over again through the run): B_EX390's record 66 (pax id 66, entry 45:
+# a column rising 6.4 m from its origin, KH2's bound by its place to the object, 0x4000) and B_EX100's record 6
+# (entry 6: a splash rising 0.5 m, unbound) at size 3 (the maintainer's), both on the character's root (`root`:
+# its `<name>_R` node; the game draws the model higher, at its effect anchor, Ov022_GetEffectAnchor, a point of
+# its own above its place, which put them above the floor).
+switch kh2_models
+pax kh2fx/B_EX390.a.us
+world
+ef_lim00_01 0 kh2fx/P_EX330.a.us colour 94ffff
+ef_lim00_05 84 place 0 0 0
+ef_lim00_02 44 place 0 0 0 turn 0 0 0
+ef_lim00_03 continues ef_lim00_02
+ef_lim00_04 66 root
+ef_lim00_04 6 kh2fx/B_EX100.a.us after 0 size 3 root

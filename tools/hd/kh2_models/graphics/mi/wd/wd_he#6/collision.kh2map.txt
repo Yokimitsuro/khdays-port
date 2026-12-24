@@ -1,0 +1,11 @@
+# Olympus Coliseum's room 2 (mi/wd/wd_he: collision #6, its room model #7 he_04) collides as KINGDOM HEARTS II's he04,
+# stretched as its drawing is (wd_he#7/mdl/he_04.kh2map.txt) and placed 0.19 further south.
+map kh2map/he04.map
+groups 1
+stretch z -7.0 -0.51
+stretch z -3.5 -4.87
+stretch z 3.5 5.36
+stretch x -3.5 -4.84
+stretch x 3.5 4.93
+stretch y 3.74 1.5
+map_frame 1 1 1 0 0 0 0 0 0.19

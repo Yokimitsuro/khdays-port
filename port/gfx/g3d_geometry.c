@@ -131,9 +131,17 @@ static struct {
     int clip_owner;            /* mod polygons sent are a clip volume's owner's (khdays_g3d_set_clip_owner) */
     int tinted;                /* the polygons' colours multiplied by `tint` (khdays_g3d_set_tint) */
     float tint[3];
-    uint64_t effect_key;       /* the next KH2 effect triangle's identity, 0 none (khdays_g3d_set_effect_key) */
+    uint64_t effect_key; /* the next KH2 effect triangle's identity, 0 none (khdays_g3d_set_effect_key) */
     uint32_t effect_index;
-    uintptr_t draw;            /* the model draw the polygons come from (khdays_g3d_draw_begin) */
+    float effect_order; /* the next KH2 effect triangle's place in the drawing order (khdays_g3d_set_effect_order) */
+    uint32_t mod_flash; /* mod polygons sent are in a flash (khdays_g3d_mod_flash), 0 none */
+    int mod_kh2_fog;    /* mod polygons sent are fogged as KH2 fogs (khdays_g3d_mod_kh2_fog) */
+    int mod_kh2_map;    /* mod polygons sent are a KH2 map's (khdays_g3d_mod_kh2_map) */
+    int unfogged;       /* the game's polygons sent are left out of it (khdays_g3d_unfogged) */
+    int mod_kh2_spot;   /* and a piece of it seen through about the player (khdays_g3d_mod_kh2_spot) */
+    float spot_order;   /* that spot's place among KH2's effects */
+    int32_t mod_glow;   /* mod polygons sent glow (khdays_g3d_mod_glow) */
+    uintptr_t draw;     /* the model draw the polygons come from (khdays_g3d_draw_begin) */
     uint32_t occurrence, draw_ordinal;
     /* the polygons outside model draws, numbered per material (stream_key):
      * open addressing, keys + 1 (0 free), cleared with each list */
@@ -240,11 +248,66 @@ static int pre_reserve(KhdaysG3dList *l, int32_t polys, int32_t verts)
     return 1;
 }
 
+static int batch_reserve(KhdaysG3dList *l, int32_t n)
+{
+    if (n > l->batch_capacity) {
+        const int32_t room = n > 64 ? n * 2 : 128;
+        struct KhdaysG3dBatch *grown = (struct KhdaysG3dBatch *)realloc(l->batches, sizeof(*grown) * (size_t)room);
+        if (grown == NULL)
+            return 0;
+        l->batches = grown;
+        l->batch_capacity = room;
+    }
+    return 1;
+}
+
+/* Room in `l` for `n` posed triangles */
+static int posed_reserve(KhdaysG3dList *l, int32_t n)
+{
+    if (n > l->posed_capacity) {
+        int32_t room = l->posed_capacity > 0 ? l->posed_capacity : 1024;
+        while (room < n)
+            room *= 2;
+        struct KhdaysG3dMeshTriangle *grown =
+            (struct KhdaysG3dMeshTriangle *)realloc(l->posed, sizeof(*grown) * (size_t)room);
+        if (grown == NULL)
+            return 0;
+        l->posed = grown;
+        l->posed_capacity = room;
+    }
+    return 1;
+}
+
+/* `to`'s batches (and the posed triangles they draw) become `from`'s */
+static int copy_batches(KhdaysG3dList *to, const KhdaysG3dList *from)
+{
+    to->nbatches = 0;
+    to->nposed = 0;
+    if (from->nbatches == 0)
+        return 1;
+    if (!batch_reserve(to, from->nbatches) || !posed_reserve(to, from->nposed))
+        return 0;
+    memcpy(to->batches, from->batches, sizeof(*to->batches) * (size_t)from->nbatches);
+    to->nbatches = from->nbatches;
+    if (from->nposed > 0)
+        memcpy(to->posed, from->posed, sizeof(*to->posed) * (size_t)from->nposed);
+    to->nposed = from->nposed;
+    return 1;
+}
+
+/* A batch's polygon (KhdaysG3dList's batches): `first` its batch */
+static int is_batch(const Polygon *p)
+{
+    return p->count == 0 && (p->flags & KHDAYS_G3D_MOD) != 0;
+}
+
 int khdays_g3d_list_copy(KhdaysG3dList *to, const KhdaysG3dList *from)
 {
-    if (!khdays_g3d_list_reserve(to, from->npolys, from->nverts) || !pre_reserve(to, from->npre, from->npre_verts)) {
+    if (!khdays_g3d_list_reserve(to, from->npolys, from->nverts) || !pre_reserve(to, from->npre, from->npre_verts) ||
+        !copy_batches(to, from)) {
         to->npolys = to->nverts = to->beyond_ds = 0;
         to->npre = to->npre_verts = 0;
+        to->nbatches = 0;
         return 0;
     }
     to->flushes = from->flushes;
@@ -264,6 +327,8 @@ int khdays_g3d_list_copy(KhdaysG3dList *to, const KhdaysG3dList *from)
     to->swap_params = from->swap_params;
     to->widen = from->widen;
     to->beyond_ds = from->beyond_ds;
+    to->nflares = from->nflares;
+    memcpy(to->flares, from->flares, sizeof(to->flares));
     if (from->npolys > 0) {
         memcpy(to->polys, from->polys, sizeof(Polygon) * (size_t)from->npolys);
     }
@@ -280,20 +345,52 @@ void khdays_g3d_list_free(KhdaysG3dList *l)
     free(l->pre);
     free(l->pre_info);
     free(l->pre_verts);
+    free(l->batches);
+    free(l->posed);
     memset(l, 0, sizeof(*l));
 }
 
 /* What the DS's polygon and vertex RAM would hold of the list being built. */
 static int32_t ds_polys, ds_verts;
 
+/* The list being built's finished polygon of each polygon before clipping (its index in `polys`, -1 culled), in the
+ * order recorded: the shadows' finish (khdays_g3d_swap_buffers) marks a replaced one there without finishing the
+ * list again. `finished_lost`: a polygon was finished without its record (no memory), the map no longer lines up. */
+static int32_t *finished_at;
+static int32_t finished_capacity;
+static int finished_lost;
+
+/* After recording polygon `pre` (the list's `npre` before) and finishing it (`polys` its `npolys` before) */
+static void note_finished(int32_t pre, int32_t polys)
+{
+    if (building->npre != pre + 1 || building->npolys > polys + 1) {
+        finished_lost = 1;
+        return;
+    }
+    if (pre >= finished_capacity) {
+        const int32_t n = finished_capacity ? finished_capacity * 2 : 4096;
+        int32_t *grown = (int32_t *)realloc(finished_at, sizeof(int32_t) * (size_t)(n > pre ? n : pre + 1));
+        if (grown == NULL) {
+            finished_lost = 1;
+            return;
+        }
+        finished_at = grown;
+        finished_capacity = n > pre ? n : pre + 1;
+    }
+    finished_at[pre] = building->npolys > polys ? polys : -1;
+}
+
 static void clear_list(List *l)
 {
     l->flushes = 0;
     l->npolys = l->nverts = 0;
     l->npre = l->npre_verts = 0;
+    l->nbatches = 0;
+    l->nposed = 0;
     l->beyond_ds = 0;
     l->swap_params = 0;
     l->widen = 1.0f;
+    l->nflares = 0;
 }
 
 void khdays_g3d_reset(void)
@@ -703,7 +800,8 @@ static void finish_polygon(List *out, int32_t ds[2], const Clip *v, int n, const
         return;
     }
     p = &out->polys[out->npolys++];
-    p->flags = in->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_OVER_2D | KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_REPLACED);
+    p->flags = in->flags & (KHDAYS_G3D_HUD | KHDAYS_G3D_OVER_2D | KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_REPLACED |
+                            KHDAYS_G3D_ORTHOGRAPHIC | KHDAYS_G3D_UNFOGGED);
     p->replacement = in->replacement;
     p->shadow = 0; /* a game's polygon is no shadow's caster or receiver */
     /* the DS keeps a polygon while its RAM has room for it, and drops the rest */
@@ -764,6 +862,13 @@ void khdays_g3d_set_tint(float r, float g_, float b)
     g.tint[2] = b;
 }
 
+/* The projection is orthographic (its w column 0, 0, 0, W: MTX_OrthoW), as the screen's layer is drawn
+ * (KHDAYS_G3D_ORTHOGRAPHIC); a perspective one, with the camera in it or not, has a z to w. */
+static int orthographic(void)
+{
+    return g.proj.m[3] == 0 && g.proj.m[7] == 0 && g.proj.m[11] == 0;
+}
+
 /* A colour of 6 bits times the tint's channel, held to 63 */
 static int tint6(int c, float k)
 {
@@ -800,11 +905,14 @@ static void emit_polygon(const Clip *v, int n)
     }
     what.tex = g.teximage;
     what.pltt = g.pltt;
-    what.flags =
-        (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) | (g.marker ? KHDAYS_G3D_MARKER : 0);
+    what.flags = (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) |
+                 (g.marker ? KHDAYS_G3D_MARKER : 0) | (orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0) |
+                 (g.unfogged ? KHDAYS_G3D_UNFOGGED : 0);
     what.replacement = g.tex_bank != 0 && ((g.teximage >> 26) & 7) != 0 ? KHDAYS_G3D_BANK_REPLACEMENT(g.tex_bank) : -1;
     KhdaysG3dPreInfo spare;
+    const int32_t pre = building->npre, polys = building->npolys;
     finish_polygon(building, ds, v, n, &what, record_pre(v, n, &what, &spare), 1);
+    note_finished(pre, polys);
     ds_polys = ds[0];
     ds_verts = ds[1];
 }
@@ -838,7 +946,7 @@ static void vertex(int32_t x, int32_t y, int32_t z)
     c.r = expand5(g.color[0]);
     c.g = expand5(g.color[1]);
     c.b = expand5(g.color[2]);
-    if (g.tinted && !g.hud) {
+    if (g.tinted && !g.hud && !orthographic()) {
         c.r = tint6(c.r, g.tint[0]);
         c.g = tint6(c.g, g.tint[1]);
         c.b = tint6(c.b, g.tint[2]);
@@ -902,6 +1010,13 @@ void khdays_g3d_matrices(float position[16], float vector[16], float projection[
     }
 }
 
+void khdays_g3d_texture_matrix(float out[16])
+{
+    for (int i = 0; i < 16; ++i) {
+        out[i] = (float)g.tex.m[i] / 4096.0f;
+    }
+}
+
 void khdays_g3d_material(KhdaysG3dMaterial *out)
 {
     out->attr = g.attr_pending;
@@ -913,6 +1028,16 @@ void khdays_g3d_material(KhdaysG3dMaterial *out)
         out->ambient[c] = g.ambient[c];
         out->specular[c] = g.specular[c];
         out->emission[c] = g.emission[c];
+    }
+}
+
+void khdays_g3d_lights(int colors[4][3], int vectors[4][3])
+{
+    for (int i = 0; i < 4; ++i) {
+        for (int c = 0; c < 3; ++c) {
+            colors[i][c] = g.light_color[i][c];
+            vectors[i][c] = (int)g.light_vec[i][c];
+        }
     }
 }
 
@@ -962,8 +1087,10 @@ void khdays_g3d_light(const KhdaysG3dMaterial *m, const float n[3], float rgb[3]
     }
 }
 
-/* clip_plane in floats. */
-static int clip_plane_f(const KhdaysG3dClipVertex *in, int n, KhdaysG3dClipVertex *out, int axis, int sign, float widen)
+/* clip_plane in floats; `made` set when it makes a corner. A corner made on an edge is found from the edge's inside
+ * end, so the same edge gives the same corner whichever way the polygon runs (native3d_finish.hlsl clip_side). */
+static int clip_plane_f(const KhdaysG3dClipVertex *in, int n, KhdaysG3dClipVertex *out, int axis, int sign, float widen,
+                        int *made)
 {
     int m = 0;
     for (int i = 0; i < n; ++i) {
@@ -977,22 +1104,45 @@ static int clip_plane_f(const KhdaysG3dClipVertex *in, int n, KhdaysG3dClipVerte
             out[m++] = *a;
         }
         if ((da >= 0) != (db >= 0)) {
-            const float f = da / (da - db);
+            const KhdaysG3dClipVertex *i0 = da >= 0 ? a : b, *o0 = da >= 0 ? b : a;
+            const float di = da >= 0 ? da : db, dout = da >= 0 ? db : da;
+            const float f = di / (di - dout);
             KhdaysG3dClipVertex c;
-            c.x = a->x + (b->x - a->x) * f;
-            c.y = a->y + (b->y - a->y) * f;
-            c.z = a->z + (b->z - a->z) * f;
-            c.w = a->w + (b->w - a->w) * f;
-            c.r = a->r + (b->r - a->r) * f;
-            c.g = a->g + (b->g - a->g) * f;
-            c.b = a->b + (b->b - a->b) * f;
-            c.s = a->s + (b->s - a->s) * f;
-            c.t = a->t + (b->t - a->t) * f;
-            c.a = a->a + (b->a - a->a) * f;
+            c.x = i0->x + (o0->x - i0->x) * f;
+            c.y = i0->y + (o0->y - i0->y) * f;
+            c.z = i0->z + (o0->z - i0->z) * f;
+            c.w = i0->w + (o0->w - i0->w) * f;
+            c.r = i0->r + (o0->r - i0->r) * f;
+            c.g = i0->g + (o0->g - i0->g) * f;
+            c.b = i0->b + (o0->b - i0->b) * f;
+            c.s = i0->s + (o0->s - i0->s) * f;
+            c.t = i0->t + (o0->t - i0->t) * f;
+            c.a = i0->a + (o0->a - i0->a) * f;
             out[m++] = c;
+            *made = 1;
         }
     }
     return m;
+}
+
+/* A clipped polygon's corners turned to start at its least (x, then y, z, w): the same triangle sent from another
+ * corner (a KH1 room's decal drawn again on its floor's triangle) is clipped to the same corners, fanned alike, so its
+ * depth is the same to the last bit, as on KH1's card, which clips no side (native3d_finish.hlsl start_least) */
+static void start_least(KhdaysG3dClipVertex *a, int n)
+{
+    KhdaysG3dClipVertex t[10];
+    int least = 0;
+    for (int i = 1; i < n; ++i) {
+        const KhdaysG3dClipVertex *p = &a[i], *q = &a[least];
+        if (p->x < q->x ||
+            (p->x == q->x && (p->y < q->y || (p->y == q->y && (p->z < q->z || (p->z == q->z && p->w < q->w))))))
+            least = i;
+    }
+    if (least == 0)
+        return;
+    for (int i = 0; i < n; ++i)
+        t[i] = a[(least + i) % n];
+    memcpy(a, t, sizeof(*a) * (size_t)n);
 }
 
 /* A mod's depths (z / w): a room's farthest, then the sky's band behind it, short of 1. Each sky
@@ -1021,7 +1171,14 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
     }
     /* clipped on every side but the far one: a big floor triangle reaching past it must not vanish */
     memcpy(a, v, sizeof(*v) * n);
-    for (int axis = 0; axis < 3 && count > 0; ++axis) {
+    int inside = 1; /* wholly inside each side clip_plane_f tests (its own sums): clipping leaves it as it is */
+    int made = 0;   /* a corner made by clipping */
+    for (int i = 0; i < n && inside; ++i) {
+        const float wx = v[i].w * widen;
+        inside = wx - v[i].x >= 0 && wx + v[i].x >= 0 && v[i].w - v[i].y >= 0 && v[i].w + v[i].y >= 0 &&
+                 v[i].w + v[i].z >= 0;
+    }
+    for (int axis = 0; axis < 3 && count > 0 && !inside; ++axis) {
         /* Sequence HUD bounds can extend beyond the DS view before one-screen placement. */
         if (axis < 2 &&
             (in->flags & (KHDAYS_G3D_SEQUENCE | KHDAYS_G3D_HUD)) == (KHDAYS_G3D_SEQUENCE | KHDAYS_G3D_HUD)) {
@@ -1030,12 +1187,15 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
         if (axis == 2) {
             memcpy(b, a, sizeof(*a) * (size_t)count);
         } else {
-            count = clip_plane_f(a, count, b, axis, 1, widen);
+            count = clip_plane_f(a, count, b, axis, 1, widen, &made);
         }
-        count = clip_plane_f(b, count, a, axis, -1, widen);
+        count = clip_plane_f(b, count, a, axis, -1, widen, &made);
     }
     if (count < 3) {
         return;
+    }
+    if (made) {
+        start_least(a, count);
     }
     /* the depth, only after clipping with the true one: past the far plane, at it; a sky, its layer */
     {
@@ -1043,7 +1203,9 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
             KHDAYS_G3D_SKY_LAYER(in->flags) < MOD_SKY_LAYERS ? KHDAYS_G3D_SKY_LAYER(in->flags) : MOD_SKY_LAYERS;
         const float sky = MOD_SKY_END - (float)(layer - 1) * ((MOD_SKY_END - MOD_FAR) / (float)MOD_SKY_LAYERS);
         for (int i = 0; i < count; ++i) {
-            if (layer > 0) {
+            if (KHDAYS_G3D_SKY_AT_DISTANCE(in->flags)) {
+                a[i].z = a[i].w * MOD_SKY_END; /* (its depth the pixel's distance: native3d.hlsl, raster3d.hlsl) */
+            } else if (layer > 0) {
                 a[i].z = a[i].w * sky;
             } else if (a[i].z > a[i].w * MOD_FAR) {
                 a[i].z = a[i].w * MOD_FAR;
@@ -1084,6 +1246,13 @@ static void finish_mod_polygon(List *out, const KhdaysG3dClipVertex *v, int n, c
             o->b = a[i].b;
             o->s = a[i].s;
             o->t = a[i].t;
+            /* (an effect's alone: a mod's sky has its layer in these bits) */
+            if ((in->flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_SCREEN)) ==
+                (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_SCREEN)) {
+                /* the screen's place it shows, through the viewport as its corners: the DS's pixel, in 16ths */
+                o->s = ((a[i].s / 16384.0f) * vw + x1) * 16.0f;
+                o->t = (192.0f - ((1.0f - a[i].t / 16384.0f) * vh + y1)) * 16.0f;
+            }
             o->a = a[i].a;
             if (o->y < p->ymin)
                 p->ymin = o->y;
@@ -1123,30 +1292,557 @@ static void mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint
     what.tex = replacement >= 0 ? tex : 0;
     what.pltt = pltt;
     what.flags = KHDAYS_G3D_MOD | flags | (g.marker ? KHDAYS_G3D_MARKER : 0) |
-                 (g.clip_owner ? KHDAYS_G3D_CLIP_OWNER : 0) |
+                 (g.clip_owner ? KHDAYS_G3D_CLIP_OWNER : 0) | (g.mod_kh2_fog ? KHDAYS_G3D_KH2_FOG : 0) |
                  (sky > 0 ? KHDAYS_G3D_SKY | (((sky < 255 ? sky : 255) & 0xff) << 8) : 0) |
-                 (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0);
+                 ((flags & KHDAYS_G3D_EFFECT) ? 0 : g.mod_glow) |
+                 (g.hud ? KHDAYS_G3D_HUD | (g.hud == 2 ? KHDAYS_G3D_OVER_2D : 0) : 0) |
+                 (sky == 0 && orthographic() ? KHDAYS_G3D_ORTHOGRAPHIC : 0) |
+                 (sky == 0 && g.mod_kh2_map ? KHDAYS_G3D_KH2_MAP : 0) |
+                 (sky == 0 && g.mod_kh2_spot ? KHDAYS_G3D_KH2_SPOT : 0);
     what.replacement = replacement;
+    if (sky == 0 && g.mod_kh2_spot) /* (KH2 draws its spot among its effects: a SpotBlend, its type 4) */
+        memcpy(&what.shadow, &g.spot_order, sizeof(what.shadow));
+    else if (flags & KHDAYS_G3D_EFFECT) {
+        memcpy(&what.shadow, &g.effect_order, sizeof(what.shadow)); /* (no effect casts or takes a shadow) */
+    }
     what.translucent = translucent_ || translucent(attr, 0);
+    if (sky == 0 && g.mod_kh2_spot && !(flags & KHDAYS_G3D_EFFECT)) {
+        what.attr |= 0x800u; /* its translucent pixels write their depth */
+        what.translucent = 1;
+    }
     KhdaysG3dPreInfo spare;
+    const int32_t pre = building->npre, polys = building->npolys;
     finish_mod_polygon(building, v, n, &what, record_pre(v, n, &what, &spare), 1);
+    note_finished(pre, polys);
 }
 
 void khdays_g3d_mod_polygon(const KhdaysG3dClipVertex *v, int n, uint32_t attr, uint32_t tex, int32_t replacement,
                             int translucent_, int sky)
 {
-    if (g.tinted && !g.hud && n >= 3 && n <= 4) {
+    /* a mod polygon's pltt is free (its picture a replacement, or none): a flash's there */
+    const int flags = g.mod_flash != 0 ? KHDAYS_G3D_MOD_FLASH : 0;
+    if (g.tinted && !g.hud && !orthographic() && n >= 3 && n <= 4) {
         KhdaysG3dClipVertex t[4];
+        /* a KH2 map's vertex colour reaches twice the full one (KHDAYS_G3D_KH2_MAP: KH2's MODULATE) */
+        const float most = g.mod_kh2_map ? 126.0f : 63.0f;
         for (int i = 0; i < n; ++i) {
             t[i] = v[i];
-            t[i].r = t[i].r * g.tint[0] > 63.0f ? 63.0f : t[i].r * g.tint[0];
-            t[i].g = t[i].g * g.tint[1] > 63.0f ? 63.0f : t[i].g * g.tint[1];
-            t[i].b = t[i].b * g.tint[2] > 63.0f ? 63.0f : t[i].b * g.tint[2];
+            t[i].r = t[i].r * g.tint[0] > most ? most : t[i].r * g.tint[0];
+            t[i].g = t[i].g * g.tint[1] > most ? most : t[i].g * g.tint[1];
+            t[i].b = t[i].b * g.tint[2] > most ? most : t[i].b * g.tint[2];
         }
-        mod_polygon(t, n, attr, tex, 0, replacement, translucent_, sky, 0);
+        mod_polygon(t, n, attr, tex, g.mod_flash, replacement, translucent_, sky, flags);
         return;
     }
-    mod_polygon(v, n, attr, tex, 0, replacement, translucent_, sky, 0);
+    mod_polygon(v, n, attr, tex, g.mod_flash, replacement, translucent_, sky, flags);
+}
+
+static void keep_batch_polygon(List *out, const Polygon *in);
+
+/* --- Batches: a KH2 map's packets kept in the card's memory (g3d.h KhdaysG3dBatch) ------------------------------ */
+
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define PUBLISH(at, v) _InterlockedExchange((volatile long *)&(at), (long)(v))
+#define PUBLISHED(at) _InterlockedCompareExchange((volatile long *)&(at), 0, 0)
+#else
+#define PUBLISH(at, v) __atomic_store_n(&(at), (long)(v), __ATOMIC_RELEASE)
+#define PUBLISHED(at) __atomic_load_n(&(at), __ATOMIC_ACQUIRE)
+#endif
+
+#define MESHES 64
+static struct {
+    KhdaysG3dMeshTriangle *triangles;
+    int32_t n;
+    float *bounds; /* each KHDAYS_G3D_MESH_BLOCK triangles' lowest x, y, z and highest */
+} meshes[MESHES];
+static volatile long mesh_count; /* (published after its mesh: read by any thread) */
+static int batches_on;
+
+uint32_t khdays_g3d_mesh_add(const KhdaysG3dMeshTriangle *triangles, int32_t n)
+{
+    const long at = PUBLISHED(mesh_count);
+    if (n <= 0 || at >= MESHES)
+        return 0;
+    KhdaysG3dMeshTriangle *copy = (KhdaysG3dMeshTriangle *)malloc(sizeof(*copy) * (size_t)n);
+    if (copy == NULL)
+        return 0;
+    memcpy(copy, triangles, sizeof(*copy) * (size_t)n);
+    const int32_t blocks = (n + KHDAYS_G3D_MESH_BLOCK - 1) / KHDAYS_G3D_MESH_BLOCK;
+    float *bounds = (float *)malloc(sizeof(float) * 6 * (size_t)blocks);
+    if (bounds == NULL) {
+        free(copy);
+        return 0;
+    }
+    for (int32_t k = 0; k < blocks; ++k) {
+        float *o = &bounds[k * 6];
+        o[0] = o[1] = o[2] = 1e30f;
+        o[3] = o[4] = o[5] = -1e30f;
+        for (int32_t t = k * KHDAYS_G3D_MESH_BLOCK; t < n && t < (k + 1) * KHDAYS_G3D_MESH_BLOCK; ++t)
+            for (int c = 0; c < 3; ++c)
+                for (int a = 0; a < 3; ++a) {
+                    const float v = (&copy[t].corners[c].x)[a];
+                    o[a] = v < o[a] ? v : o[a];
+                    o[3 + a] = v > o[3 + a] ? v : o[3 + a];
+                }
+    }
+    meshes[at].bounds = bounds;
+    meshes[at].triangles = copy;
+    meshes[at].n = n;
+    PUBLISH(mesh_count, at + 1);
+    return (uint32_t)at + 1u;
+}
+
+uint32_t khdays_g3d_mesh_count(void)
+{
+    return (uint32_t)PUBLISHED(mesh_count);
+}
+
+const float *khdays_g3d_mesh_bounds(uint32_t id)
+{
+    if (id == 0 || id > (uint32_t)PUBLISHED(mesh_count)) /* (KHDAYS_G3D_POSED none) */
+        return NULL;
+    return meshes[id - 1].bounds;
+}
+
+const KhdaysG3dMeshTriangle *khdays_g3d_mesh(uint32_t id, int32_t *n)
+{
+    if (id == 0 || id > (uint32_t)PUBLISHED(mesh_count))
+        return NULL;
+    *n = meshes[id - 1].n;
+    return meshes[id - 1].triangles;
+}
+
+int khdays_g3d_tint(float rgb[3])
+{
+    memcpy(rgb, g.tint, sizeof(g.tint));
+    return g.tinted;
+}
+
+int khdays_g3d_batches_on(void)
+{
+    return batches_on;
+}
+
+void khdays_g3d_set_batches(int on)
+{
+    batches_on = on != 0;
+}
+
+/* (kh2_map.cpp past_sides) */
+static unsigned past_sides_of(float x, float y, float w, float kx, float ky)
+{
+    return (x > kx * w ? 1u : 0u) | (x < -kx * w ? 2u : 0u) | (y > ky * w ? 4u : 0u) | (y < -ky * w ? 8u : 0u);
+}
+
+/* Sender::place and send (kh2_map.cpp), then khdays_g3d_mod_polygon's tint, in the same order of operations */
+int khdays_g3d_batch_place(const KhdaysG3dBatchFrame *f, const KhdaysG3dMeshTriangle *t, KhdaysG3dClipVertex v[3])
+{
+    const float *m = f->m;
+    unsigned past = 0xfu;
+    if ((t->shots & f->shots) != 0)
+        return 0;
+    for (int c = 0; c < 3; ++c) {
+        const KhdaysG3dMeshCorner *k = &t->corners[c];
+        KhdaysG3dClipVertex *o = &v[c];
+        o->x = m[0] * k->x + m[4] * k->y + m[8] * k->z + m[12];
+        o->y = m[1] * k->x + m[5] * k->y + m[9] * k->z + m[13];
+        o->z = m[2] * k->x + m[6] * k->y + m[10] * k->z + m[14];
+        o->w = m[3] * k->x + m[7] * k->y + m[11] * k->z + m[15];
+        past &= f->cull ? past_sides_of(o->x, o->y, o->w, f->kx, f->ky) : 0u;
+        const float r = f->light[0] * k->r, g_ = f->light[1] * k->g, b = f->light[2] * k->b;
+        o->r = r < f->limit ? r : f->limit; /* (std::min(limit, r)) */
+        o->g = g_ < f->limit ? g_ : f->limit;
+        o->b = b < f->limit ? b : f->limit;
+        o->a = 1.0f;
+        o->s = k->s + f->ds;
+        o->t = k->t + f->dt;
+        if (f->specular) {
+            const float *view = f->view;
+            const float x = view[0] * k->nx + view[4] * k->ny + view[8] * k->nz;
+            const float y = view[1] * k->nx + view[5] * k->ny + view[9] * k->nz;
+            const float z = view[2] * k->nx + view[6] * k->ny + view[10] * k->nz;
+            const float length = sqrtf(x * x + y * y + z * z);
+            if (length > 0.0f) {
+                o->s = (0.5f + 0.5f * x / length) * 16384.0f;
+                o->t = (0.5f - 0.5f * y / length) * 16384.0f;
+            }
+        }
+    }
+    if (past != 0)
+        return 0;
+    if (f->tinted) {
+        const float most = f->most > 0.0f ? f->most : 126.0f; /* (khdays_g3d_mod_polygon's: a KH2 map's 126) */
+        for (int c = 0; c < 3; ++c) {
+            v[c].r = v[c].r * f->tint[0] > most ? most : v[c].r * f->tint[0];
+            v[c].g = v[c].g * f->tint[1] > most ? most : v[c].g * f->tint[1];
+            v[c].b = v[c].b * f->tint[2] > most ? most : v[c].b * f->tint[2];
+        }
+    }
+    return 1;
+}
+
+int32_t khdays_g3d_posed_add(KhdaysG3dList *list, const KhdaysG3dMeshTriangle *t, int32_t n)
+{
+    const int32_t at = list->nposed;
+    if (n < 0 || !posed_reserve(list, at + n))
+        return -1;
+    if (n > 0)
+        memcpy(&list->posed[at], t, sizeof(*t) * (size_t)n);
+    list->nposed += n;
+    return at;
+}
+
+int khdays_g3d_batch_corners(const KhdaysG3dBatch *b, const KhdaysG3dBatchFrame *f, const KhdaysG3dMeshTriangle *t,
+                             KhdaysG3dClipVertex v[3])
+{
+    if (!(b->kind & KHDAYS_G3D_BATCH_CLIP)) {
+        if (!khdays_g3d_batch_place(f, t, v))
+            return 0;
+    } else {
+        unsigned past = 0xfu;
+        for (int c = 0; c < 3; ++c) {
+            const KhdaysG3dMeshCorner *k = &t->corners[c];
+            KhdaysG3dClipVertex *o = &v[c];
+            o->x = k->x;
+            o->y = k->y;
+            o->z = k->z;
+            o->w = k->nx;
+            o->r = k->r;
+            o->g = k->g;
+            o->b = k->b;
+            o->s = k->s;
+            o->t = k->t;
+            past &= f->cull ? past_sides_of(o->x, o->y, o->w, f->kx, f->ky) : 0u;
+        }
+        if (past != 0)
+            return 0;
+    }
+    for (int c = 0; c < 3; ++c)
+        v[c].a = (b->kind & KHDAYS_G3D_BATCH_ALPHA) ? t->corners[c].a : 1.0f;
+    return 1;
+}
+
+const KhdaysG3dMeshTriangle *khdays_g3d_batch_mesh(const KhdaysG3dList *list, const KhdaysG3dBatch *b, int32_t *n)
+{
+    if (b->mesh != KHDAYS_G3D_POSED)
+        return khdays_g3d_mesh(b->mesh, n);
+    *n = list->nposed;
+    return list->nposed > 0 ? list->posed : NULL;
+}
+
+int khdays_g3d_batch_polygon(const KhdaysG3dList *list, const KhdaysG3dBatch *b, uint32_t i, KhdaysG3dClipVertex v[3],
+                             uint32_t *attr, int32_t *flags)
+{
+    int32_t n;
+    const KhdaysG3dMeshTriangle *mesh = khdays_g3d_batch_mesh(list, b, &n);
+    if (mesh == NULL || i >= b->count || b->first + i >= (uint32_t)n)
+        return 0;
+    const KhdaysG3dMeshTriangle *t = &mesh[b->first + i];
+    if (!khdays_g3d_batch_corners(b, &b->now, t, v))
+        return 0;
+    KhdaysG3dClipVertex o[3];
+    const uint32_t older = (b->kind & KHDAYS_G3D_BATCH_PAIRED) ? t->unused[0] : b->older_first + i;
+    if (b->has_older && older < (uint32_t)n && khdays_g3d_batch_corners(b, &b->older, &mesh[older], o)) {
+        /* as g3d_interp.c blend(): place, colour and alpha, in doubles; the texture coordinates the newer's */
+        const double at = b->t;
+        for (int c = 0; c < 3; ++c) {
+            float fa[10], fb[10];
+            memcpy(fa, &o[c], sizeof(fa));
+            memcpy(fb, &v[c], sizeof(fb));
+            for (int w = 0; w < 10; ++w)
+                if (w != 7 && w != 8)
+                    fb[w] = (float)((double)fa[w] + ((double)fb[w] - (double)fa[w]) * at);
+            memcpy(&v[c], fb, sizeof(fb));
+        }
+    }
+    *attr = (b->attr & ~0xc0u) | ((t->bits & KHDAYS_G3D_MESH_TWO_SIDED) ? 0xc0u : 0x80u);
+    *flags = b->flags | (b->glow_on ? ((t->bits & KHDAYS_G3D_MESH_BRIGHT) ? KHDAYS_G3D_GLOW : b->glow) &
+                                          (KHDAYS_G3D_GLOW | KHDAYS_G3D_GLOW_TEXELS)
+                                    : 0);
+    return 1;
+}
+
+/* A model's batch polygon: mod_polygon's attributes and flags (not a sky, the HUD's, a marker's, orthographic or a
+ * spot's: those are sent as polygons) */
+static Polygon model_batch(uint32_t attr, uint32_t tex, int32_t replacement)
+{
+    Polygon what;
+    memset(&what, 0, sizeof(what));
+    what.attr = attr;
+    what.tex = replacement >= 0 ? tex : 0;
+    what.pltt = g.mod_flash;
+    what.replacement = replacement;
+    what.flags = KHDAYS_G3D_MOD | (g.mod_flash != 0 ? KHDAYS_G3D_MOD_FLASH : 0) |
+                 (g.clip_owner ? KHDAYS_G3D_CLIP_OWNER : 0) | (g.mod_kh2_fog ? KHDAYS_G3D_KH2_FOG : 0) |
+                 (g.mod_kh2_map ? KHDAYS_G3D_KH2_MAP : 0);
+    return what;
+}
+
+/* The batch of `count` triangles of `mesh` from `first` (`kind` KHDAYS_G3D_BATCH_*) drawn as `what` (its attr faded),
+ * its polygon kept in the list; `key` its identity between lists, or NULL for the model draw's next triangles */
+static int add_batch(uint32_t mesh, uint32_t first, uint32_t count, const Polygon *what, int32_t glow, int glow_on,
+                     const KhdaysG3dBatchFrame *frame, uint32_t kind, const KhdaysG3dPreInfo *key)
+{
+    if (!batch_reserve(building, building->nbatches + 1) || !pre_reserve(building, building->npre + 1, 0) ||
+        !khdays_g3d_list_reserve(building, building->npolys + 1, building->nverts)) {
+        return 0;
+    }
+    KhdaysG3dBatch *b = &building->batches[building->nbatches];
+    memset(b, 0, sizeof(*b));
+    b->mesh = mesh;
+    b->first = first;
+    b->count = count;
+    b->attr = what->attr;
+    b->tex = what->tex;
+    b->pltt = what->pltt;
+    b->replacement = what->replacement;
+    b->flags = what->flags;
+    b->glow = glow;
+    b->glow_on = glow_on != 0;
+    b->now = *frame;
+    /* (khdays_g3d_mod_polygon's tint: a KH2 effect's none) */
+    b->now.tinted = g.tinted != 0 && !(what->flags & KHDAYS_G3D_EFFECT);
+    b->now.most = g.mod_kh2_map ? 126.0f : 63.0f;
+    memcpy(b->now.tint, g.tint, sizeof(b->now.tint));
+    if (key != NULL) {
+        b->info = *key;
+    } else {
+        b->info.draw = g.draw;
+        b->info.occurrence = g.occurrence;
+        b->info.ordinal = g.draw_ordinal;
+        g.draw_ordinal += count; /* each triangle's place in the draw, sent or not */
+    }
+    memcpy(b->info.viewport, g.viewport, 4);
+    b->info.widen = g.widen;
+    b->older_first = first;
+    b->kind = kind;
+    b->shadow = what->shadow;
+
+    Polygon *p = &building->pre[building->npre];
+    *p = *what;
+    p->first = building->nbatches;
+    p->count = 0;
+    p->translucent = (kind & KHDAYS_G3D_BATCH_TRANSLUCENT) != 0;
+    building->pre_info[building->npre] = b->info;
+    const int32_t pre = building->npre, polys = building->npolys;
+    ++building->npre;
+    ++building->nbatches;
+    khdays_shadow_record_batch(building); /* (a KH2 effect's only as a map's alpha pass: shadow_record_body) */
+    keep_batch_polygon(building, p);
+    note_finished(pre, polys);
+    return 1;
+}
+
+int khdays_g3d_mod_batch(uint32_t mesh, uint32_t first, uint32_t count, uint32_t attr, uint32_t tex,
+                         int32_t replacement, int32_t glow, int glow_on, const KhdaysG3dBatchFrame *frame)
+{
+    int32_t n;
+    if (!batches_on || count == 0 || g.draw == 0 || g.hud || g.marker || orthographic() || g.mod_kh2_spot ||
+        khdays_g3d_mesh(mesh, &n) == NULL || first + count > (uint32_t)n || first + count < first)
+        return 0;
+    if (!faded(&attr))
+        return 1; /* nothing left of it: mod_polygon makes nothing, khdays_g3d_mod_skip counts nothing */
+    if (translucent(attr, 0))
+        return 0; /* (sorted with the translucent ones: sent as polygons) */
+    const Polygon what = model_batch(attr, tex, replacement);
+    return add_batch(mesh, first, count, &what, glow, glow_on, frame, 0, NULL);
+}
+
+int khdays_g3d_posed_batch(const KhdaysG3dMeshTriangle *triangles, uint32_t count, uint32_t attr, uint32_t tex,
+                           int32_t replacement, const KhdaysG3dBatchFrame *frame)
+{
+    const uint32_t sides = attr & 0xc0u;
+    if (!batches_on || count == 0 || count > 0x1000000u || g.draw == 0 || g.hud || g.marker || orthographic() ||
+        g.mod_kh2_spot || (sides != 0x80u && sides != 0xc0u))
+        return 0; /* (a batch's triangle shows its front, or both sides) */
+    if (!faded(&attr))
+        return 1;
+    if (translucent(attr, 0))
+        return 0;
+    const int32_t at = building->nposed;
+    if (!posed_reserve(building, at + (int32_t)count))
+        return 0;
+    KhdaysG3dMeshTriangle *t = &building->posed[at];
+    memcpy(t, triangles, sizeof(*t) * count);
+    for (uint32_t i = 0; i < count; ++i) {
+        t[i].bits = sides == 0xc0u ? KHDAYS_G3D_MESH_TWO_SIDED : 0u;
+        t[i].shots = 0;
+    }
+    building->nposed += (int32_t)count;
+    const Polygon what = model_batch(attr, tex, replacement);
+    if (!add_batch(KHDAYS_G3D_POSED, (uint32_t)at, count, &what, g.mod_glow, g.mod_glow != 0, frame, 0, NULL)) {
+        building->nposed = at;
+        return 0;
+    }
+    return 1;
+}
+
+int khdays_g3d_effect_batch(const KhdaysG3dMeshTriangle *triangles, uint32_t count, int32_t replacement,
+                            uint32_t gs_alpha, uint32_t effect_flags)
+{
+    /* (khdays_g3d_effect_polygon's: not a sky's, the screen's, the HUD's, a marker's, orthographic or a spot's) */
+    if (!batches_on || count == 0 || count > 0x1000000u || g.hud || g.marker || orthographic() || g.mod_kh2_spot ||
+        (effect_flags & (KHDAYS_G3D_EFFECT_SKY | KHDAYS_G3D_EFFECT_SCREEN)))
+        return 0;
+    const int32_t at = building->nposed;
+    if (!posed_reserve(building, at + (int32_t)count))
+        return 0;
+    KhdaysG3dMeshTriangle *t = &building->posed[at];
+    memcpy(t, triangles, sizeof(*t) * count);
+    for (uint32_t i = 0; i < count; ++i) {
+        t[i].bits = KHDAYS_G3D_MESH_TWO_SIDED;
+        t[i].unused[0] = KHDAYS_G3D_NO_OLDER; /* (its `shots` its identity: the frame hides none) */
+    }
+    building->nposed += (int32_t)count;
+    Polygon what;
+    memset(&what, 0, sizeof(what));
+    what.attr = 0xc0u | (31u << 16);
+    what.tex = replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) | (1u << 17) | (1u << 16) : 0u;
+    what.pltt = gs_alpha & 0xffu;
+    what.replacement = replacement;
+    what.flags = KHDAYS_G3D_MOD | KHDAYS_G3D_EFFECT |
+                 (int)(effect_flags & (KHDAYS_G3D_EFFECT_DEPTH_WRITE | KHDAYS_G3D_EFFECT_DEPTH_ONLY |
+                                       KHDAYS_G3D_EFFECT_NO_DEPTH_TEST | KHDAYS_G3D_EFFECT_WORLD)) |
+                 (g.clip_owner ? KHDAYS_G3D_CLIP_OWNER : 0) | (g.mod_kh2_fog ? KHDAYS_G3D_KH2_FOG : 0) |
+                 (g.mod_kh2_map ? KHDAYS_G3D_KH2_MAP : 0);
+    memcpy(&what.shadow, &g.effect_order, sizeof(what.shadow));
+    what.translucent = 1;
+    /* its identity: how it is drawn, and how many effect batches drawn so came before it in the list (its
+     * triangles are found again by their own) */
+    KhdaysG3dPreInfo own;
+    memset(&own, 0, sizeof(own));
+    own.occurrence = ((uint32_t)replacement * 2654435761u) ^ ((gs_alpha & 0xffu) << 24) ^ (uint32_t)what.flags;
+    uint32_t before = 0;
+    for (int32_t i = 0; i < building->nbatches; ++i)
+        before += building->batches[i].kind == KHDAYS_G3D_BATCH_EFFECT &&
+                  building->batches[i].info.occurrence == own.occurrence;
+    own.ordinal = KHDAYS_G3D_KEYED_EFFECT | (before & ~KHDAYS_G3D_KEYED_EFFECT);
+    KhdaysG3dBatchFrame frame;
+    memset(&frame, 0, sizeof(frame));
+    const int done =
+        add_batch(KHDAYS_G3D_POSED, (uint32_t)at, count, &what, 0, 0, &frame, KHDAYS_G3D_BATCH_EFFECT, &own);
+    g.effect_key = 0;
+    g.effect_order = 0.0f;
+    if (!done)
+        building->nposed = at;
+    return done;
+}
+
+/* A batch's polygon `in` into `out` as it is (the card or khdays_g3d_expanded finishes its triangles) */
+static void keep_batch_polygon(List *out, const Polygon *in)
+{
+    if (!khdays_g3d_list_reserve(out, out->npolys + 1, out->nverts))
+        return;
+    Polygon *p = &out->polys[out->npolys++];
+    *p = *in;
+    p->first = in->first;
+    p->count = 0;
+    p->ymin = p->ymax = 0.0f;
+}
+
+int khdays_g3d_batch_finished(const KhdaysG3dList *in, const KhdaysG3dPolygon *q, uint32_t k, KhdaysG3dPolygon *out,
+                              KhdaysG3dVertex verts[8])
+{
+    static KhdaysG3dList one;
+    if (!is_batch(q) || q->first < 0 || q->first >= in->nbatches || !khdays_g3d_list_reserve(&one, 1, 8))
+        return 0;
+    const KhdaysG3dBatch *b = &in->batches[q->first];
+    KhdaysG3dClipVertex v[3];
+    Polygon what = *q;
+    one.npolys = one.nverts = 0;
+    if (!khdays_g3d_batch_polygon(in, b, k, v, &what.attr, &what.flags))
+        return 0;
+    what.count = 3;
+    finish_mod_polygon(&one, v, 3, &what, &b->info, 0);
+    if (one.npolys == 0)
+        return 0;
+    *out = one.polys[0];
+    memcpy(verts, one.verts, sizeof(Vertex) * (size_t)one.polys[0].count);
+    return 1;
+}
+
+int khdays_g3d_expand_from(const KhdaysG3dList *in, int32_t from, KhdaysG3dList *scratch)
+{
+    if (!khdays_g3d_list_reserve(scratch, in->npolys, in->nverts))
+        return 0;
+    scratch->npolys = scratch->nverts = 0;
+    scratch->npre = scratch->npre_verts = scratch->nbatches = 0;
+    scratch->swap_params = in->swap_params;
+    scratch->widen = in->widen;
+    scratch->beyond_ds = in->beyond_ds;
+    scratch->flushes = in->flushes;
+    memcpy(scratch->camera, in->camera, sizeof(scratch->camera));
+    memcpy(scratch->projection, in->projection, sizeof(scratch->projection));
+    for (int32_t i = 0; i < in->npolys; ++i) {
+        const Polygon *q = &in->polys[i];
+        if (is_batch(q) && i < from) {
+            if (!khdays_g3d_list_reserve(scratch, scratch->npolys + 1, scratch->nverts))
+                return 0;
+            scratch->polys[scratch->npolys++] = *q;
+            continue;
+        }
+        if (is_batch(q)) {
+            if (q->first < 0 || q->first >= in->nbatches)
+                continue;
+            const KhdaysG3dBatch *b = &in->batches[q->first];
+            for (uint32_t k = 0; k < b->count; ++k) {
+                KhdaysG3dClipVertex v[3];
+                Polygon what = *q;
+                if (!khdays_g3d_batch_polygon(in, b, k, v, &what.attr, &what.flags))
+                    continue;
+                what.count = 3;
+                finish_mod_polygon(scratch, v, 3, &what, &b->info, 0);
+            }
+            continue;
+        }
+        if (!khdays_g3d_list_reserve(scratch, scratch->npolys + 1, scratch->nverts + q->count))
+            return 0;
+        Polygon *p = &scratch->polys[scratch->npolys++];
+        *p = *q;
+        p->first = scratch->nverts;
+        memcpy(&scratch->verts[scratch->nverts], &in->verts[q->first], sizeof(Vertex) * (size_t)q->count);
+        scratch->nverts += q->count;
+    }
+    return 1;
+}
+
+const KhdaysG3dList *khdays_g3d_expanded(const KhdaysG3dList *in, KhdaysG3dList *scratch)
+{
+    if (in->nbatches == 0)
+        return in;
+    return khdays_g3d_expand_from(in, 0, scratch) ? scratch : NULL;
+}
+
+void khdays_g3d_mod_glow(int32_t flags)
+{
+    g.mod_glow = flags & (KHDAYS_G3D_GLOW | KHDAYS_G3D_GLOW_TEXELS);
+}
+
+void khdays_g3d_mod_kh2_fog(int on)
+{
+    g.mod_kh2_fog = on != 0;
+}
+
+void khdays_g3d_unfogged(int on)
+{
+    g.unfogged = on != 0;
+}
+
+void khdays_g3d_mod_kh2_map(int on)
+{
+    g.mod_kh2_map = on != 0;
+}
+
+void khdays_g3d_mod_kh2_spot(int on, float order)
+{
+    g.mod_kh2_spot = on != 0;
+    g.spot_order = order;
+}
+
+void khdays_g3d_mod_flash(uint32_t flash)
+{
+    g.mod_flash = (flash & 0xffu) == 0xffu ? 0u : flash; /* all of the pixel shown: no flash */
 }
 
 int khdays_g3d_mod_cull_sides(float *kx, float *ky)
@@ -1174,10 +1870,42 @@ void khdays_g3d_effect_polygon(const KhdaysG3dClipVertex *v, int n, int32_t repl
      * 1024 texture repeated as a mod model's when it has a picture */
     const uint32_t tex = replacement >= 0 ? (7u << 26) | (7u << 23) | (7u << 20) | (1u << 17) | (1u << 16) : 0u;
     const int flags =
-        KHDAYS_G3D_EFFECT | (int)(effect_flags & (KHDAYS_G3D_EFFECT_DEPTH_WRITE | KHDAYS_G3D_EFFECT_DEPTH_ONLY |
-                                                  KHDAYS_G3D_EFFECT_NO_DEPTH_TEST));
-    mod_polygon(v, n, 0xc0u | (31u << 16), tex, gs_alpha & 0xffu, replacement, 1, 0, flags);
+        KHDAYS_G3D_EFFECT |
+        (int)(effect_flags & (KHDAYS_G3D_EFFECT_DEPTH_WRITE | KHDAYS_G3D_EFFECT_DEPTH_ONLY |
+                              KHDAYS_G3D_EFFECT_NO_DEPTH_TEST | KHDAYS_G3D_EFFECT_SCREEN | KHDAYS_G3D_EFFECT_WORLD));
+    mod_polygon(v, n, 0xc0u | (31u << 16), tex, gs_alpha & 0xffu, replacement, 1,
+                (effect_flags & KHDAYS_G3D_EFFECT_SKY) ? KHDAYS_G3D_SKY_DISTANCE : 0, flags);
     g.effect_key = 0; /* (one triangle's) */
+    g.effect_order = 0.0f;
+}
+
+void khdays_g3d_set_effect_order(float key)
+{
+    g.effect_order = key;
+}
+
+/* (through the viewport as khdays_g3d_finish puts a vertex) */
+int khdays_g3d_flare_test(uint32_t key, const float centre[4], float half_x, float half_y)
+{
+    List *l = building;
+    const float w = centre[3];
+    if (l == NULL || !(w > 0.0f) || l->nflares >= KHDAYS_G3D_FLARES)
+        return 0;
+    {
+        KhdaysG3dFlare *f = &l->flares[l->nflares++];
+        const float x1 = g.viewport[0], y1 = g.viewport[1];
+        const float vw = (float)(g.viewport[2] - g.viewport[0] + 1), vh = (float)(g.viewport[3] - g.viewport[1] + 1);
+        const float x = (centre[0] + w) * vw / (2 * w) + x1, y = 192.0f - ((centre[1] + w) * vh / (2 * w) + y1);
+        const float hx = fabsf(half_x) * vw / (2 * w), hy = fabsf(half_y) * vh / (2 * w);
+        f->key = key;
+        f->x0 = x - hx;
+        f->x1 = x + hx;
+        f->y0 = y - hy;
+        f->y1 = y + hy;
+        f->z = centre[2] / w;
+        f->w = w * 4096.0f;
+    }
+    return 1;
 }
 
 void khdays_g3d_set_effect_key(uint64_t key, uint32_t index)
@@ -1247,6 +1975,68 @@ static int compare_translucent(const void *a, const void *b)
     return pa->first < pb->first ? -1 : pa->first > pb->first; /* as submitted */
 }
 
+static float effect_order(const Polygon *p)
+{
+    float key;
+    memcpy(&key, &p->shadow, sizeof(key));
+    return key;
+}
+
+#if defined(_MSC_VER)
+#define THREAD_OWN __declspec(thread)
+#else
+#define THREAD_OWN _Thread_local
+#endif
+
+/* KH2's effects (`n` of `a`) by their order key, largest first; those alike as sent (a merge sort: a batch's
+ * polygon has no vertices whose place says when it was sent). Unsorted without the memory. */
+static void sort_effects(Polygon *a, int n)
+{
+    static THREAD_OWN Polygon *spare; /* (per thread, as finish_body's sort) */
+    static THREAD_OWN int spare_room;
+    if (n < 2)
+        return;
+    if (n > spare_room) {
+        Polygon *grown = (Polygon *)realloc(spare, sizeof(Polygon) * (size_t)n);
+        if (grown == NULL)
+            return;
+        spare = grown;
+        spare_room = n;
+    }
+    for (int width = 1; width < n; width *= 2) {
+        for (int lo = 0; lo < n; lo += 2 * width) {
+            const int mid = lo + width < n ? lo + width : n, hi = lo + 2 * width < n ? lo + 2 * width : n;
+            int i = lo, j = mid, k = lo;
+            while (i < mid && j < hi)
+                spare[k++] = effect_order(&a[j]) > effect_order(&a[i]) ? a[j++] : a[i++];
+            while (i < mid)
+                spare[k++] = a[i++];
+            while (j < hi)
+                spare[k++] = a[j++];
+        }
+        memcpy(a, spare, sizeof(Polygon) * (size_t)n);
+    }
+}
+
+/* A KH2 map's piece seen through about the player (KHDAYS_G3D_KH2_SPOT, whose bit a sky's layer shares) */
+static int spot_pass(const Polygon *p)
+{
+    return (p->flags & (KHDAYS_G3D_KH2_SPOT | KHDAYS_G3D_SKY)) == KHDAYS_G3D_KH2_SPOT;
+}
+
+/* A KH2 sky's alpha pass triangle (KHDAYS_G3D_EFFECT with KHDAYS_G3D_SKY_DISTANCE: kh2_map.cpp's skies) */
+static int sky_effect(const Polygon *p)
+{
+    return (p->flags & KHDAYS_G3D_EFFECT) && KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);
+}
+
+/* An effect drawn before the game's see-through polygons (KHDAYS_G3D_EFFECT_BEHIND) */
+static int behind_effect(const Polygon *p)
+{
+    return (p->flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) == KHDAYS_G3D_EFFECT &&
+           !sky_effect(p) && !spot_pass(p) && effect_order(p) >= KHDAYS_G3D_EFFECT_BEHIND;
+}
+
 /* Clip volumes, opaque, then translucent (Y-sorted unless manual), then selection markers in submission order.
  * Markers remain inside BG0's 3D layer. Vertices stay where they are. */
 static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_capacity, int report)
@@ -1272,28 +2062,57 @@ static void into_drawing_order_with(List *l, Polygon **order_, int32_t *order_ca
         if (l->polys[i].flags & KHDAYS_G3D_CLIP)
             order[n++] = l->polys[i];
     }
+    /* a KH2 sky's alpha pass in its place, after its opaque pass and before the map: KH2 draws a sky's two passes
+     * before the scene, the alpha one writing no depth (kn::VU1Draw::flush, flush_Alpha's ZMSK), so the map and its
+     * pieces cover its clouds wherever they lie before the sky's opaque depth */
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
-        if (!l->polys[i].translucent &&
-            !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_CLIP)))
+        if ((!l->polys[i].translucent &&
+             !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_CLIP))) ||
+            sky_effect(&l->polys[i]))
             order[n++] = l->polys[i];
     }
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* the world's own KH2 effects (a map's alpha pass) */
+        if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
+                (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD) &&
+            !sky_effect(&l->polys[i]) && !spot_pass(&l->polys[i]))
+            order[n++] = l->polys[i];
+    }
+    /* the shadows after the map's alpha pass, as KH2's (kn::VU1Draw::flush 0x11a518: BG_ALPHA, then flush_Shadow) */
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
         if (l->polys[i].flags & KHDAYS_G3D_SHADOW_RECEIVER)
+            order[n++] = l->polys[i];
+    }
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* the effects behind all that follows, as sent */
+        if (behind_effect(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     first_translucent = n;
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
         if (l->polys[i].translucent &&
-            !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_EFFECT)))
+            !(l->polys[i].flags & (KHDAYS_G3D_MARKER | KHDAYS_G3D_SHADOW_RECEIVER | KHDAYS_G3D_EFFECT)) &&
+            !spot_pass(&l->polys[i]))
             order[n++] = l->polys[i];
     }
     if (!(l->swap_params & 1)) { /* auto-sort by Y */
         qsort(order + first_translucent, (size_t)(n - first_translucent), sizeof(order[0]), compare_translucent);
     }
-    for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* KH2's effects: after the world, as sent */
-        if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_MARKER)) == KHDAYS_G3D_EFFECT)
+    const int first_effect = n;
+    /* the spot among them by its key (ryj::EFFECT::Create 0x2b2e18 makes the SpotBlend an effect of type 4, sorted
+     * by SortEffect 0x2b1018 with the rest): its pieces' own pass, then their alpha one */
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i)
+        if (spot_pass(&l->polys[i]) && !(l->polys[i].flags & KHDAYS_G3D_EFFECT))
+            order[n++] = l->polys[i];
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i)
+        if (spot_pass(&l->polys[i]) &&
+            (l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_MARKER)) == KHDAYS_G3D_EFFECT)
+            order[n++] = l->polys[i];
+    for (int i = 0; i < l->npolys && n < l->npolys; ++i) { /* KH2's effects: after the world, in KH2's order */
+        if ((l->polys[i].flags & (KHDAYS_G3D_EFFECT | KHDAYS_G3D_EFFECT_WORLD | KHDAYS_G3D_MARKER)) ==
+                KHDAYS_G3D_EFFECT &&
+            !spot_pass(&l->polys[i]) && !behind_effect(&l->polys[i]))
             order[n++] = l->polys[i];
     }
+    sort_effects(order + first_effect, n - first_effect);
     for (int i = 0; i < l->npolys && n < l->npolys; ++i) {
         if (l->polys[i].flags & KHDAYS_G3D_MARKER)
             order[n++] = l->polys[i];
@@ -1308,12 +2127,6 @@ static void into_drawing_order(List *l)
     into_drawing_order_with(l, &order, &order_capacity, 1);
 }
 
-#if defined(_MSC_VER)
-#define THREAD_OWN __declspec(thread)
-#else
-#define THREAD_OWN _Thread_local
-#endif
-
 static int finish_body(const KhdaysG3dList *from, const KhdaysG3dPreVertex *vertices, KhdaysG3dList *out)
 {
     const KhdaysG3dPreVertex *source = vertices != NULL ? vertices : from->pre_verts;
@@ -1326,9 +2139,15 @@ static int finish_body(const KhdaysG3dList *from, const KhdaysG3dPreVertex *vert
     out->npre = out->npre_verts = 0;
     out->swap_params = from->swap_params;
     out->widen = from->widen;
+    out->nflares = from->nflares; /* (the renderer keeps the depth for their test: gpu_native3d.c) */
+    memcpy(out->flares, from->flares, sizeof(out->flares));
+    if (!copy_batches(out, from))
+        return 0;
     for (int32_t i = 0; i < from->npre; ++i) {
         const Polygon *in = &from->pre[i];
-        if (in->flags & KHDAYS_G3D_MOD) {
+        if (is_batch(in)) {
+            keep_batch_polygon(out, in);
+        } else if (in->flags & KHDAYS_G3D_MOD) {
             KhdaysG3dClipVertex v[4];
             memcpy(v, &source[in->first], sizeof(KhdaysG3dPreVertex) * (size_t)in->count);
             finish_mod_polygon(out, v, in->count, in, &from->pre_info[i], 0);
@@ -1410,11 +2229,23 @@ int khdays_g3d_list_camera(float camera[16])
 
 static int32_t flushed_base[15];
 static int base_flushed;
+static int camera_in_projection; /* khdays_g3d_camera_in_projection */
 
 void khdays_g3d_flush_base(const int32_t base[15], int in_projection)
 {
     memcpy(flushed_base, base, sizeof(flushed_base));
     base_flushed = in_projection ? 2 : 1;
+    camera_in_projection = 0;
+}
+
+void khdays_g3d_camera_in_projection_set(void)
+{
+    camera_in_projection = 1;
+}
+
+int khdays_g3d_camera_in_projection(void)
+{
+    return camera_in_projection;
 }
 
 int khdays_g3d_base(float base[16])
@@ -1476,6 +2307,80 @@ void khdays_g3d_add_swap_hook(KhdaysG3dSwapHook hook)
     swap_hooks[swap_hook_count++] = hook;
 }
 
+/* The shadows' polygons (character_shadow.c: `l`'s past its first `original`) finished onto `l` as it was finished
+ * while recorded, the polygons they replace marked there: the list finishing it whole gives (finish_body; its
+ * order then is into_drawing_order's), the rest not clipped again. 0 when the record of what each polygon was
+ * finished into does not line up with the list: it must then be finished whole. */
+static int shadows_finished_in_place(List *l, int32_t original)
+{
+    int32_t finished = 0;
+    if (finished_lost || original > finished_capacity) {
+        return 0;
+    }
+    for (int32_t i = 0; i < original; ++i) {
+        finished += finished_at[i] >= 0;
+    }
+    if (finished != l->npolys) {
+        return 0;
+    }
+    for (int32_t i = 0; i < original; ++i) {
+        if ((l->pre[i].flags & KHDAYS_G3D_SHADOW_REPLACED) && finished_at[i] >= 0) {
+            l->polys[finished_at[i]].flags |= KHDAYS_G3D_SHADOW_REPLACED;
+        }
+    }
+    for (int32_t i = original; i < l->npre; ++i) {
+        const Polygon *in = &l->pre[i];
+        if (in->count > 4 || in->count < 3) {
+            return 0; /* (not the shadows': finish_body's room) */
+        }
+        if (in->flags & KHDAYS_G3D_MOD) {
+            KhdaysG3dClipVertex v[4];
+            memcpy(v, &l->pre_verts[in->first], sizeof(KhdaysG3dPreVertex) * (size_t)in->count);
+            finish_mod_polygon(l, v, in->count, in, &l->pre_info[i], 0);
+        } else {
+            Clip v[4];
+            int32_t ds[2] = {ds_polys, ds_verts};
+            memcpy(v, &l->pre_verts[in->first], sizeof(KhdaysG3dPreVertex) * (size_t)in->count);
+            finish_polygon(l, ds, v, in->count, in, &l->pre_info[i], 0);
+            ds_polys = ds[0];
+            ds_verts = ds[1];
+        }
+    }
+    return 1;
+}
+
+/* KHDAYS_CHECK_SHADOW_FINISH: `l` (its shadows finished in place, in drawing order) against the list finishing it
+ * whole gives, said in the log when they differ */
+static void check_shadow_finish(const List *l)
+{
+    static int on = -1;
+    static List whole;
+    if (on < 0) {
+        on = getenv("KHDAYS_CHECK_SHADOW_FINISH") != NULL;
+    }
+    if (!on || !khdays_g3d_list_reserve(&whole, l->npre, l->npre * 10)) {
+        return;
+    }
+    khdays_g3d_finish(l, NULL, &whole);
+    if (whole.npolys != l->npolys || whole.nverts != l->nverts || whole.beyond_ds != l->beyond_ds ||
+        memcmp(whole.polys, l->polys, sizeof(Polygon) * (size_t)l->npolys) != 0 ||
+        memcmp(whole.verts, l->verts, sizeof(Vertex) * (size_t)l->nverts) != 0) {
+        int32_t at = 0;
+        while (at < l->npolys && at < whole.npolys && memcmp(&whole.polys[at], &l->polys[at], sizeof(Polygon)) == 0)
+            ++at;
+        fprintf(stderr,
+                "3D: list %u: its shadows finished in place differ from the list finished whole (%d/%d polygons, "
+                "%d/%d vertices, the first differing polygon %d)\n",
+                (unsigned)swaps, l->npolys, whole.npolys, l->nverts, whole.nverts, at);
+    } else {
+        static unsigned said;
+        if (said++ % 300u == 0u) {
+            fprintf(stderr, "3D: list %u: its shadows finished in place, the same as finished whole\n",
+                    (unsigned)swaps);
+        }
+    }
+}
+
 static void swap_buffers(uint32_t params)
 {
     for (int i = 0; i < swap_hook_count; ++i) {
@@ -1486,7 +2391,10 @@ static void swap_buffers(uint32_t params)
     l->swap_params = g.swap_params;
     l->widen = (float)g.widen / WIDEN_ONE;
     const int original_pre = l->npre, original_vertices = l->npre_verts;
-    if (khdays_shadow_finish(l)) {
+    /* the shadows' polygons finished onto the list as it is, else it is finished whole again */
+    const int shadows_changed = khdays_shadow_finish(l);
+    const int in_place = shadows_changed && shadows_finished_in_place(l, original_pre);
+    if (shadows_changed && !in_place) {
         /* rebuilt into a spare list whose buffers then trade places with the closing list's: kept from
          * frame to frame, not allocated and freed each time */
         static List rebuilt;
@@ -1514,6 +2422,9 @@ static void swap_buffers(uint32_t params)
         }
     }
     into_drawing_order(l);
+    if (in_place) {
+        check_shadow_finish(l);
+    }
     if (nclosed == 2) {
         missing(MISSING_THIRD_LIST, "a third SwapBuffers before a VBlank showed the first: the oldest is dropped");
         closed[0] = closed[1];
@@ -1523,6 +2434,7 @@ static void swap_buffers(uint32_t params)
     building = free_list();
     clear_list(building);
     ds_polys = ds_verts = 0;
+    finished_lost = 0;
     g.ndrawn = 0;
     if (g.stream_capacity > 0) {
         memset(g.stream_keys, 0, sizeof(uint32_t) * (size_t)g.stream_capacity);
@@ -1812,14 +2724,18 @@ static void fifo_word(uint32_t value)
 
 void khdays_g3d_words(const uint32_t *words, uint32_t count)
 {
+    const unsigned long long started = khdays_phase_start();
     for (uint32_t i = 0; i < count; ++i) {
         fifo_word(words[i]);
     }
+    khdays_phase_end(KHDAYS_PHASE_G3D_COMMANDS, started);
 }
 
 void khdays_g3d_port(uint32_t offset, uint32_t value)
 {
+    const unsigned long long started = khdays_phase_start();
     entry((offset - 0x400) / 4, value);
+    khdays_phase_end(KHDAYS_PHASE_G3D_COMMANDS, started);
 }
 
 /* --- What the game reads back ----------------------------------------------------- */

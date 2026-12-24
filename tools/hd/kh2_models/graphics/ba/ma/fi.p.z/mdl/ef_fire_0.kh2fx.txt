@@ -1,0 +1,23 @@
+# Fire, Fira and Firaga (ef_fire_0, its animations from ba/ma/f0_mo, f1_mo and f2_mo) as Re:Chain of Memories'
+# own, from EF2000.EFF (its fire_all.dpx, recomfx/EF2000.dpx: no records, so each element unbound at scale 1),
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice of
+# elements: the casts (animation 0) 9, 10 and 11, the shots (1) 1, 2 and 3, the hits (2) 6, 7 and 8; on KH2's world
+# axes (`world`). Fire's and Fira's casts lie as the game's own (a ring across its +z, the flame along it), so they
+# take the model's +z (`along`); Firaga's turned a quarter about x (the maintainer's). The shots start once for the
+# flight (Days's shot animation loops every 15 frames): Fire's repeats by its data (`once`); Fira's and Firaga's
+# would end after 60 of KH2's steps, so their 60-step layers loop as Fire's do (`loop`). Gone when they hit (`kill`).
+# The game draws Firaga's (ba/ch/mp.z kind 2) cast at word 6 (0.8-1.0 by level), its shot at word 5 (0.75-1.25) and,
+# as Aero's, its hit at word 7 (0.75-2.0; assumed from Aero's func_ov022_0208b6c0), and the effects follow: each is
+# sized by 1 over its level 1's (`size`), KH2's own size at level 1 and larger by level (the maintainer's).
+switch kh2_models
+pax recomfx/EF2000.dpx
+world
+ef_fire_0 9 along
+ef_fire_1 1 once kill
+ef_fire_2 6
+ef_firl_0 10 along
+ef_firl_1 2 loop kill
+ef_firl_2 7
+ef_figa_0 11 turn 1.57 0 0 size 1.25
+ef_figa_1 3 loop kill size 1.3333
+ef_figa_2 8 size 1.3333

@@ -1,0 +1,13 @@
+# One leaf of the door to the Beast's room (bb_doorBL, an actor of ev/EV_BB.p2's 10, 46 and 66 alone, half its size), which
+# room 12's cutscenes look through, drawn as the west half of the door bb09 has at its corridor's north end (the door
+# that leads to this room; the maintainer's choice) while the room is drawn as bb03. The scene places and turns it.
+# bb09's door is one flat face, so a leaf is its half about the seam, the size at which it covers Days's leaf in every shot,
+# its knocker at the height Days's picture has it; Days's leaf is thick (0.091), so its edge is the door's own wood.
+map kh2map/bb09.map
+room kh2map/bb03.map
+# The leaf, the knocker's shadow close on it, the knocker just over that (0.05 as deep, 0.01: deeper, it stood into the
+# gap the camera looks through and hid the rose) and the leaf's edge.
+prop 6.61 2.59 -17.05 8.0484 10.1 -17.035 8.0484 4.209 -17.04 0 2.19 -1.572 -90 scale 1.5 1.5 1 cut tex 20
+prop 7.7 2.59 -17.05 8.0484 5 -17.03 8.0484 4.209 -17.04 0 2.19 -1.572 -90 scale 1.5 1.5 0.3 cut tex 4
+prop 7.75 3.79 -17.061 8.0505 4.63 -16.8 8.0484 4.209 -17.04 -0.001 2.19 -1.572 -90 scale 1.5 1.5 0.05 cut tex 5
+prop 7.9284 2.59 -17.05 8.0484 10.1 -17.035 7.9284 4.209 -17.04 0 2.19 -1.572 0 scale 0.7583 1.5 1 cut tex 20

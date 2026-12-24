@@ -1,5 +1,7 @@
 /* The rooms the mods add to the game's mission worlds (added.h). */
 #include "added.h"
+#include "kh2_collision.h"
+#include "kh2_placements.h"
 
 #include "../core/session_log.h"
 extern "C" {
@@ -34,7 +36,7 @@ constexpr unsigned kMapNone = 15; // the map's see-through colour
 struct Added {
     std::string mod_path, key, world;
     fs::path folder, model, collision; // rooms/<world as rooms.txt names it>/<key>/ and its files
-    int id = -1, index = -1; // given when its world is planned: its id (none of the world's), its place
+    int id = -1, index = -1;           // given when its world is planned: its id (none of the world's), its place
     int collision_member = -1, model_member = -1;
     // its map on the lower screen (map.png, map.txt), when it has one: the picture's colours, where the room's origin
     // falls in it, the part it holds (tiles), the game units a pixel spans (20.12), its names ("" all languages')
@@ -749,6 +751,11 @@ bool khdays_rooms_serves(const std::string &game_path)
             game_path.compare(game_path.size() - chain.size(), chain.size(), chain) == 0);
 }
 
+bool khdays_rooms_added_to(const std::string &world)
+{
+    return std::any_of(rooms.begin(), rooms.end(), [&](const Added &a) { return a.world == world; });
+}
+
 bool khdays_rooms_own_heights(const std::vector<unsigned char> &game, std::vector<unsigned char> &archive)
 {
     P2 own, p;
@@ -793,8 +800,18 @@ bool khdays_rooms_own_heights(const std::vector<unsigned char> &game, std::vecto
     return changed;
 }
 
+// KHDAYS_ROOMS_DUMP=<folder>: a world's archive as served, to look at
+static void dump(const std::string &world, const std::vector<unsigned char> &out)
+{
+    if (const char *folder = std::getenv("KHDAYS_ROOMS_DUMP")) {
+        std::ofstream file(utf8_path(folder) / utf8_path("wd_" + world), std::ios::binary);
+        file.write(reinterpret_cast<const char *>(out.data()), static_cast<std::streamsize>(out.size()));
+    }
+}
+
 bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned char> &source,
-                        std::vector<unsigned char> &out, const KhdaysGameFiles &game)
+                        std::vector<unsigned char> &out, const KhdaysGameFiles &game, int kh2_maps,
+                        KhdaysRoomSizes *sizes)
 {
     if (game_path == "UI/btl/mapchr.p2")
         return merge_pictures(source, out);
@@ -805,15 +822,76 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     if (game_path.rfind("mi/wd/wd_", 0) != 0)
         return false;
     const std::string world = game_path.substr(9);
-    if (!plan(world, source))
+    const bool adds = plan(world, source);
+    P2 p;
+    if (!read_p2(source, &p))
         return false;
+    // its rooms' collisions the mods make again from KH2 maps (kh2_collision.h), LZ-packed as the game's are. With the
+    // maps and without both keep one layout: each such member takes the larger of its two collisions' room (`sizes`),
+    // the other padded (an LZ stream ends at its own size), so every other member stands at the same place in both -- a
+    // model is named by its member's place (names.cpp file_data, kh2_map::claims), and a cutscene's stage is read
+    // without them while the field's room is read with them (rom.cpp)
+    KhdaysRoomSizes own;
+    KhdaysRoomSizes &room_sizes = sizes != nullptr ? *sizes : own;
+    std::map<std::size_t, std::vector<unsigned char>> made_packed;
+    if (kh2_maps != 0) {
+        for (const auto &[member, bytes] : khdays::kh2_collision::replacements(
+                 world, p.entries.size(), [&p](std::size_t e) { return unpacked(p, e); }, &room_sizes.read))
+            made_packed[member] = khdays::assets::lz11_literals(bytes);
+        if (!room_sizes.known)
+            for (const auto &[member, packed] : made_packed)
+                if (member < p.entries.size())
+                    room_sizes.sizes[member] = std::max(p.entries[member].size(), packed.size());
+        for (const auto &[member, packed] : made_packed) {
+            const auto room = room_sizes.sizes.find(member);
+            if (room == room_sizes.sizes.end() || packed.size() > room->second) {
+                khdays_log("rooms: wd_%s #%zu's collision is larger than the last start's: the game's collision kept "
+                           "until the next start, which makes room for it (start the game again)",
+                           world.c_str(), member);
+                room_sizes.outgrown = true;
+                continue;
+            }
+            p.entries[member] = packed;
+            p.descs[member] = 0x80000000u;
+        }
+    }
+    const bool remade = !room_sizes.sizes.empty();
+    for (const auto &[member, room] : room_sizes.sizes) {
+        if (member >= p.entries.size() || p.entries[member].size() > room)
+            continue;
+        p.entries[member].resize(room, 0);
+        p.descs[member] = static_cast<unsigned>(room) | (p.descs[member] & 0x80000000u);
+    }
+    // the rooms whose collision a fitted one is (a record's +3: its collision member): their heights put on the map's
+    // floor as the game reads them (kh2_placements.h)
+    std::map<std::size_t, std::shared_ptr<const khdays::assets::days::RoomMove>> fitted;
+    if (kh2_maps != 0)
+        fitted = khdays::kh2_collision::fits(world);
+    if (!fitted.empty()) {
+        const std::vector<unsigned char> rooms_table = unpacked(p, 0);
+        const unsigned room_count = rooms_table.empty() ? 0u : rooms_table[0];
+        for (unsigned r = 0; r < room_count && 8 + 4 * r <= rooms_table.size(); ++r) {
+            const std::size_t at = le32(rooms_table, 4 + 4 * r);
+            if (at + 4 > rooms_table.size())
+                continue;
+            const auto f = fitted.find(rooms_table[at + 3]);
+            if (f != fitted.end())
+                khdays::kh2_placements::fit_room(world, static_cast<int>(r), f->second);
+        }
+    }
+    if (!adds) {
+        if (!remade)
+            return false;
+        out = write_p2(p);
+        if (kh2_maps != 0)
+            dump(world, out);
+        return true;
+    }
     std::vector<Added *> here; // those plan placed
     for (auto &a : rooms) {
         if (a.world == world && a.id >= 0)
             here.push_back(&a);
     }
-    P2 p;
-    read_p2(source, &p);
     const std::vector<unsigned char> table = unpacked(p, 0);
     const unsigned count = table[0];
     const std::size_t first = le32(table, 4);
@@ -865,11 +943,8 @@ bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned
     p.entries[0] = std::move(made);
     p.descs[0] = static_cast<unsigned>(p.entries[0].size()); // written unpacked
     out = write_p2(p);
-    // KHDAYS_ROOMS_DUMP=<folder>: the archive as served, to look at
-    if (const char *dump = std::getenv("KHDAYS_ROOMS_DUMP")) {
-        std::ofstream file(utf8_path(dump) / utf8_path("wd_" + world), std::ios::binary);
-        file.write(reinterpret_cast<const char *>(out.data()), static_cast<std::streamsize>(out.size()));
-    }
+    if (kh2_maps != 0)
+        dump(world, out);
     return true;
 }
 

@@ -1,0 +1,17 @@
+# The World That Never Was's room 16 (mi/wd/wd_eh: its room model #36 eh_18; collision #35, left as the game has it),
+# a room only the cutscenes use, drawn as KINGDOM HEARTS II's eh18 in eh_18's place. From above (CLAUDE.md, "Placing a
+# KH2 map in a Days room") Days's room is eh18's centre platform and stairs, unturned and in its place, 0.95 times its
+# size: its upright faces and collision walls lie on eh18's a median 0.087 units apart, 87% within 0.25, at 1.05 (its
+# platform's rim 7.1 against eh18's 7.45; its stairs drop to -3.96 at z 14.84, eh18's to -4.2 at z 15.6).
+map kh2map/eh18.map
+# Groups 0 (the room) and 10, the heart's first stage (piece 0), as most of eh18.ard's map programs set (0x409). Left
+# out, the maintainer's choice: group 1, the great door floating at z -33; group 2, the see-through way out to it. Group
+# 12 is the heart's last stage (piece 1).
+groups 401
+# KH2's heart moon hung where Days's own is, which EV_S 55's shots frame (its shape `kh`: 39.5 by 38.1 about 26.4 27.6
+# -109.8 in Days's units, 1.05 times that the map's), as large, upright, facing the room, and fading in with it. KH2's
+# is 3034 by 2919, turned 12 and tilted 18.4 degrees. The heart's pictures alone (0 its glow), not the piece's rest.
+hang_piece 0 kh 1157.39 1828.44 -2802.34 27.69 28.96 -115.32 12 -18.36 0.01367 tex 0 1 2 3 4
+room_frame 1.05 0 0 0 0
+# eh18 glows: its area's arif record (03system.bin, world 18 area 18) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

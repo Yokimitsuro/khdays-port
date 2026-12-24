@@ -1,0 +1,15 @@
+# The World That Never Was's room 8 collision (mi/wd/wd_eh #19) made again from KINGDOM HEARTS II's eh09, its ID_ and
+# CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (all of eh09's ID_ is group 0). Days's room is
+# eh09's own, in eh09's place: from above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's collision walls lie on
+# eh09's a median 0.000 units, 98% within 0.25, all within 0.5, unscaled and unturned. Its floors are eh09's 0.05
+# higher (0.05, 1.95, 3.85, 5.75 and 9.1; eh09's 0, 1.9, 3.8, 5.7 and 9.05).
+map kh2map/eh09.map
+groups 1
+# The exits are eh09's own walls, Days's gates just past them: gate07 (z 5.6) 0.19 past eh09's wall shutting its
+# corridor's mouth (z 5.41, its corners from 4.81), gate08 (x -13.78, up the ramp) 0.21 past its end wall (x -13.99,
+# its corners to -14.69). Each named the gate, so Days's gate faces are not kept.
+name gate07 -2.05 4.75 2.05 5.45
+name gate08 -14.75 2.75 -13.95 7.05
+# map_frame: the map's place in the room: its own, 0.05 up (its scale on x, y and z, its turn about y, x and z
+# (degrees), and where it stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0500 0.0000

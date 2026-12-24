@@ -1,0 +1,45 @@
+# Luxord's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# B_EX150.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.127). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_lu_A000
+move b_lu_A001
+
+# KH2 motions (B_EX150.mset)
+0 24 9 54 8
+1 14 1 46 0 78 1 110 0
+3 2 4 2 5
+5 4 7
+10 18 12 21 13 51 13
+11 6 13 24 12 50 12
+12 20 12 21 13 51 13
+13 6 13 24 12 49 12
+
+# Days's animations
+b_lu_A000 7 9 16 8
+b_lu_A001 7 3 16 2
+b_lu_A003 0 4 0 5
+b_lu_A004 2 6 2 7
+b_lu_A008 13 12 19 13
+b_lu_A005 10 12 10 13 26 13
+b_lu_A007 11 12 16 13
+b_lu_A006 26 12
+b_lu_Ca002 15 12 15 13
+b_lu_Ca004 22 12
+b_lu_A012 7 13
+b_lu_B000 29 12
+b_lu_B001 4 12 24 12
+b_lu_B002 31 13
+b_lu_B009 31 13
+b_lu_L001 7 13
+b_lu_L002 5 12 13 12
+b_lu_L003 3 12

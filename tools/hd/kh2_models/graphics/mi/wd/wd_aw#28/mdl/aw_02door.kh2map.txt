@@ -1,0 +1,19 @@
+# Wonderland's Doorknob in rooms 1, 10 and 11 (mi/wd/wd_aw model #28 aw_02door, which Days's missions put on the little
+# door; its events' is mi/ch/48.z e_doo_hb) drawn as KINGDOM HEARTS FINAL MIX's (xa_aw_1090.mdls: aw02.ard's DOOR,
+# placed by KH1's script, not its map) in the model's place, the model's units the room's (docs/KH2_MAPS.md,
+# "Wonderland's Bizarre Room"). KH1's .ard gives DOOR no place: its knob's middle (0.393 up the model) on the spot aw02's
+# script's cameras look at (cm 53.0 -120.6 1392.9: KH1's door's x 0.53, 1.206 up), on the keyhole plate KH1's little
+# door (_door_aw02event) paints there, 2.35 times KH1's size to hide it. The door is drawn at 0.53 of KH1's (Days's
+# door02's size), its middle at room x 0.795, its front at Days's door02's (room z -20.18): the knob's middle
+# on the plate's (room 1.1908 0.7940), 0.6838 x 0.53 / 0.613 up its own origin, 1.9335 x 0.53 / 0.613 = 1.6717 its size
+# (2026-12-16, at the 0.613 door 1.304 0.2317 -20.1278 and 1.9335). Playing its motion (the .mset's only one), as KH1's
+# script spawns it, asleep.
+map kh1map/aw00_02.bin
+kh1_model doorknob kh1map/xa_aw_1090
+prop_object doorknob
+kh1_play doorknob
+kh1_actor doorknob
+# asleep, its eyes shut: its eye strip's frame 5 (-2c0: 0 to 3 looking about, 4 closing, 5 shut, 6 sleepy, 7 wide)
+kh1_face doorknob 5
+# (on Days's Doorknob here, aw_02door: x 0.8562 to 1.4226, 0.4536 to 1.6245 up; as deep for its size as the events')
+kh1_place doorknob 1.1394 0.4467 -20.1363 0 scale 2.048 2.048 1.753

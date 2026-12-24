@@ -1,0 +1,14 @@
+# Neverland's rooms 0 and 6 (mi/wd/wd_pp: collision #2, room models #3 pp_2 and #16 pp_02_dp: the pirate ship's
+# deck), collide as KINGDOM HEARTS FINAL MIX's pp00_02 (kh1_third).
+map kh1map/pp00_02.bin
+# pp00_02 is pp.wdt's area 8: its event faces of group 9 are on (sub_140191040).
+kh1_area 8
+# Days's deck is pp00_02 1.3 its size, unturned, measured on the drawn ship: the main deck's stern wall at 13.47 (Days's
+# 13.47), the starboard rail's inner face at 10.53 (behind Days's exit, gate 1 at 10.475; its arrival point 10.30 on
+# the deck), the stern deck at 6.25 (Days's 6.28), the cabin door's recess 22.16..23.01 about Days's gate 2 (22.305),
+# the bow at -22.07 (Days's -21.4 to -22.8). Every spawn (pent01_0..3, pent02_0..3) on pp00_02's walkable deck.
+map_frame 1.3 1.3 1.3 0 0 0 0 0 6.66
+# Mission 954's shadow glob of group 18 (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest
+# within 1.125, the first four met): before the main yard, whose face looks as the one Days
+# hangs it on does (to the bow), not under its sail
+place 0.008 28.872 4.1 0.1985 22.594 -1.8731

@@ -1,0 +1,18 @@
+# Roxas's Limit's lasers (ef_ro_Limit, its animations ef_ro_Limit_01 the start, _02 the loop and _03 the end from
+# ba/ch/ro/li_ea0) as KH2's own, from B_EX390.a.us's PAX, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice of elements: record 15 (directory entry 11) the laser's
+# top, record 16 (entry 12) the beam; both repeat until the end closes them (`continues`, `ends`: their own loop
+# ends played out). Each laser is its own model, moved round Roxas and launched without a turn
+# (Ov030_UpdatePathMotionState) at scale 1.0 (Ov030_SpawnEmitters), so on KH2's world axes at its place (`world`).
+# Days's laser stands on its model: its white circle 5.52 units up, its beam down from it to 1.03. The top's circle is
+# at its origin, so both are placed 552 cm up; the beam (KH2's along its -z, its burst 1500 out) turned a quarter
+# about x to point down and its length sized to 0.3 (`size 1 1 0.3`, z its length: the burst 450 cm down). The beam
+# starts 6 of KH2's steps after the top (`after 6`), as its circle and sign are in (the maintainer's: at 0 it came
+# before the top was up, at 13 too late).
+switch kh2_models
+pax kh2fx/B_EX390.a.us
+world
+ef_ro_Limit_01 15 place 0 -552 0
+ef_ro_Limit_01 16 after 6 place 0 -552 0 turn 1.57 0 0 size 1 1 0.3
+ef_ro_Limit_02 continues ef_ro_Limit_01
+ef_ro_Limit_03 ends ef_ro_Limit_01

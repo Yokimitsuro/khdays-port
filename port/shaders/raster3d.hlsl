@@ -9,13 +9,19 @@ static const uint G3D_UNCLIPPED = 0x61u | G3D_CLIP_OWNER; // HUD, sequence, mark
 
 // Every storage buffer is read by its bytes: SDL's Direct3D 12 views them raw (no stride), and AMD's
 // cards (vkd3d too) read a StructuredBuffer by the view's stride, so all its elements were the first.
-ByteAddressBuffer polys : register(t0, space0);
-ByteAddressBuffer verts : register(t1, space0);
-ByteAddressBuffer tiles : register(t2, space0);   // tiles_x*tiles_y+1 starts, then polygon indices
-ByteAddressBuffer vram : register(t3, space0);         // the texture slots (512 KB), then the palette slots (96 KB)
-ByteAddressBuffer hd : register(t4, space0); // the replacements (host/render/gpu_hd.h): 4 words each, then their texels (RGBA8, red low)
-ByteAddressBuffer sequences : register(t5, space0); // retained native sequences in this 3D list
-ByteAddressBuffer shadow_mask : register(t6, space0); // declared in register order: MSL numbers them as declared
+// KH2's pictures on the card first: SDL numbers a stage's sampled textures before the rest (MSL as declared)
+#define ATLAS_SPACE space0
+#define ATLAS_SET 0
+#include "g3d_atlas.hlsli"
+ByteAddressBuffer polys : register(t2, space0);
+ByteAddressBuffer verts : register(t3, space0);
+ByteAddressBuffer tiles : register(t4, space0);   // tiles_x*tiles_y+1 starts, then polygon indices
+ByteAddressBuffer vram : register(t5, space0);         // the texture slots (512 KB), then the palette slots (96 KB)
+ByteAddressBuffer hd : register(t6, space0); // the replacements (host/render/gpu_hd.h): 4 words each, then their texels (RGBA8, red low)
+ByteAddressBuffer sequences : register(t7, space0); // retained native sequences in this 3D list
+ByteAddressBuffer shadow_mask : register(t8, space0); // declared in register order: MSL numbers them as declared
+ByteAddressBuffer previous3d : register(t9, space0);  // the 3D drawn the frame before (gpu_raster3d.c)
+#define G3D_SCREEN_PICTURE
 #define KSI_SHADER
 #include "../gfx/sequence_image.h"
 uint seq_word(uint program, uint at) { return sequences.Load((program*KSI_WORDS+at)*4u); }
@@ -36,19 +42,25 @@ cbuffer Params : register(b0, space2) {
     uint alpha_ref;   // ALPHA_TEST_REF
     uint clear_color; // CLEAR_COLOR
     uint clear_depth; // CLEAR_DEPTH, CLRIMAGE_OFFSET << 16
-    uint smooth;      // bit 0: texture smoothing (not the DS's); bit 1: screen space stretched to the target
+    uint smooth;      // bit 0: texture smoothing (not the DS's); bit 1: screen space stretched to the target;
+                      // bit 2: previous3d holds the 3D drawn the frame before (g3d_polygon.hlsli screen_color)
     int origin_x;     // the DS column of the target's first column (0 at 4:3)
     uint fine;        // 1: colours in 8 bits a channel (HD textures drawn), not the DS's 6
     uint npolys;      // what the host uploaded: no polygon, vertex or tile entry past them is read
     uint nverts;
     uint entries;
     uint resume;      // 1: start from what the targets hold (resumed), not the rear plane
-    uint unused0, unused1, unused2;
+    uint kh2_far;     // 1: a KH2 map drawn, its far depth by distance (g3d_polygon.hlsli polygon_depth)
+    uint unused1, unused2;
     uint4 toon[4];    // TOON_TABLE, two entries per uint
+    float4 kh2_fog0;  // KH2's fog (frame_package.h kh2_fog): on, near, far, min
+    float4 kh2_fog1;  // its max, its colour
+    float4 kh2_spot;  // KH2's spot (frame_package.h kh2_spot): its middle, its half width and height, DS pixels
 };
 
 #include "g3d_vram.hlsli"
 #include "g3d_polygon.hlsli"
+#include "g3d_cover.hlsli"
 
 // ---- The pixel (gpu3d.c Pixel) ----
 
@@ -58,60 +70,19 @@ struct Pixel {
     uint opaque_id, trans_id, fog, edge, stencil, translucent;
     uint mask_run; // the last polygon drawn here was a shadow mask
     uint over2d;   // the last polygon drawn here is shown over the 2D (KHDAYS_G3D_OVER_2D)
+    uint glow;     // a polygon drawn here glows (KHDAYS_G3D_GLOW: KH2's glare)
 };
 
-struct Attrs {
-    float iw, r, g, b, s, t, z, a;
-};
-
-Attrs attrs_of(Vertex v)
-{
-    Attrs a;
-    precise float iw = 1.0f / v.w;
-    a.iw = iw;
-    a.r = v.r * iw;
-    a.g = v.g * iw;
-    a.b = v.b * iw;
-    a.s = v.s * iw;
-    a.t = v.t * iw;
-    a.z = v.z;
-    a.a = v.a * iw;
-    return a;
-}
-
-Attrs lerp_attrs(Attrs a, Attrs b, float f)
-{
-    Attrs o;
-    precise float iw = a.iw + (b.iw - a.iw) * f;
-    precise float r = a.r + (b.r - a.r) * f;
-    precise float g = a.g + (b.g - a.g) * f;
-    precise float bb = a.b + (b.b - a.b) * f;
-    precise float s = a.s + (b.s - a.s) * f;
-    precise float t = a.t + (b.t - a.t) * f;
-    precise float z = a.z + (b.z - a.z) * f;
-    precise float va = a.a + (b.a - a.a) * f;
-    o.iw = iw;
-    o.r = r;
-    o.g = g;
-    o.b = bb;
-    o.s = s;
-    o.t = t;
-    o.z = z;
-    o.a = va;
-    return o;
-}
-
-// How many of the original texture's texels one pixel of the target spans
-// at `at` on polygon p, its longer way: s/w, t/w and 1/w are planes over the
-// screen (given by the polygon's first three corners), so their changes from
-// a pixel to the next are the planes' slopes. 0 when the corners are in a line.
-float texel_footprint(Polygon p, Attrs at)
+// The original texture's texels' change from one pixel of the target to the next at `at` on polygon p, along x
+// (xy) and y (zw): s/w, t/w and 1/w are planes over the screen (given by the polygon's first three corners), so
+// their changes from a pixel to the next are the planes' slopes. 0 when the corners are in a line.
+float4 texel_gradients(Polygon p, Attrs at)
 {
     const float n = (float)scale;
     float2 q[3];
     float3 a[3];
     if (p.count < 3) {
-        return 0.0f;
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
     for (int i = 0; i < 3; ++i) {
         const Vertex v = vertex_at(p.first + i);
@@ -123,7 +94,7 @@ float texel_footprint(Polygon p, Attrs at)
         const float2 d1 = q[1] - q[0], d2 = q[2] - q[0];
         const float det = d1.x * d2.y - d2.x * d1.y;
         if (abs(det) < 1e-6f || at.iw == 0.0f) {
-            return 0.0f;
+            return float4(0.0f, 0.0f, 0.0f, 0.0f);
         }
         {
             const float3 e1 = a[1] - a[0], e2 = a[2] - a[0];
@@ -133,7 +104,7 @@ float texel_footprint(Polygon p, Attrs at)
             const float s = at.s / at.iw, t = at.t / at.iw;
             const float2 along_x = float2(gx.x - s * gx.z, gx.y - t * gx.z) / (at.iw * 16.0f);
             const float2 along_y = float2(gy.x - s * gy.z, gy.y - t * gy.z) / (at.iw * 16.0f);
-            return max(length(along_x), length(along_y));
+            return float4(along_x, along_y);
         }
     }
 }
@@ -164,29 +135,38 @@ void plot_sequence(Polygon p, inout Pixel px, Attrs at, uint depth) {
     if ((p.attr&0x800u)!=0u && ((uint)p.flags&0x40u)==0u) px.depth=depth;
     px.trans_id=(p.attr>>24)&63u;
     px.translucent=1u;
-    px.fog&=(p.attr>>15)&1u;
+    px.fog&=ds_fog_bit(p);
     px.over2d=((uint)p.flags>>3)&1u;
 }
+
+// The target pixel plot() draws (its middle), for KH2's spot (g3d_polygon.hlsli kh2_spot_alpha)
+static float2 plot_at;
 
 // One pixel of a KH2 effect's polygon: its depth test and writes, its colour blended as its GS byte says.
 void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
 {
     const uint flags = (uint)p.flags;
-    if ((flags & G3D_EFFECT_NO_DEPTH_TEST) == 0u && depth >= px.depth) {
-        return; // nearer only (ZTST GREATER)
+    if ((flags & G3D_EFFECT_NO_DEPTH_TEST) == 0u &&
+        (kh2_map_polygon(p) ? depth > px.depth : depth >= px.depth)) {
+        return; // nearer only (ZTST GREATER); a sky at its distance or a map's alpha pass as near (GEQUAL)
     }
     if ((flags & G3D_EFFECT_DEPTH_ONLY) == 0u) {
         const float w = 1.0f / at.iw;
         const bool textured = ((p.tex >> 26) & 7u) != 0u && p.replacement >= 0;
         const int4 texels = textured ? polygon_texels(p) : int4(0, 0, 0, 0); // read as the GS does (effect_texel)
-        const float4 c =
-            effect_color(p, float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f, texels);
+        float4 c =
+            (flags & G3D_EFFECT_SCREEN) != 0u
+                ? screen_color(float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f)
+                : effect_color(p, float3(at.r, at.g, at.b) * w, at.a * w, at.s * w / 16.0f, at.t * w / 16.0f,
+                               textured ? texel_gradients(p, at) : float4(0.0f, 0.0f, 0.0f, 0.0f), texels);
+        c.a *= kh2_spot_alpha(p, plot_at);
         if (c.a <= 0.0f) {
             return; // ATST GREATER, AREF 0
         }
         const float cmax = fine != 0u ? 255.0f : 63.0f;
         const float3 cd = float3((float)px.r, (float)px.g, (float)px.b) / cmax;
-        const int3 rgb = (int3)round(gs_blend(p.pltt & 0xffu, c.rgb, c.a, cd, (float)px.a / 31.0f) * cmax);
+        const int3 rgb =
+            (int3)round(gs_blend(p.pltt & 0xffu, kh2_fogged(p, c.rgb, w), c.a, cd, (float)px.a / 31.0f) * cmax);
         px.r = rgb.r;
         px.g = rgb.g;
         px.b = rgb.b;
@@ -201,7 +181,7 @@ void plot_effect(Polygon p, inout Pixel px, Attrs at, uint depth)
 void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
 {
     precise float w = 1.0f / at.iw;
-    const uint depth = depth_of(at.z, w, wbuffer);
+    const uint depth = polygon_depth(p, at.z, w, wbuffer);
     const bool marker=((uint)p.flags&0x40u)!=0u;
     if (((uint)p.flags & G3D_EFFECT) != 0u) {
         plot_effect(p, px, at, depth);
@@ -215,26 +195,30 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         const int diff = (int)depth - (int)px.depth;
         const bool sprite = ((uint)p.flags & 0x100u) != 0u;
         const uint receiver = sprite ? (((uint)p.flags >> 18)&63u) : p.pltt;
-        if (abs(diff) > 0x200 || px.trans_id == 63u || px.opaque_id != receiver || px.translucent != 0u) return;
+        // on its receiver's own pixels; over a KH2 map's alpha pass (attr 0x4000 clear) where nothing nearer is
+        const bool own = (p.attr & 0x4000u) != 0u;
+        if (px.trans_id == 63u) return;
+        if (own && (abs(diff) > 0x200 || px.opaque_id != receiver || px.translucent != 0u)) return;
+        if (!own && diff > 0x200) return;
         const float2 uv = float2(at.s, at.t)*w/16.0f-0.5f;
         const int2 q = (int2)floor(uv);
         const float2 f = frac(uv);
-        const uint base = p.shadow*128u*128u;
+        const uint base = p.shadow*65536u; // (KH2's texture in its 256 square, the rest 0: character_shadow.h)
         float coverage = 0;
         for (int k=0;k<4;++k) {
             const int2 a=q+int2(k&1,k>>1);
-            if (any(a<0) || any(a>=128)) continue;
-            coverage += (float)shadow_mask.Load((base+(uint)a.y*128u+(uint)a.x)*4u)*
+            if (any(a<0) || any(a>=256)) continue;
+            coverage += (float)shadow_mask.Load((base+(uint)a.y*256u+(uint)a.x)*4u)*
                         ((k&1)!=0?f.x:1-f.x)*((k>>1)!=0?f.y:1-f.y)/255.0f;
         }
-        float alpha=coverage*(float)((p.attr>>16)&31u)/31.0f;
+        float alpha=saturate(coverage*(float)((p.attr>>16)&31u)/31.0f*at.a*w); // (a KH2 shadow's: add_receivers)
         const float vscale=fine!=0u?255.0f/63.0f:1.0f;
         float3 shade=float3(at.r,at.g,at.b)*w*vscale;
         if (sprite && ((p.tex >> 26)&7u)!=0u) {
             int4 tint;
             if (p.replacement>=0) {
                 const uint4 e=hd.Load4((uint)p.replacement*16u);
-                tint=hd_at(e,(int)(e.y/2u),(int)(e.z/2u));
+                tint=hd_nearest(e,(int)(e.y/2u),(int)(e.z/2u));
             } else {
                 const int ss=8<<((p.tex>>20)&7u), ts=8<<((p.tex>>23)&7u);
                 const uint tex=texel(p.tex,p.pltt,ss/2,ts/2);
@@ -268,6 +252,8 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
     } else if ((p.attr & 0x4000u) != 0u) {
         const int diff = (int)depth - (int)px.depth;
         pass = diff >= -0x200 && diff <= 0x200;
+    } else if (kh2_map_polygon(p)) {
+        pass = depth <= px.depth; // KH2's sky and map: GEQUAL
     } else {
         pass = depth < px.depth;
     }
@@ -290,16 +276,24 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         const bool textured = ((p.tex >> 26) & 7u) != 0u && (disp3dcnt & 1u) != 0u;
         const bool smoothing = (smooth & 1u) != 0u && textured;
         const bool art = smoothing && p.replacement < 0 ? pixel_art(p) : true;
-        const int4 texels = smoothing && (p.replacement >= 0 || !art) ? polygon_texels(p) : int4(0, 0, 0, 0);
+        const int4 texels = (p.replacement >= 0 ? textured : smoothing && !art) ? polygon_texels(p) : int4(0, 0, 0, 0);
         precise float3 shade = float3(at.r, at.g, at.b) * w;
         precise float sf = at.s * w / 16.0f;
         precise float tf = at.t * w / 16.0f;
         const int4 c = polygon_color(p, alpha, shade, sf, tf,
-                                     textured && p.replacement >= 0 ? texel_footprint(p, at) : 0.0f, art, texels);
+                                     textured && p.replacement >= 0 ? texel_gradients(p, at) : float4(0, 0, 0, 0), art,
+                                     texels);
         r = c.x;
         gg = c.y;
         b = c.z;
-        a = c.w;
+        a = (int)round((float)c.w * kh2_spot_alpha(p, plot_at)); // (KH2's spot: translucent about the player)
+    }
+    if (kh2_fog_applies(p)) {
+        const float cmax = fine != 0u ? 255.0f : 63.0f;
+        const int3 fogged = (int3)round(kh2_fogged(p, float3((float)r, (float)gg, (float)b) / cmax, w) * cmax);
+        r = fogged.x;
+        gg = fogged.y;
+        b = fogged.z;
     }
     // alpha test
     if ((disp3dcnt & 4u) != 0u ? a <= (int)(alpha_ref & 31u) : a == 0) {
@@ -329,8 +323,12 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         }
         px.trans_id = id;
         px.translucent = 1u;
-        px.fog &= (p.attr >> 15) & 1u;
+        px.fog &= ds_fog_bit(p);
         px.over2d = ((uint)p.flags >> 3) & 1u;
+        // KH2's glare mark: each polygon drawn here its own (a HUD piece, a character, a Days effect over a glowing
+        // pixel no longer taken into the glow), as the native renderer's flags target replaces it; KH2's effects
+        // (plot_effect) leave it
+        px.glow = glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
     } else {
         px.r = r;
         px.g = gg;
@@ -339,94 +337,11 @@ void plot(Polygon p, inout Pixel px, Attrs at, uint edge, uint wbuffer)
         if (!marker) px.depth = depth;
         px.opaque_id = id;
         px.translucent = 0u;
-        px.fog = (p.attr >> 15) & 1u;
+        px.fog = ds_fog_bit(p);
         px.edge = edge;
         px.over2d = ((uint)p.flags >> 3) & 1u;
+        px.glow = glow_at(p, at.s * w / 16.0f, at.t * w / 16.0f);
     }
-}
-
-// Whether polygon `p` covers pixel (x, y) of the target, gpu3d.c's draw_polygon on the target's
-// grid (the vertices scaled by N), and if so its attributes there and whether it is an edge pixel.
-// It covers what it covers at N x, no more (more bloats a mod's many small triangles). `grow` target
-// pixels more on each side: a clip volume's, whose triangles' shared edge can leave a pixel to neither,
-// and the volume then lets the room through there.
-bool cover(Polygon p, int x, int y, out Attrs pa, out uint edge, float grow)
-{
-    const float n = (float)scale;
-    const int rows = (int)height, columns = (int)width;
-    precise float ymin = p.ymin * n;
-    precise float ymax = p.ymax * n;
-    int y0 = (int)ceil(ymin - 0.5f - grow);
-    int y1 = (int)ceil(ymax - 0.5f + grow) - 1;
-    float xl = 1e9f, xr = -1e9f;
-    Attrs al = (Attrs)0, ar = (Attrs)0;
-    bool found = false;
-    pa = (Attrs)0;
-    edge = 0u;
-    if (p.count < 1 || p.first < 0 || (uint)p.first + (uint)p.count > nverts) {
-        return false;  // the host leaves such a polygon out (gpu_raster3d.c unusable): never read past the list
-    }
-    if (y1 < y0) {  // flatter than a pixel row: one row
-        y0 = y1 = (int)floor(ymin);
-    }
-    if (y0 < 0) y0 = 0;
-    if (y1 > rows - 1) y1 = rows - 1;
-    if (y < y0 || y > y1) {
-        return false;
-    }
-    {
-        precise float cy = (float)y + 0.5f;
-        if (grow > 0.0f) {
-            cy = clamp(cy, ymin, ymax); // a grown row: the polygon's nearest
-        }
-        for (int i = 0; i < p.count; ++i) {
-            const Vertex va = vertex_at(p.first + i);
-            const Vertex vb = vertex_at(p.first + (i + 1) % p.count);
-            precise float ay = va.y * n;
-            precise float by = vb.y * n;
-            precise float ax = (va.x - (float)origin_x) * n;
-            precise float bx = (vb.x - (float)origin_x) * n;
-            const float lo = min(ay, by), hi = max(ay, by);
-            if (hi == lo) {
-                if (y0 != y1 || (int)floor(lo) != y) continue;
-                // a horizontal edge on a single-row polygon: both ends
-                if (ax < xl) { xl = ax; al = attrs_of(va); }
-                if (ax > xr) { xr = ax; ar = attrs_of(va); }
-                if (bx < xl) { xl = bx; al = attrs_of(vb); }
-                if (bx > xr) { xr = bx; ar = attrs_of(vb); }
-                found = true;
-                continue;
-            }
-            if (cy < lo || cy > hi) continue;
-            {
-                precise float f = (cy - ay) / (by - ay);
-                precise float ex = ax + (bx - ax) * f;
-                const Attrs e = lerp_attrs(attrs_of(va), attrs_of(vb), f);
-                if (ex < xl) { xl = ex; al = e; }
-                if (ex > xr) { xr = ex; ar = e; }
-                found = true;
-            }
-        }
-    }
-    if (!found) {
-        return false;
-    }
-    {
-        // the pixels covered
-        const int x0 = (int)ceil(xl - 0.5f - grow);
-        int x1 = (int)ceil(xr - 0.5f + grow) - 1;
-        precise float span = xr - xl;
-        if (x1 < x0) x1 = x0;  // at least a pixel: lines and dots
-        if (x < x0 || x > x1 || x >= columns) {
-            return false;
-        }
-        {
-            precise float f = span > 0.0f ? (((float)x + 0.5f) - xl) / span : 0.0f;
-            pa = lerp_attrs(al, ar, f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f);
-        }
-        edge = (x == x0 || x == x1 || y == y0 || y == y1) ? 1u : 0u;
-    }
-    return true;
 }
 
 // The rear plane (gpu3d.c rear_plane): the clear colour, depth and polygon ID, or the clear image from
@@ -448,6 +363,7 @@ Pixel rear_plane(int x, int y)
     px.translucent = 0u;
     px.mask_run = 0u;
     px.over2d = 0u;
+    px.glow = 0u;
     return px;
 }
 
@@ -463,6 +379,7 @@ Pixel resumed(uint2 at)
     px.b = (int)((c >> 16) & cmask);
     px.a = (int)((c >> 24) & 31u);
     px.over2d = (c >> 29) & 1u;
+    px.glow = (c >> 30) & 1u;
     px.translucent = c >> 31;
     px.depth = att & 0xffffffu;
     px.opaque_id = (att >> 24) & 63u;
@@ -527,13 +444,14 @@ void cs_main(uint3 id : SV_DispatchThreadID)
         if (cover(p, x, y, at, edge, ((uint)p.flags & G3D_CLIP) != 0u ? 1.0f : 0.0f)) {
             if (((uint)p.flags & G3D_CLIP) != 0u) {
                 if (((uint)p.flags & 1u) == 0u) {
-                    clip_near = min(clip_near, depth_of(at.z, 1.0f / at.iw, wbuffer));
+                    clip_near = min(clip_near, polygon_depth(p, at.z, 1.0f / at.iw, wbuffer));
                     ++clips;
                 }
                 continue;
             }
-            const bool unclipped = ((uint)p.flags & G3D_UNCLIPPED) != 0u;
-            if (clips >= 2u && !unclipped && depth_of(at.z, 1.0f / at.iw, wbuffer) > clip_near) {
+            const bool unclipped = ((uint)p.flags & G3D_UNCLIPPED) != 0u ||
+                                   ((uint)p.flags & G3D_EFFECT_UNTESTED) == G3D_EFFECT_UNTESTED;
+            if (clips >= 2u && !unclipped && polygon_depth(p, at.z, 1.0f / at.iw, wbuffer) > clip_near) {
                 continue; // inside a clip volume or behind it (its far wall, the coat's inside, covers it)
             }
             if (((uint)p.flags&0x40u)!=0u && !marker_started) {
@@ -543,12 +461,13 @@ void cs_main(uint3 id : SV_DispatchThreadID)
             {
                 const uint was_depth = px.depth;
                 const int3 was = int3(px.r, px.g, px.b);
+                plot_at = float2((float)x + 0.5f, (float)y + 0.5f);
                 plot(p, px, at, edge, wbuffer);
                 surface = surface || px.depth != was_depth;
                 if (((uint)p.flags & G3D_CLIP_OWNER) != 0u &&
                     (px.depth != was_depth || any(int3(px.r, px.g, px.b) != was))) {
                     owner_id = (p.attr >> 24) & 63u;
-                    owner_fog = (p.attr >> 15) & 1u;
+                    owner_fog = ds_fog_bit(p);
                 }
             }
         }
@@ -563,6 +482,6 @@ void cs_main(uint3 id : SV_DispatchThreadID)
         px.fog &= owner_fog;
     }
     out_color[id.xy] = (uint)px.r | ((uint)px.g << 8) | ((uint)px.b << 16) | ((uint)px.a << 24) |
-                       (px.over2d << 29) | (px.translucent << 31);
+                       (px.over2d << 29) | (px.glow << 30) | (px.translucent << 31);
     out_attr[id.xy] = px.depth | (px.opaque_id << 24) | (px.edge << 30) | (px.fog << 31);
 }

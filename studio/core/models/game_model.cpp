@@ -10,6 +10,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <stdexcept>
 
 namespace studio {
@@ -53,6 +54,45 @@ std::vector<std::size_t> sections(const std::vector<std::uint8_t>& d, const char
             out.push_back(at);
     }
     return out;
+}
+
+// The visibility, material colour, texture SRT and pattern animations of `bytes` that are `g`'s added to its
+// looks: a visibility animation of as many nodes, the others moving one of its materials; a name it already
+// has keeps its own (its own file's first). Returns the names of those moving its materials alone.
+std::set<std::string> take_looks(const std::vector<std::uint8_t>& bytes, GameModel& g) {
+    assets::MaterialAnimations found;
+    for (const char* magic : {"BVA0", "BMA0", "BTA0", "BTP0"}) {
+        for (const std::size_t at : sections(bytes, magic)) {
+            try {
+                assets::load_material_animations(&bytes[at], le32(bytes, at + 8), found);
+            } catch (const std::exception&) {
+                // (one broken file leaves the others)
+            }
+        }
+    }
+    const auto material = [&](const std::string& m) {
+        return std::any_of(g.model.meshes.begin(), g.model.meshes.end(),
+                           [&](const assets::NeutralMesh& mesh) { return mesh.material_name == m; });
+    };
+    std::set<std::string> only_ours;
+    const auto ours = [&](const auto& a) {
+        if (!a.materials.empty() && std::all_of(a.materials.begin(), a.materials.end(), material))
+            only_ours.insert(a.name);
+        return std::any_of(a.materials.begin(), a.materials.end(), material);
+    };
+    const auto add = [](auto& to, auto& all, auto keep) {
+        for (auto& a : all) {
+            if (keep(a) && std::none_of(to.begin(), to.end(), [&](const auto& b) { return b.name == a.name; }))
+                to.push_back(std::move(a));
+        }
+    };
+    const std::size_t nodes = g.model.object_names.size();
+    add(g.looks.visibility, found.visibility,
+        [&](const assets::VisibilityAnimation& a) { return static_cast<std::size_t>(a.nodes) == nodes; });
+    add(g.looks.colour, found.colour, ours);
+    add(g.looks.srt, found.srt, ours);
+    add(g.looks.pattern, found.pattern, ours);
+    return only_ours;
 }
 
 }  // namespace
@@ -145,7 +185,11 @@ bool load_game_model(const fs::path& nitrofs, const fs::path& graphics_dump, con
         const std::string stem = file.substr(0, file.size() - 4);
         const std::string texture = stem.substr(0, stem.find('@'));
         g.textures.emplace(texture, e.path());
+        g.texture_palettes.emplace(stem, e.path());
     }
+
+    // its own data's other animations (a KAPH's members 1-4: BVA0, BMA0, BTP0, BTA0)
+    take_looks(d, g);
 
     // the animations beside it: every BCA0 in the files of its folder, for a
     // model of mi/ch the motions of mi/mo (mi/mo/<name>.z), and for a
@@ -179,6 +223,7 @@ bool load_game_model(const fs::path& nitrofs, const fs::path& graphics_dump, con
     for (const auto& file : files) {
         const auto own = shared.find(file);
         for (const auto& data : game_file_data(nitrofs, file)) {
+            const std::size_t first = g.animations.size();
             for (const std::size_t at : sections(data.bytes, "BCA0")) {
                 const std::size_t size = le32(data.bytes, at + 8);
                 const auto named = bca0_animations(&data.bytes[at], size);  // their names in the dictionary
@@ -196,9 +241,20 @@ bool load_game_model(const fs::path& nitrofs, const fs::path& graphics_dump, con
                     if (a.bones.size() != g.model.object_names.size() &&
                         !(own != shared.end() && a.bones.size() > g.model.object_names.size()))
                         continue;
+                    // its own data's are made for it, however far they move it (Xigbar's bullet, xi_w00600_bu,
+                    // plays xi_w99990_bu00/01 from its own entry)
                     g.animations.push_back({data.label, at, size, i, i < named.size() ? named[i].name : a.name,
-                                            a.frame_count, fits_skeleton(g.model, a)});
+                                            a.frame_count, data.label == g.label || fits_skeleton(g.model, a)});
                 }
+            }
+            // a pack of animations the game binds to a model of another file (ba/ma/<magic>_mo.p.z to
+            // ba/ma/<magic>.p.z: gOv022BaMaMoPackPathFmt; ba/ch/ro/li_ea0.p.z to li_e0.p.z): its other kinds
+            // too; a joint animation named as one moving this model's materials alone is made for it, however
+            // far it moves the nodes (an effect's often do: Fira's, f1_mo)
+            if (g.animations.size() > first) {
+                const std::set<std::string> ours = take_looks(data.bytes, g);
+                for (std::size_t i = first; i < g.animations.size(); ++i)
+                    g.animations[i].fits = g.animations[i].fits || ours.count(g.animations[i].name) != 0;
             }
         }
     }
@@ -253,8 +309,18 @@ bool load_game_animation(const fs::path& nitrofs, const GameAnimation& a, assets
     return true;
 }
 
+fs::path game_texture_file(const GameModel& g, const std::string& texture, const std::string& palette) {
+    if (!palette.empty()) {
+        const auto found = g.texture_palettes.find(texture + "@" + palette);
+        if (found != g.texture_palettes.end())
+            return found->second;
+    }
+    const auto found = g.textures.find(texture);
+    return found != g.textures.end() ? found->second : fs::path();
+}
+
 void pose_game_model(const GameModel& g, const assets::SkeletalAnimation* animation, float frame,
-                     std::vector<Mat>* node_world, std::vector<Mat>* palette) {
+                     std::vector<Mat>* node_world, std::vector<Mat>* palette, const Mat* camera) {
     const std::vector<Mat> objects = animation != nullptr
                                          ? assets::sample_animation(*animation, frame, g.model.object_matrices)
                                          : g.model.object_matrices;
@@ -263,7 +329,8 @@ void pose_game_model(const GameModel& g, const assets::SkeletalAnimation* animat
             g.model.skinning != nullptr ? assets::compute_bone_world_matrices(*g.model.skinning, objects) : objects;
     }
     if (palette != nullptr) {
-        *palette = g.model.skinning != nullptr ? assets::compute_palette(*g.model.skinning, objects) : g.model.palette;
+        *palette =
+            g.model.skinning != nullptr ? assets::compute_palette(*g.model.skinning, objects, camera) : g.model.palette;
     }
 }
 

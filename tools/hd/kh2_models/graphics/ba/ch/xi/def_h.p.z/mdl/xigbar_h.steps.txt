@@ -1,0 +1,47 @@
+# Xigbar's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# B_EX140.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.103). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+# B_EX140 is turned over (`rotate_motions 0 0 180`): its feet measured with their heights the other way, each
+# slot planted at its own lowest.
+stand b_xi_A000
+move b_xi_A001
+
+# KH2 motions (B_EX140.mset)
+0 47 9 107 8
+1 16 1 57 0
+10 24 12 24 13
+11 31 13 54 13
+
+# Days's animations
+b_xi_A000 5 9 11 8
+b_xi_A001 8 2 16 3
+b_xi_A003 0 4 0 5
+b_xi_A004 2 7 3 6
+b_xi_A008 15 12
+b_xi_A005 11 13
+b_xi_A007 23 13
+b_xi_A006 13 12 19 13
+b_xi_Ca002 15 12 15 13
+b_xi_Ca003 6 13 7 12 33 12
+b_xi_Ca004 17 13 26 12
+b_xi_B002 7 12 12 13
+b_xi_B005 24 12
+b_xi_B007 3 12 21 12
+b_xi_B008 23 12 23 13 36 13 41 12
+b_xi_B009 5 12
+b_xi_D000 17 12 17 13
+b_xi_L002 8 13
+b_xi_L003 9 13
+b_xi_L004 1 12 4 13
+b_xi_D001 5 13
+b_xi_D003 23 13 25 12

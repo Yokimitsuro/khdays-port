@@ -1,0 +1,20 @@
+# An item used (ef_item, its texture animation ef_item_01-04 by the item's kind: docs/RUNTIME_MAP.md, "Items' effects
+# in battle") as KH2's own: YS::ITEM_EFFECT::exec starts the system PAX's (00effect.bar) element 0 at the user, then
+# 30 of KH2's 60 Hz frames later (15 steps) the item's own on the one it serves, bound by its place alone (flag 4) to
+# the bone with the item collision (0x4009): 1 for the potions (ef_item_01), 3 for the ethers and Limit Recharge
+# (ef_item_02), 4 for the elixirs (ef_item_03). Panacea (ef_item_04) stays the game's. Both drawn on KH2's world
+# axes at the game's place for the effect (the user, 0.875 units up), element 0 87.5 cm higher (KH2 starts it at the
+# user's collision of type 8; the maintainer's height, twice the game's place), while Settings, Enhancements, KH2
+# models is on (docs/KH2_MODELS.md, "KH2 effects"). Played out on the character the game drew it at once its model
+# is gone (`follow`), as KH2's stay on the bone they are bound to.
+switch kh2_models
+pax kh2fx/00effect.bar
+world
+follow
+lift 0 87.5
+ef_item_01 0
+ef_item_01 1 after 15
+ef_item_02 0
+ef_item_02 3 after 15
+ef_item_03 0
+ef_item_03 4 after 15

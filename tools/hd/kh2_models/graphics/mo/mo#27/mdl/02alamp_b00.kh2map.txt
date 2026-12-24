@@ -1,0 +1,7 @@
+# Wonderland's wall lamp in miniature (mo/mo#27 02alamp_b00, mo#25's 02lamp_b00 at 0.30): missions place it on the
+# miniature Bizarre Room's walls (room 5, the game's places: x y z -6.051 2.670 -1.541 turned 270, -4.102 and -0.456
+# 2.670 5.315 turned 0), its wall plate 0.31 before Days's wall planes. While the room is drawn as KINGDOM HEARTS FINAL
+# MIX's aw00_02 (its miniature, whose rail stands 0.088 before those planes), it is moved back along its own z as
+# mo#25 is, at its size (0.725 x 0.30): its plate on the rail's face, its arm's back on the wall.
+room kh1map/aw00_02.bin
+shift 0 0 0.218

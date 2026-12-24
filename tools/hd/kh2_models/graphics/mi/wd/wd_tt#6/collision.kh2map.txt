@@ -1,0 +1,17 @@
+# Twilight Town's Back Alley collision (mi/wd/wd_tt #6, room 1's) made again from KINGDOM HEARTS II's tt03, its ID_
+# and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0x7), the shutter's (group 3) named the
+# room's col_wall, the wall Days turns on and off with gate 25 (Ov002_ConfigureGateFromPeerRow).
+map kh2map/tt03.map
+groups 7
+wall 3 col_wall
+# Days's drawn room is tt03 at 1.2 times its size in every direction, unturned, 5 west and 15 north: its wall corners,
+# roofs, floors (0 and 1.80) and stairs stand on it within about 0.05. Days's own collision walls stand 0.2 to 0.5
+# inside them and are no measure of the room.
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 -5.0000 0.0000 -15.0000
+# Put by hand (`place <x> <y> <z> <map x> <map y> <map z>`, docs/KH2_MAP_ROOMS.md): mission 106's shadow glob of
+# group 0 (Ov294_TickEnemyAi sticks it to the nearest face within 1.125) sits in Days's corner 0.61 from the north
+# wall and 0.70 from the west; tt03's corner is wider (0.90 and 0.82), and it took the west wall. Moved 0.29 north,
+# 0.61 from tt03's north wall, as in Days (the room's (-4.0, 3.1, 3.59); the target is in the map's own frame).
+place -4.0 3.1 3.3 0.8333 2.5833 15.4917

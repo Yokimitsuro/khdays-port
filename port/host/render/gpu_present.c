@@ -3,9 +3,13 @@
  * gpu_raster3d.c, one screen decided by onescreen.c. A graphics card is required. Testing knobs
  * (KHDAYS_SHOTS_HD, KHDAYS_GFX=reference|check, KHDAYS_PROFILE): docs/RENDERING.md. */
 #include "gpu_present.h"
+#include "../../runtime/lab/event_lab.h"
 #include "../app/devices.h"
+#include "../app/instance.h"
 #include "gfx_render.h"
+#include "gpu_atlas.h"
 #include "gpu_hd.h"
+#include "gpu_native3d.h"
 #include "gpu_raster3d.h"
 #include "../movies/movie_hd.h"
 #include "../movies/movie_subtitles.h"
@@ -24,6 +28,7 @@
 #include "../../runtime/movies/movie_hd.h"
 #include "../../runtime/core/session_log.h"
 #include "../../runtime/mods/textures.h"
+#include "../../gfx/character_shadow.h"
 #include "../../gfx/g3d_interp.h"
 
 #include <math.h>
@@ -327,6 +332,8 @@ SDL_Renderer *khdays_present_open(SDL_Window *w, KhdaysNotice tell)
     window = w;
     notice = tell;
     profile = SDL_getenv("KHDAYS_PROFILE") != NULL;
+    /* KHDAYS_3D_OLD_COUNT: raster3d.hlsl from the first clip volume or receiver, as before (to time against) */
+    khdays_native3d_set_old_count(SDL_getenv("KHDAYS_3D_OLD_COUNT") != NULL);
     khdays_gfx_render_set_keep(SDL_getenv("KHDAYS_KEEP_2D") == NULL || SDL_atoi(SDL_getenv("KHDAYS_KEEP_2D")) != 0);
     khdays_gfx_render_set_once(SDL_getenv("KHDAYS_2D_ONCE") == NULL || SDL_atoi(SDL_getenv("KHDAYS_2D_ONCE")) != 0);
     /* the screens whole on one screen too: asked for, or read back whole by the check (port2d_compare) */
@@ -639,6 +646,46 @@ static void save_shots_now(const KhdaysFramePackage *p, int first)
     }
 }
 
+/* --- The event lab (runtime/lab/event_lab.h) ------------------- */
+
+/* The frame as the card draws it, to its file when it is one asked for; a picture the card did not make fails the run,
+ * no software picture stands in for it. */
+static void lab_capture(const KhdaysFramePackage *p, int scale, int smoothing)
+{
+    char path[512];
+    int w = 0, h = 0;
+    uint32_t *pixels;
+    uint8_t *rgba;
+    const char *error;
+    if (!khdays_lab_capture_due()) {
+        return;
+    }
+    khdays_raster3d_use_list(&p->list3d, NULL); /* the package's own sequences */
+    khdays_raster3d_set_fine(khdays_textures_replacements() > 0);
+    if (!khdays_raster3d_rasterize(p, scale, smoothing) || !khdays_gfx_render_draw(p, scale, scale, 1)) {
+        khdays_lab_gpu_failed(SDL_GetError());
+    }
+    khdays_raster3d_use_list(NULL, NULL);
+    pixels = khdays_gfx_render_read(0, &w, &h); /* engine A: the screen the 3D is on */
+    if (pixels == NULL) {
+        khdays_lab_gpu_failed(SDL_GetError());
+    }
+    rgba = (uint8_t *)SDL_malloc((size_t)w * (size_t)h * 4);
+    for (int i = 0; rgba != NULL && pixels != NULL && i < w * h; ++i) {
+        rgba[4 * i] = (uint8_t)(pixels[i] >> 16);
+        rgba[4 * i + 1] = (uint8_t)(pixels[i] >> 8);
+        rgba[4 * i + 2] = (uint8_t)pixels[i];
+        rgba[4 * i + 3] = 255;
+    }
+    khdays_lab_shot_path(path, (int)sizeof(path));
+    error = rgba != NULL ? khdays_png_write(path, rgba, w, h) : "out of memory";
+    if (error != NULL) {
+        khdays_lab_gpu_failed(error);
+    }
+    SDL_free(rgba);
+    SDL_free(pixels);
+}
+
 /* KHDAYS_PROFILE: counts one frame drawn; `hd_ms` is how long its 3D at N x took (negative: none). */
 static void count_frame(const KhdaysFramePackage *p, double hd_ms)
 {
@@ -708,6 +755,108 @@ static void port2d_compare_hd(const KhdaysFramePackage *p, int scale)
                 scale, port2d_check.pixels);
         port2d_check.frames = 0;
         port2d_check.pixels = 0;
+    }
+}
+
+/* KHDAYS_COMPARE_3D=N: every Nth frame's 3D at N x drawn as before the native renderer drew clip volumes and
+ * receivers (raster3d.hlsl from the first), or with KHDAYS_COMPARE_3D_RASTER by raster3d.hlsl alone, then by the
+ * native renderer (gpu_native3d.c); their colour and attribute targets compared in the log and, with KHDAYS_SHOTS_HD,
+ * both colours saved with a map of where they differ (white: a channel by over 8 of 255, red: less, blue: the depth,
+ * polygon ID or fog bit alone). A test of the native renderer with the mods' replacements. */
+static void compare_3d(const KhdaysFramePackage *p, int scale)
+{
+    static int every = -1;
+    static unsigned long long total_pixels, total_far, total_attr;
+    int w[2] = {0, 0}, h[2] = {0, 0}, most = 0, clips = 0, receivers = 0, sequences = 0, huds = 0;
+    uint32_t *color[2] = {NULL, NULL}, *attr[2] = {NULL, NULL};
+    unsigned long long differing = 0, far = 0, alpha = 0, depth = 0, ids = 0, fog = 0, sum = 0;
+    if (every < 0) {
+        every = SDL_getenv("KHDAYS_COMPARE_3D") != NULL ? SDL_atoi(SDL_getenv("KHDAYS_COMPARE_3D")) : 0;
+    }
+    if (every <= 0 || p->frame % (uint32_t)every != 0u || !khdays_raster3d_native()) {
+        return;
+    }
+    for (int i = 0; i < p->list3d.npolys; ++i) {
+        clips += (p->list3d.polys[i].flags & KHDAYS_G3D_CLIP) != 0;
+        receivers += (p->list3d.polys[i].flags & KHDAYS_G3D_SHADOW_RECEIVER) != 0;
+        sequences += (p->list3d.polys[i].flags & KHDAYS_G3D_SEQUENCE) != 0;
+        huds += (p->list3d.polys[i].flags & KHDAYS_G3D_HUD) != 0;
+    }
+    /* KHDAYS_COMPARE_3D_BATCHES: a KH2 map's batches finished on the CPU, then by the card (native both times) */
+    const int batches = SDL_getenv("KHDAYS_COMPARE_3D_BATCHES") != NULL;
+    for (int k = 0; k < 2; ++k) {
+        int wa = 0, ha = 0;
+        khdays_raster3d_set_native(k || batches || SDL_getenv("KHDAYS_COMPARE_3D_RASTER") == NULL);
+        khdays_native3d_set_old_count(k == 0 && !batches);
+        khdays_raster3d_set_expand(k == 0 && batches);
+        if (khdays_raster3d_rasterize(p, scale, video.texture_smoothing)) {
+            color[k] = khdays_raster3d_read_target(0, &w[k], &h[k]);
+            attr[k] = khdays_raster3d_read_target(1, &wa, &ha);
+        }
+    }
+    khdays_raster3d_set_native(1);
+    khdays_native3d_set_old_count(0);
+    khdays_raster3d_set_expand(0);
+    if (color[0] == NULL || color[1] == NULL || attr[0] == NULL || attr[1] == NULL || w[0] != w[1] || h[0] != h[1]) {
+        fprintf(stderr, "host: compare 3D: frame %u could not be drawn both ways: %s\n", p->frame, SDL_GetError());
+    } else {
+        const int n = w[0] * h[0], fine = khdays_raster3d_fine();
+        const uint32_t read = ((p->disp3dcnt & 0xa0u) ? 0xffffffu : 0u) | ((p->disp3dcnt & 0x20u) ? 0x7f000000u : 0u) |
+                              ((p->disp3dcnt & 0x80u) ? 0x80000000u : 0u);
+        uint32_t *map = (uint32_t *)SDL_malloc(sizeof(uint32_t) * (size_t)n);
+        for (int i = 0; i < n; ++i) {
+            int d = 0;
+            for (int c = 0; c < 24; c += 8) {
+                int e = abs((int)((color[0][i] >> c) & 255u) - (int)((color[1][i] >> c) & 255u));
+                e = fine ? e : e * 255 / 63; /* (the DS's 6 bits a channel) */
+                d = e > d ? e : d;
+                sum += (unsigned long long)e;
+            }
+            /* (what the finish reads of the attributes: the depth with edge marking or fog, the IDs and edges with
+             * edge marking, the fog bit with fog, finish3d.hlsli; the native renderer writes no more) */
+            const uint32_t a0 = attr[0][i] & read, a1 = attr[1][i] & read;
+            differing += d != 0;
+            far += d > 8;
+            most = d > most ? d : most;
+            alpha += ((color[0][i] >> 24) & 31u) != ((color[1][i] >> 24) & 31u);
+            depth += (a0 & 0xffffffu) != (a1 & 0xffffffu);
+            ids += ((a0 >> 24) & 63u) != ((a1 >> 24) & 63u);
+            fog += (a0 >> 31) != (a1 >> 31);
+            if (map != NULL) {
+                const uint32_t g =
+                    (color[1][i] & 0xffu) << 16 | (color[1][i] & 0xff00u) | ((color[1][i] >> 16) & 0xffu);
+                map[i] = d > 8 ? 0xffffffu : d != 0 ? 0xc00000u : a0 != a1 ? 0x0000ffu : (g >> 2) & 0x3f3f3fu;
+            }
+            for (int k = 0; k < 2; ++k) {
+                /* the target's red low, as save_png's high; the DS's 6 bits a channel made 8, to see */
+                const uint32_t c = fine ? color[k][i] : (color[k][i] & 0x3f3f3fu) << 2;
+                color[k][i] = (c & 0xffu) << 16 | (c & 0xff00u) | ((c >> 16) & 0xffu);
+            }
+        }
+        total_pixels += (unsigned long long)n;
+        total_far += far;
+        total_attr += depth;
+        fprintf(stderr,
+                "host: compare 3D: frame %u at %dx, %d polygons (%d clip volumes', %d receivers', %d sequences', %d "
+                "the HUD's): colours differ at %.4f%% of pixels, %.4f%% by over 8, at most %d, a channel %.4f on "
+                "average; alpha at %.4f%%, depth at %.4f%%, polygon ID at %.4f%%, fog at %.4f%%; in all %.4f%% by "
+                "over 8, depth at %.4f%%\n",
+                p->frame, scale, p->list3d.npolys, clips, receivers, sequences, huds, 100.0 * (double)differing / n,
+                100.0 * (double)far / n, most, (double)sum / (3.0 * n), 100.0 * (double)alpha / n,
+                100.0 * (double)depth / n, 100.0 * (double)ids / n, 100.0 * (double)fog / n,
+                100.0 * (double)total_far / (double)total_pixels, 100.0 * (double)total_attr / (double)total_pixels);
+        if (shot_dir != NULL && (far != 0 || SDL_getenv("KHDAYS_COMPARE_3D_ALL") != NULL)) {
+            save_png(p->frame, "compare_before", color[0], w[0], h[0]);
+            save_png(p->frame, "compare_native", color[1], w[0], h[0]);
+            if (map != NULL) {
+                save_png(p->frame, "compare_map", map, w[0], h[0]);
+            }
+        }
+        SDL_free(map);
+    }
+    for (int k = 0; k < 2; ++k) {
+        SDL_free(color[k]);
+        SDL_free(attr[k]);
     }
 }
 
@@ -1143,15 +1292,34 @@ static const KhdaysG3dList *picture_list(const KhdaysFramePackage *p, double *al
 
 static void present(const KhdaysFramePackage *p, int first);
 
-/* Video: Show FPS -- counts the pictures shown (khdays_present_draw), over half a second at a time. */
+/* Video: Show FPS -- counts the new pictures shown, over half a second at a time: a draw counts when
+ * present_now made a picture unlike the last (a game frame's 3D, a picture smoothed between two, or
+ * without 3D a new package), not the window drawing one again (fps_new). An HD video's pictures are the window's own
+ * (draw_hd_movie): each of its draws counts. */
 static unsigned fps_pictures;
 static int fps_shown;
 static Uint64 fps_since;
+static int fps_new;
+
+/* Whether present_now's picture differs from the last one it made. */
+static void fps_picture(const KhdaysFramePackage *p, const KhdaysG3dList *smoothed, double alpha)
+{
+    static uint32_t last_key = UINT32_MAX;
+    static double last_alpha = -1.0;
+    const uint32_t key = (p->wants & KHDAYS_WANT_3D) ? p->list3d_serial : p->frame;
+    const double now_alpha = smoothed != NULL ? alpha : -1.0;
+    if (key != last_key || now_alpha != last_alpha) {
+        fps_new = 1;
+    }
+    last_key = key;
+    last_alpha = now_alpha;
+}
 
 static void fps_count(void)
 {
     const Uint64 now = SDL_GetTicksNS();
-    ++fps_pictures;
+    fps_pictures += (unsigned)fps_new;
+    fps_new = 0;
     if (fps_since == 0) {
         fps_since = now;
     } else if (now - fps_since >= 500000000u) {
@@ -1270,6 +1438,18 @@ void khdays_present_shot_soon(void)
     }
 }
 
+int khdays_present_passes_over(const KhdaysFramePackage *p)
+{
+    /* as present_now keeps the previous picture for it (the 3D on both screens, this VBlank the other screen's) */
+    return video.one_screen && latest != NULL && one_made &&
+           (one_kind == KHDAYS_SCREENS_UPPER || one_kind == KHDAYS_SCREENS_LOWER) && !khdays_onescreen_makes_picture(p);
+}
+
+void khdays_present_passed_over(void)
+{
+    present(latest, 0); /* the shown package's 3D between its lists, at this VBlank */
+}
+
 void khdays_present_package(const KhdaysFramePackage *p)
 {
     if (!khdays_movie_hd_scene_paused()) {
@@ -1285,7 +1465,13 @@ void khdays_present_package(const KhdaysFramePackage *p)
         }
         perf.last_frame = p->frame;
     }
+    if (khdays_lab_on() && !khdays_lab_interactive() && !khdays_lab_drawing()) {
+        return; /* played up to the frame asked for: nothing to draw yet */
+    }
     present(p, 1);
+    if (khdays_lab_on() && (p->wants & KHDAYS_WANT_3D) && p->info[0].is3d) {
+        lab_capture(p, scale_now(), video.texture_smoothing);
+    }
 }
 
 int khdays_present_smooth(void)
@@ -1467,6 +1653,9 @@ static void present_now(const KhdaysFramePackage *p, int first)
                              list != NULL && logic_pair >= 0 ? program_rows[logic_programs[logic_pair + 1]] : NULL);
     latest_drawn_by_card = 0;
     port2d_drawn = 0;
+    if (!(port2d_ready && (p->wants & KHDAYS_WANT_2D) && video.one_screen)) {
+        fps_picture(p, list, alpha); /* (on one screen once its picture is known to be this package's) */
+    }
     if (port2d_ready && (p->wants & KHDAYS_WANT_2D)) {
         /* Engine A's 3D is drawn at N x (also at 1x: the software 3D is off
          * while the window draws it), then composed with the 2D. With
@@ -1522,6 +1711,7 @@ static void present_now(const KhdaysFramePackage *p, int first)
                 khdays_raster3d_use_list(NULL, NULL);
                 return;
             }
+            fps_picture(p, list, alpha);
         }
         /* a mod's tiles are drawn at full resolution even without 3D, or they would come out blurred */
         const int hd_tiles = has_hd_tiles(p);
@@ -1533,6 +1723,9 @@ static void present_now(const KhdaysFramePackage *p, int first)
                                n != refused_scale && (p->wants & KHDAYS_WANT_3D) && (p->info[0].is3d || blend_frame);
         const int n2d = scale2d_now(n);
         khdays_gpu_hd_next_frame(); /* (what the last picture drew may leave the card) */
+        if (can_raster && first) {
+            compare_3d(p, n);
+        }
         /* the 3D coarser than the 2D (an internal resolution below the window's): the HUD's polygons (the
          * command menu) drawn apart at the 2D's scale, as sharp as the rest of the HUD */
         khdays_raster3d_set_hud_apart(n2d > n);
@@ -1559,6 +1752,7 @@ static void present_now(const KhdaysFramePackage *p, int first)
             }
         }
         khdays_raster3d_set_fxaa(video.antialiasing > 1);
+        khdays_gpu_atlas_set_anisotropy(video.anisotropy); /* (KH2's maps: the next picture's sampler) */
         const int raster = can_raster && khdays_raster3d_rasterize(p, n, video.texture_smoothing);
         /* shrunk to the size the window shows it at (smooth scaling: its own pixels; sharp: the DS's
          * pixels kept square, then stretched by whole pixels) */
@@ -1638,8 +1832,11 @@ static void present_now(const KhdaysFramePackage *p, int first)
         }
         return;
     }
-    start = SDL_GetPerformanceCounter();
     khdays_raster3d_set_fine(0);
+    if (first) {
+        compare_3d(p, scale);
+    }
+    start = SDL_GetPerformanceCounter();
     hd = khdays_raster3d_draw(p, scale, video.texture_smoothing) ? khdays_raster3d_texture(renderer) : NULL;
     if (hd == NULL) {
         check_lost();
@@ -1769,6 +1966,7 @@ static void darken(float amount)
  * one stays while the game finishes its movie. */
 static void draw_hd_movie(void)
 {
+    fps_new = 1;
     KhdaysHdPicture p;
     if (khdays_hd_picture_begin(&p)) {
         if (hd_movie == NULL || p.width != hd_movie_w || p.height != hd_movie_h) {

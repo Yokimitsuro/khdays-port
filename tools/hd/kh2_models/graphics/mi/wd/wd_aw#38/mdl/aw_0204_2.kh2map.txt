@@ -1,0 +1,4 @@
+# Wonderland's room 10's model #38 aw_0204_2, a part of the Bizarre Room (Days's little door and frame among it): left
+# out, KINGDOM HEARTS FINAL MIX's aw00_02 drawn in aw_0204_1's place (wd_aw#31/mdl/aw_0204_1.kh2map.txt), its own
+# little door (_door_aw02event) in place of Days's, the Doorknob on it #28's.
+hide

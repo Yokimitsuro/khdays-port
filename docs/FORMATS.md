@@ -37,7 +37,8 @@ KAPH; the UI packs D2KP. Both: the magic, a zero word, eight section offsets
 many block sizes; the blocks start on 0x20 bytes, zeros between them, the file
 ending on 0x20 bytes (checked over the game's 313 KAPH). By the game's
 convention a model archive has its NSBMD in section 7 and its NSBCA in section
-0 (1-6 the material, texture and visibility animations). A D2KP's sections hold
+0, then its BVA0 in 1, BMA0 in 2, BTP0 in 3 and BTA0 in 4 (every one of the
+game's, counted over all its files; "Material animations" below). A D2KP's sections hold
 NCLR, NCGR, NSCR, NCER and NANR resources, classified by their own magic.
 
 ### LZ
@@ -150,11 +151,21 @@ entry 1 the gate models, then each room's collision and its KAPH models.
 - **A face**: 3 or 4 corners in 20.12, the corners' bounds on x and z, its flags
   (0x4000 skipped, 0x8000 the last of its node's run), its plane and four edge
   planes (stored computed; the game computes them again at load,
-  `RoomPoly_BuildPlanes`), four slots and, for a ground, one more word not read.
+  `RoomPoly_BuildPlanes`: the normal from v1 - v0 cross v2 - v0, each term
+  (+ 0x800) >> 12, so its first three corners must not lie near a line), four
+  slots and, for a ground, one more word: its low
+  halfword the RGB555 colour a character standing on it is drawn in (the actor's
+  contact face, +0x6c, read by `func_ov022_020965b8` into its scene node's +0x104,
+  flag 0x40, which `NNSi_G3dFuncSbc_MAT` scales its materials by; 0 keeps the
+  last, 0x7fff is white). Room 11 of Twilight Town: all 0x7fff.
   Slots 0-2 name records (0xff: none) by a convention the game's data keeps: 0
   gates, 1 and 2 surface attributes and walls that open (the camera's cast reads
-  1 and 2, `Ov002_CollCastResolvePassThrough`); a ground's slot 3 is a small
-  number (0-14, often past the room's records), a ground kind not read.
+  1 and 2, `Ov002_CollCastResolvePassThrough`); a ground's slot 3 is its ground
+  kind (0-14, often past the room's records), its footsteps (docs/KH2_MAPS.md,
+  "Footsteps"). The header's +0x70 holds bit k for each kind k its grounds use
+  (all 40 rooms read agree); `Ov002_LoadPeerIntoSlot` loads those kinds'
+  footstep sounds (`data_ov002_0207e610`), and a step on a kind not loaded is
+  silent.
 - **The quadtree**: the root square is the header's centre and size; child c of
   a node sits at its centre -+ size / 4 (c = 0: -x -z, 1: +x -z, 2: -x +z,
   3: +x +z, as `Coll_WalkTreeForHit` steps), half its size; no node of the
@@ -165,6 +176,16 @@ entry 1 the gate models, then each room's collision and its KAPH models.
   zero (set at run time).
 
 What is not read is kept byte for byte and written back as it was.
+
+## DDS pictures
+
+KH2's HD pictures are DDS files (`assets/src/dds.cpp`): a 128-byte header ("DDS ", then the header's size 124,
+flags at +8, height at +12, width at +16, the level count at +28 when the flags hold 0x20000, the pixel format's
+FourCC at +84 or its bit count at +88 and its four masks from +92), then each level, each half the one before
+(down to 1 x 1). `read_dds` decodes the largest level to RGBA (DXT1, DXT3, DXT5, or 32-bit masks); for the card
+`decode_dds_levels` keeps a DXT5's levels as BC3 blocks and a 32-bit one's as RGBA, as many as the file holds whole
+(a level cut short is left out with those after it), and keeps nothing of another kind. A map's (`kh2map/`) holds 6
+levels, an effect's 1 (docs/RENDERING.md, "KH2's pictures on the card").
 
 ## Room maps
 
@@ -199,6 +220,73 @@ data are not inside it: the game's BCA0s share them between their animations,
 after the J0ACs, at offsets from each J0AC. The game loops or stops an animation
 at the frame count its clip gives (for example `Ov259_ModelAnimTick`).
 
+## Material animations (BVA0, BMA0, BTA0, BTP0)
+
+Read from the game's G3D (NitroSystem, in the decompilation's `libs/nns`) and
+reimplemented in `assets/src/material_animation.cpp`; the studio draws a model
+with them (docs/STUDIO.md, "Previews"). Verified on the game's effects
+(`ba/ch/ro/w_.p2#160`, `ba/ch/ax/w_.p2#162`): an effect is mostly these.
+
+- **Binding.** `ModelAnimSet_Bind` binds every animation of a KAPH's members 0-4
+  to the model by index; `Anim_BlendToTrack` and `BindAnimTrack` pick each
+  member's by index. An effect's members name theirs alike (`ro_w00600_hit00`,
+  `_hit01` in each), so the studio plays those of the shown name together.
+  Materials are found by name (`AnmObj_InitMatTable`), nodes by number
+  (`NNSi_G3dAnmObjInitNsBva`). The pack may be another file than the model's:
+  magic's models (`ba/ma/fi.p.z`) take theirs from `ba/ma/<magic><level>_mo.p.z`
+  (`gOv022BaMaMoPackPathFmt`; f0-f2 all for `ef_fire_0`), a Limit's model
+  (`ba/ch/<code>/li_e0.p.z`) from `li_ea0.p.z` (`gOv030RoxasLiEa0PackPath`). Every
+  such pack checked against its model: its materials, node count and pattern
+  textures are the model's (`s2_mo` also names a `number12` the model lacks).
+- **Files.** Each is a Nitro file (BOM 0xFEFF, its blocks' offsets from +0x10),
+  a block (`VIS0`, `MAT0`, `SRT0`, `PAT0`) whose dictionary gives each
+  animation's offset from the block. A frame is sampled whole (`FX_Whole`).
+- **BVA0** (`V\0AV`, `NNSG3dResVisAnm`): frames, nodes, then one bit per node per
+  frame, bit `frame * nodes + node` from bit 0 (`NNSi_G3dAnmCalcNsBva`). It
+  overrides the SBC NODE command's own flag (`NNSi_G3dFuncSbc_NODE`).
+- **BMA0** (`M\0AM`, `NNSG3dResMatCAnm`): frames, then per material five words:
+  diffuse, ambient, specular, emission (RGB555) and polygon alpha (0-31)
+  (`NNSi_G3dAnmCalcNsBma`). A word with 0x20000000 holds its constant in its low
+  half; else its low half is the values' offset from the animation (16 bits a
+  colour, 8 an alpha), bits 16-28 the last stepped frame, 0x40000000 / 0x80000000
+  a value every second / fourth frame up to it (`func_01ff9fd4`,
+  `GetMatColAnmuAlphaValue_`): between two the middle, at a quarter three parts
+  of the nearer to one; every frame after it. Colours are mixed red and blue
+  together, green apart.
+- **BTA0** (`M\0AT`, `NNSG3dResTexSRTAnm`): frames, a flag, a texture matrix mode
+  the game does not read, then per material five pairs of words: scale S, scale T,
+  rotation, translation S, translation T (`NNSi_G3dAnmCalcNsBta`). The first word
+  is the track's flags (0x20000000 constant, the same steps, 0x10000000 16-bit
+  values, the low half the last stepped frame), the second its constant or
+  values' offset; a rotation is a sine and a cosine of 16 bits each
+  (`GetTexSRTAnmVectorVal_`, `GetTexSRTAnmSinCosVal_`).
+- **BTP0** (`M\0PT`, `NNSG3dResTexPatAnm`): frames, texture and palette counts and
+  their names' offsets (16-byte names), then per material its key count, a flag,
+  the keys per frame (fx16) and the keys' offset; a key is a frame, a texture and
+  a palette (255: the material's own). A frame's key is found from the keys per
+  frame, then back and on (`NNSi_G3dGetTexPatAnmFV`).
+
+What the model itself carries for them (`assets/src/mesh.cpp`):
+
+- **The material's texture matrix** (`NNSG3dResMatData`): flag (+0x1E) bit 0
+  set, the scale (bit 1 clear), sine and cosine (bit 2 clear) and translation
+  (bit 3 clear) follow the record's 0x2C bytes (`NNSi_G3dFuncSbc_MAT`); +0x20 the
+  texture's size it is made in. A BTA0 replaces it. The model's texMtxMode (info
+  +2) says how it is made; the game has only 0, Maya (`texmtxCalc_flag_`), and
+  2, 3ds Max (`texmtxCalc_flag__2`; `data_0204251c` has nothing for 1 and 3).
+  Effects use it with mirrored repeat: scale 2, translation -1/4 draws a quarter
+  circle texture as the whole circle. 2986 of the game's models use mode 2.
+- **Node visibility**: SBC NODE (0x02: node, shown). A shape is drawn only on a
+  shown node with a material of some alpha (`NNSi_G3dFuncSbc_SHP` draws when the
+  render flags `& 0x303` are 1); most effect materials are alpha 0 until their
+  BMA0 fades them in.
+- **Billboards**: SBC BB (0x07) and BBY (0x08), 0x40 restoring the matrix from
+  the stack first, 0x20 storing it after (`NNSi_G3dFuncSbc_BB`, `_BBY`): in the
+  camera's space the matrix keeps its translation and its axes' lengths and
+  faces the camera; BBY keeps its own Y axis and turns about it.
+- **The material colour**: DIF_AMB's diffuse with bit 15 (set on every material
+  of the game) is the vertex colour until a display list's first COLOR.
+
 ## KH2's PAX (the prize effect)
 
 Not the game's: KINGDOM HEARTS II's prize effect, `obj/PRIZE.mdlx` in the player's 1.5+2.5 copy, as
@@ -229,15 +317,90 @@ Dark Corridor (docs/RUNTIME_MAP.md, "The Dark Corridors") -- our own reading of 
 `KINGDOM HEARTS II FINAL MIX.exe`, whose loader and effect interpreter it follows. The prize effect above is the
 same layout's first effect, read only as far as its pictures and shapes.
 
-- **The file**: `PAX_`, at +0xC where its element table ends: a directory `{0x82, 0, 0, n}`, `n` entries of 32 bytes
-  (the elements placing an effect in a scene: `{u32 its effect's offset from the directory, u32 its emitter, u32 its
-  number, ...}`, the rest 0 in the enemies' read), then a list -- a count and offsets from the directory -- of
-  effects.
+- **Its steps**: KH2 steps an effect once each 2.0 of its frame time (`pppPartCalc`, PS3 0x2ada78: an accumulator
+  at its manager's +0x98 takes `ppvFrameTime`, which `ryj::EFFECT::Calc` sets to `dk::Vsync::s_frameTime`, the
+  V-blanks a frame took times the game speed: 1.0 at 60 frames a second, `dk::Vsync::setLimit`). Between steps
+  `pppRunPartExec` runs with the manager's +0xAC set, which the commands (and `pppRyjMegaBirth`'s particles) skip: 30
+  steps a second. The port's `EffectInstance::tick` is one step; `kh2_fx_play.cpp` `steps_for` gives each of the
+  game's frames its steps (one at Days's 30 frames a second), a part step carried.
+- **The file**: `PAX_`, at +4 its element table's end, at +8 its count, at +0xC the directory: the element table
+  from +0x10, 80 bytes an element (KH2's `ryj::PAX::ELEM`, which `ryj::PAX::start` searches by id): +0 the
+  number of its directory entry (the entry's +8, not its place: `00effect.bar`'s ids 5 and 6 share entry 5, its id
+  11 is entry 6; the port's elements are the records in order, then the entries none names), +2 its id, +4 group, +5 fade-out frames, +6 the bone it is bound to, +8 a u64 category, +0x10
+  flags (1 bound to its object; 0x10000 two points from bones, below), +0x14 a start wait, +0x18 a sound (-1 none),
+  +0x1c translate, +0x28 rotate, +0x34 scale (three floats each), and BonePos at +0x40: bones A and B (u16), RatioA
+  and RatioB (floats), Adjust (+0x4c). With flag 0x10000 the game gives the effect two points each frame
+  (`ryj::PAX::MANAGER::get_obj_data`, `YS::OBJ::get_bone_pos`): point 1 on bone A at RatioA times the bone's length
+  (the model's bone record +0x1c) along its x, point 2 likewise on B, each moved with Adjust by translate (A) and
+  rotate (B) turned as its bone; `MANAGER::bind` places the effect on the bound bone's matrix. A directory
+  `{0x82, 0, 0, n}`, `n` entries of 32 bytes (+0 its block's offset from the directory, as the list gives it, +4 the
+  emitter, +8 its number, the rest 0 in the enemies' read; read by `read_effect_elements` with the element's record), then a list -- a count and offsets from the
+  directory -- of effects. A weapon's (`obj/W_EX010.a.us`) is a BAR's entry of type 0x12; its element 4, id 10, is
+  the swing trail `YS::WEAPON::locus` starts.
   An effect is a block `{0x96}` and five lists, each a count and offsets from the block: emitters, pictures, shapes,
   models and vertex lists (`{u32 id, u32 model, u32 count, u16 vertex numbers}`). `effect/texcommon.dpd` is a bare
   block of pictures alone: those KH2 keeps resident, which the effects' shapes may cut. KINGDOM HEARTS's `.dpx`
   files and the effects inside Re:Chain of Memories' files are the directory alone, without the `PAX_` header; the
   reader takes either.
+- **Re:Chain of Memories' effect files**: `EFFECT/<n>/EF<n>.EFF` (in `Recom.hed`) open with a table of 0x20-byte
+  entries up to the first data (+0 the data's offset, +4 its name, +0x1c its size with the top bit set), e.g.
+  EF2060's `airo_all.dpx` at 0x60 and `airo_all.ese` (0x58 bytes) after it. Their `.dpx` directories start with
+  0x82 or 0x83 (13 and 26 of the first 40 files), the same layout either way.
+- **Re:Chain of Memories' resident pictures**: `EFFECT/0001/EF0001.EFF` holds one entry at 0x40, `texcommon.dpd`
+  (0x225f0 bytes): a bare `{0x96}` block of 12 8-bit pictures, tbp 0x2a00-0x2be0, cbp 0x3d00-0x3d2c. KINGDOM
+  HEARTS's `texcommon.dpd` (a 16-byte header, the block at 0x10, padded to 1 MB) holds the same 12 pictures, pixels
+  and palettes byte for byte and the same cbps, in another order and each at a tbp 0xc00 higher (0x3600-0x37e0).
+  Re:COM's effects draw them mostly at KH1's tbps (EF0100, EF0102, EF2060; their own pictures from 0x3800) and now
+  and then at Re:COM's (EF2060's 0x2b00), so the port looks a recomfx/ view at 0x3600-0x37ff that none of the
+  file's pictures is at up 0xc00 lower (`recom_resident_view`). KH2's (cbp 0x2e00-0x2e3c) shares tbps with Re:COM's,
+  so the two games' effects keep their own.
+  The remaster's HD pages for it are two sets of the same nine pages: `texcommon_dpd<n>.dds` at four times the size,
+  numbered by tbp ascending (as `hd_numbers` numbers them), and `texcommon_dpd<hex>.dds` at twice, named by the
+  offset of the page's first picture's pixels in the block (+0x20 past its header; most are byte for byte KH1's own
+  HD pages, named likewise by their file's offsets). The port keeps it as `recomfx/texcommon.dpd` (unwrapped) with
+  the four-times set as `recomfx/texcommon/-<n>.dds`; effects under `recomfx/` draw from it (`common_file`). An
+  effect's own HD pages are `<name>_dpx<hex>.dds` alone (twice the size), named by the offset of the page's first
+  picture's pixels in the `.dpx`; the HD tool puts them as `recomfx/EF<n>/-<n>.dds` in the port's order
+  (`recom_pages`, as `hd_numbers`).
+- **KINGDOM HEARTS's effects** (kh1_first, kh1_third, kh1_fifth): `texcommon.dpd` is a 16-byte header, +0xc the block's size in 16 bytes
+  (its low 28 bits: 0x225f, the top nibble's 5 not known), and the block at 0x10: the twelve pictures above at KH1's
+  own tbps. Its HD pages are `-<hex>.dds` (twice the size), named by the file's offset of each page's first picture's
+  pixels; all nine match the port's numbering by tbp. An effect may sit in a file of parts: `xw_di_5000.wpn` opens
+  with a count (2) and the parts' offsets (0x80, 0x8580; then 0xe500, past the file's 0xe490 end), its `.dpx` part 0
+  (directory 0x82, nine elements in two blocks) and a weapon model after; its HD pages are named by the offset in that
+  whole file (`-4f80.dds`: the `.dpx`'s 0x4f00 + 0x80). Its block 1's vertex list names model 1 of a block of one,
+  its 121 vertex numbers model 0's (130 vertices): the reader takes such a list as counted from 1 (inferred from that
+  file alone). kh1_fifth's `xa_ex_2140.mdls` is laid out alike: a count (8), the parts' offsets (0x80, 0x22400, ...;
+  the last 0x62680, its end), its `.dpx` part 1 (eleven elements in five blocks, block 0 drawing texcommon's pictures
+  alone). A room's `.bin` (e.g. kh1_third's `pp00_02.bin`) opens with a count, 12 zero bytes and (offset, size) pairs
+  from 0x10; of 23 rooms seen, the 18 with ten entries (nine in `pp00_02.bin`) hold a `.dpx` as entries 5 and 7
+  but two of them (`di00_01`, `pi00_01`) not as 7, and rooms with five or seven entries have no entry 7: which entry
+  holds the effects is not known, so `KH1_EFFECTS` names it per file. Its HD pages are named by the offset in the
+  whole `.bin`. The port keeps them under `kh1fx/` (`texcommon.dpd` unwrapped, `texcommon/-<n>.dds`; the HD tool's
+  `--kh1`, `KH1_EFFECTS`), and effects there draw KH1's resident pictures at their own tbps (`common_file`).
+- **A KH1 room's effects** (its `.bin`, read by `sub_140180AB0`): entry 5 a `.dpx`, entry 6 its places, entry 7 a
+  second `.dpx`, entry 8 its places. A `.dpx`'s directory: +12 its count, 32-byte entries from +16 (+0 the block, +4
+  the emitter, +8 the number a place names); its first word is 0x82 but 0x78 in aw00_01's, which KH1 never reads
+  (`sub_1401E0080`, `sub_1401ECA40`), and that file's block has no pictures of its own. Places (`sub_1401E1100`): +0
+  0x6e (0x64 in aw00_01's and pp00_02's), +4 the count, 80-byte records from +16: +0 its group, +4 the directory
+  number, +8 its key, +16 its place (f32 x3, KH1's centimetres, y down), +32 its turn (i32 x3, 0x10000 a turn), +48
+  its size (f32 x3), +64 its colour (f32 x4, 1 as the effect is); each copied into the started instance's place,
+  turn, size and colour. As an area loads, `sub_140192520` starts entry 6's places whose group is the area + 1 (its
+  key not asked); a number the `.dpx` lacks starts nothing (`sub_1401E0100`; al00_07's 6 and 7, nm00_01's 4). The
+  rest are started by scripts (syscall 597 entry 6's by key, 163 entry 8's; 162/186/164/187 stop them). Every place an
+  area starts turns about one axis at most, so the order of its turn is not seen (the port's is an emitter's).
+- **An emitter's header** (its first 0x110 bytes): +0x00-0x7f the eight corners of its box (x, y, z, 1 each), +0x80
+  its own place, +0x90 its turn (three ints, 0x10000 a turn), +0xa0 its size per axis. PS3 `pppSetMatrix` makes a
+  matrix of them (the turn by `pppGetRotMatrixXYZ`: x, then y, then z; each row times its size; the place) and puts
+  it under the place the effect is started at, every `ppvPar*` (place, turn, size) read from the product; the port
+  does the same (`EffectEmitter::place/turn/scale`, the instance's world). Most of KH2's are 0 and 1; some are not
+  (W_EX010_10's emitter 0/2 size 0.4, W_EX010_20's 0.7, W_EX200's 0/0 and 0/1 1.2, N_CM040_BTL's 3/8 at 0, -100, 0),
+  and Re:COM's EF2060 lifts its ground emitters 90 cm (0, -90, 0).
+- **A trail's world places**: the trails that keep an object's last places (`pppKeShpTail...`) keep them in the
+  world (through `ppvParMatrix`, the effect's place) when a byte of their key is set, and are then drawn with the
+  camera alone: `pppKeShpTail3`'s (0x9c) `World` at +0x50 (PS3 `PKeShpTail3`; `pppKeShpTail3` 0x5b1430 stores its
+  places so), `pppKeShpTail3X`'s at +0x53. Of the installed effects only Re:COM's EF2000 (Fire's) sets it; read
+  as the object's own place, its sparks were drawn at the map's origin.
 - **An emitter**: its offsets count from its +0x110: there its length (frames x 4096), at +0x114 a word whose bit 0
   makes it repeat until told to stop, at +0x11c the list of its layers. A layer: +0x10 when it starts, +0x14 its life,
   +0x18/+0x1c a loop's start and end (0x70000000: never; a layer that never starts is born by another), +0x20 where
@@ -257,7 +420,9 @@ same layout's first effect, read only as far as its pictures and shapes.
   comes goes back to its loop's start (the frames between run without their spawners); one whose life is over goes.
   A repeating emitter runs until told to stop, then its layers stop looping and it ends when none is left -- KH2's
   own opening, hold and closing.
-- **A model**: its header at +0x10: u8 flags (bit 0 clear: depth written), offsets of its primitives, vertices and
+- **A model**: its header at +0x10: u8 flags (bit 0 clear: depth written; bit 1 clear: its back faces culled, every
+  `pppDrawMdl*` setting OMD_IN flag 0x10, which `MD_PACKET::send` draws `CULL_BACK`, PS3 0x5b746c, 0x6e6f34; front
+  counter-clockwise on the screen assumed, the RSX's default, `applyCullMode` 0x69e6ac setting none), offsets of its primitives, vertices and
   normals, the counts, at +0x16 its GS ALPHA byte and at +0x17 its FIX. Vertices are three s16; primitives come in
   packets `{u8, u8 kind, s16 count, 4 bytes, TEX0}`, kinds 0-2 triangles and 4-7 quads (a quad a strip: 0-1-2,
   1-3-2): RGBA per corner first, then the vertex numbers (+0xc a triangle's, +0x10 a quad's); 2, 6 and 7 are
@@ -281,10 +446,21 @@ same layout's first effect, read only as far as its pictures and shapes.
   effect's (psm 0x13, 8 bits; 0x14, 4 bits, the low nibble first, 16 palette entries), or its colours themselves
   (psm 0, PSMCT32: w x h RGBA; two of KH2's PAX have them); a draw names a page by its TEX0 (tbp, width, height,
   format, palette): its view of the pictures placed on the pages from that tbp (128 x 64 for the indexed ones, 64 x
-  32 for the direct ones). The remaster's HD pictures are `remastered/<file>/-<n>.dds`, one a page, block by block:
-  each block's pages in the order of its pictures' tbps, the count going on from one block to the next (Cerberus's
-  seven blocks: 3 + 1 + 5 + 3 + 2 + 4 + 0 pages, -0 to -17). A file's blocks put their own pictures at the same tbps
-  (Cerberus's all at 0x3000, 0x3040 ...): a block's draws see its own pictures alone (and the resident ones).
+  32 for the direct ones). The remaster's HD pictures are `remastered/<file>/-<n>.dds`, numbered on through the
+  file's blocks; a block's pictures by their tbps ascending, those on one page one HD picture, except that a picture
+  over a place another of that page already covers starts another (W_EX010_P0 sends two pictures to its tbp 0x3020;
+  each has its own), and KH2 shows the last of a page's (seen in W_EX010, its _10, _P0 and _W0, tt_event_904 and
+  texcommon, their pictures' sizes against the HD ones; `hd_numbers` in port/runtime/mods/kh2_effects_fit.h;
+  `khdays-kh2-effect-dump --hd <file.pax>` prints a file's numbering and HD count to check against its `-<n>.dds`).
+  An HD picture of a page of several pictures has each in its own palette (texcommon's tbp 0x2c60: the 0x2e04
+  picture at its left, the 0x2e18 one at its right; seen in its `-4.dds`), so a view of that page through any of its
+  pictures' palettes is that HD picture (`hd_shows`). `khdays-kh2-effect-dump --hd-pages <file.pax> <texcommon.dpd>
+  <hd dir> <texcommon hd dir>` plays every emitter and looks each view it draws up so, saying any the port would draw
+  from its original picture (no HD picture, or one not of the view's shape).
+  A file's blocks put their own pictures at the same tbps (Cerberus's all at 0x3000, 0x3040 ...): a block's draws
+  see its own pictures alone (and the resident ones). The KH2 enemies number their HD pictures with
+  `kh2_fx_draw`'s `Pages` (block by block, a page an HD picture: Cerberus's seven blocks 3 + 1 + 5 + 3 + 2 + 4 + 0,
+  -0 to -17), the `.kh2fx.txt` effects and the corridor with `hd_numbers` (`kh2_fx_play`'s `Effects`).
 
 ### KH2's effect commands
 
@@ -305,25 +481,25 @@ its frame. The handlers named are KINGDOM HEARTS II FINAL MIX's (the PC executab
 | 0x31 | `pppVtMime` | The object's vertices a blend of two models, t moving with its rate; drawn and spawned at in the model's place |
 | 0x54, 0x55 | `pppSMatrix`, `pppKeMatSN` | A shared matrix; a turn by how much angles changed since the last tick |
 | 0x57-0x5c, 0xd8, 0xe6-0xeb | `pppMatrixXYZ`, `XZY`, `YZX`, `YXZ`, `ZXY`, `ZYX`, `pppMatrixLoop`, `pppMatrixLoopXYZ`... | The object's matrix from place, angles and scale; the letters the order the turns apply (row vectors) |
-| 0x5d, 0x5e, 0x60, 0x63 | `pppMatrixLoc`, `pppMatrixScl`, `pppRyjMatrixNoRot`, `pppRyjMatrixWorldXYZ` | No turn; the scale on the diagonal; the view's turn undone (facing the camera); kept where the world was at the birth |
+| 0x5d, 0x5e, 0x60, 0x63 | `pppMatrixLoc`, `pppMatrixScl`, `pppRyjMatrixNoRot`, `pppRyjMatrixWorldXYZ` | No turn; the scale on the diagonal; the view's turn undone (facing the camera), sized by slot 2 (PS3 `pppRyjMatrixNoRot_0`); kept where the world was at the birth |
 | 0x69, 0x6a | `pppParMatrix`, `pppKeParMatR` | Placed through the parent's matrix; turned by its unit rows too |
 | 0x70-0x75, 0xd9 | `pppDrawMatrix`, `Front`, `NoRot`, `Wood`, `pppKeDMat`, `pppKeDMatFr`, `pppDrawMatrixLoop` | The matrix drawn with: through world, view and projection; facing the view; no view turn; upright; kept in a slot |
 | 0x78, 0x79, 0x7b | `pppRyjDrawMatrixWorld`, `Front`, `Wood` | The same at the world's place and size at the birth |
-| 0x7c, 0x7d | `pppKeZCrct`, `pppKeZCrctShp` | Depth order corrections (KH2's sorting alone) |
+| 0x7c, 0x7d | `pppKeZCrct`, `pppKeZCrctShp` | The depth a draw is tested and sorted at, not where it is drawn: a matrix in a slot (`{u32, Pos xyz, Scl xyz, u8 PosMd}`). `ZCrct`: the object's matrix, rows x Scl, moved by Pos in its own space (PosMd 0), the view's (1), the world's (2, Pos x the world's size) or the upright view's (3), then . P; `ZCrctShp`: `pppDrawMatrixFront`'s with its place x Scl, moved likewise (0-2). A draw whose record's zCrct byte is set (`Mdl3` +0xc and `MdlSemi3` +0xe from slot 2; `MdlTs3` +0x24, `MdlLoopZ` +0x26, `ShapeX` +0xe, `ShpTailX` +0x20, `Tail2X` +0x25, `Tail3X` +0x52 from slot 3) takes each corner's depth from it: z = its z x (the drawn w / its w) (PS3 `ApplyZMatrix`, 0x5a6030; the buckets too). `pppRyjMegaBirth`'s own `bZcrct` (+0xe) does the same with each sprite's view matrix, `ZcrctPos` (+0x10) added to its place. The weapons' hits (`W_EX010`, Pos z -30 / -80 in view space) are tested 30-80 cm nearer the camera than drawn, so a target does not hide them |
 | 0x7e, 0x80, 0x81 | `pppKeThTp`, `pppKeThSft`, `pppKeTh` | Lightning. `pppKeThTp` a point another layer's bolt grows toward (its place's x, y, z; w left 0, so a bolt ends once within its reach), its key the near radius (pulled harder inside), the reach, the pull's strength and a next point; `pppKeThSft` rates added each tick to a bolt's size, speed, reach, pull and colours. `pppKeTh` (FUN_1404be900) starts a bolt from a ThRes's free record at its object's place along its `pppKeDrct`'s way (through the object's matrix, made unit) toward the point (its key's layer and slot; -1 KH2's zero point), and each key sets its length, size, how wide its tail is, its core's part, brightness and its rate, how much of the last way is kept, speed, pull, the random turn's most (u16 x pi x pi / 180), the most branches and their mask, the blend, and four flags. Each tick (FUN_1404dd8e0) the bolt is walked again from its oldest point: each segment's way pulled toward the point, turned by a random angle about x, y or z, blended with what the point had; new points fade by the rate and may branch into the pool's spare records; once grown it lets its tail go. Drawn (FUN_1404dd100) as a ribbon facing the screen: a fan from the first point, ten-vertex strips between, a fan to the last; the core's colour in the middle, the edges' at the size and at the core's part of it, each with a rate a point; the size in KH2's screen pixels (512 x 416, focal length 256 / tan 0.75), given back in the projection's units here |
 | 0x83, 0x85-0x8b, 0xda, 0xdb | `pppDrawMdl`, `MdlTs`, `Mdl2`, `MdlSemi2`, `MdlTs2`, `Mdl3`, `MdlSemi3`, `MdlTs3`, `MdlLoop`, `MdlLoopZ` | A model through the object's matrix and colour; each its depth rules (8 written, 0x80 not, 4 two record bytes: the depth alone / always), the Ts and Loop ones their UV scroll (in texels: handed on x 65536 as an int and shifted by the page's size, 2^TW x 16, into the UVs' 1/4096 of the page; taken as whole pages it ran a page width too fast and the worlds' titles strobed), the Semi ones and LoopZ the record's blend |
-| 0x8d, 0x8e | `pppDrawShape`, `pppDrawShapeX` | A shape's frames through the matrix |
-| 0x91, 0xa0, 0xee | `pppKeMdlDtt`, `pppKeShpDtt`, `pppSnoMdlDttNorm` | The screen behind drawn again through a model or a sprite, moved by a strength (along the normals for the last): given as draws of the screen, the movement not worked out; the port does not draw them yet |
-| 0x98-0x9d | `pppKeShpTail`, `TailX`, `Tail2`, `Tail2X`, `Tail3`, `Tail3X` | Sprites along the object's last places (a ring of 31 or 28), spaced by a length shrinking with their size, coloured head to tail; the 3 ones each sprite's frame, size and turn from a 16-bit LCG |
+| 0x8d, 0x8e | `pppDrawShape`, `pppDrawShapeX` | A shape's frames through the matrix: time, frame and the frame before at the slot; each tick waits for the frame before's wait (and takes its loop flag) and draws that one, a tick behind (PS3 `pppDrawShapeX_0`, `pppDrawDrawShapeX_0`; the tails wait for their frame's own) |
+| 0x91, 0xa0, 0xee | `pppKeMdlDtt`, `pppKeShpDtt`, `pppSnoMdlDttNorm` | The screen behind drawn again through a model or a sprite, each corner at its own place showing the screen where a point moved from it lies; the strength slot 0's (DttX, SpdX, AccX: added at their key, the speed and acceleration each frame). 0xee (`PSnoMdlDttNorm`: Mdl +4, DttX/SpdX/AccX +8, Page +0x14, Mode +0x15, Normal +0x16, ztest +0x17, zoffset +0x18, m_acalc +0x1c): its model's first run of lit triangles (kind 1: per corner a normal index at +0x14, into the model's normals at header +0xc, 4.12 fixed), each corner moved along its normal through the draw (Normal 1: away from the object's middle, the strength x the effect's size), Mode its x and y times the normal's z; ztest set: not depth tested; its blend m_acalc (0: 0x44); colour the corners' x the object's / 128. 0x91 (`PKeMdlDtt`: Mdl +4, Dtt +8, Page +0x14, Mode +0x15): its first run of plain triangles (kind 0), moved away from the middle across the screen alone, at their own depth; colour / 255. 0xa0 (`PKeShpDtt`: Dtt +4, SzX +0x10, SzY +0x14, Page +0x18, FEdg +0x19): a disc on the screen at pppKeDMat's place, SzX by SzY (x the effect's size) about its middle, eight corners round it every 45 degrees; the strength turned by that matrix, (0, -t, 0): every corner moved back by its x and y, the ring out by its z; the ring's alpha 0 unless FEdg 1, FEdg 4 not depth tested (`KeDttSpr_MkGifPk`). Page: 0 the frame so far, 1 the last (the port: always the last). PS3 `pppSnoMdlDttNormDraw_0`, `pppKeMdlDttDraw_0`, `pppKeShpDttDraw_0` |
+| 0x98-0x9d | `pppKeShpTail`, `TailX`, `Tail2`, `Tail2X`, `Tail3`, `Tail3X` | Sprites along the object's last places (a ring of 31 or 28), spaced by a length shrinking with their size, coloured head to tail; the 3 ones each sprite's frame, size and turn from a 16-bit LCG. A shape draw's record byte `ztest` 1 (`DrawShape` +0xd, `ShapeX` +0x10, the tails +0x20, +0x23, +0x25, +0x28, +0x52, +0x55; `RyjMegaBirth` +0xcd) draws it without the depth test (TEST 0x3000d: `SHAPE_HEADER::send`, OSHAPE_IN flag 0x10); shapes never write the depth |
 | 0xac, 0xae, 0xb1, 0xb2, 0xec | `pppPointAp`, `pppVertexAp`, `ApLc`, `ApAt`, `ApLcLoop` | Children born every wait: at its point; at a list's vertices through its matrix, as in the model, or tied to a vertex number |
 | 0xb4, 0xb5, 0xb7, 0xb8 | `pppKeBornRnd2`, `3`, `5`, `6` | Children born at a list's vertices, walked or picked by `rand()`, on a chance (2, 3) or every wait (5, 6): with their unit way out (sized: 2, 5), or facing out along it (6) |
-| 0xbc-0xc1, 0xdd, 0xdf-0xe1 | `pppKeLnsLpSft`, `LnsLp`, `LnsArnd`, `LnsClm`, `LnsCrn`, `LnsFls` and the T ones | A lens flare: a line from the source to the screen's middle and how bright, elements around the source, as columns along the line, a streak, a flash; the T ones keep their key's values (the maps' suns). LpT's test of how much of the source is seen is not made |
+| 0xbc-0xc1, 0xdd, 0xdf-0xe1 | `pppKeLnsLpSft`, `LnsLp`, `LnsArnd`, `LnsClm`, `LnsCrn`, `LnsFls` and the T ones | A lens flare: a line from the source to the screen's middle and how bright, elements around the source, as columns along the line, a streak, a flash; the T ones keep their key's values (the maps' suns). LpT's test of how much of the source is seen is the camera's `seen` (KH2_MAPS.md); its elements drawn without the depth test (`SHAPE_HEADER::send`, flag 0x10) |
 | 0xc8 | `pppRyjDrawShipolyBone` | A weapon's swing trail from the game's two points (base, tip): a history bent into the model's quads by a natural cubic spline |
-| 0xc9, 0xcb, 0xd0, 0xe5 | `pppRyjMegaBirth`, `Prize`, `Model`, `ModelFilter` | Particle pools: sprites; prizes (a crowd at the game's points: each point's kind picks one of ten entries, a shape, colour and size, its alpha, size / 255 and frame in the point's bytes, the frame moved on); models; and models in a ball round the camera (a map's falling leaves or dust: born in the ball, brought back on its far side when they leave it, shown while the camera is within a distance of the effect, faded near the camera and at the ball's edge) |
-| 0xca | `pppRyjMngFlag` | The instance's bytes: its state for the game, frozen, its place following the camera |
+| 0xc9, 0xcb, 0xd0, 0xe5 | `pppRyjMegaBirth`, `Prize`, `Model`, `ModelFilter` | Particle pools: sprites (a particle's way out: the record's direction turned by random angles about z, then y, then x, `Axa::Vu0::RotMatrix`, x and y left 0 in modes 2 and 3; its sprite turned, then sized along the screen's axes; its frame a tick behind as `pppDrawShapeX`'s, PARTICLE_DATA +0x24; its alpha `(int)(alpha + jitter - fade)`, 0..127); prizes (a crowd at the game's points: each point's kind picks one of ten entries, a shape, colour and size, its alpha, size / 255 and frame in the point's bytes, the frame moved on); models; and models in a ball round the camera (a map's falling leaves or dust: born in the ball, brought back on its far side when they leave it, shown while the camera is within a distance of the effect, faded near the camera and at the ball's edge); a sprite key's bZcrct (+0xe) moves its depth by ZcrctPos (+0x10) from its place (PS3 `pppRyjDrawMegaBirth_0`), or, under KH2's event patch (`g_EventPatch` 1, the KH2 enemies': `set_event_depth`), its z alone as a depth bias |
+| 0xca | `pppRyjMngFlag` | The instance's bytes: its draw priority (`bDrawPriority`: `ryj::EFFECT::SortEffect`'s draw first or last, docs/RENDERING.md "KH2's effects"), frozen, its place following the camera |
 | 0xed | `pppSnoScaleAll` | Three sizes and one for all, each with rates; their products |
 | 0xef, 0xf0, 0xf2 | `pppRyjMegaBirthUserCtrl`, `2`, `3` | Sprites at the game's points (frame, turn, size and alpha in each point's bytes); 2 and 3 at the game's matrices (KH2's list at 0x140b60270, the gummi ships' game's and Xemnas's: `EffectInstance::set_matrices`): 2 its model through each matrix and its shape at each one's place, 3 a line of its shape along each matrix's z (the PS3 build's `RyjMegaBirthUserCtrDrawShapeLine`: the record's +0x14 sprites over its +0x10 length, the length over the count apart, from half the length behind the place; each the record's +0xc x 0.1 x the matrix's size byte); a matrix's last float 1.0 drawn plain, else its bytes an alpha, a frame (moved on), a size x 10 |
-| 0xf1 | `pppEiDrawShipoly` | A ribbon along the object's last places (two edges a place, or one and edges across the screen): width, drift and a pull that move, a natural cubic spline, thinner and faded to the tail, pieces along and across with UV ranges and scroll |
+| 0xf1 | `pppEiDrawShipoly` | A ribbon along the object's last places (two edges a place, or one and edges across the screen): width, drift and a pull that move, a natural cubic spline, thinner and faded to the tail, pieces along and across with UV ranges and scroll; its width the record's (+0xc) times slot 1's float and the parent's scale (PS3 `pppEiDrawDrawShipoly_0`), its pull (+0xc slot) moving only with the record's +0x1c and +0x9 set |
 
 The game gives some effects points (KH2's list at 0x140b60268): `EffectInstance::set_points`; and matrices (0x140b60270): `EffectInstance::set_matrices`. Each effect keeps its own (the PS3 build's `ryj::EFFECT::set_reference_pos`, put in the list by `pppSetReferencePos` before it is moved on and drawn); an object's element whose flags have 0x10000 gives its effect two, on two of the object's bones (docs/KH2_ENEMIES.md, "Effects": a weapon's base and tip).
 
@@ -566,7 +742,11 @@ our own reading of the player's files. The room's model is the remaster's own (i
   box (0x80 bytes); the marks 0x11111111 to 0x44444444; the mesh table (16 bytes a mesh: u32 0x30000000, its offset).
   A mesh: u32 0x01234567, u32 1, the vertex count at +0x14, its texture's 16 bytes at +0x20, then 32-byte vertices:
   position f32 x3, colour (0x80 is 1), u, v f32 over its own texture, u32 0x1000 where a strip starts, else a
-  triangle ends there (2 on the strip's odd ones).
+  triangle ends there (2 on the strip's odd ones); that word's bits 16-31 are the vertex's texture scroll (below).
+- **Alpha test** (`sub_14018E540`, the room's GS state; `sub_140385A70` turns a GS TEST into Direct3D's, table
+  `xmmword_140400760`, GEQUAL made GREATER at the reference less one): TEST_2 0x5000d, alpha greater than 0, to start
+  with; `sub_140182250` sets 0x5010d before the opaque strips (a reference n made 2n - 1 of 255: a texel of alpha 31 or
+  less is cut, every other drawn whole) and 0x5000d again before the blended ones (ALPHA_2 0x44, no depth written).
 - **The .gvbl** (a sky): u32 0x4989, `DDDD` at +0x10, its group count at +0x14, the groups from +0x20, each after the
   one before (the last ends the file in the 44 skies of the 22 rooms read): u32 its kind (0x25c; 0x21c in Deep
   Jungle's tz00_08, laid out the same), u32 its vertex count, 8 bytes,
@@ -578,7 +758,98 @@ our own reading of the player's files. The room's model is the remaster's own (i
   last; the second its vertices (f32 x3), the fourth its faces, 20 bytes each: corners (i16 x4, the fourth -1 for a
   triangle), u32 its normal's place in a table of its own, f32 its plane's distance, u32 what it is. Each face's plane
   agrees with its corners (95 to 100% of the faces of the 22 rooms; the others thin or flat).
+- **The collision** as KH1 reads it (verified in the PC exe, `sub_140190BF0`; `kh1::read_collision_set`): the header's
+  0x48 bytes are nine (offset, size) pairs. 0: the grid (48 bytes: +0 x's origin, +8 its step, +12 its cells (i32);
+  +32, +40, +44 z's; +16 to +28 y's, not read). 1: vertices (12 bytes). 2: normals (8 bytes: i16 x3 x 2^-13, then 2
+  bytes; `sub_1401907F0`). 3: faces (20 bytes: corners i16 x4, +8 u16 its normal, +10 event trigger, +11 group, +12 f32
+  w, the plane n.p + w = 0 (`sub_140190080`), +16 u32 flags). 4: 16 bytes, not read. 5: a u32 a cell (x cells x z
+  cells, cell z + x * z cells, `sub_140190540`), the offset of its list in 7 or -1. 6: a u32 a node, its offset in 8.
+  7: each cell's list, u16 count then u16 nodes. 8: each node, its box (f32 min xyz, max xyz), u16 count, u16 faces. A
+  query takes the cells its box covers, their nodes in order once each (`sub_140196880`), each node the box meets, and
+  its faces (all of them when the node lies within the box, else those not all past one of its sides:
+  `sub_140193CD0`). In the 20 collisions of the 11 rooms read each face lies in one node, within its box, and its
+  corners run against its normal (their cross product's dot with it below 0).
+- **The ground's colours**: the `.bin`'s fifth entry (`sub_140180AB0`, kept at `qword_142336BF0`): sixteen of i32 r, g,
+  b, a, 128 one (values to 160 seen). A collision face's flags name the one a character on it is drawn in and, its alpha,
+  its shadow (bits 11 to 14, `sub_140191F40`; `kh1::read_ground_colours`, `ground_colour`; verified in the PC exe
+  2026-12-19). pp00_02's main deck is (86, 82, 81, 40).
+- **The camera's collision**: the `.bin`'s tenth entry, when it has ten and the tenth is not empty (`sub_140180AB0`:
+  `qword_142336BB8`, `sub_140191AE0`), a collision as above, much smaller (aw00_01's 142 faces, its room's 2412; al00_01
+  3511 to 6780). Its flags are 0 or 0x10000 in Wonderland's. pp00_01 has an empty tenth entry, pp00_02 nine entries.
 - **Units and axes**: centimetres (stairs rise 20), y down: turned upright as (x, -y, -z).
+- **A mesh's box** (verified in the PC exe, `sub_14019BB80`): two 4x4 float matrices whose w column carries data: +12
+  non-zero for a mesh the loader takes, +28/+44/+60 a pivot (copied to the mesh's second record), +76 the mesh's draw
+  group (the mesh draws while bit `1 << group` is set in the area's group mask, `sub_14019B4F0`), +92 1.0.
+- **The .img's settings block** (at the .img + u32 at +8; `sub_1401810D0` -> `sub_140180D10`): fog min and max bytes
+  at +33/+34, its colour +35..+37, the sky's turn a frame f32 +52, fog near +56 and far +60 (f32), then 16 texture
+  scrolls (u, v) from +64 as f32 x 1/16384 (`sub_14018CC10` accumulates them, wrapped past 1). A vertex's scroll k
+  (its end word's bits 16-31) takes scroll k - 1, 0 none (the remaster's room shader, 0x1403b7370). al00_07's one
+  animation record (0x810 bytes: a 32 by 64 picture crossfaded) is used only by groups Days's room leaves out.
+- **The .wdt** (the world's areas; `sub_14017D580`): at the u32 at +16 a table whose first two i32 are the area records'
+  offset (from the table) and length; 64 bytes a record: +0 its room (`<w>00_<room + 1>`), +4 its draw groups at load
+  (`sub_14017E040`), +16 flags, +8 (+40 in world 3 late in the story) a value kept in `qword_14232D518`, not read.
+- **The area's script** `<w><area + 1>.ard` (`sub_14017DDB0`): 4-byte words, the opcode in the top byte, a signed
+  24-bit operand below (`sub_1401A2320`); 9 pushes the operand, 24 calls syscall <operand> (`sub_1401B3530`'s table):
+  62/63 a draw group on/off, 543/542 one faded in/out (group, frames), 132/133 a collision group (a face's byte +11)
+  on/off, 507/508 the second sky (KH2_MAPS.md, "Skies"). Its blocks set a room's pieces by story flags (`30 <flag>` pushes one). Groups 1-99 of event faces follow
+  the area (`sub_140191040`). A second script machine (functions table 0x1405752d0, 16/17 the draw groups) sets others:
+  the court's (aw00_03) walls and hedges are in no block of its .ard; its bytecode is not read yet.
+- **The area's objects** (the same `.ard`; `sub_140288030` reads it, `sub_140290D60` spawns an actor). Its root: u32
+  count, then entries (offset, size) from +4 in 12-byte rows (a container; each entry likewise). Entry 0 the kinds, each
+  a container whose first part starts `MOBJ` for a modelled object (+32 u32 its model's offset from there), part 1 its
+  motions, part 2 its collision (`CLS`), part 3 its own effects, a `.dpx` (al01's pot: three elements, its HD pages
+  named by the offset in the `.ard`; the HD tool's `KH1_OBJECT_EFFECTS`); entry 6
+  the programs, part 0 of each a u32 count and 0x78-byte actors: +0 id (its byte 2: 4 an object, 9 one that breaks), +28 place f32 x3,
+  +40 y turn (characters'), +44 scale f32 x3, +56 turn f32 x3 (radians), +84 i8 its role (8 a chest), +86 u8 its kind,
+  +96/+100 its script's entries, +104 its name (16 bytes). As the area loads, `sub_1402888B0` spawns each actor
+  whose +4 bit 1 (2) is clear, and one with bit 16 (0x10000) only while `sub_1402A96A0` (a state by actor id) is not
+  1; the rest are spawned by scripts (syscall 183 the id on its stack, 437 a set, `sub_1401AAB40`, `sub_1401AF080`)
+  or by the program's ZN part. ZN (the program's part 2, `sub_1402A9C40`): spawn zones, 48-byte records; each frame
+  `sub_1402AACD0` spawns the actors whose +88 names a zone the player is in (enemies). Program part 1 is empty in aw01's,
+  aw04's and nm03's program 0. +4 bit 8 clear sets the spawned object's flags 3; bits 3-4 its +221 bits 8-9.
+- **Pieces** (`.mfa`, the same `.ard`): an actor whose id's byte 2 is 5 is a piece of furniture (aw02's table and chair,
+  aw03's bed and table); its kind (+86) is the index of an item in the objects' root entry 1, a container. Its part 0
+  is a small `.bin` (as a room's: a count, then offsets) whose entry 1 is a `.gvbl` model (as a sky's) in KH1's world
+  (y down) at the piece's own origin; posed by the actor's scale, turn and place alone (read from the files and checked
+  in renders against Days's furniture, not in the exe). Its remastered model is `-<the .gvbl's offset in the .ard,
+  hex>.gvbl`, pictures `-<n>.dds`, in the area's HD folder.
+- **An object's motion** (MMTN, an object kind's second part; `kh1::read_object_motion`, `kh1::object_joints`;
+  verified in the KH1 PC exe). `sub_1401D6230`: +0x30 the motion table's offset, then i32 offsets from it (-1 none,
+  0 the end). A motion: +4 its frames, +8 f32 60, +0x10 twelve u32 offsets from the motion: joints, their flags, channels,
+  helper channels, keys, helper nodes, constants (counts before offsets where they have one). A channel 6 bytes (u16
+  joint or helper, byte its value 1-3 size / 4-6 turn / 7-9 place with modes before its first key in bits 4-5 and
+  after its last in 6-7: 0 held, 1 on along the end's slope, 2 repeated, byte its keys, u16 its first); a key 16
+  bytes (u32 time in 1/256 frame in the high 24 bits and kind 0 held / 1 straight / 2 Hermite, f32 value, tangents in
+  and out per 1/256 frame: `sub_14038F820`); a helper 40 bytes (scale, i32 parent, turn, place); a constant 8 (u16
+  joint, u16 value, f32). `sub_14038F550` sets the rest and then the constants as the motion starts, and builds a
+  0x2000000 joint's local turn once there. `sub_140391C70` then, each frame, sets the channels and the helpers, the
+  first helper the actor's frame. `sub_1403900B0` builds each joint: under its parent's unsized turn (0x1000000:
+  under the root's), its size the parent's times its own, its place from the parent's matrix. Flags & 3 == 2 take the
+  turn of helper ((f & 0x7fc) | (f >> 16 & 0x800)) >> 2, minus 1; a nonzero ((f & 0xff800) | (f >> 8 & 0x100000)) >> 11
+  takes that helper's place. 0x4000000 joints are skipped (their last matrix kept); 0x200000/0x400000 (IK), 0x800000
+  and & 3 == 1 or 3 (aimed) are not read here.
+- **An object's model** (at the MOBJ's model offset): +0 u32 the joint count, joints from +0x40 (48 bytes: scale,
+  turn, place f32 x3 each with a w, the parent's index in the place's w, 0x3ff none; a parent before its child). A
+  joint's matrix T x Rz x Ry x Rx x S under its parent's; the model stands y up: KH1's world takes it turned half about
+  x (the tea party's seven chairs face their table so). An object's world is the actor's T x Rz x Ry x Rx x S, then
+  that turn, then its joint's (`sub_1401D7FB0`, `sub_140107870`).
+- **A model file** (`.mdls`, KH1's characters' and the Doorknob's, `xa_aw_1090.mdls` in kh1_fourth; read from that
+  file, 2026-12-15): a container as an `.ard`'s of eight parts, part 0 an MOBJ as an object kind's (+0x20 its model,
+  0x40: its `.cvbl` is `-c0`; +0x10 a picture block, its four pictures `-3b680` to `-47680` the model's own again;
+  +0x28 a second model, `-30610.cvbl`, not read), part 4 a 0x80-byte `CLS` block, the rest empty. Its motions are a
+  `.mset` of the same name: a container whose entry 0 is an MMTN as a kind's, entry 1 a u32 a joint (0 or 0xfff),
+  entry 2 ten u32 (0x80). Its `-2c0.dds` is a strip of eye frames (face patches), how chosen not read.
+- **The .cvbl** (the remaster's model of an object, named by its model offset; `sub_1401DC7F0` -> `sub_1401DEBE0`): u32
+  0x4126, +4 the mesh count, +8 flags (bit 16: the low 16 bits a texture count, 32 bytes each from +0x10; 0 in all 464
+  of kh1_second and kh1_third), 16-byte mesh records after the textures: +0 its blending (as the strips' ABE), +2 its
+  kind (8 one joint a vertex, 9 up to six weighted, 10 not met), +4 its texture, +12 its data's offset. The data: 16
+  bytes, then chunks (u32 type, u32 size): 0x11 a joint's matrix into a slot (+8 the joint, +12 the slot), 0x8000 the
+  end, any other a strip (+8 its vertex count, +16 its PRIM, vertices from +32). Kind 8's vertices 48 bytes: +12 u16
+  its slot, +14 u16 0x1000 a strip's start (1, 2 the windings), +16/+20 u, v, +32 the place; kind 9's 80: +12 u16 its
+  count, +14 the same word, +16/+20 u, v, +24 six slot bytes, +32 the place, +48 six f32 weights. Every object of the
+  areas read is kind 8, its PRIM 0x3c or 0x7c (ABE). Its pictures `-<model offset + 0x100 + texture>.dds`
+  (`sub_1401DC100`). Drawn with TEST_1 0x5800b | AREF << 4 (`sub_1401D67F0`, AREF the descriptor's +60 from the
+  object's +35, its source not found): alpha 0 cut at least.
 
 ## Re:Chain of Memories' rooms
 

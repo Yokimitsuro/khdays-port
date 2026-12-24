@@ -175,9 +175,11 @@ private:
 
 // The triangles of one packet's lists. `bone_of` gives a position's bone
 // (object models), empty for map models; `blended`, when not empty, the
-// vertices the strip indexes instead of the positions.
+// vertices the strip indexes instead of the positions; `normals`, a map's
+// specular packet's: the header's fifth row names its strip vertices' normals.
 void packet_triangles(const VuMemory& mem, const std::vector<int>& bone_of, const std::uint32_t index_mask,
-                      const std::vector<std::vector<Influence>>& blended, std::vector<Triangle>& out) {
+                      const std::vector<std::vector<Influence>>& blended, std::vector<Triangle>& out,
+                      bool normals = false) {
     const std::uint32_t count = mem[1][0];
     const std::uint32_t list = mem[1][1];
     const std::uint32_t colors = mem[2][0];
@@ -193,6 +195,10 @@ void packet_triangles(const VuMemory& mem, const std::vector<int>& bone_of, cons
         const std::uint32_t index = q[2] & index_mask;
         const Quad& pos = mem[positions + index];
         v.position = {as_float(pos[0]), as_float(pos[1]), as_float(pos[2])};
+        if (normals && mem[4][0] == count) {
+            const Quad& n = mem[mem[4][1] + k];
+            v.normal = {as_float(n[0]), as_float(n[1]), as_float(n[2])};
+        }
         if (k < colors) {
             const Quad& c = mem[color_list + k];
             v.color = {static_cast<std::uint8_t>(c[0]), static_cast<std::uint8_t>(c[1]),
@@ -268,13 +274,14 @@ std::vector<std::vector<Influence>> blended_vertices(const VuMemory& mem, const 
 }
 
 void read_map_model(const Bytes& b, const std::size_t h, Model& model) {
-    const std::uint32_t chains = b.u32(h + 0x10);
+    const std::uint32_t chains = b.u16(h + 0x10);  // (u16 +0x14 and +0x16: other counts, the octree's)
     for (std::uint32_t c = 0; c < chains; ++c) {
         const std::size_t entry = h + 0x20 + c * 16U;
         Group group;
-        group.texture = static_cast<int>(b.u32(entry + 4));
+        group.texture = static_cast<int>(b.u16(entry + 4));  // (u16 +6 its draw slot, kn::ModelBG::setDisplayFlag)
         group.transparent = b.u16(entry + 0x0a) != 0;
         group.uv_option = b.u8(entry + 0x0c);
+        group.specular = (b.u16(entry + 6) & 1U) != 0;
         std::size_t p = h + b.u32(entry);
         for (;;) {
             const std::uint64_t tag = b.u64(p);
@@ -289,7 +296,7 @@ void read_map_model(const Bytes& b, const std::size_t h, Model& model) {
             }
             VuMemory mem;
             mem.run(b, p + 8, p + 16 + qwc * 16U);
-            packet_triangles(mem, {}, 0xFFU, {}, group.triangles);
+            packet_triangles(mem, {}, 0xFFU, {}, group.triangles, group.specular);
             p += 16 + qwc * 16U;
         }
         model.groups.push_back(std::move(group));
@@ -498,11 +505,14 @@ std::array<float, 2> region_uv(const GsTexture& t, float u, float v) {
     return {u, v};
 }
 
+// Bits 1-5 of the row's +0xc: the UVSC index + 1, 0 none (kn::ModelBG::drawCommon, PS3 0x11ef40: `(word >> 1) &
+// 0x1f`, then AnimationWork::find(ANM_UVSCROLL, that - 1)). eh02's sky's 0x1a, 0x1c, 0x5e: 12, 13, 14, its table's.
 std::optional<int> Group::scroll_index() const {
-    if ((uv_option & 2U) == 0) {
+    const int number = (uv_option >> 1U) & 31U;
+    if (number == 0) {
         return std::nullopt;
     }
-    return (uv_option >> 2U) & 15U;
+    return number - 1;
 }
 
 // A texture entry that holds several containers (u32 0xFFFFFFFF, u32 their count, then each one's offset from the
@@ -834,6 +844,7 @@ Model read_model(const std::uint8_t* data, const std::size_t size, const std::si
     const std::size_t h = at + 0x90;  // after the 0x90 bytes the game keeps for itself
     Model model;
     model.kind = static_cast<int>(b.u32(h));
+    model.subtype = static_cast<int>(b.u32(h + 4));
     if (model.kind == 2) {
         read_map_model(b, h, model);
     } else if (model.kind == 3) {
@@ -857,7 +868,10 @@ std::vector<Placement> read_placements(const std::uint8_t* data, const std::size
         row.rotation = {b.f32(o + 12), b.f32(o + 16), b.f32(o + 20)};
         row.scale = {b.f32(o + 24), b.f32(o + 28), b.f32(o + 32)};
         row.piece = static_cast<int>(b.u32(o + 36));
+        row.group = static_cast<int>(b.u32(o + 40));
         row.motion = b.i32(o + 44);
+        row.motion_offset = b.u32(o + 48);
+        row.flags = b.u32(o + 52);
         rows.push_back(row);
     }
     return rows;
@@ -865,7 +879,7 @@ std::vector<Placement> read_placements(const std::uint8_t* data, const std::size
 
 namespace {
 
-Motion read_motion(const std::uint8_t* data, const std::size_t size, const std::size_t at) {
+PieceMotion read_motion(const std::uint8_t* data, const std::size_t size, const std::size_t at) {
     const Bytes b(data, size);
     const std::size_t base = at + 0x90;  // the tables' offsets count from here
     const std::uint32_t kind = b.u32(base);
@@ -873,7 +887,7 @@ Motion read_motion(const std::uint8_t* data, const std::size_t size, const std::
         throw std::runtime_error("KH2 map: motion kind " + std::to_string(kind) + " not read (interpolated only)");
     }
     const std::size_t h = base + 16;
-    Motion m;
+    PieceMotion m;
     const std::int32_t pose_at = b.i32(h + 0x14);
     const std::int32_t pose_count = b.i32(h + 0x18);
     const std::int32_t curves_at = b.i32(h + 0x20);
@@ -922,8 +936,8 @@ Motion read_motion(const std::uint8_t* data, const std::size_t size, const std::
 
 }  // namespace
 
-std::vector<Motion> read_motions(const std::uint8_t* data, const std::size_t size, const std::size_t at) {
-    std::vector<Motion> out;
+std::vector<PieceMotion> read_motions(const std::uint8_t* data, const std::size_t size, const std::size_t at) {
+    std::vector<PieceMotion> out;
     for (const auto& e : bar_entries(data, size, at)) {
         if (e.type == kEntryMotion && e.size != 0) {
             out.push_back(read_motion(data, size, e.offset));
@@ -973,6 +987,16 @@ std::vector<CollisionFace> read_collision(const std::uint8_t* data, const std::s
         const std::size_t o = vertices_at + static_cast<std::size_t>(index) * 16U;
         return {b.f32(o), -b.f32(o + 4), -b.f32(o + 8)};
     };
+    // each face's group, from the runs that list it
+    std::vector<std::uint8_t> group_of(face_count, 0);
+    const std::size_t runs_at = at + b.u32(at + 32);
+    const std::size_t run_count = b.u32(at + 36) / 20U;
+    for (std::size_t r = 0; r < run_count; ++r) {
+        const std::size_t o = runs_at + r * 20U;
+        const std::size_t end = std::min<std::size_t>(b.u16(o + 14), face_count);
+        for (std::size_t f = b.u16(o + 12); f < end; ++f)
+            group_of[f] = b.u8(o + 17);
+    }
     std::vector<CollisionFace> faces;
     for (std::size_t i = 0; i < face_count; ++i) {
         const std::size_t o = faces_at + i * 16U;
@@ -980,6 +1004,9 @@ std::vector<CollisionFace> read_collision(const std::uint8_t* data, const std::s
         const std::uint16_t flags = b.u16(o + 14);
         CollisionFace face;
         face.surface = flags < flag_count ? b.u32(flags_at + flags * 4U) : 0;
+        face.color = b.u8(o);
+        face.level = b.u8(o + 1);
+        face.group = group_of[i];
         face.corners = {corner(v[0]), corner(v[1]), corner(v[2])};
         faces.push_back(face);
         if (v[3] >= 0) {
@@ -1029,6 +1056,21 @@ MapFile read_map(const std::uint8_t* data, const std::size_t size) {
             map.collision = i;
         } else if (e.type == kEntryRadar && e.size != 0) {
             map.radar.push_back(i);
+        } else if (e.size != 0) {
+            const auto first = [&](std::optional<std::size_t>& slot) {
+                if (!slot)
+                    slot = i;
+            };
+            if (e.type == kEntryDrawOctree)
+                first(map.draw_octree);
+            else if (e.type == kEntryCameraCollision)
+                first(map.camera_collision);
+            else if (e.type == kEntryMapColor)
+                first(map.map_color);
+            else if (e.type == kEntryColorCollision)
+                first(map.color_collision);
+            else if (e.type == kEntryPax)
+                first(map.pax);
         }
     }
     const auto background =
@@ -1050,6 +1092,84 @@ MapFile read_map(const std::uint8_t* data, const std::size_t size) {
         map.hd_pictures += read_textures(data, size, entries[i].offset).hd_count;
     }
     return map;
+}
+
+DrawOctree read_draw_octree(const std::uint8_t* data, const std::size_t size, const std::size_t doct_at,
+                            const std::size_t model_at) {
+    const Bytes b(data, size);
+    if (std::memcmp(b.at(doct_at, 4), "DOCT", 4) != 0) {
+        throw std::runtime_error("KH2 map: no DOCT at " + hex(static_cast<std::uint32_t>(doct_at)));
+    }
+    if (b.u32(doct_at + 4) != 2) {
+        throw std::runtime_error("KH2 map: DOCT version " + std::to_string(b.u32(doct_at + 4)) + " not read");
+    }
+    const auto box_at = [&](std::size_t o) {
+        Box box{};
+        for (std::size_t k = 0; k < 6; ++k) {
+            box[k] = as_float(b.u32(o + k * 4));
+        }
+        return box;
+    };
+    DrawOctree tree;
+    const std::size_t nodes_at = doct_at + b.u32(doct_at + 0x14), node_count = b.u32(doct_at + 0x18) / 48U;
+    const std::size_t entries_at = doct_at + b.u32(doct_at + 0x1c), entry_count = b.u32(doct_at + 0x20) / 28U;
+    tree.nodes.resize(node_count);
+    for (std::size_t n = 0; n < node_count; ++n) {
+        const std::size_t o = nodes_at + n * 48U;
+        DrawOctreeNode& node = tree.nodes[n];
+        for (std::size_t c = 0; c < 8; ++c) {
+            node.children[c] = b.i16(o + c * 2);
+        }
+        node.box = box_at(o + 0x10);
+        node.first_entry = b.i16(o + 0x28);
+        node.end_entry = b.i16(o + 0x2a);
+    }
+    tree.entries.resize(entry_count);
+    for (std::size_t e = 0; e < entry_count; ++e) {
+        const std::size_t o = entries_at + e * 28U;
+        tree.entries[e].group = b.u8(o + 1);
+        tree.entries[e].floor = b.u8(o + 2);
+        tree.entries[e].box = box_at(o + 4);
+    }
+    // each entry's packets: the background model's group table (its header at +0x90)
+    const std::size_t h = model_at + 0x90;
+    const std::size_t groups = b.u16(h + 0x16);
+    if (groups != 0) {
+        const std::size_t table = h + b.u32(h + 0x18);
+        const std::size_t packets = b.u16(h + 0x10);
+        for (std::size_t e = 0; e < entry_count && e < groups; ++e) {
+            std::size_t p = h + b.u32(table + e * 4);
+            for (std::int16_t k = b.i16(p); k >= 0; p += 2, k = b.i16(p)) {
+                if (static_cast<std::size_t>(k) >= packets) {
+                    throw std::runtime_error("KH2 map: draw entry " + std::to_string(e) + " names packet " +
+                                             std::to_string(k) + " of " + std::to_string(packets));
+                }
+                tree.entries[e].packets.push_back(k);
+            }
+        }
+    }
+    return tree;
+}
+
+bool MapColor::fog_on() const {
+    const float most = fog_max == 0.0F ? 255.0F : fog_max;
+    return !(fog_min == 0.0F && most == 255.0F && fog_color[0] == 0x80 && fog_color[1] == 0x80 && fog_color[2] == 0x80);
+}
+
+MapColor read_map_color(const std::uint8_t* data, const std::size_t size, const std::size_t at) {
+    const Bytes b(data, size);
+    const auto rgba = [&](std::size_t o) { return Rgba{b.u8(o), b.u8(o + 1), b.u8(o + 2), b.u8(o + 3)}; };
+    MapColor c;
+    c.background = rgba(at);
+    for (std::size_t k = 0; k < 16; ++k) {
+        c.on_colors[k] = rgba(at + 4 + k * 4);
+    }
+    c.fog_color = rgba(at + 0x44);
+    c.fog_near = as_float(b.u32(at + 0x48));
+    c.fog_far = as_float(b.u32(at + 0x4c));
+    c.fog_min = as_float(b.u32(at + 0x50));
+    c.fog_max = as_float(b.u32(at + 0x54));
+    return c;
 }
 
 }  // namespace khdays::assets::kh2

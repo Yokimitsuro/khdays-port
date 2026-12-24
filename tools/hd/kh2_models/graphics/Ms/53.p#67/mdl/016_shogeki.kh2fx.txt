@@ -1,0 +1,9 @@
+# The boss Saix's fire wall (Ms/53.p entry 67, 016_shogeki: Ov259_Construct's part 3, on his own place and turn,
+# Ov259_OnMessage's 3, sent by Ov259_HelperReleaseEntry_2) as KH2's own, while Settings, Enhancements, KH2 models is
+# on (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's choice: B_EX160.a.us's record 3 on the model's own frame
+# (`frame`: KH2's +z his facing, where Days's runs), going as far: Days's front (syougeki_03) runs along the model's
+# +z from 1.1 to 9.0 of its units (frame 20), KH2's along its +z to 635 cm at step 16, so `size 1.42` (9.0 units) in
+# place of its record's 1.496.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+016_shogeki 3 frame size 1.42

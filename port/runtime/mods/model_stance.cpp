@@ -59,12 +59,13 @@ void trace_shadow(Model &m, KhdaysRef actor)
         return;
     m.shadow_said = state;
     m.shadow_told = now;
-    static const char *const why[] = {"replaced",
+    static const char* const why[] = {"replaced",
                                       "kept the circle: none of his polygons captured",
                                       "kept the circle: no flat shadow of his captured",
                                       "kept the circle: his flat shadow has no height",
                                       "kept the circle: nothing in the band received it",
-                                      "kept the circle: no room in the list"};
+                                      "kept the circle: no room in the list",
+                                      "none: none of the KH2 floor under him (as KH2)"};
     const double fx = 1.0 / 4096.0;
     if (!fresh) {
         khdays_log(
@@ -76,7 +77,7 @@ void trace_shadow(Model &m, KhdaysRef actor)
     khdays_log("models: %s: shadow %s; band y %.2f..%.2f%s, his %d polygons y %.2f..%.2f; under him %d polygons y "
                "%.2f..%.2f: %d translucent (alpha %d), %d shadow mode, %d steep, %d other casters'; place y %.2f, flat "
                "shadow at y %.2f, on the floor %d",
-               m.name.c_str(), why[std::clamp(o->outcome, 0, 5)], static_cast<double>(o->band_lo),
+               m.name.c_str(), why[std::clamp(o->outcome, 0, 6)], static_cast<double>(o->band_lo),
                static_cast<double>(o->band_hi), o->moved_below ? " (moved to the floor below)" : "", o->sources,
                static_cast<double>(o->own_lo), static_cast<double>(o->own_hi), o->under,
                static_cast<double>(o->under_lo), static_cast<double>(o->under_hi), o->translucent, o->translucent_alpha,

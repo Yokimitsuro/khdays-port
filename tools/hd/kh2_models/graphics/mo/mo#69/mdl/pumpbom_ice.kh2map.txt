@@ -1,0 +1,14 @@
+# Halloween Town's ice pumpkin bomb (mo/mo#69 pumpbom_ice: the missions 06xx place it, script ops 10.6 and 10.7, a
+# class with the bomb's model, `1:69`, and its timer's, `1:70`: Ov015_CreateChestClass, Ov015_SpawnChest) drawn as
+# KINGDOM HEARTS FINAL MIX's (nm04.ard's mo_pumpbom_0, a breakable that explodes: its kind 203, sub_1402C5A10; its
+# four are one model) in every room, Days's own too (`room *`; docs/KH2_MAPS.md, "Halloween Town's pumpkin bombs").
+# The model's units are the room's: KH1's, 1.116 across and 0.995 tall, is sized to Days's three pump shapes' 0.68 by
+# 0.495 by 0.646, its foot on Days's, its face turned from KH1's -x to Days's +z. It goes as the blast starts
+# (pumpbom_ice.kh2fx.txt).
+map kh1map/nm00_02.bin
+room *
+objects nm04 0
+prop_object mo_pumpbom_0
+prop_shape pump_00
+kh1_place mo_pumpbom_0 0 0 0 90 scale 0.609 0.497 0.579
+kh1_hue mo_pumpbom_0 190  # (blue, as Days's: the maintainer's)

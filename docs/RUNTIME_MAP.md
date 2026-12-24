@@ -454,7 +454,11 @@ The native build prints these to stderr when the variable is set:
   taken again (section 7, "The screen blends at the port's resolution").
 - `KHDAYS_TRACE_INPUT` -- each step of a `KHDAYS_INPUT` script, with the
   VBlank, the game's frame count and the pad reads so far.
-- `KHDAYS_TRACE_PLAYER[=N]` -- the field players' positions every N frames (30 if no number is given).
+- `KHDAYS_TRACE_PLAYER[=N]` -- the field players' positions every N frames (30 if no number is given), in the
+  session log.
+- `KHDAYS_TRACE_KH2_LIGHT` -- on a KH2 map, each model's light colour as it changes (its number, factors and where the
+  model was taken to stand; the first 400), and each mod's model drawn dark (its vertices' mean lit colour, tinted,
+  under 8 of 63) or bright again, with the tint, the game's material and the four lights (`models.cpp` `say_dark`).
 - `KHDAYS_TRACE_SCRIPT` -- each step of the action-script interpreter.
 - `KHDAYS_TRACE_SCENES` -- the field's event scenes (section 21): the field's record and script,
   the scene controller's pending scene, the event's status, each skip target set and cleared, the
@@ -462,6 +466,20 @@ The native build prints these to stderr when the variable is set:
 - `KHDAYS_TEST_DAY=<day>` -- the story's day set at the first field's construction (game-state
   field 0): a new game's first field runs that day's script of mission 10000 (section 21).
 - `KHDAYS_TEST_EVENT=<mission>/<script>` -- the first field built from that mission and script.
+  In a mission whose script 0 names the next script itself (Ov002_ScriptPostLinkMessage -> Ov002_UpdateHudRecord
+  writes it at the field's +0x8baa; mission 304's 0 gives 11), that number is replaced by the test's each frame the
+  script writes it, so script 0's own setup runs first. `KHDAYS_TEST_SOLO=1` and
+  `KHDAYS_TEST_STATE="<field>:<bits>=<value> ..."` do at that jump what the stages' hub script would have done
+  (mission 304's 99): the party down to the player (`Ov002_ArmPartyReset`) and the game's state fields
+  (`Game_ActionAssign`'s mode 4). Mission 304's memories, as the game reaches them:
+  `KHDAYS_TEST_EVENT=304/71 KHDAYS_TEST_SOLO=1 KHDAYS_TEST_STATE="0x228a:3=6 0x20dc:1=1 0x20e3:1=1"`; without the
+  solo the partner's player overlay takes ov029's slot 3 (`Ov029_AcquireOverlaySlot`), Sora's then ov074 over
+  ov106, and `Ov106_SelectScreenLayers` reads ov074's bytes as its own.
+- `KHDAYS_TEST_MEMORIES=1` -- the next battle scene the field loads opens with ov106 (Sora's memories on the lower
+  screen, the 3D on both screens) and frame-rate mode 2 held at main's pacing, as mission 304's second boss has them
+  (`Ov022_FillSceneVTable` reads 0x2a from `data_0204bda4`; `Ov106_MainState` sets mode 2): a test of the port's
+  speed there without playing to it. With `KHDAYS_TEST_EVENT=2/0` it holds; mission 304's first field crashes in its
+  partner's targeting (`Ov022_DrivePartnerTarget`), the scene without its boss.
 - `KHDAYS_TEST_SKIP_AT=<frames>` -- that many frames after a scene's stretch begins, the port asks
   the game's own skip, as the event pause's Skip does (section 21).
 - `KHDAYS_TEST_SCENE=<slot>:<entry>` -- the event's first scene path (`4:3` on day 8) written over
@@ -510,7 +528,11 @@ The native build prints these to stderr when the variable is set:
   coming VBlank and reads it, as at 60; the next frame with nothing new waits a
   VBlank more to give it back, keeping 30 a second. One player alone, the 30 a
   second mode alone; `KHDAYS_TRACE_PRESS_PACE` logs each early start and each
-  VBlank given back.
+  VBlank given back. That wait runs on the main thread, where the game's own is a sleep, so while another game
+  thread is ready (`khdays_thread_waits_turn`) the game's is taken: the file loader (`FileLoader_ThreadMain`,
+  priority 17 under main's 16) runs in main's sleeps alone. Before that, a 3D list longer than a VBlank in
+  closing left it none (the frame's other sleep ended at once by the VBlank already due), and a room change
+  stayed black with nothing read (seen 2026-12-20; `KHDAYS_TEST_SLOW=20` made it at will).
 
 `KHDAYS_HEADLESS=1` runs without a window; `KHDAYS_INPUT` plays a script of
 key presses, touches and stick positions (`port/runtime/input/input.h`).
@@ -703,6 +725,23 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
   refused, each prize taken (its kind, tier and picture) and the player's HP
   and munny each time they change (section 33).
 
+- `KHDAYS_MARKS=FRAME FRAME ...` -- F12 pressed at those VBlanks (up to 16):
+  the marks' session-log lines (camera, actors' places, rooms) and pictures,
+  for runs without a window. The camera's (`khdays_kh2_camera_mark`) give its radius and yaw and what its last two
+  lines met; `KHDAYS_TRACE_KH2_CAMERA` writes them every tenth frame.
+- `KHDAYS_PLACE_PLAYER="FRAME X Y Z"` -- at that VBlank the player is moved to
+  (X, Y, Z) (field units, as an F12 mark's `player:` line gives them) for ten
+  frames: every copy of its position in the game's memory (the actor's at
+  +0x48c through `*(0x020b2e7c)` +4, +0x20, and up to 32 more found by value)
+  written, so a scripted run reaches a marked spot (`runtime.c place_player`).
+- A file the game's loader holds for 3 s is written to the session log ("loads: one file held 3 s") with the
+  loader's request, its queue, the card's state and the game's threads; F12 writes the same at any time
+  (`runtime/core/load_watch.c`). A loader thread in state 1 there is ready and gets no turn; 0 waits.
+- The loader's stress tests, for runs without a player (same file): `KHDAYS_TEST_EXITS="FRAME EVERY ROOM:KEY ..."`
+  leaves the room by that exit every so many VBlanks, over and over; `KHDAYS_TEST_MUSIC=1` with battle music before
+  each; `KHDAYS_TEST_SLOW=MS` closes each 3D list that slowly; `KHDAYS_TEST_ROUGH=N` (`KHDAYS_TEST_SEED`) takes an
+  interrupt at one in N unmask points and stalls a frame in forty for 50 to 250 ms; `KHDAYS_TEST_LOADS=1|2|3` loads
+  files in rounds, with main woken at each place in turn, or with interrupts at random.
 - `KHDAYS_SHOTS=FRAME FRAME ...` -- both screens of those VBlanks as the 2D
   and 3D engines drew them, 256x192 each, as `KHDAYS_SHOT_DIR/frame_NNNNN.bmp`
   (default directory `shots`). Headless, only those frames (and the two
@@ -730,23 +769,39 @@ For the picture (`port/runtime/display/display.c`, `port/host/render/gpu_present
   the 2D (engine A's share, with its composition records, apart) and the 3D
   (`display:`), and the host's: how many frames the game showed that the
   window never drew, and how long preparing the 3D at a higher internal
-  resolution took (`host:`); once a second, how long the game ran between its
-  waits and the longest it ran without one (`wait:`), the game's ROM reads the
+  resolution took (`host:`), and each HUD part's elements collected and their layout (`display: HUD
+  collection`); once a second, how long the game ran between its
+  waits and the longest it ran without one, the VBlanks' own work on its
+  thread (the display's package: counted as waiting) with its longest, and the
+  VBlanks the game missed, its interrupt still untaken (`wait:`; with the 3D on both screens two more `wait:`
+  lines, one for each screen engine A drew a run's frame for: the runs, their time and the VBlanks' work in the
+  wait after each, the longest, and how many took 1, 2, or 3 or more VBlanks), the game's ROM reads the
   port answered and the commands the emulated card still got (`files:`,
   section 8), the movie frames decoded and the time their decode and blit
   took (`video:`, section 9), and how many times the sound's output ran dry, how much it
   held, how long the game's thread spent catching the sound driver up and
   how long the driver itself took, its channels' runs not counted
-  (`sound:`).
+  (`sound:`). The session log gets, each 60 game frames, the triangles a game frame each source sends the 3D
+  list and leaves out off the view (`profile: triangles sent`: each KH2 effect file, the KH2 map's passes and sky,
+  the replacement models; `kh2_fx::count_sent`).
+  With it the port also keeps a frame trace (`runtime/core/frame_trace.c`): each game frame's start (engine A's
+  screen, the frame-rate mode, the phases' totals), each wait, wake and VBlank, and about 1 kHz stack samples of
+  the game's and the window's threads; F12 (or `KHDAYS_MARKS`), or 12 s of mode 2 under 55 frames a second, writes
+  the last 30 s to `frametrace-<n>.txt` in the working folder. `py port/tools/frame_trace.py <trace> --mode 2`
+  groups the frames by screen and VBlanks taken and lists the functions slow frames spend more time in.
 - `KHDAYS_GPU_DEBUG=1` -- the graphics card's device made with its debug
   layer and validation (when the system has them installed).
 - `KHDAYS_GPU_LOW_POWER=1` -- the low-power card asked for (a PC's integrated
   graphics beside its own card), to measure or look at the picture there; the
   session log's `graphics:` line names the card that plays.
 - `KHDAYS_PROFILE_GPU=1` -- every 300 pictures, the time from submitting the
-  3D's work (`raster3d:`) and the 2D's (`gfx:`: its uploads, composition,
+  3D's work (`raster3d:`, the world's and the HUD's passes apart when the list is
+  drawn in two) and the 2D's (`gfx:`: its uploads, composition,
   capture and shrinking) to the card being done with it, each waited for: the
   pictures are slower while it measures.
+- `KHDAYS_HIDE_3D=<hex>` -- polygons with any of those `KHDAYS_G3D_*` flags
+  (`gfx/g3d.h`) drawn by no one: `1000000` the KH2 effects, `800` a KH2 map, `4`
+  the mods' models; with `KHDAYS_PROFILE_GPU`, what a picture's time goes to.
 - `KHDAYS_TRACE_PXI=1` -- each message between the game and the ARM7's
   services counted by tag and kind, the first of each kind with the game's
   functions behind it, the counts every 3600 VBlanks (section 12).
@@ -3606,7 +3661,7 @@ beside it and logs every frame where they differ.
 | hud | the field, tutorial or field-3d-both otherwise | -- |
 | challenge | the story's camp started the mission as a challenge: `data_0204c240` bit 1 (`Ov025_MissionList_StartMission`: 3 with the challenge's thresholds copied, 1 otherwise); after Mission Mode's camp the byte is its session's (`Ov008SessionInfo`: 3 a wireless host), so not a challenge | run07 walk from f5359; the multiplayer walk (host, 3) not one |
 | lower-3d | engine A on the lower screen (POWCNT1 bit 15 clear) and no change of screens in the last 8 VBlanks | story walk f11933-11943 |
-| lower-shown | field-3d-both and the lower screen shows a picture: a quarter of its dots or more lit and its brightness not faded past 12 of 16, kept until 8 decisions dark (`host/render/onescreen.c`) | Holo-Missions 61 (mission 304), the Guard Armor in area 71: Sora's memories under the game's noise |
+| lower-shown | field-3d-both and the lower screen shows a picture: a quarter of its dots or more lit and its brightness not faded past 12 of 16, kept until 8 decisions dark (`host/render/onescreen.c`); a dot under a mod's polygon in the 3D engine A last drew on the lower screen counts as lit (`display.c` `mod_cover`: the DS's picture leaves mods' models out, and an Olympus Coliseum Sora memory drawn all KH2, he04 and its characters, read as black and showed the upper screen's dark) | Holo-Missions 61 (mission 304), the Guard Armor in area 71: Sora's memories under the game's noise |
 | party-4 | ov022's member count (`func_ov022_020882f8`'s root +0x34) >= 4 | -- |
 | event | the pause opened while an event of the field runs (ov023's scene there: `data_ov023_0208a784[1]` set): a cutscene's pause, "Continue" and "Skip", the lower screen without the field's HUD | story walk with START in its dialog, f10737-11034; none in the mission walk's battle pause (f5029-5529) |
 
@@ -4402,7 +4457,8 @@ movement rows in the game (the native build, `KHDAYS_TRACE_PLAYER`).
   (0x84) and the named records (0x14). A face: bounds (min x, min z, max x, max z -- all 14,264
   faces), flags (0x8000 the last of its node's run; nothing else on disk), 3 or 4 corners (convex
   but one), its plane, slots at +0x80 (0 gates; 1 and 2 surface tags and walls that open; a
-  ground's slot 3 a small number 0-14 that is no name) and, for a ground, one word not read.
+  ground's slot 3 a small number 0-14 that is no name) and, for a ground, one word: its low halfword the colour
+  (RGB555) a character on it is drawn in (docs/FORMATS.md, "A face").
 - **Where the game puts its surface tags** (2026-11-20, `khdays-studio --world-info` over every mission room):
   `nohit` on 1,526 walls of 63 rooms and on no ground nor ceiling; `nocam` on 99 walls and 6 grounds; `sicon` on 83
   walls; `slide` (no jump lands, `Ov022_StepJumpState`) on 138 grounds of 20 rooms and no wall; `nocatch` on 266
@@ -4411,9 +4467,13 @@ movement rows in the game (the native build, `KHDAYS_TRACE_PLAYER`).
 - **A world's gate models** (entry 1: a count, then 0x90 each, keyed by a link row's key): five
   descriptors of 0x1c as `Ov002_BuildModelSlot` uses them -- kind, the archive entry it loads (0
   none, 255 the gate itself, 45 and 46 Twilight Town's `gate_lock2` and `lightwall`), a turn in
-  65536ths, the position (three words, the pointer `Render_SubmitNode` takes) and a scale equal on
-  the three axes. `wd_tt` key 6's first is at (4.78, 0.03, -0.82) turned 90 degrees, on room 0's
-  `gate06` wall (x 4.51).
+  65536ths, the position (three words, the pointer `Render_SubmitNode` takes) and a scale on each
+  axis (+0 kind, +1 entry, +2 the turn's u16 -- the decomp's `hTint` --, +4 x, y, z, +0x10 the
+  three scales, fx32; mostly equal, not always: key 6's `gate_lock2` 0.57, 0.6, 0.6). `wd_tt` key
+  6's first is at (4.78, 0.03, -0.82) turned 90 degrees, on room 0's `gate06` wall (x 4.51). The
+  `lightwall` (a scripted fight's barrier) is one model for every exit, its scale fitting it to
+  its gate: `wd_tt`'s at keys 1 (4.0) and 17 (2.2); the model's own loop (`lightwall01`) only
+  ripples its height (docs/KH2_MODELS.md, "The light walls").
 - **The planes** on disk are only the face's: its normal (v1 - v0) x (v2 - v0) normalised to
   4096, its distance at v0; the four edge planes are zero and made at load by
   `RoomPoly_BuildPlanes` (`RoomPoly_BuildPlanesVertical` for grounds: the edges stand vertical).
@@ -5800,7 +5860,26 @@ Read in the decompilation and traced with the walk `mission` (`KHDAYS_WATCH` on 
   hold A once the HP is in the yellow): Roxas's plays `b_ro_L000` as it starts, then `b_ro_L001` at each of
   its hits with `b_ro_A003`/`b_ro_A004` between them, shouting `vo_rs02at01`/`vo_rs02at03`; the combo comes
   back after it. Its animations are his folder's `li.p.z` (one BCA0) and its effects `li_e0`-`li_e3`,
-  `li_ea0` (`Ov030_BuildActorHandles`, `Ov030_initStateSlotsDispatch`, the paths written in ov030). Its
+  `li_ea0` (`Ov030_BuildActorHandles`, `Ov030_initStateSlotsDispatch`, the paths written in ov030); its lasers
+  (`ef_ro_Limit`, read from the decomp) are eight objects at the player's +0x234 (0x170 each,
+  `Ov030_initEightSubSlots`), spawned four at a time at scale 1.0 (`Ov030_SpawnEmitters`: +0x134 0, 0x2000, 0x4000,
+  0x6000, each held in state 1 until its time +0x130 reaches it, so they come out staggered, 2 frames apart if a
+  frame's delta is 0x1000 (assumed); +0x15e 0x3fff apart, a quarter turn round Roxas), each
+  placed every frame on a circle of 1.5 units round Roxas, snapped to the ground, then launched along its heading
+  (`Ov030_UpdatePathMotionState`: its place only, never a turn); `li_e1` (`ef_ro_Limit2`) and `li_e2`
+  are sequences of its state (`Ov030_initStateSlotsDispatch`), and `li_e3` (`ef_ro_Limit3`: three flat bursts,
+  `_01` with a horizontal slash, `_02` round, `_03` taller) is the player's effect slot 5
+  (`Ov022_AllocateSlotWithClass(+0x2648, ..., 5, ...)`, its pool of 4: the setup's second word, 3 in
+  `data_ov030_020b58c4`, set to 4; slots 1-4 `Ov022_BuildEffectSlots`'s hit spark, critical, death and magic): the
+  hits' effect. `Ov030_EmitTimelineEffect` makes a hit at timeline 9, 15, 21, 27, 33, 39, 51, 60 and 75 (+0x7b0,
+  0x1000 a frame), each sending slot 5 a message (`Ov022_SendAimMessage`) whose kind is
+  `Session_RandNextScaled(3)`: one of the three at random, at +0x26c8 moved by up to 0.3 units across and 0.15 up
+  or down, turned to the facing less a half turn. That the kind picks the animation (`_01`-`_03` for 0-2) is assumed:
+  the message's receiver is not named in the decomp. The shared `ba/ef/l.p.z` (`ef_lim00`) is played on a
+  run's three sequences (`Ov022_StartRun`, read from the decomp, not traced): the main one `ef_lim00_04` at once,
+  the third `ef_lim00_05` while the run's stage is 1, the second `ef_lim00_01` while its "aimed" flag (0x200) is up,
+  then (`Ov022_StepRunSequences`, `func_ov022_02094b80`) `_02` once the slot is ready (`Ov022_IsSlotReady`) and `_03`
+  when `_02` reports its end: `_02` a start, `_03` its loop. Its
   hits are not `cm.b`'s attacks (`Ov022_RunComboContacts` never runs during them): ov030's own code
   (`Ov030_EmitTimelineEffect`: a hit every 6 frames, its damage `Ov022_ScaleMoveDamage` with factor 1.23,
   1.17 for its other kind). Every player overlay makes its own moves' damage through
@@ -5965,7 +6044,8 @@ and the `missions_waves` mission played in one, 2026-11-02. The port puts the ro
   again and again (`KHDAYS_WATCH` on his height: `Ov022_ActorUpdate`); up a ramp he stopped at exactly 2.50. The
   collision was right all along: the enemies stood on it. Now each added room has its own floors' heights
   (`ground_heights`, `runtime/rooms/added.cpp`): the fall's 30 m under its lowest ground, the camera's top 30 m over
-  its highest and the player's 100.
+  its highest and the player's 100. Room 10 of Twilight Town has -34.6, 9.0 and 9.0. Nothing else reads the
+  record's heights: the enemies, prizes and pieces do not.
 - **A mission's room is the room's index** in that table, not its id: `room = 5` loads the sixth record (eh's index 5
   is a room with an empty collision, which `Coll_ResolveModelBlobPointers` cannot read). The ids repeat (eh has four
   id 0s).
@@ -6105,8 +6185,8 @@ Traced 2026-11-07 (mission 6, day 13, started from the camp by a Lua mod's `miss
   it closes in 92 ticks (KH2's 60 a second).
 - **The port** (`port/runtime/mods/kh2_corridors.cpp`, with the KH2 Prizes mod's `kh2fx/` files and the settings'
   "KH2 Dark Corridors" on): the oval's draw is taken (`khdays_models_draw_begin`), its shapes left out
-  (`khdays_models_shape`, their matrix commands still run), and the corridor run 60 times a second of the game's
-  frames (two ticks a frame at 30) and drawn there: KH2's floor on Days's floor shadow (0.135 above the oval's floor;
+  (`khdays_models_shape`, their matrix commands still run), and the corridor run 30 steps a second of the game's
+  frames (one a frame at 30; KH2's rate, docs/FORMATS.md "Its steps": 60 until 2026-11-15) and drawn there: KH2's floor on Days's floor shadow (0.135 above the oval's floor;
   on the oval's own, KH2's shadow -- discs and rings at its y 0 -- lay under the ground and was hidden), its top on
   the oval's seen top ((3.7 - 0.135) / 430 of the oval's units a KH2 unit, then 2.5 across), its axes the oval's
   turned half a turn about z (y up, its front on the oval's +z) and the oval turned about its up so that its front
@@ -6385,3 +6465,115 @@ bar").
   f3638 made Roxas's words ("La torre del reloj...") as Days's own A does with the setting off. The game did not
   sample the pad for 40 VBlanks after it, its pressed buttons kept: a press counts once (X newly there at a sample).
   A with the setting on there: no words. The deck's first row read Attack, greyed.
+
+## 39. Items' effects in battle
+
+Read from the decomp (ov022), not traced at run time.
+
+- **The files**: `ba/ef/i.p.z` holds the one model `ef_item` and its joint animation `ef_item`; `ba/ef/ia0.p.z` to
+  `ia3.p.z` each hold only a material animation for it, `ef_item_01` to `ef_item_04` (one shape, four colourings).
+  `Ov022_BindReactionAnims` (from `Ov022_LoadActorEffects`) gives every battle actor four copies of `ef_item`
+  (its block at +0x1da8: four animations of 0x108 bytes from +0x20, their binds from +0x440), the n-th bound to
+  `ia<n>`'s (the names `data_ov022_020b2510`).
+- **The kinds**: an item's kind is its place in the item names (`db_en` list 21, name and description pairs) plus
+  one: 1 Slot Releaser, 2 Potion, 3 Hi-Potion, 4 Mega-Potion, 5 Ether, 6 Hi-Ether, 7 Mega-Ether, 8 Elixir,
+  9 Megalixir, 10 Panacea, 11 Limit Recharge. `Ov022_FireReaction` does each (2 and 3 30% and 50% of HP, 4 40%
+  to the actors sharing the user's map slot; 5 and 6 one and two casts, `func_ov022_02093900`; 7 one to all; 8
+  and 9 full HP and casts, 9 to all; 10 `Ov022_EnterState0E`; 11 the limit threshold's counter at +0x262d down one),
+  matching the descriptions. Kinds 2-11 play an effect, unless the request's mode is 0xd.
+- **Which colouring**: `Ov022_KindToGroup`: the potions (2-4) group 0, `ef_item_01`; the ethers and Limit Recharge
+  (5-7, 11) group 1, `ef_item_02`; the elixirs (8, 9) group 2, `ef_item_03`; Panacea (10) group 3, `ef_item_04`.
+  The firing (phase 2, its timer past 0x9000) sets the group's bit at the block's +0x1c and resets that copy's
+  tracks; `Ov022_StepReactionPhase` runs the copies whose bit is set and clears it when one ends.
+- **Where**: `Ov022_RefreshDirtyPanels` draws each running copy at the user's own place (the actor's +0x48c) raised
+  0xe00 (0.875 units), every frame: the effect plays on the character using the item (the sharing items' others
+  get their HP or casts, not the effect). No thrown item: `ef_item` is the use's effect itself.
+
+## 38. Autoglide's sparkles
+
+Read from the decomp (ov022), not traced at run time.
+
+- **The copies**: `Ov022_SetUpDustEffect` (named for dust; from `Ov022_LoadActorEffects`, the actor's block at
+  +0x1318) loads `ba/ef/ag.p.z` (`ef_autoglide`) into nine copies of 0x108 bytes from +4, for an actor whose flag
+  bit 36 is up, each started at its own random frame 0-15 (tracks 0, 2 and 3). The same block's +0x960 row (from
+  `ba/ch/gl`, by the actor's level) is the glide's tuning.
+- **Where**: `Ov022_StepDustEmitter` (from `Ov022_UpdateSubsystems`) advances every copy each frame, and a copy whose
+  track 2 has wrapped (frame under 1) is placed again about the actor's effect anchor (`Ov022_GetEffectAnchor`):
+  x and z +-0.3 units at random, y 0-0.5 up at random plus (4 - copy) x 0.125 (slot 0 0.5 up, slot 8 0.5 down), and
+  one random size 0.5-1 on all three axes. Between wraps a copy stays where it was put: gliding leaves a short trail.
+- **Drawn**: `func_ov022_02093400` sets each copy's size and draws the nine, from `Ov022_TickSubObjectChain` while
+  bit 7 of the 64-bit flags at the actor's +0x464 is up (assumed to be the glide; what sets it not read).
+
+## 39. Cure's tiers
+
+Read from the decomp (ov022) and `ba/ch/mp.z`, not traced at run time.
+
+- **The files**: `Ov022_BuildSlotPool` builds magic kinds 0-14 from the name table `data_ov022_020b23dc` (fi, bl, th,
+  ae, cu, three kinds each), loading `ba/ma/<name>.p.z`; kinds 12-14 are Cure, Cura and Curaga, all on
+  `ba/ma/cu.p.z`'s one model `ef_car_0`, their animations in `c0_mo`, `c1_mo` and `c2_mo` (`ef_car_0`, `ef_carl_0`,
+  `ef_carg_0` and `ef_carg_1`). Constructors `Ov022_CreateSlotKind0c`-`0e` (`data_ov022_020b29e4`).
+- **Their records**: `ba/ch/mp.z` (LZ11, 2700 bytes) holds 15 kinds x 5 levels of 0x24 bytes (fx32 words), the
+  level the magic's part count (1-5): record `(level - 1) + kind x 5`. Curaga's (kind 14): word 0 its power 0.3-0.375,
+  1 the next 0.6, 2 the radius 1.8-3.0 units (slot +0x124), 3 its repeats 5-9 (+0x13c), 4 the interval 90-66 frames
+  (+0x148), 5 the lingering scale 0.9-1.5 (+0x150), 6 the scale 1.0 (+0x14c).
+- **Curaga**: `func_ov022_0208fdf8` enters it at scale word 6; `Ov022_StepReaction` plays `ef_carg_0`, and when it
+  ends binds the level animation's second (`ef_carg_1`), sets the model's scale (slot +0xb8, the node's +0xb0: the
+  base scale `Scene_DrawNode` copies to `data_02047458`) to word 5, and every interval heals (`Ov022_ApplyReactionHit`)
+  those within the radius, `nRepeatMax` times. The radius is twice the lingering scale at every level.
+- **Cura**: `Ov022_CreateSlotKind0d` sets the model's scale (slot +0xb8) to its record's word 5, 0.4-1.0 by level
+  (Cure's, kind 12, 1 at every level), and `Ov022_StepChargeSlot` leaves it; its radius is 0.
+
+## 40. Thunder's tiers
+
+Read from the decomp (ov022), `ba/ch/mp.z` and the packs, not traced at run time.
+
+- **The files**: kinds 6-8 (Thunder, Thundara, Thundaga) all draw `ba/ma/th.p.z`'s one model `ef_thd_0`, their
+  animations in `t0_mo`, `t1_mo` and `t2_mo`. `t0_mo` and `t1_mo` are byte for byte the same (`ef_thd_0`,
+  `ef_thd_1`: joint, material and texture-move animations, 15 frames); `t2_mo` holds `ef_thd_0` (its own joint
+  animation, the others' material and texture moves), `ef_thdg_1` and `ef_thdg_2`.
+- **Which plays**: each kind's enter (`Ov022_ArmSlotAtActor`, `Ov022_EnterChainReaction`, `Ov022_EnterGroundReaction`)
+  binds the slot's own model to its pack's animation 0 (`ef_thd_0`, at the aim point) and each strike's part to
+  animation 1 (`ef_thd_1`); Thundaga's part takes animation 2 (`ef_thdg_2`) when the slot's +0x134 is over 0, else 1
+  (`ef_thdg_1`). +0x134 is its record's word 3 (`Ov022_CreateSlotKind08`), 2.0 at every level and never written
+  after, so `ef_thdg_1` is never played: a left-over.
+- **ef_thdg_1 and ef_thdg_2**: the same length and texture move; their material colours differ, and in `ef_thdg_2`
+  two of the model's quads also turn and stretch on each axis apart (in `ef_thdg_1` they only move and scale evenly).
+
+## 41. Blizzard's tiers
+
+Read from the decomp (ov022), not traced at run time.
+
+- **The files**: kinds 3-5 (Blizzard, Blizzara, Blizzaga) draw `ba/ma/bl.p.z`'s one model `ef_brzd_0`, their
+  animations in `b0_mo` (`ef_brzd_0`-`2`), `b1_mo` (`ef_brzr_0`-`3`) and `b2_mo` (`ef_brzg_0`, `ef_brzg_1`,
+  `ef_brzg_2`).
+- **Blizzaga** (kind 5): `Ov022_EnterReactionAtOffset` binds the slot's model to animation 0 (`ef_brzg_0`);
+  `func_ov022_0208cbf8` (state 1) binds animation 1 (`ef_brzg_1`, the loop) when it ends and moves to state 2;
+  `Ov022_StepSlotState2` asks each frame past its radius whether the run lands, and the run's end
+  (`Ov022_EndPartRun`, applied by `Ov022_OnEndMessage`) binds animation 2 (`ef_brzg_2`, `ANIM_MODE`) on the same
+  model. All three play on one render object.
+- **Their scales** (the model's base scale, slot or part +0xb8): Blizzaga's `ef_brzg_0`/`1` at word 6 (1.0), its
+  burst at word 7 (0.8-2.0, `Ov022_OnEndMessage` from the slot's +0x138); Blizzara's parts at word 5 and its slot at
+  word 6 (`Ov022_BindSlotParts`, both 1.0), a part that lands (`Ov022_StepBoundPart`: animation 3, `ef_brzr_3`) or
+  hits (`func_ov022_0208b6c0`: animation 2) at word 7 (the tail's +0x20: 1.5-3.5; Blizzard's 1.0-1.4).
+
+## 42. Aero's tiers
+
+Read from the decomp (ov022), `ba/ch/mp.z` and the packs, not traced at run time.
+
+- **The files**: kinds 9-11 (Aero, Aerora, Aeroga) draw `ba/ma/ae.p.z`'s one model `ef_earo_0` (19 nodes), their
+  animations in `a0_mo` (`ef_earo_0`-`2`), `a1_mo` (`ef_earl_0`-`2`) and `a2_mo` (`ef_earg_0`), each with joint,
+  visibility, material and texture-move animations.
+- **Which plays**: Aero's enter is `Ov022_LaunchSlotPart` (through its veneer), Aerora's `Ov022_LaunchSlotPartFlat`:
+  both bind the slot's own model to the level animation's 0 (`ef_earo_0`, `ef_earl_0`) and the part's to 1 (the
+  shield). A part that hits (`Ov022_EndPartRun` from `Ov022_StepHomingPart` or `Ov022_StepFlyingPart`, both kinds'
+  parts stepped through `data_ov022_020b29bc`; the part's class, only Blizzaga's slot posts the slot's) binds 2 on
+  the same part's model (`func_ov022_0208b6c0` from `Ov022_OnEndMessage`: `ef_earo_2`, `ef_earl_2`), its scale the
+  tail's +0x20.
+- **Their scales**: `Ov022_CreateSlotKind09` binds the parts at record word 5 and the slot at word 6 and keeps word 7
+  in the tail's +0x20; all three are 1.0 at every level for kinds 9 and 10 (`ba/ch/mp.z`). Aeroga (kind 11,
+  `Ov022_CreateReactionSlot`, entered by `Ov022_EnterReactionAtActor`: animation 0, `ef_earg_0`, 45 frames) sets the
+  model's base scale (+0xb8) to its word 5, 0.8-1.0 by level.
+- **The shield's size**: in `ef_earo_1` and `ef_earl_1` the visibility animation (BVA0) shows nodes `Box01`, `Box04`,
+  `Box09`, `Box11`, `Box13`, `Box14` and `Box16`; posed by the joint animation, the wind rings (`Box11`-`Box16`) reach
+  1.74 units from the model's middle in Aero's and 1.42 in Aerora's (taller: up to 1.85 above it), the wind ball
+  (`Box09`) 0.80 and 1.12. `ef_earl_2` also shows `Box02` and `Box03` and shrinks the rings.

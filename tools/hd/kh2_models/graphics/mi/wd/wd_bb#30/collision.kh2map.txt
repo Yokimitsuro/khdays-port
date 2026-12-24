@@ -1,0 +1,30 @@
+# Beast's Castle's room 7 collision (mi/wd/wd_bb #30) made again from KINGDOM HEARTS II's bb07, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, stretched as the map's settings draw it. Days
+# built the room from bb07 at its own size, wider: from above (CLAUDE.md, "Placing a KH2 map in a Days room") Days's
+# drawn walls, statues, couch, windows and doorway's north side stand on bb07's unmoved, its west room 2.55 wider, its
+# corridor 8.18 longer at its east end and 5.68 deeper about its middle.
+map kh2map/bb07.map
+groups 50140000001
+stretch x -19.33 -1.275
+stretch x -26.775 -1.275
+stretch x 10.5 8.18
+stretch z 0.005 5.68
+# Kept their size (the map's settings): the north wall's couch, the east wall's couch centred, the doorway's crest.
+stretch_whole 6.2 -0.2 -4.25 11.8 2.4 -3.25
+stretch_whole 17.1 -0.2 -2.5 18.01 2.4 2.5 at 17.6 0.005
+stretch_whole -18.01 10.7 -2.6 -17.4 15.7 2.7 at -17.75 0.005
+stretch_warp z x 25.97 27.0 0 -2.6 -2.6 -2.07 0.77 -0.001 2.839 5.691 2.851 7.77 4.93 8.28 8.28 y -1 13.01
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+# Places that landed against bb07's walls, each moved to the nearest of its floor 0.65 from them: mission 1007's two
+# starts at the doorway's west side, beside the west room's column (0.19 and 0.31 from it; moved 0.85 and 0.35).
+place -19.820 -0.050 -3.620 -20.420 0.0 -3.020
+place -19.370 0.000 -2.590 -19.620 0.0 -2.340
+# The exit is bb07's own: its invisible wall across the stairs' top (0x172, z -4.5, behind its exit's trigger: bb07.ard
+# m_10, z -3.5 to -4.5) is Days's gate07, which stands 3.15 further down the stairs. The arrival points stay: bb07's own
+# entrance there (m_00, z -2.5) is among them. The gate's parts (the world's entry 1, key 7: its own and its thorns, its
+# light wall) come with it, the light wall as high over bb07's stairs as over Days's.
+name gate07 -29.6 -4.55 -16.9 -4.45
+place -24 0 -7 -23.725 0 -3.85
+place -24 -1.399902 -7.5 -23.725 -0.38 -4.35

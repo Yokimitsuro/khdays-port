@@ -239,8 +239,9 @@ of the game:
   A ([docs/KH2_CAMERA.md](docs/KH2_CAMERA.md)).
 - **KH2 first person view:** with the KH2 camera on, Select switches to first person
   as in Kingdom Hearts II: the player fades out, and you can look around and strafe.
-- **KH2 models:** with the HD menus' HD PACK, Roxas and his keyblades are KH2's,
-  with their motions and cloth, from your own 1.5+2.5 ([docs/KH2_MODELS.md](docs/KH2_MODELS.md)).
+- **KH2 models:** with the HD menus' HD PACK, Roxas, the Organization, Riku, Mickey, Donald
+  and Goofy are KH2's, with their motions, cloth and weapons, and attacks, magic and Limits
+  show KH2's effects, from your own 1.5+2.5 ([docs/KH2_MODELS.md](docs/KH2_MODELS.md)).
   On by default; off shows Days' own models.
 - **Mouse camera:** moving the mouse turns and tilts the field camera, through
   the same part of the game as the analog camera, at a speed of its own
@@ -344,6 +345,10 @@ once:
   replacements, are read at the size they are drawn whatever this says:
   smaller copies of each are kept, so a model far away does not break into
   steps that flicker.)
+- **Anisotropic filtering** (off, 2x, 4x, 6x): KH2's maps' pictures kept
+  sharp far away and at a slant, as KH2's HD build draws them (6x, the
+  default). Lower it on a slow graphics card; KH2's models and effects are
+  drawn without it, as in KH2.
 - **Aspect ratio** (4:3, 16:9, 16:10, or the window's): the 3D view of the
   upper screen widens to it, and the field's HUD keeps to the corners of the
   wider picture as it does on the DS -- the command deck bottom left, the
@@ -371,8 +376,9 @@ once:
   picture a steady game frame and a half or so behind -- or as on the DS, a
   new picture each game frame. Camera cuts and scene changes are not smoothed across. The 2D
   (HUD, menus, text) and the movies change when the game changes them.
-- **Show FPS**: a counter in the window's corner -- the pictures drawn a
-  second.
+- **Show FPS**: a counter in the window's corner -- the new pictures shown a
+  second (a picture drawn again does not count: at the DS's pace 30 in the
+  field, 15 while both screens show 3D, the game drawing each in turn).
 - **Graphics API**: what draws the picture -- automatic (Direct3D 12 on
   Windows, Vulkan on a Steam Deck or under Proton), Direct3D 12 or Vulkan,
   changed at once. If
@@ -388,6 +394,7 @@ The choices are kept in the `[video]` section of `saves/settings.ini`:
 resolution = desktop      # the desktop's (the default), or WIDTHxHEIGHT: full screen's mode, the window's size
 internal_resolution = window   # the window's size (the default), or a multiple: 2 to 16 in the settings
 antialiasing = off        # off or fxaa: the 3D's edges smoothed once it is drawn
+anisotropic_filtering = 6x  # off, 2x, 4x, 6x (KH2's) or 16x: KH2's maps sharp far away and at a slant
 aspect = 16:9             # 4:3 (the DS's), 16:9, 16:10, or window
 two_screens = stacked     # with two screens: stacked (the DS's) or side-by-side
 scaling = sharp           # sharp (the DS's) or smooth
@@ -953,7 +960,7 @@ the connection error -- the port boots it again in the same window.
 | `studio/` | khdays-studio, the mod tool. `app/` its window, `app/views/` each view; `core/` what it does, by subject: `files/`, `mods/`, `models/`, `rooms/`, `missions/`, `texts/`, `sheets/` |
 | `assets/` | The library the port and the studio share: the game's data formats decoded to neutral forms (textures, 2D graphics, fonts, text, models and animation, sound, video), the open formats mods use (PNG, BMP, glTF, FBX), the mod layer and the game filesystem; `tests/` its tests (`ctest`) |
 | `installer/` | The Windows installer (Inno Setup) and the helper that runs its steps |
-| `tools/` | ROM verification, data extraction and decompression; `hd/` the HD mods made from the player's HD collections; `tests/` their tests (`python -m unittest`) |
+| `tools/` | ROM verification, data extraction and decompression; `hd/` the HD mods made from the player's HD collections (`hd/kh1_rooms/` what makes the settings of the rooms fitted to KH1's maps); `tests/` their tests (`python -m unittest`) |
 | `docs/` | [`BUILD.md`](docs/BUILD.md), how the port is built from the decompilation and tested; [`PLATFORM.md`](docs/PLATFORM.md), how it stands in for the DS; [`RENDERING.md`](docs/RENDERING.md), how it draws the game; [`SOUND.md`](docs/SOUND.md), how it plays its sound; [`MULTIPLAYER.md`](docs/MULTIPLAYER.md), its multiplayer and server; [`COMPOSITIONS.md`](docs/COMPOSITIONS.md), the one-screen layouts' format; [`HD_SCREENS.md`](docs/HD_SCREENS.md), the HD screens' files; [`MENU_OVERHAUL.md`](docs/MENU_OVERHAUL.md), the Menu Overhaul mod's screens; [`WALK_MOD.md`](docs/WALK_MOD.md), the Walk mod's analog walk; [`HD_FONTS.md`](docs/HD_FONTS.md), PNG font definitions and rendering; [`FONT_MAPPING.md`](docs/FONT_MAPPING.md), scoped font choices; [`DECOMP_FINDINGS.md`](docs/DECOMP_FINDINGS.md), what the decompilation's C should say differently; [`RUNTIME_MAP.md`](docs/RUNTIME_MAP.md), what the running game does (scenes, overlays, menus, data); [`FORMATS.md`](docs/FORMATS.md), the game's data formats; [`STUDIO.md`](docs/STUDIO.md), how the studio works |
 | `external/khdays-decomp` | The decompilation, pinned; updated deliberately and tested |
 

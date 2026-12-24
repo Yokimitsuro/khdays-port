@@ -34,6 +34,11 @@ def piece(cipher, header, data, kind):
     return cipher.decrypt(body, header), len(body)
 
 
+def word_of(i):
+    """An asset record's second word: a place and, from the second asset, a glare in bits 29-30."""
+    return (i << 29) | (0x100 * (i + 1))
+
+
 def write_archive(base: Path, entries, cipher):
     """entries: path -> (data, kind, [(asset name, data, kind)])."""
     hed, pkg = bytearray(), bytearray()
@@ -49,9 +54,9 @@ def write_archive(base: Path, entries, cipher):
             stored_len = new_len
         header = struct.pack("<iiii", len(data), len(assets), stored_len, date)
         records, bodies = bytearray(), bytearray()
-        for name, adata, akind in assets:
+        for i, (name, adata, akind) in enumerate(assets):
             abody, astored = piece(cipher, header, adata, akind)
-            records += struct.pack("<32siiii", name.encode(), 0, 0, len(adata), astored)
+            records += struct.pack("<32siiii", name.encode(), 0, word_of(i), len(adata), astored)
             bodies += abody
         offset = len(pkg)
         pkg += header + records + body + bodies
@@ -91,9 +96,14 @@ class Reader(unittest.TestCase):
                     entry = archive.read(path)
                     self.assertEqual(entry.data, data, path)
                     self.assertEqual([(n, a) for n, a in entry.assets], [(n, a) for n, a, _ in assets], path)
+                    self.assertEqual(entry.words, [word_of(i) for i in range(len(assets))], path)
                 out = Path(d) / "out"
                 written = ca.materialise(archive, ["menu/fm/title.2ld"], out)
-                self.assertEqual(written, 4)
+                self.assertEqual(written, 5)  # the entry, its three assets and their listing
+                self.assertEqual(
+                    (out / "remastered/menu/fm/title.2ld/assets.txt").read_text(encoding="ascii"),
+                    "".join(f"{n} {word_of(i):08x}\n" for i, (n, _, _) in enumerate(entries["menu/fm/title.2ld"][2])),
+                )
                 self.assertEqual(
                     (out / "remastered/menu/fm/title.2ld/se/obj/nested.dds").read_bytes(), assets_of(entries)[1]
                 )

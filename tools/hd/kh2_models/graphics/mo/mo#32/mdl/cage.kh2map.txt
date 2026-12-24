@@ -1,0 +1,11 @@
+# The birdcage of Wonderland's court (mo/mo#32 cage, placed by missions 203, 204, 251-253 and 255 at room -13.503 4.421
+# -2.458, unturned, on the stand beside the Queen's seat) drawn as KINGDOM HEARTS FINAL MIX's (aw04.ard's mo_cage1_aw04,
+# the cage, and mo_cage2_aw04, the bird on it; its cover mo_cage3_aw04 left out: Days's has none) while the room is drawn
+# as aw00_03 (docs/KH2_MAPS.md, "The Queen's Castle court"). The model's units are the room's: a quarter turned (the
+# bird's tail toward -x, as Days's bard's), 0.95 times KH1's size alike every way (Days's basket 0.09 to 1.94 up and its
+# ring to 2.32, 1.08 across; KH1's 2.26 and 1.21), its foot on Days's (0.09), its middle on the ring's (x 0.02).
+map kh1map/aw00_03.bin
+objects aw04 0
+prop_object mo_cage1_aw04 mo_cage2_aw04
+kh1_place mo_cage1_aw04 0.02 0.09 0 90 scale 0.95
+kh1_place mo_cage2_aw04 0.02 0.09 0 90 scale 0.95

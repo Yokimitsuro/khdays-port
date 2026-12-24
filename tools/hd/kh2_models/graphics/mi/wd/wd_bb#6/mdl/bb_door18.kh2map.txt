@@ -1,0 +1,6 @@
+# Beast's Castle's secret passage's hidden door (exit 18's shutter, mi/wd/wd_bb #6 bb_door18, in room 0) drawn as the piece
+# of bb06's own wall that the room's settings cut out of it (mi/wd/wd_bb#3's `hole`), so its stones are the wall's, 0.06 back as
+# Days's lies back in its own; it moves as Days's animation moves its door (0.54 back, 2.1 up). Its place is the
+# collision settings' (`place`, z -15.049).
+map kh2map/bb06.map
+prop -18.5818 -0.01 -14.7727 -17.0455 1.7099 -13.2 -17.8207 0.7822 -13.6264 0 0 0 0 scale 1.1 1.1346 1.1 cut

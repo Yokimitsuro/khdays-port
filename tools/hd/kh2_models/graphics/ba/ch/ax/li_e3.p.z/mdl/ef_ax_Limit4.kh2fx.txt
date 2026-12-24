@@ -1,0 +1,10 @@
+# Axel's Limit's second-level shot (ef_ax_Limit4, thrown by b_ax_L002 at frame 18: Ov031_ActorCreateSubObjects' channel
+# 1) as KH2's own, from obj/B_EX110_LV99.a.us, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2
+# effects"). _01 (9 frames, looping) while it flies, _02 (21 frames) its burst where it stops, which throws three
+# ef_ax_Limit5 (Ov031_emitTripleSpreadShots). The maintainer's choice of records: 32 (number 23, a fire ring ~120 cm
+# out, played once: `once`, 4 steps in: `skip 4`) on _01, on the shot's frame as Days's discs lie (`frame`), sized to
+# Days's largest disc (1.64 units out: `size 1.37`), gone when the burst starts (`kill`); 5 at size 2 on _02.
+switch kh2_models
+pax kh2fx/B_EX110_LV99.a.us
+ef_ax_Limit4_01 32 frame size 1.37 once kill skip 4
+ef_ax_Limit4_02 5 size 2

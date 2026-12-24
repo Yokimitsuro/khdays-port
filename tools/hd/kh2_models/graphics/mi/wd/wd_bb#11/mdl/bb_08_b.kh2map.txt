@@ -1,0 +1,4 @@
+# Beast's Castle's rooms 2 and 3's model #11 bb_08_b, a part of the room (its skirting, pilasters and the doors' pictures;
+# the doors themselves are the gates' models #12 to #14, still drawn): left out, KH2's bb08 drawn in bb_08_a's place
+# (wd_bb#10/mdl/bb_08_a.kh2map.txt).
+hide

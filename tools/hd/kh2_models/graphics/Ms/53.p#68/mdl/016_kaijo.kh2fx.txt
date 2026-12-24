@@ -1,0 +1,11 @@
+# The boss Saix's berserk ending (Ms/53.p entry 68, 016_kaijo: Ov259_Construct's part 4, on his own place and turn,
+# Ov259_OnMessage's 4, which also swaps his shells off; sent by Ov259_DownEntry) as KH2's own, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's choice: B_EX160.a.us's record
+# 8, bound as KH2 binds it (bone 379, flag 0x67: by its place alone, 128.6 cm along the bone) on his KH2 claymore.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+016_kaijo 8
+weapon Ms/53.p#60/mdl/W00
+weapon Ms/53.p#61/mdl/A_W00
+weapon Ms/53.p#62/mdl/W01
+weapon Ms/53.p#63/mdl/A_W01

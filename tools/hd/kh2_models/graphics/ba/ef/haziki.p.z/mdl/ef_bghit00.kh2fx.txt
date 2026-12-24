@@ -1,0 +1,21 @@
+# A hit on a wall or the ground (ef_bghit00, its animation ef_bghit00 alone: ef_bghit_firl stays the game's) as KH2's
+# own: the element KH2's YS::ATTACK::hit_bg starts (its record's category 0x102, a wall of either kind) in the PAX of
+# the KH2 keyblade drawn last this second: element 3 of W_EX010, W_EX010_10 and W_EX010_P0, 2 of W_EX010_W0, and for
+# the two-keyblade Roxas W_EX010_20's (his right hand's keyblade) with either; Riku's W_EX010's with Way to the Dawn
+# (W_EH000 has none) and W_EX010_20's with ri_w14600; Mickey's W_EX200's 2 and W_EX010_30's 3; with none of them
+# drawn (another of Roxas's keyblades, another character's weapon: `otherwise *`) W_EX010's. Drawn at the hit's place
+# and size, facing the camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010.a.us
+ef_bghit00 3
+weapon ba/ch/ro/w_.p2#0/mdl/ro_w00600
+weapon ba/ch/ro/w_.p2#21/mdl/ro_w13600 kh2fx/W_EX010_10.a.us
+weapon ba/ch/ro/w_.p2#26/mdl/ro_w9999a kh2fx/W_EX010_P0.a.us
+weapon ba/ch/ro/w_.p2#22/mdl/ro_w15600 kh2fx/W_EX010_W0.a.us 2
+weapon ba/ch/r2/w_.p2#0/mdl/ro_w13600 kh2fx/W_EX010_20.a.us
+weapon ba/ch/r2/w_.p2#80/mdl/ro_w14600 kh2fx/W_EX010_20.a.us
+weapon ba/ch/ri/w_.p2#1/mdl/ri_w01600
+weapon ba/ch/ri/w_.p2#2/mdl/ri_w14600 kh2fx/W_EX010_20.a.us
+weapon ba/ch/mi/w_.p2#0/mdl/mi_w00600 kh2fx/W_EX200.a.us 2
+weapon ba/ch/mi/w_.p2#1/mdl/mi_w01600 kh2fx/W_EX010_30.a.us
+otherwise *

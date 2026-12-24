@@ -164,6 +164,13 @@ BonesFile read_bones(const std::string &model_file)
             std::string w;
             bool ok = false;
             while (words >> w) {
+                if (w == "along") { // along x|y|z: top and bottom on that axis
+                    ok = static_cast<bool>(words >> w) && w.size() == 1 && w[0] >= 'x' && w[0] <= 'z';
+                    if (!ok)
+                        break;
+                    h.axis = w[0] - 'x';
+                    continue;
+                }
                 if (w == "from") {
                     ok = static_cast<bool>(words >> h.top) && static_cast<bool>(words >> w) && w == "to" &&
                          static_cast<bool>(words >> h.bottom) && h.bottom < h.top;
@@ -176,10 +183,11 @@ BonesFile read_bones(const std::string &model_file)
             if (ok) {
                 bones.hides.push_back(std::move(h));
             } else {
-                std::fprintf(stderr,
-                             "models: %s: write `hide <joint>... from <top> to <bottom> [fade <length>]` (the model's "
-                             "own centimetres at rest, the top above the bottom); the line is ignored\n",
-                             path.c_str());
+                std::fprintf(
+                    stderr,
+                    "models: %s: write `hide <joint>... [along x|y|z] from <top> to <bottom> [fade <length>]` (the model's "
+                    "own centimetres at rest, the top above the bottom); the line is ignored\n",
+                    path.c_str());
             }
         } else if (a == "spine") {
             std::string end, word, hips, onto;
@@ -314,6 +322,15 @@ BonesFile read_bones(const std::string &model_file)
                              "toward joint>]]`; the line is ignored\n",
                              path.c_str());
             }
+        } else if (a == "game_visibility") { // game_visibility off: drawn whatever the game's visibility hides
+            if (b == "off" || b == "on" || b == "nodes") {
+                bones.game_visibility = b != "off";
+                bones.game_visibility_nodes = b == "nodes";
+            } else {
+                std::fprintf(stderr,
+                             "models: %s: write `game_visibility off` (or `on`, or `nodes`); the line is ignored\n",
+                             path.c_str());
+            }
         } else if (a == "held") { // held <joint>: a weapon posed by the weapon motions of the body holding it
             bones.held = b;
             std::string how;
@@ -334,6 +351,59 @@ BonesFile read_bones(const std::string &model_file)
                 bones.held_onto = false;
                 std::fprintf(stderr, "models: %s: write `held %s turn <x> <y> <z>` (degrees); held without a turn\n",
                              path.c_str(), b.c_str());
+            }
+        } else if (a == "held_by" || a == "lay") {
+            // held_by <bone> <joint> / lay <joint> <node>, then [rotate <x> <y> <z>] [offset <x> <y> <z>]; held_by's
+            // [follow <bone>]
+            std::string second;
+            std::array<float, 3> degrees{}, offset{};
+            int follow = -1;
+            bool ok = static_cast<bool>(words >> second);
+            for (std::string w; ok && words >> w;) {
+                if (w == "follow") {
+                    ok = a == "held_by" && static_cast<bool>(words >> follow) && follow >= 0;
+                    continue;
+                }
+                auto &to = w == "rotate" ? degrees : offset;
+                ok = (w == "rotate" || w == "offset") && static_cast<bool>(words >> to[0] >> to[1] >> to[2]);
+            }
+            char *end = nullptr;
+            const long bone = std::strtol(b.c_str(), &end, 10); // (lay's is a joint's name: not read)
+            if (ok && a == "held_by" && end != b.c_str() && *end == '\0' && bone >= 0) {
+                bones.held_by.push_back({static_cast<int>(bone), second, degrees, offset, follow});
+            } else if (ok && a == "lay") {
+                bones.lays.push_back({b, second, degrees, offset});
+            } else {
+                std::fprintf(stderr,
+                             "models: %s: write `held_by <KH2 bone> <joint>` or `lay <joint> <game node>`, then "
+                             "[rotate <x> <y> <z>] [offset <x> <y> <z>] (degrees, centimetres), held_by's [follow "
+                             "<KH2 bone>]; the line is ignored\n",
+                             path.c_str());
+            }
+        } else if (a == "pose") { // pose <mset> <slot> [<tick>] [body]
+            int slot = -1;
+            float tick = 0.0F;
+            bool body = false, ok = static_cast<bool>(words >> slot) && slot >= 0;
+            for (std::string w; ok && words >> w;) {
+                char *end = nullptr;
+                const float t = std::strtof(w.c_str(), &end);
+                if (w == "body")
+                    body = true;
+                else if (!body && end != w.c_str() && *end == '\0' && t >= 0.0F)
+                    tick = t;
+                else
+                    ok = false;
+            }
+            if (ok) {
+                bones.pose_mset = b;
+                bones.pose_slot = slot;
+                bones.pose_tick = tick;
+                bones.pose_body = body;
+            } else {
+                std::fprintf(stderr,
+                             "models: %s: write `pose <file>.mset <slot> [<tick>] [body]` (the slot from 0, ticks 60 "
+                             "a second); the line is ignored\n",
+                             path.c_str());
             }
         } else if (a == "align") {
             std::string kind;
