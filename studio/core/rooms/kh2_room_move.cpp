@@ -20,7 +20,7 @@ namespace days = khdays::assets::days;
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr float kDaysPerKh2 = 0.01f;  // as the port draws the map (kh2_map.cpp)
+constexpr float kDaysPerKh2 = 0.01f;  // as the port draws the map (kh2_map/map.h)
 
 std::vector<std::uint8_t> read_file(const fs::path& p) {
     std::ifstream in(p, std::ios::binary);
@@ -296,7 +296,7 @@ bool kh2_map_geometry(const std::vector<std::uint8_t>& data, std::uint64_t group
             else if (m.rfind("ceiling", 0) == 0)
                 out->ceilings.push_back(t);
         }
-        // its effects' places: each element's translate (KH2's centimetres, the map's (x, -y, -z), as kh2_map.cpp)
+        // its effects' places: each element's translate (KH2's centimetres, the map's (x, -y, -z), as kh2_map/draw.cpp)
         if (file.pax) {
             const auto& pax = file.entries[*file.pax];
             if (pax.offset + pax.size <= data.size())

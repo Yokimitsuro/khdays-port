@@ -70,8 +70,8 @@ typedef struct KhdaysTextureReplacement {
 #define KHDAYS_REPLACEMENT_ATLAS 0x100u
 
 /* An atlas picture's key: bits 0-7 the vertex alpha a KH2 map's opaque pass tests the filtered alpha against (TEST
- * 0x5010d: As = alpha x vertex alpha over 16 of 128; 0 no test), KHDAYS_KEY_GLARE its glare's texels marked (kh2_map.cpp:
- * those whose alpha is over 0x80 glow, kn::send_BG_KICK). */
+ * 0x5010d: As = alpha x vertex alpha over 16 of 128; 0 no test), KHDAYS_KEY_GLARE its glare's texels marked
+ * (kh2_map/pictures.cpp: those whose alpha is over 0x80 glow, kn::send_BG_KICK). */
 #define KHDAYS_KEY_GLARE 0x100u
 
 /* A texture from a file's data, as the port draws it, into `rgba` (width x
@@ -114,8 +114,8 @@ int khdays_textures_add_info(const char *name, int width, int height, const uint
 /* The id already added under `name` (its texels then need not be made again), or -1. */
 int khdays_textures_known(const char *name);
 
-/* A picture KH2's maps put on an object's texture (kh2_map.cpp, `wear`), added under KHDAYS_WORN and the texture's own
- * name: drawn in its place while the maps are on. khdays_textures_worn says one was added. */
+/* A picture KH2's maps put on an object's texture (kh2_map/objects.cpp, `wear`), added under KHDAYS_WORN and the
+ * texture's own name: drawn in its place while the maps are on. khdays_textures_worn says one was added. */
 #define KHDAYS_WORN "worn:"
 void khdays_textures_worn(void);
 

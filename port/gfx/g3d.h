@@ -92,10 +92,11 @@ typedef struct KhdaysG3dPreInfo {
 #define KHDAYS_G3D_EFFECT_DEPTH_WRITE 0x2000000   /* writes its depth (the GS's ZBUF without ZMSK) */
 #define KHDAYS_G3D_EFFECT_DEPTH_ONLY 0x4000000    /* its depth alone, no colour (the GS's TEST 0x72001) */
 #define KHDAYS_G3D_EFFECT_NO_DEPTH_TEST 0x8000000 /* drawn whatever lies nearer (TEST 0x3000d) */
-/* The world's own (a KH2 map's alpha pass, runtime/rooms/kh2_map.cpp): after the opaque polygons, before the shadows'
- * receivers and the translucent polygons, in the order sent, as KH2 draws a map's alpha pass before its characters
- * and effects (after them, Days's translucent prizes, effects and enemies behind it were drawn over). An effect's
- * triangle alone: bit 23 is a shadow sprite's receiver ID's otherwise (character_shadow.h), which no effect is. */
+/* The world's own (a KH2 map's alpha pass, runtime/rooms/kh2_map/sender.h): after the opaque polygons, before the
+ * shadows' receivers and the translucent polygons, in the order sent, as KH2 draws a map's alpha pass before its
+ * characters and effects (after them, Days's translucent prizes, effects and enemies behind it were drawn over). An
+ * effect's triangle alone: bit 23 is a shadow sprite's receiver ID's otherwise (character_shadow.h), which no effect
+ * is. */
 #define KHDAYS_G3D_EFFECT_WORLD 0x800000
 /* (khdays_g3d_effect_polygon's `effect_flags` only) in the sky at its distance (KHDAYS_G3D_SKY_DISTANCE) */
 #define KHDAYS_G3D_EFFECT_SKY KHDAYS_G3D_SKY
@@ -421,7 +422,7 @@ void khdays_g3d_mod_glow(int32_t flags);
 void khdays_g3d_mod_skip(uint32_t attr, uint32_t polygons);
 
 /* A mesh: a KH2 map's triangles in its room's units, kept for the session (a map is never unloaded) and in the
- * card's memory once (docs/RENDERING.md, "Batches"). A corner as kh2_map.cpp's: place, picture place (0..16384),
+ * card's memory once (docs/RENDERING.md, "Batches"). A corner as kh2_map/map.h's: place, picture place (0..16384),
  * colour (KH2's / 128), alpha, a specular packet's normal. */
 typedef struct KhdaysG3dMeshCorner {
     float x, y, z, s, t, r, g, b, a, nx, ny, nz;
@@ -450,12 +451,12 @@ int khdays_g3d_batch_finished(const struct KhdaysG3dList *in, const KhdaysG3dPol
 /* How many meshes there are (their ids 1 to it) */
 uint32_t khdays_g3d_mesh_count(void);
 
-/* A run of a mesh's triangles drawn as the opaque pass of a KH2 map's packet: what kh2_map.cpp's Sender::send would
- * send polygon by polygon (each triangle placed by khdays_g3d_batch_place), one polygon in the list instead, its
+/* A run of a mesh's triangles drawn as the opaque pass of a KH2 map's packet: what kh2_map/sender.h's Sender::send
+ * would send polygon by polygon (each triangle placed by khdays_g3d_batch_place), one polygon in the list instead, its
  * triangles finished by the card (gpu_native3d.c) or by khdays_g3d_expand. Between two of the game's frames its
  * older frame's (`older`) is blended in by `t` (g3d_interp.c), as the polygons it stands for would be. */
 typedef struct KhdaysG3dBatchFrame {
-    float m[16];    /* the room to the clip space (column-major, as kh2_map.cpp's Mat) */
+    float m[16];    /* the room to the clip space (column-major, as kh2_map/map.h's Mat) */
     float view[12]; /* the room to the view (a specular packet's normals), its 3 x 3 part in columns of 4 */
     float light[3], limit;
     float tint[3]; /* khdays_g3d_set_tint's, applied as khdays_g3d_mod_polygon applies it (`tinted`) */
@@ -560,7 +561,7 @@ void khdays_g3d_set_effect_key(uint64_t key, uint32_t index);
 void khdays_g3d_set_effect_order(float key);
 /* A key from here up: drawn before the game's own see-through polygons too (after the shadows), as something behind
  * them all: they write no depth, so an effect far behind them was drawn over them (KH1's desert haze over Days's
- * sandstorm, kh2_map.cpp `kh1_effect_behind`). Above every key of KH2's own (kh2_fx_draw.cpp draw_order). */
+ * sandstorm, kh2_map/draw.cpp `kh1_effect_behind`). Above every key of KH2's own (kh2_fx_draw.cpp draw_order). */
 #define KHDAYS_G3D_EFFECT_BEHIND 1e32f
 
 /* A KH2 lens flare's test in the list being built: how much of a rectangle `half_x` by `half_y` (clip units) about

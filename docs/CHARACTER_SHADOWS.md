@@ -131,7 +131,7 @@ The masks follow KH2's own shadow path (PS3 build, verified in IDA 2026-12-13):
 - **Receivers.** On a KH2 map, KH2 picks the drawing tree's (DOCT) entries whose box meets the shadow's box, whose
   floor level is within one of the object's, and that are in view (`selectShadowGroup` 0xb40c4); the object's level
   is the second byte of the highest colour-tree face under it, 0 with none (`dk::Octree::getOnPolygonInfo` 0x6ddac).
-  The port sends each drawn entry's box and level (`khdays_shadow_entry`, `kh2_map.cpp`) and the level under a
+  The port sends each drawn entry's box and level (`khdays_shadow_entry`, `kh2_map/draw.cpp`) and the level under a
   caster's feet (`shadow_level_at`); a polygon of a picked entry receives within the box's X and Z, at any height and
   slope, as KH2's receivers are whole entries. KH2 draws an entry's parts under a shadow twice, its opaque parts and
   then its alpha ones (`kn::ModelObj::drawShadow_` 0x124178 calls the map's draw with alpha 0, then 1), leaving out a
@@ -180,8 +180,8 @@ The masks follow KH2's own shadow path (PS3 build, verified in IDA 2026-12-13):
   packet 4, its vertex alpha 127).
   The port (`character_shadow.c`, picked entries only): receivers black, their attr's alpha 31 and fog bit cleared,
   the whole alpha in their vertices' (both shaders saturate the product). The object's alpha is the highest alpha of
-  the caster's own polygons, and the colour's comes from `kh2_map.cpp` `shadow_light_alpha_of` (on a KH1 map the
-  ground colour's alpha under the caster, from a metre over the feet; on a KH2 one the colour face from
+  the caster's own polygons, and the colour's comes from `kh2_map/characters.cpp` `shadow_light_alpha_of` (on a KH1 map
+  the ground colour's alpha under the caster, from a metre over the feet; on a KH2 one the colour face from
   half a metre over the feet, eased as `models.cpp`'s `fade_light` eases the tint). A map polygon's vertex alpha
   comes from its mesh corners (`khdays_g3d_batch_corners` gives an opaque batch 1); the opaque pass's polygon
   fallback (batches off) draws with 1, so there it is 1. Added and subtracted alpha-pass parts take none. Not yet:

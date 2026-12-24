@@ -1429,13 +1429,13 @@ void khdays_g3d_set_batches(int on)
     batches_on = on != 0;
 }
 
-/* (kh2_map.cpp past_sides) */
+/* (kh2_map/sender.h past_sides) */
 static unsigned past_sides_of(float x, float y, float w, float kx, float ky)
 {
     return (x > kx * w ? 1u : 0u) | (x < -kx * w ? 2u : 0u) | (y > ky * w ? 4u : 0u) | (y < -ky * w ? 8u : 0u);
 }
 
-/* Sender::place and send (kh2_map.cpp), then khdays_g3d_mod_polygon's tint, in the same order of operations */
+/* Sender::place and send (kh2_map/sender.h), then khdays_g3d_mod_polygon's tint, in the same order of operations */
 int khdays_g3d_batch_place(const KhdaysG3dBatchFrame *f, const KhdaysG3dMeshTriangle *t, KhdaysG3dClipVertex v[3])
 {
     const float *m = f->m;
@@ -2024,7 +2024,7 @@ static int spot_pass(const Polygon *p)
     return (p->flags & (KHDAYS_G3D_KH2_SPOT | KHDAYS_G3D_SKY)) == KHDAYS_G3D_KH2_SPOT;
 }
 
-/* A KH2 sky's alpha pass triangle (KHDAYS_G3D_EFFECT with KHDAYS_G3D_SKY_DISTANCE: kh2_map.cpp's skies) */
+/* A KH2 sky's alpha pass triangle (KHDAYS_G3D_EFFECT with KHDAYS_G3D_SKY_DISTANCE: kh2_map/draw.cpp's skies) */
 static int sky_effect(const Polygon *p)
 {
     return (p->flags & KHDAYS_G3D_EFFECT) && KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);

@@ -130,7 +130,7 @@ struct GameFile {
     int serving_kh2_maps = -1; // 0 without, 1 with (`bytes`)
     int later = -1;            // the one of `worlds_later` whose bytes are those with the maps
     // a cutscene's stage's member (its bytes' range): read with the game's own collision while the cutscene runs (its
-    // places are the room's own, the map drawn in the room's frame, rooms/kh2_map.cpp); 0, 0 none
+    // places are the room's own, the map drawn in the room's frame, rooms/kh2_map/draw.cpp); 0, 0 none
     u32 stage_from = 0, stage_to = 0;
 };
 std::vector<GameFile> files;

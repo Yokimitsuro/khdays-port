@@ -46,7 +46,7 @@ static const uint G3D_SHADOW_SPRITE = 0x100u;          // ... KHDAYS_G3D_SHADOW_
 
 // The depth buffer's test while a KH2 map is drawn (kh2_depth, gpu_native3d.c): the world's KH2's, z = F / (F - N) -
 // F N / ((F - N) w), N and F its near and far planes (Axa::ViewProjectionMatrix 0x59ec80, kn::Projection::set
-// 0xd9370; the area's near, kh2_map.cpp kh2_near_of; docs/KH2_MAPS.md, "Depth"). 0: the DS's (the screen layer's:
+// 0xd9370; the area's near, kh2_map/draw.cpp kh2_near_of; docs/KH2_MAPS.md, "Depth"). 0: the DS's (the screen layer's:
 // HUD 0x1, marker 0x40, orthographic 0x400), 1: KH2's, 2: a mod's sky's, behind the map
 uint kh2_depth_kind(Polygon p)
 {

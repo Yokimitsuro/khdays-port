@@ -37,7 +37,8 @@ struct Kh2RoomSettings {
     std::vector<std::string> lines;  // every line as read
 };
 
-// The map's place in the room: `map_frame`, else a model's `room_frame` undone (port/runtime/rooms/kh2_map.cpp begin)
+// The map's place in the room: `map_frame`, else a model's `room_frame` undone (port/runtime/rooms/kh2_map/draw.cpp
+// begin)
 khdays::assets::days::MapFrame kh2_room_frame(const Kh2RoomSettings& s);
 
 // A file at `relative` in the first of `mods` holding it (the port's order); empty when none does.
@@ -68,7 +69,8 @@ bool write_kh2_room_frame(const Kh2RoomSettings& s, const khdays::assets::days::
 // (kh2::days_collision_material): grounds, walls (stopping the player), ceilings.
 struct Kh2MapGeometry {
     std::vector<std::array<std::array<float, 3>, 3>> grounds, walls, ceilings;
-    // its own effects' places (its PAX's elements, the room's units: as port/runtime/rooms/kh2_map.cpp places them)
+    // its own effects' places (its PAX's elements, the room's units: as port/runtime/rooms/kh2_map/draw.cpp places
+    // them)
     std::vector<std::array<float, 3>> effects;
 };
 bool load_kh2_map_geometry(const std::vector<Mod>& mods, const std::string& map, std::uint64_t groups,

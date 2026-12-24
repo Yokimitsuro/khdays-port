@@ -76,7 +76,7 @@ std::vector<StepPlaces> make() {
     t.push_back(at(17, 1, "prize box", F::room, 2, N, 4, 7));  // Ov021_PrizeBoxCreate
     t.push_back(at(17, 3, "emblem", F::room, 2, N, 4, 7));     // Ov021_EmblemCreate
     // (group 1, ov023, a cutscene's: not moved; a cutscene draws the KH2 map in the room's own frame instead,
-    // rooms/kh2_map.cpp)
+    // rooms/kh2_map/draw.cpp)
     return t;
 }
 

@@ -101,7 +101,8 @@ uint polygon_depth(Polygon p, float z, float w, uint wbuffer)
     // (HUD, marker, orthographic; a mod's sky keeps its layer's depth, bits 8-15 its layer)
     if (kh2_far != 0u && wbuffer == 0u && z > 0.999f && (f & (0x441u | G3D_SKY)) == 0u) {
         // the map's alpha pass a step nearer (an effect's bit alone: a shadow sprite's receiver ID has it): a step is
-        // 0.03 units here, the 8 kh2_map.cpp puts it nearer under 0.999 put a window half a unit before its curtains
+        // 0.03 units here, the 8 kh2_map/sender.h puts it nearer under 0.999 put a window half a unit before its
+        // curtains
         const uint pass = G3D_EFFECT | G3D_EFFECT_WORLD;
         return depth_of(far_ratio(w), w, 0u) - ((f & pass) == pass ? 1u : 0u);
     }
@@ -310,7 +311,7 @@ int4 hd_texel(Polygon p, float s, float t, float4 grad, int4 bounds)
             c = float4(wa + wb > 0.0f ? (c.xyz * wa + d.xyz * wb) / (wa + wb) : c.xyz, wa + wb);
         }
         // a KH2 map's opaque pass tests the filtered alpha and draws what passes solid (TEST 0x5010d, ALPHA 0x2a):
-        // its texels hold the test's answer (kh2_map.cpp texture), so the edge lies halfway between them
+        // its texels hold the test's answer (kh2_map/pictures.cpp texture), so the edge lies halfway between them
         const bool tested = kh2_map_polygon(p) && ((uint)p.flags & G3D_EFFECT) == 0u;
         if (tested ? c.w < 15.5f : c.w <= 0.0f) {
             return int4(0, 0, 0, 0);
@@ -460,8 +461,8 @@ float4 effect_texel(Polygon p, float s, float t, float4 grad, int4 b)
 }
 
 // gfx/g3d.h KHDAYS_G3D_GLOW, KHDAYS_G3D_GLOW_TEXELS: whether polygon p's pixel at (s, t) glows -- all of it, or where
-// its replacement's texel (the nearest of its largest picture) has the alpha 255 (kh2_map.cpp marks KH2's glare so);
-// none for a shadow's (its receiver in these bits: character_shadow.h)
+// its replacement's texel (the nearest of its largest picture) has the alpha 255 (kh2_map/pictures.cpp marks KH2's
+// glare so); none for a shadow's (its receiver in these bits: character_shadow.h)
 static const uint G3D_GLOW = 0x200000u;
 static const uint G3D_GLOW_TEXELS = 0x400000u;
 uint glow_at(Polygon p, float s, float t)

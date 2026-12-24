@@ -32,7 +32,7 @@ KH2's PC executable has the same image base: a `sub_14...` in a KH2 section of a
 | `sub_14019E020` | Draws a slot's groups. Marker 0x41260001: a group whose word has bit 31 (any vertex's `ends` bit 0 or 1) is culled (mode 2, then back to 1), the others both sides; 4 and 5: both sides | KH2_MAPS.md, "Pieces" |
 | `sub_1402BD6F0` -> `sub_1402BDA80` -> `sub_1402BE180` | A piece's or object's shadows cast on the ground from the room's lights (within 300 of it), at 60000 and up (read for the order, not the shadows) | |
 | `sub_140230560` | A model draw setting each mesh's cull mode from its record's word +16, then 1; reached through a table (`0x1404b44b0`), what it draws not found | |
-| `sub_14019F110` | The texture upload (does not read a strip's clamp mode) | `kh2_map.cpp` |
+| `sub_14019F110` | The texture upload (does not read a strip's clamp mode) | `kh2_map/kh1_room.cpp` |
 | `sub_140180AB0` | A room's load: the `.bin`'s entry 0 the collision (`sub_140190BF0`), 1 the model, 2 and 3 skies, 5 to 8 kept, 9 (when ten entries and not empty) the camera's collision (`qword_142336BB8`, `sub_140191AE0`) (verified 2026-12-15) | FORMATS.md, "The camera's collision" |
 | `sub_14017D950` | Sets the world (`dword_14233FE84`), room (`dword_14233FE8C`) and a third number (`dword_14233FE90`) | |
 | `sub_14017D1E0` | A world's two-letter prefix from `off_1404DCCA0`: 0 dh, 1 di, 2 dc, 3 tw, 4 aw, 5 tz, 6 po, 7 xx, 8 al, 9 lm, 10 nm, 11 he, 12 pi, 13 pp, 14 xx, 15 pc, 16 ew | |
@@ -161,7 +161,7 @@ records, eye then target (cm, f32 x3 and a w), then 14 or 141: several look at t
 | `sub_1401E0080`, `sub_1401ECA40` | Load a room's effect file and its blocks | FORMATS.md; `kh2_effect.cpp` |
 | `sub_1401E1100` | The effect places: 80-byte records from +16 | FORMATS.md; `kh1_map.cpp` |
 | `sub_140192520` | Starts entry 6's places whose group is the area + 1 as an area loads | FORMATS.md; `kh1_map.h` |
-| `sub_1401E0100` | Starts an effect by number; one the `.dpx` lacks starts nothing | FORMATS.md; `kh2_map.cpp` |
+| `sub_1401E0100` | Starts an effect by number; one the `.dpx` lacks starts nothing | FORMATS.md; `kh2_map/kh1_room.cpp` |
 | `sub_1402AE5B0`, `sub_1402AE650` | Start an effect of a `.dpx` in a free slot of 256; the second puts it at a place, its turn and size left as they are | |
 | `sub_1402AE160` | Starts an effect of an object's own `.dpx` (+0x68), following the object or one of its joints (`sub_1402AE7F0`, `sub_1402AE880`); `sub_1402AE290`, `sub_1402AE350`, `sub_1402AE4B0`, `sub_1402ADF40`, `sub_1402AEBE0` other ways | |
 | `sub_1401E04F0`, `sub_1401E07E0`, `sub_1401BFF70`, `sub_140232A50`, `sub_1402AE690`, `sub_1402AE760`, `sub_1402AE790` | Other starters (places, debug, a list, `always.dpx` and `prize.dpx` loaded by the last); not an object's break | |
@@ -262,7 +262,7 @@ All verified 2026-12-19; docs/KH2_MAPS.md, "Characters", says what the port does
 | Function | What it does | Details |
 | --- | --- | --- |
 | `sub_140191F40` | A collision face's ground colour: the room's table (`qword_142336BF0`, the `.bin`'s fifth entry) at its flags `>> 11 & 15`, sixteen of i32 r g b a, 128 one | FORMATS.md, "The ground's colours" |
-| `sub_1402998A0` (the colour) | An actor's move (roles 2 and 3) puts the colour of the face under it (cast from 100 over its feet, `sub_140192C20` mode 3) at +848 to +860; over none the last is kept; on an object, that object's own | `kh2_map.cpp` `light` |
+| `sub_1402998A0` (the colour) | An actor's move (roles 2 and 3) puts the colour of the face under it (cast from 100 over its feet, `sub_140192C20` mode 3) at +848 to +860; over none the last is kept; on an object, that object's own | `kh2_map/characters.cpp` `light` |
 | `sub_140192AC0`, `sub_140192900` | Mode 3's filters (that cast's): a face with flag bits 1 to 3 clear | |
 | `sub_1402A1320` | Steps the drawn colour (bytes +880 to +883) toward +848's by at most 4 of 128 a frame; taken at once the first time (flag 0x4000) | `light_step` |
 | `sub_140292BC0`, `sub_140290D60` | Start an actor's +848 at 128 | |
@@ -285,7 +285,7 @@ All verified 2026-12-19; docs/KH2_MAPS.md, "Characters", says what the port does
 | `sub_140191D30` | A collision face's ground kind: its flags word (+16) `>> 18 & 15` (verified 2026-12-17). The kinds' sounds are not named; the installed rooms use 0-10 (al00_01's 124,000 m2 of 7, pp00_02's 43,500 m2 of 10) | `kh1::CollisionFace::flags` |
 | `sub_140180AB0`, `sub_140181440` | Load and release the room's own `.dpx` (`qword_14232E090`), its steps' effects in it (verified 2026-12-22) | KH2_MAPS.md, "Steps in a KH1 room" |
 | `sub_1401DFFE0` | The first directory record (32 bytes) of a `.dpx` with all the bits asked: id +8, ground mask +16, event mask +20, character mask +24 (u64) (verified 2026-12-22) | `kh1_steps.h` `find` |
-| `sub_1402C23E0` | Starts a step's effect: ground bit, event bits, the character's bit (`byte_14052A090`); in water at its height (+724) and turned by the actor's yaw (+60), else tilted to the floor (+192); coloured by the ground's (+848) / 128 (verified 2026-12-22) | `kh2_map.cpp` `kh1_start` |
+| `sub_1402C23E0` | Starts a step's effect: ground bit, event bits, the character's bit (`byte_14052A090`); in water at its height (+724) and turned by the actor's yaw (+60), else tilted to the floor (+192); coloured by the ground's (+848) / 128 (verified 2026-12-22) | `kh2_map/characters.cpp` `kh1_start` |
 | `sub_1402C2660`, `sub_1401D6320` | A motion's step event: bits `0x80000000 >> (a2 / 8)` and `1 << (a2 % 8)`, at its bone, only on the ground (verified 2026-12-22) | `kh1_steps.h` `event_bits` |
 | `sub_14029FB30`, `sub_140394900` | A motion's event lists (+60): type 4 effects, type 6 sounds (verified 2026-12-22) | |
 | `sub_14029A3C0`, `sub_1402C21D0`, `sub_1402B1AE0`, `sub_1402B1B10` | An actor's feet passing under the water: the splash 0x80000008 at the water's height, and sound 10, when falling; ground 10's 0x8000008 in two other states (verified 2026-12-22) | `wade` |

@@ -864,7 +864,7 @@ The KH2 draws were checked against the PS3 debug build of KH2 (its HD translatio
   rasterizer's rounding then) laid tt07's wall shading over its windows 1 to 4 units before it, far away.
   The port's own strips on a map's rocks (`edge`, `waves`; docs/KH2_MAPS.md) are the exception: their corners are not
   the rock's, so they tied it unevenly, in speckles far off. Each corner is drawn 0.3% of its distance nearer the eye
-  (`Packet::nearer`, kh2_map.cpp `kStripNearer`), at the same place on the screen.
+  (`Packet::nearer`, kh2_map/game_shapes.cpp `kStripNearer`), at the same place on the screen.
 
 Still unlike KH2 (known, not changed):
 

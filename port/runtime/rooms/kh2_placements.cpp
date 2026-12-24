@@ -179,8 +179,8 @@ std::unordered_map<const void *, Moved> moved_steps;
 
 // A cutscene: the script machine whose event loaded its own stage (1.0, Ov023_CmdLoadActor, for actor 0: a room of the
 // world, `2:<member>`, the slot 0 every scene places in). Its places are the room's own, not moved; the KH2 map is
-// drawn in the room's frame while that event runs (kh2_map.cpp). An event that loads no stage (a dialog in the field)
-// leaves the field as it is.
+// drawn in the room's frame while that event runs (kh2_map/draw.cpp). An event that loads no stage (a dialog in the
+// field) leaves the field as it is.
 constexpr KhdaysRef kEventRoot = 0x0208a784; // data_ov023_0208a784: +4 the event's root while ov023 runs one
 constexpr unsigned kEventMachine = 0x4b88;   // the event's script machine, from its root (scene_trace.c)
 constexpr int kEventOverlay = 23;

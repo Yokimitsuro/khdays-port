@@ -231,7 +231,7 @@ frame (1.19 with no actor tracked 3176 times) and play camera animations (`ev/ec
 map was tried (2026-11-27) and given up: the stage's own pieces moved the map with them.
 
 So a cutscene keeps every place of its own, and the KH2 map is drawn in the room's frame as in play: in
-`kh2_map.cpp`'s `begin`, a map without its own `room_frame` is drawn by the `map_frame` of the collision settings
+`kh2_map/draw.cpp`'s `begin`, a map without its own `room_frame` is drawn by the `map_frame` of the collision settings
 made from it (`kh2_collision::map_frame`), so the walls the camera sees are those the
 player walks between. Some rooms were once drawn in cutscenes by a frame chosen apart (`cutscene_frame`, retired
 2026-12-05), which left walls up to 1.13 units inside Days's where the two rooms' shapes differ. A cutscene's stage is the world archive's member its 1.0 names (`2:<member>`, the step's text read from the running
@@ -264,8 +264,8 @@ the flashbacks) one world after another. EV_S 179 and 180 so drew room 1 in room
 characters stood in the dark. Such a scene counts as a cutscene too (`khdays_kh2_script_step`), with no stage member.
 
 Days builds many rooms of two models or more; one carries the map, the others are `hide`. A shot may hide the first
-(1.6) and show another alone (EV_S 24, the station behind Xion; EV_S 182): that one then draws the map (`kh2_map.cpp`
-`shown_half`), the two known by a frame both were drawn in. Until 2026-12-22 such a shot was black.
+(1.6) and show another alone (EV_S 24, the station behind Xion; EV_S 182): that one then draws the map
+(`kh2_map/draw.cpp` `shown_half`), the two known by a frame both were drawn in. Until 2026-12-22 such a shot was black.
 
 ## 4. Collision rules that make a room behave as KH2's
 

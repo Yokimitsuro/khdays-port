@@ -44,7 +44,7 @@ namespace kh1 = khdays::assets::kh1;
 namespace kh2 = khdays::assets::kh2;
 namespace days = khdays::assets::days;
 
-constexpr float kDaysPerKh2 = 0.01F; // as the map is drawn (kh2_map.cpp)
+constexpr float kDaysPerKh2 = 0.01F; // as the map is drawn (kh2_map/map.h)
 // A face's key: who it stops, KH2's bits (kh2::kStopsPlayer ...), or CH_'s, the camera's; or the game's alone (a gate's,
 // a wall's that opens: on and off as Days turns it)
 constexpr std::uint16_t kStops = 0xF0, kCamera = 0x100, kAlways = 0x200;
@@ -888,7 +888,7 @@ bool read_settings(const std::string &relative, Settings &out, std::string &path
 // but types 5, 7, 9; a body's mover (bits 2-6 zero: nothing sets them) passes bit 9; the camera (sub_140196560:
 // mode 7, sub_140192900) every type but bit 3; ledges: bit 0x400 (sub_1402C9FB0); type 11 grounds set it airborne.
 // A KH1 piece's face (its `level`, which KH1's faces leave 0): placed as its drawing is, a model of its own outside the
-// stretches, warps and parts (kh2_map.cpp's pieces)
+// stretches, warps and parts (kh2_map/kh1_room.cpp's pieces)
 constexpr std::uint8_t kKh1Piece = 0xFF;
 constexpr std::uint8_t kLeftOut = 0xFE; // (`drop_faces`: to be left out)
 
@@ -1877,8 +1877,8 @@ days::CollisionSource source_of(const std::vector<unsigned char> &data, const Se
                 }
             };
             for (const days::MapWarp &wp : s.warps) {
-                // (a face a part moved is held as the drawing holds its triangles: no warp but a rise, kh2_map.cpp;
-                // a floor cut where a warp fades, its ground kept whole about KH1's T corners)
+                // (a face a part moved is held as the drawing holds its triangles: no warp but a rise,
+                // kh2_map/stretch.cpp; a floor cut where a warp fades, its ground kept whole about KH1's T corners)
                 // (nor a fence by pins, which put the map where the fences stand)
                 if ((whole && !wp.rise) || wp.drawing_only() || (fences && wp.by_places()))
                     continue; // (a warp of pictures: the drawing's alone)

@@ -1,7 +1,7 @@
 # KINGDOM HEARTS II's maps in Days's rooms
 
 The port reads a KINGDOM HEARTS II map (`map/<name>.map` of the player's 1.5+2.5 ReMIX) as the game runs and draws
-it where a Days room model would be (`port/runtime/rooms/kh2_map.cpp`), read with the format library
+it where a Days room model would be (`port/runtime/rooms/kh2_map/`), read with the format library
 (`assets/src/kh2_map.cpp`) -- not converted to another format first. What follows is KH2's own reading of the
 files, from the PS3 build (`EBOOT.ELF`, its names), checked on tt08; what the port does not play yet is listed last.
 
@@ -901,7 +901,7 @@ sand on Days's (`map_frame ... -0.436 ...`) and raises the ring (0.2 high in he0
 `stretch_rise z x -16.6 16.6 0 -15.05 0 -15.0 0.236 15.0 0.236 15.05 0 y 0.1 0.3`, in the model's and the collision's
 settings: nothing but the ring's top and its sides' top corners lies between 0.1 and 0.3 there, so the columns, stands
 and walls stay; the side band (texture 17) is drawn out with it, as Days's own side band is one row of scrolls 0.436
-high. A rise moves laid parts too (kh2_map.cpp `stretch_background`): the ring's top and band are laid. Until
+high. A rise moves laid parts too (kh2_map/stretch.cpp `stretch_background`): the ring's top and band are laid. Until
 2026-12-10 rooms 3 to 11 put the ring's top on 0 and room 0 the sand, so a cutscene drawn by one room's frame in the
 other's stood actors in the sand or over the ring; the frame a cutscene takes is still its stage's
 (`kh2_collision::map_frame`, kh2_placements.cpp `stage_member`), then the room the game took up last on that map.
@@ -926,9 +926,9 @@ page -33d05.dds, 512 by 256, installed by tools/hd/kh2_maps.py's KH1_PICTURES) h
 swirls are about 31.5 texels apart, the gap across its edges 39 and its edge columns differ, so laid whole it showed a
 seam every picture. Its columns 6 to 480 (474 texels, 15 swirls, from one gap's middle to another's) do tile.
 `picture <file>` draws a kept shape in a DDS of the mods; `lay <along> <up> [<from> <to>]` lays its upright faces'
-pictures anew (kh2_map.cpp `lay_upright`): the part from..to of the picture's width every `along` (each face cut at
-those columns), the whole picture every `up` upwards. Here 474 texels every 3.7 and 256 every 2: two rows a 1-high
-level, a row's top at each level's, the texels square (a swirl every 0.49 rows; KH1's own screen shows one every
+pictures anew (kh2_map/game_shapes.cpp `lay_upright`): the part from..to of the picture's width every `along` (each face
+cut at those columns), the whole picture every `up` upwards. Here 474 texels every 3.7 and 256 every 2: two rows a
+1-high level, a row's top at each level's, the texels square (a swirl every 0.49 rows; KH1's own screen shows one every
 0.43). KH1 draws them in the picture's own colour, so the tint brings Days's side colours to 1.
 Their collision is Days's (`keep grounds` and `keep walls` in x -9.2 to 13.2, z -11.2 to 11.2). Days's casts meet
 the kept walls, but only the body's pass lands a mover (see "The body"), so the kept grounds that name nothing but
@@ -1153,10 +1153,10 @@ exit (`gate20`) leads north to room 11 (tt37).
   in its room model (`tt_36`'s shape `04_22`, material `3600w`). tt36's own shutter (group 1: a drawn panel and 16 faces,
   shown by four of `tt36.ard`'s nine map programs) closes its north arch instead, the way Days leaves. So the maps' settings
   (model's and collision's) move it with `move_group <group> <from x y z> <to x y z> <turn degrees>` (the map's units:
-  `days::GroupMove`, turned about y around `from`, then `from` put at `to`): `kh2_map.cpp` moves the packets of that group's
-  draw entries (each packet is listed by one entry) and their boxes once as the map is read, `kh2_collision.cpp` the group's
-  ID_ and CH_ faces as they are taken. It is turned half round to face the passage, its front where Days's panel stands
-  (z 29.1 in the room, the passage's whole width).
+  `days::GroupMove`, turned about y around `from`, then `from` put at `to`): `kh2_map/load.cpp` moves the packets of
+  that group's draw entries (each packet is listed by one entry) and their boxes once as the map is read,
+  `kh2_collision.cpp` the group's ID_ and CH_ faces as they are taken. It is turned half round to face the passage, its
+  front where Days's panel stands (z 29.1 in the room, the passage's whole width).
 - Its cutscenes name its collision member as their stage, `2:35`, not its model. Their 42 shots of this room (compared
   offline) look the same way; only `EV_S` 132, in the winding passage, needed changes. Its camera starts behind the
   passage's north wall, whose ribs and skirting are two-sided: left out while it is there (`hide_shot`). tt36's walls stand
@@ -1272,7 +1272,7 @@ thread takes about 1.1 s for the eight worlds.
 
 A map stands in its room by the room's frame (docs/KH2_MAP_ROOMS.md): its collision settings' `map_frame <sx> <sy>
 <sz> <yaw> <pitch> <roll> <x> <y> <z>` (`days::MapFrame`: each axis scaled, turned about z, x then y, moved; the
-room's units and degrees). The map is drawn by that frame (`kh2_map.cpp` begin: its pieces and its own effects with
+room's units and degrees). The map is drawn by that frame (`kh2_map/draw.cpp` begin: its pieces and its own effects with
 it, as they are drawn through the map's matrix), its lights and the feet's rays find the map through `room_world` (the
 map's place, frame and all), and its collision (ID_ and CH_, its shown groups, `move_group`, `drop`, `name`d walls)
 is built moved by the frame over Days's own collision, which stays as it is: Days's exits, `col_wall`s and markers
@@ -1381,9 +1381,9 @@ edge marking and lens flares read (the attributes target, unchanged). KH2's came
 N) - F N / ((F - N) w), 0 to 1. `dk::Area::start` 0x43200 sets `g_NearHosei` by area (1,000 x world + area, the worlds
 in `WORLD::table` 0x7e95d8's order): 12 for eh29; 16 for eh17, eh06, eh04, mu07 and al10; 32 for al14 and he03; 8 for
 eh28, eh27, eh23, eh18, eh16, eh12, eh11, eh10, nm01, hb27, hb01, tt14, tt05 and tt04; 4 elsewhere, tt07's included
-(di01's event patch returns before it: 4 assumed). `kh2_map.cpp` `kh2_near_of` reads the map's name for it and sends
-both planes in w's units (`khdays_kh2_map_depth`, `frame_package.h` `kh2_depth`). Its steps are about 1 / w: 2.5 to 25
-times finer than the band's from 150 to 1,000 units out, where tt07's thin ledges and flat signs fought.
+(di01's event patch returns before it: 4 assumed). `kh2_map/draw.cpp` `kh2_near_of` reads the map's name for it and
+sends both planes in w's units (`khdays_kh2_map_depth`, `frame_package.h` `kh2_depth`). Its steps are about 1 / w: 2.5
+to 25 times finer than the band's from 150 to 1,000 units out, where tt07's thin ledges and flat signs fought.
 
 - A map's polygon (background, pieces, alpha pass) takes it by its pixel's own w, F' - K / w, computed in the shader
   (`gpu_native3d.c` `kh2_exact`: not the rasterizer's), the alpha pass at the opaque pass's depth as in KH2. So does any polygon
@@ -1412,7 +1412,7 @@ order: `dk::OctDrawFile::drawTree` 0xb1bf0 only lists the groups it finds, `kn::
 flags their packets, and the map draws its packets in its own order, so a decal comes after the wall it lies on and
 passes the less or equal test whatever the distance (tt07 has 772 faces 0.13 to 8 units before a larger one). The
 port drew each octree entry's packets in the entries' order, a window's before its wall's; it now draws the packets
-in the model's order (`kh2_map.cpp`, `packet_shadow`). The card's interpolation of the depth between a triangle's
+in the model's order (`kh2_map/draw.cpp`, `packet_shadow`). The card's interpolation of the depth between a triangle's
 corners also rounds to about its last bit, enough to put a decal behind its wall far out, so a map's depth is the
 shader's at each pixel. `khdays-kh2-gpu`'s KH2 depth test makes every corner through a perspective as the game does: characters (a DS
 polygon's whole w) before and behind a slanting wall, an effect behind it and one moved before it by z, the alpha pass
@@ -1488,7 +1488,7 @@ line whose number (`LS_50_KeLns_LpTCnt`) modulo Mbk + 1 is the time's (Mbk 2 at 
 its key; the time is always 0, `pppKeLnsLpTDraw_0` 0x5accb8, so in the HD build only every (Mbk + 1)th line tests, every
 frame) draws a rectangle of 2 x 4 x SmplW by 2 x 2 x SmplH pixels about the source, drawn at its depth
 (TEST 0x7000d) and read back, the part seen kept (+0xac) and the brightness times it; another line times its part kept, 1 from `KeLnsLp_Init`.
-The port makes the test through the camera's `seen` (`kh2_map.cpp`), that rectangle at KH2's focal lengths (assumed
+The port makes the test through the camera's `seen` (`kh2_map/draw.cpp`), that rectangle at KH2's focal lengths (assumed
 274.79 pixels across and 448 rows shown 4:3). It is queued in the frame's 3D list (`khdays_g3d_flare_test`: the
 rectangle in DS pixels, the source's z / w and w, keyed by the effect run and the line's number) and tested on the
 card against the depth the world's 3D drew, characters and all, the HUD's not (`gpu_raster3d.c` `test_flares`,
@@ -1505,8 +1505,8 @@ of rays over the rectangle against the opaque triangles of the map's entries dra
 The map's effects take Days's model-view as their view, and its scale (the room model's; a `map_frame`'s 1.2 for
 tt07 in cutscenes) moved their places but not the size of what KH2 builds facing the screen from the source's place
 alone (`pppDrawMatrixFront`, the lens flare's elements). Since 2026-12-05 that scale is taken out of the view into
-each effect's world (`kh2_map.cpp`), as KH2's view has none; the session log says it once a map (`effects drawn at`).
-eh03 is built the other way. Its castle and spires, the same pictures (`-75`, `-125`), are map geometry (group 41,
+each effect's world (`kh2_map/draw.cpp`), as KH2's view has none; the session log says it once a map (`effects drawn
+at`). eh03 is built the other way. Its castle and spires, the same pictures (`-75`, `-125`), are map geometry (group 41,
 z -193 to -156) in front of its heart (groups 10 to 12, z -217 to -172), and its sky holds no castle. So there the
 castle is depth-tested and covers the heart. eh02's SK0 and tt08's and tt13's are skies by their model header (words
 2, 1 at +0x90; the map's is 2, 0), the test `kn::VU1Draw::draw` makes.
@@ -1540,12 +1540,12 @@ called only by the letterbox, `YW::RECT`, the depth of field (`dk::AddDeFocusNea
 particle program (`pppKeLnsLpTOtFunc`) and `Axa::GU::GUDevice` status 21, which only the movies set
 (`Axa::CMovieTask::_movie_draw`), each turning it back on after. In the port a sky at its distance
 (`KHDAYS_G3D_SKY_DISTANCE`, 0xfc in bits 8-15) carries bit 11, `KHDAYS_G3D_KH2_MAP`'s, so `polygon_color` doubles its
-range as KH2 does; every KH2 map's sky is sent so (`kh2_map.cpp` `skies.sky`). The flags shared with a sky's layer are read through
-`KHDAYS_G3D_IS_KH2_MAP` (C) and `kh2_map_polygon` (the shaders), which take a sky only at its distance: a mod's sky of
-layer 8 to 15 (bit 11) was taken for a map's polygon before (doubled colours, the map's depth test, and the raster
-renderer's far depth turned on with no map), one of layer 2 or 3 (bit 9) had its texture coordinates read as a screen
-picture's, and one of layer 4 to 7 (bit 10) alone kept its layer's depth under the far depth; a mod's sky now always
-keeps it, and the alpha pass's -8 (bit 23) is an effect's alone, not a shadow sprite's receiver ID's (fixed
+range as KH2 does; every KH2 map's sky is sent so (`kh2_map/draw.cpp` `skies.sky`). The flags shared with a sky's layer
+are read through `KHDAYS_G3D_IS_KH2_MAP` (C) and `kh2_map_polygon` (the shaders), which take a sky only at its distance:
+a mod's sky of layer 8 to 15 (bit 11) was taken for a map's polygon before (doubled colours, the map's depth test, and
+the raster renderer's far depth turned on with no map), one of layer 2 or 3 (bit 9) had its texture coordinates read as
+a screen picture's, and one of layer 4 to 7 (bit 10) alone kept its layer's depth under the far depth; a mod's sky now
+always keeps it, and the alpha pass's -8 (bit 23) is an effect's alone, not a shadow sprite's receiver ID's (fixed
 2026-12-01, `mod_polygon_test.c` `sky_layer_bits`).
 
 **Glow.** An area glows when its `arif` record (`03system.bin`) has bit 4 (`YS::AREAINFO::IsGlow`); the map's
@@ -1605,8 +1605,8 @@ a packet's sort key, `kn::mergeVB` checks the normals' tags and steps past them,
 place, aim, up and roll) times the object's world, sent by `kn::ModelSKL::drawNormal` in tag 0x338 with a row before it:
 the picture's used region's half size and centre, `(x1 - x0 + 1) x 2048 / width` and `(x0 x 4096 + that) / width`). So
 the picture's place is the region's centre plus half its size times the view-space normal's x and y: a sphere map of the
-region. The port (`kh2_map.cpp` `Sender::place`) gives a specular packet's corners that place each frame, the normal
-turned by the background's model view (`position`), KH2's view y down (the room's up); the packet draws as it is
+region. The port (`kh2_map/sender.h` `Sender::place`) gives a specular packet's corners that place each frame, the
+normal turned by the background's model view (`position`), KH2's view y down (the room's up); the packet draws as it is
 otherwise (its pass, its blend). Assumed, not read (the VU1 microcode is not in the database): the region's x with the
 normal's x and its y with the normal's y downward, no other scale. tt08: chain 92 alone, picture 22, the clock tower's
 glass's second layer, alpha pass added (row +0xc bit 6), 16 triangles.
@@ -1616,7 +1616,7 @@ glass's second layer, alpha pass added (row +0xc bit 6), 16 triangles.
 A map's pieces (BOB: object models, kind 3, their bones and groups as a character's, `kn::ModelObj`) stand where
 the placement table (`out`, 0x68-byte rows: `kh2::read_placements`) puts them, each row a piece, its place, turn
 and scale in KH2's world axes and the motion of the piece's motion BAR it plays. The port (`load_pieces` in
-`kh2_map.cpp`) reads each piece's skeleton (`kh2::read_model_skeleton`) and motions (`kh2::Motion`, after the
+`kh2_map/pieces.cpp`) reads each piece's skeleton (`kh2::read_model_skeleton`) and motions (`kh2::Motion`, after the
 0x90 bytes KH2 keeps, empty entries skipped) and plays each row's with the motion player the KH2 enemies use
 (`kh2::MotionPlayer`, `kn::MotionPrototype0`), in KH2's ticks (60 a second of the game's time:
 `khdays_link_frame_seconds`), looping from the motion's loop point; a row with no motion stands at rest, one with
@@ -1644,8 +1644,8 @@ Z; writes into that buffer's alpha alone (FBMSK 0xffffff), only where a piece dr
 alpha 0x80 (whole) at its edge to 0x40 (a half) over its middle: within 3 of 0x40 + 0x40 smoothstep(0.25, 1, r), r the
 distance from the middle over the half side. eh12: all eight rows (its five pillars) spots.
 
-The port (`kh2_map.cpp`, the pieces' loop): outside a cutscene, the player's place (`khdays_link_position`) into the
-map's space by its draw's world undone, its feet and 2 metres over them projected by the map's own matrices; a spot
+The port (`kh2_map/draw.cpp`, the pieces' loop): outside a cutscene, the player's place (`khdays_link_position`) into
+the map's space by its draw's world undone, its feet and 2 metres over them projected by the map's own matrices; a spot
 row whose origin's clip w is under the feet's is sent with `KHDAYS_G3D_KH2_SPOT` (`khdays_g3d_mod_kh2_spot`), its
 alpha packets too, and the square goes to the frame (`khdays_kh2_map_spot`, the frame package's `kh2_spot`, the DS's
 pixels). KH2 sorts its SpotBlend among the effects (`ryj::EFFECT::Create` 0x2b2e18 makes it a type-4 effect,
@@ -1971,7 +1971,7 @@ KH2 starts the map's own PAX (type 0x12) with it (`dk::Map::create`): each group
 that group (`ryj::PAX::start_group(group, 1, 2, ...)`), as `dk::Map::setVisibleGroup` does for one shown later. An
 element's record (`ryj::PAX::ELEM`, 80 bytes): No +0, Id +2, Group +4, FadeoutFrame +5, BoneId +6, Category +8 (64
 bits), Flag +0x10, StartWait +0x14, SeNo +0x18, Translate +0x1c, Rotate +0x28, Scale +0x34. The port plays them
-(`kh2_map.cpp`, with the KH2 effects' player, `kh2_fx_play.h`, the PAX's HD pages numbered after the map's models'
+(`kh2_map/draw.cpp`, with the KH2 effects' player, `kh2_fx_play.h`, the PAX's HD pages numbered after the map's models'
 pictures in `kh2map/<name>/`) where their records put them (KH2's world axes the room's, as a piece's), stops a
 group's when it is hidden. An element's world is its record's turned into the room's axes (F x M, F turning y
 and z the other way): the element's own space stays KH2's, as the effects' camera takes it (`weapon_camera`), so smoke
@@ -2017,7 +2017,7 @@ and the boss B_EX390 have none). What it does:
   name (strings at 0x739680 on): ... WOOD 7, BOARD 8, CREAKWOOD 9, ... METAL 16, IRONWIRE 17, CARPET 18, CLOTH 19,
   SOFA 20, ROOF 21, ROOF_SP 22, ELECTRIC 23, ELECTRIC_SP, GLASS, RUBBER.
 
-The port (`kh2_map::step`, `kh2_map.cpp`) does the same on the map drawn this game frame or the last, the ID_
+The port (`kh2_map::step`, `kh2_map/characters.cpp`) does the same on the map drawn this game frame or the last, the ID_
 collision's step faces kept as the map loads, moved as the room's collision moves its own: their group's `move_group`, a
 `move_part` holding the whole face (bb06's plaza drawn 1.54 times as large: until 2026-12-14 its stone was left at KH2's
 size, so a step on the drawn stone played the dirt plane's effect), then the stretches. Its approximation: the ground is
@@ -2057,10 +2057,10 @@ nm00_02's are 12 (a walk's), 13 (a run's foot, a jump's, an attack's), 14 (the w
 16 (another falling in) and 31 (the rings about one standing still), all for water alone. al00_01's `.dpx` has steps in
 sand and al00_07's in water; those play in the rooms drawn with them too.
 
-The port (`kh1_steps.h`, `wade` and `step` in `kh2_map.cpp`): the player's and the party's steps come from the same
-triggers as in a KH2 room and are asked for as KH1 asks (`events_of`), with a run's second splash and wake at KH1's
-frames; the fall into the water and the standing rings are watched each draw (`wade`). The water faces are taken as the
-map's collision loads and moved as its drawing is.
+The port (`kh1_steps.h`, `wade` and `step` in `kh2_map/characters.cpp`): the player's and the party's steps come from
+the same triggers as in a KH2 room and are asked for as KH1 asks (`events_of`), with a run's second splash and wake at
+KH1's frames; the fall into the water and the standing rings are watched each draw (`wade`). The water faces are taken
+as the map's collision loads and moved as its drawing is.
 
 ## Groups
 
@@ -2164,8 +2164,8 @@ meshes' groups), `move_part`, `move_group` (a mesh's group), `hole`, `hide_faces
 starts it. What only KH2's data has is not there: a KH2 map's glare (`glow`), its feet-on-slopes and footprint faces,
 its light colours by face, its pieces (BOB). Verified in the PC exe (KINGDOM HEARTS FINAL MIX.exe):
 
-- **Drawing** (`kh2_map.cpp` `load_kh1`): each mesh's strips as GS strips, upright as (x, -y, -z), its colour over
-  0x80, one-sided as the PC draws it: a strip with bit 0 or 1 in any vertex's `ends` (nearly all of them) is marked
+- **Drawing** (`kh2_map/kh1_room.cpp` `load_kh1`): each mesh's strips as GS strips, upright as (x, -y, -z), its colour
+  over 0x80, one-sided as the PC draws it: a strip with bit 0 or 1 in any vertex's `ends` (nearly all of them) is marked
   at load (`sub_14019A020` sets its word's bit 31) and drawn under D3D12's CULL_MODE_FRONT (`sub_140198B60`:
   `sub_1401078D0` sets the context's +132, `sub_1400F38A0` packs it into the pipeline key's bits 19-20,
   `sub_1400F8DE0` makes it the rasterizer's CullMode; the rest are drawn both sides, mode 1), its triangles wound by
@@ -2195,7 +2195,7 @@ its light colours by face, its pieces (BOB). Verified in the PC exe (KINGDOM HEA
   (`load_kh1_objects`). Two things follow. The conifers' shadows, vertex alpha 0x33, never pass the test: KH1 shows none,
   nor does the port (`cut_whole`; they were black squares to 2026-12-18). And a cloth modelled twice on one plane, a side
   each (the Queen's desk's), shows the side facing the camera; drawn both sides, the two z-fought.
-- **Depth and order** (`kh2_map.cpp` `kh1_depth_planes`, `gpu_native3d.c` `kh2_rasterized`): KH1's room vertex
+- **Depth and order** (`kh2_map/draw.cpp` `kh1_depth_planes`, `gpu_native3d.c` `kh2_rasterized`): KH1's room vertex
   shaders (the exe's blobs at 0x1403b7370 and 0x1403bacb0) leave the depth to the rasterizer, z / w of the corners'
   clip positions, from a projection of near 4 and far 4e8 (`sub_14018D410` -> `sub_1400E8770`: m[10] = F / (F - N),
   m[14] = -N F / (F - N); a near of 0.2 only in world 6's room 7, the 100 Acre Wood), into D32_FLOAT_S8X24
@@ -2256,9 +2256,9 @@ its light colours by face, its pieces (BOB). Verified in the PC exe (KINGDOM HEA
   Room's table and chairs. The camera's own behaviour
   is not KH1's (the maintainer's choice, 2026-12-15): a port of KH1's camera (`sub_1401E1920`, its sweep and pull-in,
   KH1_REFERENCE.md) was tried that day and taken out: it stuck to walls.
-- **Shadows** (`kh2_map.cpp` `kh1_receivers`, `on_kh1_receiver`; verified in the exe 2026-12-15): KH1 draws an actor's
-  shadow on its room's collision, not its drawn room. For each scene light with flag 4 (`sub_1402BD6F0`: a directional
-  one by its direction, a point or spot one only when its line to the actor points down by more than 0.5),
+- **Shadows** (`kh2_map/kh1_room.cpp` `kh1_receivers`, `on_kh1_receiver`; verified in the exe 2026-12-15): KH1 draws an
+  actor's shadow on its room's collision, not its drawn room. For each scene light with flag 4 (`sub_1402BD6F0`: a
+  directional one by its direction, a point or spot one only when its line to the actor points down by more than 0.5),
   `sub_1402BDA80` gathers the faces in a box about the actor (query mode 0: bit 0 clear, then `sub_140192A60` /
   `sub_140192870`: bits 1-2 and **0x100** clear), and `sub_1402BEAD0` draws the shadow on those facing against the
   light. So 0x100 is KH1's no-shadow flag (aw00_01: 255 flat faces and nearly every wall have it, 264 floors not). The
@@ -2276,12 +2276,12 @@ its light colours by face, its pieces (BOB). Verified in the PC exe (KINGDOM HEA
   (`add_kh1_receiving_runs`), and an object with no collision in the room (a lamp, a door, the clock) takes none. Room
   1's objects took shadows on all 1856 triangles, walls and sides; now 104, its table's and chairs' tops. KH1's shadow
   on an object stood on (`sub_140189E90`) is not read.
-- **Characters** (`light` and `shadow_light_alpha_of` in `kh2_map.cpp`; verified in the exe 2026-12-19): KH1 draws a
-  character, unlit, in the colour of the ground under it. Each collision face's flags name one (bits 11 to 14) of the
-  room's sixteen (the `.bin`'s fifth entry; docs/FORMATS.md). An actor's move (`sub_1402998A0`) casts from 100 over its
-  feet down, keeps the last colour over no face, and `sub_1402A1320` steps the drawn one toward it by at most 4 of 128 a
-  frame (KH2's 16). The colour's alpha is its shadow's (`sub_1402BD6F0`, halved as KH2's). No light is laid on it: the
-  default one has flags 7 and `sub_14029E5C0` skips those with 0x11; only event scripts add one that counts
+- **Characters** (`light` and `shadow_light_alpha_of` in `kh2_map/characters.cpp`; verified in the exe 2026-12-19): KH1
+  draws a character, unlit, in the colour of the ground under it. Each collision face's flags name one (bits 11 to 14)
+  of the room's sixteen (the `.bin`'s fifth entry; docs/FORMATS.md). An actor's move (`sub_1402998A0`) casts from 100
+  over its feet down, keeps the last colour over no face, and `sub_1402A1320` steps the drawn one toward it by at most 4
+  of 128 a frame (KH2's 16). The colour's alpha is its shadow's (`sub_1402BD6F0`, halved as KH2's). No light is laid on
+  it: the default one has flags 7 and `sub_14029E5C0` skips those with 0x11; only event scripts add one that counts
   (`sub_1401A86C0`), which the port does not read. The replaced characters and the `kh1_actor` objects take it in every
   KH1 room; Days's own models, where none replaces them, keep Days's lights times it, as in a KH2 map. An effect takes
   none (no reader of the table is one: `lights_effects`): Days's effect models (`effect_model` in `models.cpp`: `ba/ef`'s,
@@ -2329,9 +2329,9 @@ script machine's groups.
 A KH1 room's settings may draw objects of its area: `objects <area> <program> <name> ...` (more lines add names; the
 HD tool's `KH1_AREAS` installs `kh1map/<area>.ard` and its remastered `.cvbl` models and pictures in
 `kh1map/<area>/`). Each named actor of that program of the area's `.ard` (docs/FORMATS.md, "The area's objects") is
-posed at rest where the program places it (`kh1::pose_object`; `load_kh1_objects` in `kh2_map.cpp`): one draw entry
-shown whatever the groups, a packet a strip, blended where its PRIM has ABE, its pictures cut at alpha 0 as the room's;
-moved whole by the stretches as far as its place is (a group of its own past the map's 64).
+posed at rest where the program places it (`kh1::pose_object`; `load_kh1_objects` in `kh2_map/kh1_room.cpp`): one draw
+entry shown whatever the groups, a packet a strip, blended where its PRIM has ABE, its pictures cut at alpha 0 as the
+room's; moved whole by the stretches as far as its place is (a group of its own past the map's 64).
 
 An object's mesh is always drawn one-sided, as KH1's (`sub_1401DE700`: docs/KH1_REFERENCE.md); a piece's as its strips
 say. The tiger's head has its mouth's lining on its skin's own corners: drawn from both sides the two fought.
@@ -2439,8 +2439,8 @@ keyhole plate). Three lines make a KH1 object follow the Days model it stands in
 Objects are drawn at rest unless `kh1_play <name> ...` names them. KH1 plays an object's motion 0 (its MMTN part;
 docs/FORMATS.md, "An object's motion") from spawn, a frame each 60th of a second, over again at its end
 (`sub_14029F0A0`). A named object becomes a map piece standing where its actor does, its corners on their joints,
-posed each frame by `kh1::object_joints` (`play_kh1_object`, `kh1_joints` in `kh2_map.cpp`); one this can't pose (a
-vertex weighted over joints, a joint aimed or bent by IK) is drawn at rest, said in the session log.
+posed each frame by `kh1::object_joints` (`play_kh1_object`, `kh1_joints` in `kh2_map/kh1_room.cpp`); one this can't
+pose (a vertex weighted over joints, a joint aimed or bent by IK) is drawn at rest, said in the session log.
 `kh1_motion <name> <n>` plays its motion n instead (a still pose or a loop as that motion is). pp09's three flags play
 (their 220-frame wave); aw01's door plays its motion 1, a still pose whose constants turn its doors (joints 2, 5 and
 8) 90°, 100° and 135° about y, where its motion 2 (the 110-frame opening) ends; its motion 0 holds them shut. For the rest:
@@ -3153,7 +3153,7 @@ yard, each drawn as the whole map laid out as that room, so what is seen over a 
 - **Room 7's ledges** in the river are KH1's laid on Days's, so what is drawn is what Days's collision holds up (0.01). The
   one under the bridge was folded by the plan, which showed its dark underside.
 - **The bridge's end** fades out by its vertices' alpha over KH1's grass, which had been hidden there. A see-through picture
-  laid on the room's ground is put 0.004 over a solid one (`kBlendOver`, kh2_map.cpp), or the two fight.
+  laid on the room's ground is put 0.004 over a solid one (`kBlendOver`, kh2_map/map.h), or the two fight.
 - **The bridge from below**: Days's ceilings under its deck and rails (`keep ceilings`) stop a body there. They had been in
   the room but not in the body's pass, and a jump from the river's bank came up through the deck (the user, 2026-12-22).
 - **The steps' top**: Days's floor has a hole where its stone steps are, and KH1's grass fell away into it behind the top one, a
@@ -3277,8 +3277,8 @@ at Days's box and facing; `pump00`'s joint stands turned in the rest pose, so it
 
 A KH1 room's model settings name its area, `kh1_area <n>` (as its collision settings do). The effects the room's
 `.bin` places for that area start as the map is first drawn, as KH1 starts them when the area loads
-(docs/FORMATS.md, "A KH1 room's effects"; `load_kh1_effects` in `kh2_map.cpp`). Each is drawn from the room's own
-`.dpx`, `kh1fx/<room>.dpx` (the HD tool's `KH1_EFFECTS`, its HD pages beside it). Each is placed by its record: its
+(docs/FORMATS.md, "A KH1 room's effects"; `load_kh1_effects` in `kh2_map/kh1_room.cpp`). Each is drawn from the room's
+own `.dpx`, `kh1fx/<room>.dpx` (the HD tool's `KH1_EFFECTS`, its HD pages beside it). Each is placed by its record: its
 place on KH1's axes turned upright and moved by the stretches, its turn and its size, then its colour. They run on;
 every one the rooms start repeats.
 
@@ -3308,7 +3308,7 @@ the west wall (keys 2 and 3; the small room's 12 and 13), not drawn (the user's 
 (`KHDAYS_G3D_EFFECT_BEHIND`): such a shape writes no depth, so an effect far behind it was drawn over it. nm00_02's `-1e32b0` page has no HD picture in the remaster (its picture lies where the one before it does):
 that one draws KH1's original.
 
-An element is placed as a KH2 one is (`kh2_map.cpp`'s KH1 effect start: its turn with KH2's y and z the other way):
+An element is placed as a KH2 one is (`kh2_map/draw.cpp`'s KH1 effect start: its turn with KH2's y and z the other way):
 KH1's own matrix has no mirror (`sub_140323480`, docs/KH1_REFERENCE.md), and none is added. A mirror of the element's
 own z was tried (2026-12-20) after nm00_01's pumpkin masks were measured nearer their shells with it; in game it put the
 small pumpkins' light out of their backs and hid the wall lamps' glow. An effect on a moved piece (`move_pieces`, its

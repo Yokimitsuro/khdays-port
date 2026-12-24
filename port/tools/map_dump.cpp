@@ -1,5 +1,5 @@
 // What tools/hd/kh1_rooms/make.py works from: a KH2 or KH1 map as a room's settings draw it, a KH1 map's own collision
-// and a Days room's, as text. The port's own code reads them (runtime/rooms/kh2_map.cpp); nothing is drawn.
+// and a Days room's, as text. The port's own code reads them (runtime/rooms/kh2_map/); nothing is drawn.
 //
 //   khdays-map-dump drawing <mod> <settings> <out> [--over <folder>] [--prop <bmd0> [--state <texture>]] [--precise]
 //   khdays-map-dump kh1-collision <file.bin> <out>
@@ -10,16 +10,39 @@
 // their colours r g b a, `sides 1|2`. --prop: an object's settings, its game model's BMD0; --state: what is drawn while
 // that model shows this texture alone. `kh1-collision`: group, trigger, flags, three corners. `days-collision`:
 // ground, wall or ceiling, flags, the corners, then `# <name>` of each record its slots name.
-#include "../runtime/rooms/kh2_map.cpp"
+#include "../runtime/rooms/kh2_map/loading.h"
+
+#include <array>
+#include <cstdarg>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <vector>
 
 #include "khdays/assets/days_collision.h"
 
-extern "C" {
-#include "../runtime/core/window.h"
-}
+// (what the port has around a map, done without below)
+#include "../runtime/mods/kh2_fx_draw.h"
+#include "../runtime/mods/kh2_fx_play.h"
+#include "../runtime/mods/names.h"
+#include "../runtime/rooms/kh2_maps_switch.h"
+#include "../runtime/rooms/kh2_placements.h"
 
-#include <cstdarg>
-#include <iterator>
+extern "C" {
+#include "../gfx/character_shadow.h"
+#include "../gfx/g3d.h"
+#include "../host/app/host.h"
+#include "../host/app/hud_settings.h"
+#include "../runtime/core/rom.h"
+#include "../runtime/core/session_log.h"
+#include "../runtime/core/window.h"
+#include "../runtime/mods/texture_levels.h"
+#include "../runtime/mods/textures.h"
+#include "../runtime/scripts/game_link.h"
+}
 
 namespace {
 std::vector<std::string> g_roots, g_pictures;

@@ -471,9 +471,17 @@ add_test(NAME khdays-kh2-effects COMMAND khdays-kh2-effects-test)
 add_executable(khdays-kh2-effect-dump tools/kh2_effect_dump.cpp)
 target_link_libraries(khdays-kh2-effect-dump PRIVATE khdays-kh2-sequence)
 target_compile_options(khdays-kh2-effect-dump PRIVATE /W4 /std:c++20 /EHsc)
+# KH2's and KH1's maps drawn in a room model's place (rooms/kh2_map.h)
+set(KHDAYS_KH2_MAP_SOURCES
+    runtime/rooms/kh2_map/characters.cpp runtime/rooms/kh2_map/draw.cpp runtime/rooms/kh2_map/faces.cpp
+    runtime/rooms/kh2_map/game_shapes.cpp runtime/rooms/kh2_map/geometry.cpp runtime/rooms/kh2_map/ground.cpp
+    runtime/rooms/kh2_map/kh1_room.cpp runtime/rooms/kh2_map/laid_light.cpp runtime/rooms/kh2_map/load.cpp
+    runtime/rooms/kh2_map/objects.cpp runtime/rooms/kh2_map/pictures.cpp runtime/rooms/kh2_map/pieces.cpp
+    runtime/rooms/kh2_map/settings.cpp runtime/rooms/kh2_map/still_pictures.cpp runtime/rooms/kh2_map/stretch.cpp)
 # A KH2 or KH1 map as a room's settings draw it, as text: what tools/hd/kh1_rooms makes the rooms' meshes from.
 # Built only when asked for (--target khdays-map-dump).
-add_executable(khdays-map-dump EXCLUDE_FROM_ALL tools/map_dump.cpp runtime/rooms/kh2_collision.cpp
+add_executable(khdays-map-dump EXCLUDE_FROM_ALL tools/map_dump.cpp ${KHDAYS_KH2_MAP_SOURCES}
+    runtime/rooms/kh2_collision.cpp
     runtime/rooms/kh2_collision_sizes.cpp
     runtime/rooms/kh2_camera_cast.cpp gfx/mips.c ../assets/src/animation.cpp ../assets/src/days_collision.cpp
     ../assets/src/days_collision_build.cpp ../assets/src/fbx.cpp ../assets/src/gltf.cpp ../assets/src/gltf_export.cpp
@@ -659,7 +667,7 @@ add_executable(khdays-native
     runtime/missions/room.c            # ... the ones a room's copies all have
     runtime/rooms/slots.c              # a world's rooms' loaded slots, past the game's 24
     runtime/rooms/added.cpp            # ... and the rooms the mods add to them
-    runtime/rooms/kh2_map.cpp          # ... and KH2's maps drawn in a room model's place
+    ${KHDAYS_KH2_MAP_SOURCES}          # ... and KH2's maps drawn in a room model's place
     runtime/rooms/kh2_collision.cpp    # ... and their collision made the room's
     runtime/rooms/kh2_collision_sizes.cpp # ... whose sizes are kept between starts
     runtime/rooms/kh2_camera_cast.cpp  # ... met by the KH2 camera
