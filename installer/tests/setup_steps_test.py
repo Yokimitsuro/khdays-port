@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from argparse import Namespace
 from pathlib import Path
 from unittest import mock
 
@@ -560,6 +561,33 @@ class HdMenusAndKh2Models(unittest.TestCase):
                         )
                     )
                 self.assertEqual(str(reached.exception), "tools reached")
+
+
+class HdMade(unittest.TestCase):
+    """`hd-made`: the pieces an update makes again over an install whose installer kept no choice."""
+
+    def made(self, steps: dict) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            install = Path(folder)
+            if steps:
+                s.save_state(install, {"steps": steps})
+            return s.hd_made_here(Namespace(install=install))["made"]
+
+    def test_only_what_the_install_has(self):
+        tool = {"by": "x", "files": []}
+        menus = {"tools": {"theater_title.py": tool}}
+        released = {"tools": {"theater_title.py": tool, "kh2_models.py": tool}}  # 0.1.5's one box for both
+        for steps, made in (
+            ({}, ""),
+            ({"port-mods": {}}, ""),
+            ({"hd-menus": {"complete": True, "inputs": {}}}, "menus"),  # 0.1.3 and before
+            ({"hd-menus": menus}, "menus"),
+            ({"hd-menus": released}, "menus,kh2"),
+            ({"hd-menus": released, "hd-videos": {"complete": True}}, "menus,kh2,videos"),
+            ({"hd-menus": {"tools": {"kh2_models.py": tool, "kh2_maps.py": tool}}}, "kh2,maps"),
+            ({"hd-videos": {"complete": True}}, "videos"),
+        ):
+            self.assertEqual(self.made(steps), made, steps)
 
 
 class CollectionCheck(unittest.TestCase):

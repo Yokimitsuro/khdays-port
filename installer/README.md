@@ -168,9 +168,14 @@ installer (the `KH358-2-Days-Port-Setup-*.exe` among the release's files), check
 size and SHA-256 GitHub gives for it, and runs it as
 `/SILENT /NORESTART /AUTOUPDATE /DIR=<the game's folder>` (`host/app/update_install_win.c`), the
 game closing: Windows asks for the administrator's permission, the installer shows its progress
-alone with the last install's choices, leaves the Steam entry as it is and opens the game again at
+alone with the last install's choices (below), leaves the Steam entry as it is and opens the game again at
 the end. An install that is not one (no uninstaller beside the game), or one under Proton or Wine,
 gets the release's page instead, as does a download that fails or does not match.
+
+The HD page's boxes are kept as the player left them (`RegisterPreviousData`: `HdMenus`, `HdKh2`, `HdMaps`,
+`HdVideos`) and open so the next time, an update included; one whose collection was not found keeps its earlier
+choice. 0.1.5 and before kept none: an update over them makes again only the pieces the install has (`hd-made`, from
+`setup/state.json`), so the videos' 6.5 GB never come to a player who had left them out.
 
 ## Without its pages
 

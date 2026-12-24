@@ -111,12 +111,26 @@ var
   DataOk: Boolean;
   HdPage: TInputQueryWizardPage;
   HdMenus, HdKh2, HdMaps, HdVideos: TNewCheckBox;
+  HdKept: array[0..3] of String;  { each one's choice as kept by the last install (HdChoice) }
   HdStatus: TNewStaticText;
   SteamPage: TWizardPage;
   SteamAdd: TNewCheckBox;
   SteamStatus: TNewStaticText;
   SteamFound, SteamPresent: Boolean;
   SteamExe: String;      { steam.exe, to close and reopen Steam }
+
+{ Run by the game itself to update this copy (host/app/update_install_win.c: /SILENT /AUTOUPDATE
+  /DIR=...): Steam's entry is left as it is (changing it would close Steam, which may be running the
+  game's shortcut), and the game is opened again at the end. }
+function AutoUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/AUTOUPDATE') = 0 then
+      Result := True;
+end;
 
 { ---- The helper's results: JSON written in ASCII (other characters as \u escapes) ---- }
 
@@ -335,6 +349,52 @@ begin
   Result := (Folder <> '') and (DirExists(Folder + '\Image') or DirExists(Folder + '\Content\Image'));
 end;
 
+{ Where the last install kept its choice of an HD piece (its place in HdKept): '1' ticked, '0' left out, nothing
+  when its collection was not there to choose it }
+function HdChoice(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'HdMenus';
+    1: Result := 'HdKh2';
+    2: Result := 'HdMaps';
+  else
+    Result := 'HdVideos';
+  end;
+end;
+
+{ The HD pieces ticked as the page opens, as /HD= names them: the player's choices of last time. With none kept
+  (0.1.5 and before kept none), what this install has when the game updates itself or the collections were given last
+  time: an update never brings gigabytes the player had left out. A first install: all but the maps, 2.3 GB }
+function HdLastTime: String;
+var
+  Json, Made, Piece: String;
+  I: Integer;
+  Update, Wanted: Boolean;
+begin
+  Result := '';
+  Update := AutoUpdate or (GetPreviousData('Hd1525', '') <> '');
+  Made := '';
+  if Update and (RunHelper('hd-made "' + WizardDirValue + '"', Json) = 0) then
+    Made := JsonValue(Json, 'made');
+  for I := 0 to 3 do begin
+    case I of
+      0: Piece := 'menus';
+      1: Piece := 'kh2';
+      2: Piece := 'maps';
+    else
+      Piece := 'videos';
+    end;
+    if HdKept[I] <> '' then
+      Wanted := HdKept[I] = '1'
+    else if Update then
+      Wanted := Pos(Piece, Made) > 0
+    else
+      Wanted := Piece <> 'maps';
+    if Wanted then
+      Result := Result + Piece + ',';
+  end;
+end;
+
 procedure CreateHdPage;
 var
   Json, F1525, F28, Found, Wanted: String;
@@ -415,10 +475,11 @@ begin
   HdPage.Edits[0].OnChange := @HdChanged;
   HdPage.Edits[1].OnChange := @HdChanged;
   HdChanged(nil);
-  { the maps, 2.3 GB, only when asked for, here or last time: an update keeps the player's choice }
-  Wanted := 'menus,kh2,videos';
-  if GetPreviousData('HdMaps', '0') = '1' then Wanted := Wanted + ',maps';
-  Wanted := ExpandConstant('{param:HD|' + Wanted + '}');
+  for I := 0 to 3 do
+    HdKept[I] := GetPreviousData(HdChoice(I), '');
+  Wanted := ExpandConstant('{param:HD|?}');
+  if Wanted = '?' then
+    Wanted := HdLastTime;
   HdMenus.Checked := HdMenus.Enabled and (Pos('menus', Wanted) > 0);
   HdKh2.Checked := HdKh2.Enabled and (Pos('kh2', Wanted) > 0);
   HdMaps.Checked := HdKh2.Checked and (Pos('maps', Wanted) > 0);
@@ -591,15 +652,26 @@ begin
   CreateSteamPage;
 end;
 
+{ An HD piece's choice kept for the next install; one that could not be chosen this time (its collection not found)
+  stays as it was }
+procedure KeepHdChoice(PreviousDataKey, Index: Integer; Box: TNewCheckBox);
+begin
+  if Box.Checked then
+    HdKept[Index] := '1'
+  else if Box.Enabled then
+    HdKept[Index] := '0';
+  SetPreviousData(PreviousDataKey, HdChoice(Index), HdKept[Index]);
+end;
+
 procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
   SetPreviousData(PreviousDataKey, 'RomPath', RomChecked);
   SetPreviousData(PreviousDataKey, 'Hd1525', HdFolder(0));
   SetPreviousData(PreviousDataKey, 'Hd28', HdFolder(1));
-  if HdMaps.Checked then
-    SetPreviousData(PreviousDataKey, 'HdMaps', '1')
-  else
-    SetPreviousData(PreviousDataKey, 'HdMaps', '0');
+  KeepHdChoice(PreviousDataKey, 0, HdMenus);
+  KeepHdChoice(PreviousDataKey, 1, HdKh2);
+  KeepHdChoice(PreviousDataKey, 2, HdMaps);
+  KeepHdChoice(PreviousDataKey, 3, HdVideos);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -675,19 +747,6 @@ end;
 function DataReady: Boolean;
 begin
   Result := DataOk;
-end;
-
-{ Run by the game itself to update this copy (host/app/update_install_win.c: /SILENT /AUTOUPDATE
-  /DIR=...): Steam's entry is left as it is (changing it would close Steam, which may be running the
-  game's shortcut), and the game is opened again at the end. }
-function AutoUpdate: Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  for I := 1 to ParamCount do
-    if CompareText(ParamStr(I), '/AUTOUPDATE') = 0 then
-      Result := True;
 end;
 
 { Program Files (an administrator install) needs the folder made writable for the player; a

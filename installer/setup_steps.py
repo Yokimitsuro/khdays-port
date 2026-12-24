@@ -1270,6 +1270,25 @@ def build_hd(args: argparse.Namespace) -> dict[str, Any]:
 
 
 @command(
+    "hd-made",
+    "the HD pieces an install has, as the installer's /HD= names them",
+    lambda p: p.add_argument("install", type=Path),
+)
+def hd_made_here(args: argparse.Namespace) -> dict[str, Any]:
+    """What an update makes again when the last installer kept no choice: `made`, of menus, kh2, maps and videos."""
+    steps = load_state(args.install).get("steps", {})
+    tools = set(steps.get("hd-menus", {}).get("tools") or ())
+    made = {
+        # (0.1.3 and before kept no record of each tool: their step was the menus and HUD alone)
+        "menus": bool(tools - set(MODEL_TOOLS) - set(MAP_TOOLS)) or ("hd-menus" in steps and not tools),
+        "kh2": bool(tools & set(MODEL_TOOLS)),
+        "maps": bool(tools & set(MAP_TOOLS)),
+        "videos": "hd-videos" in steps,
+    }
+    return {"made": ",".join(piece for piece, here in made.items() if here)}
+
+
+@command(
     "compare-hd",
     "developers: two folders of HD pieces compared (pictures by their pixels, the rest by bytes)",
     lambda p: (p.add_argument("made", type=Path), p.add_argument("reference", type=Path)),
