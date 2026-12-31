@@ -1,0 +1,3 @@
+# The Sandlot's open gate (mi/wd/wd_tt's room 6): left out, KH2's tt08 drawn in tt_08_1's place
+# (wd_tt#21/mdl/tt_08_1.kh2map.txt).
+hide

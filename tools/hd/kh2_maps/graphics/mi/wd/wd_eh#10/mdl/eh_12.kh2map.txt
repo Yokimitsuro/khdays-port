@@ -1,0 +1,8 @@
+# The World That Never Was's room 3 (mi/wd/wd_eh: its room model #10 eh_12; collision #9) drawn as KINGDOM HEARTS
+# II's own eh12 (docs/KH2_MAPS.md) in eh_12's place, placed by the collision settings' map_frame.
+map kh2map/eh12.map
+# eh12.ard's map programs set 401 (most), 801 or 1001: group 0 (the room) and one of 10 to 12 (the heart's stages).
+# The first program's.
+groups 401
+# eh12 glows: its area's arif record (03system.bin, world 18 area 12) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

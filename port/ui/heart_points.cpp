@@ -3,6 +3,7 @@
 #include "heart_points.h"
 #include "kh2_hp_config.h"
 #include "../gfx/kh2_sequence.h"
+#include "../gfx/picture_corners.h"
 #include "../host/render/kh2_sequence_asset.h"
 extern "C" {
 #include "../runtime/core/rom.h"
@@ -250,12 +251,8 @@ void submit()
         const float x1 = (left + config.offset_x + width) / 128 - 1;
         const float y0 = 1 - (top + config.offset_y) / 96;
         const float y1 = 1 - (top + config.offset_y + height) / 96;
-        // Explicit corners avoid an MSVC /O2 loop optimization that collapsed the Y extent.
-        const KhdaysG3dClipVertex vertices[4]{{x0, y0, -.95f, 1, 63, 63, 63, 0, 0, 1},
-                                              {x1, y0, -.95f, 1, 63, 63, 63, 128, 0, 1},
-                                              {x1, y1, -.95f, 1, 63, 63, 63, 128, 128, 1},
-                                              {x0, y1, -.95f, 1, 63, 63, 63, 0, 128, 1}};
-        khdays_g3d_sequence_polygon(vertices, 4, 0xc0u | (31u << 16) | (0x3bu << 24), atlas, canvas.token);
+        const auto vertices = khdays::render::picture_corners(x0, y0, x1, y1, -.95f, 1);
+        khdays_g3d_sequence_polygon(vertices.data(), 4, 0xc0u | (31u << 16) | (0x3bu << 24), atlas, canvas.token);
     }
 }
 } // namespace

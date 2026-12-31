@@ -1,0 +1,10 @@
+# The World That Never Was's room 1 (mi/wd/wd_eh: its room models #5 eh_03a, #52 eh_03b, #53 eh_03c and #54 eh_03d;
+# collision #4) drawn as KINGDOM HEARTS II's own eh03 (docs/KH2_MAPS.md) in eh_03a's place, placed by the collision
+# settings' map_frame; the other three hidden. Room 22 draws eh_03a too (with #51 eh_03ev, left as the game draws it).
+map kh2map/eh03.map
+# eh03.ard's map programs set 3fffff00403, 3fffff00803 or 3fffff01003: groups 0 and 1 (the streets, the centre's
+# structure; 2 its other state), 20 to 41 (the buildings, 41 the castle's cards before the heart) and one of 10, 11
+# or 12 (the heart's stages). The first program's.
+groups 3fffff00403
+# eh03 glows: its area's arif record (03system.bin, world 18 area 3) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

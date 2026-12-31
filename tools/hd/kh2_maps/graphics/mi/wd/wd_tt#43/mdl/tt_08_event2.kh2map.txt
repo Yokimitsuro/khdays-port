@@ -1,0 +1,3 @@
+# Room 14's second model (mi/wd/wd_tt#43 tt_08_event2: the town below and around, its trains, the tower's bells, the
+# sky and sun): left out, KH2's tt08 drawn in tt_08_event1's place (wd_tt#42/mdl/tt_08_event1.kh2map.txt) has its own.
+hide

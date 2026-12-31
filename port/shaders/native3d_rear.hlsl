@@ -23,6 +23,7 @@ struct Targets {
     float4 opaque : SV_Target3;
     float4 flags : SV_Target4;
     float depth24 : SV_Target5; // a whole number of 24 bits, exact in a float
+    float4 owner : SV_Target6;  // no clip volume's owner drawn yet
     float depth : SV_Depth;
 };
 
@@ -39,6 +40,7 @@ Targets ps_main(float4 at : SV_Position)
     o.opaque = float4((float)((clear_color >> 24) & 63u) / 255.0f, 0.0f, 0.0f, 1.0f);
     o.flags = float4(0.0f, 0.0f, 0.0f, (float)r.color.w / 31.0f);
     o.depth24 = (float)r.depth;
+    o.owner = float4(0.0f, 0.0f, 0.0f, 0.0f);
     o.depth = (float)r.depth / 16777216.0f;
     return o;
 }

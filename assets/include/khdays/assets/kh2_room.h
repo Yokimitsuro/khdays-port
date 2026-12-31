@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "khdays/assets/gltf_export.h"  // Scene
-#include "khdays/assets/kh2_map.h"      // Motion
+#include "khdays/assets/kh2_map.h"      // PieceMotion
 #include "khdays/assets/texture.h"      // DecodedTexture
 
 namespace khdays::assets::kh2 {
@@ -38,7 +38,7 @@ Room room_model(const std::uint8_t* data, std::size_t size, const std::filesyste
 // (a motion's first frame; else its bones' rest) and a turn about the up axis (degrees).
 struct ObjectOptions final {
     std::map<int, std::filesystem::path> pictures;
-    std::optional<Motion> pose;
+    std::optional<PieceMotion> pose;
     float turn = 0.0F;
 };
 
@@ -57,5 +57,14 @@ Room object_model(const std::uint8_t* data, std::size_t size, const std::filesys
 // stands on no wall: Days lets no jump land on it); walls drawn from both sides, grounds and ceilings from
 // their own. Throws std::runtime_error when the map has none.
 Scene collision_scene(const std::uint8_t* data, std::size_t size, const std::string& name);
+
+// What a face of a map's ID_ is in Days's one collision for everyone: "" left out -- it stops no character nor
+// attack (one for feet alone, `ik`: dk::Octree::intersectLineIk; for a ledge hung from, `dangle`), or it is a step (kind 4:
+// dk::OctCollFile::collisionSphere leaves steps out of every body's test, they are for feet and attacks) -- else
+// "ground", "wall" or "ceiling" by its facing (one that stops attacks alone a wall only: no body stands on it), a wall
+// that stops characters but not attacks "wall nohit", a ground of kind wall "ground slide" (docs/KH2_ENEMIES.md, "A KH2
+// room's floors and walls"). `chosen`: the game picks the faces each cast takes by who casts (docs/KH2_MAPS.md, "The
+// collision"), so one that stops attacks alone is kept whatever its facing.
+std::string days_collision_material(const CollisionFace& f, bool chosen = false);
 
 }  // namespace khdays::assets::kh2

@@ -86,6 +86,19 @@ void khdays_vram_control_written(void)
     rebuild_pages();
 }
 
+void khdays_vram_snapshot(u8 *copy, KhdaysVramPages *copy_pages, const u8 *banks[4])
+{
+    u8 *memory[KHDAYS_VRAM_BANKS];
+    for (int bank = 0; bank < KHDAYS_VRAM_BANKS; ++bank) {
+        memory[bank] = copy + khdays_vram_bank_offset[bank];
+        memcpy(memory[bank], bank_memory(bank), khdays_vram_bank_size[bank]);
+    }
+    khdays_vram_build_pages(current, memory, copy_pages);
+    for (int bank = 0; bank < 4; ++bank) {
+        banks[bank] = memory[bank];
+    }
+}
+
 const KhdaysVramPages *khdays_vram_pages(void)
 {
     return &pages;

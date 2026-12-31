@@ -9,6 +9,7 @@
 #include "../core/rom.h"
 #include "../core/vram.h"
 #include "../display/texture_banks.h"
+#include "../rooms/kh2_maps_switch.h"
 #include "../../gpu/texdecode.h"
 #include "../../host/app/host.h"
 #include "../../host/render/png_io.h"
@@ -127,8 +128,19 @@ typedef struct Seen {
     int banks[2];    /* the banks it was looked up in (-1: none) */
     u32 changes[2];  /* and their change counts then */
     int hd;          /* whether replacements were looked for */
+    LONG worn;       /* the pictures worn then (worn_state) */
     int replacement; /* the texture drawn instead, or -1 */
 } Seen;
+
+/* The pictures KH2's maps put on objects (khdays_textures_wear): how many, each a texture named before it is looked up
+ * again; 0 while the maps are off, when none is worn. */
+static volatile LONG nworn;
+
+static LONG worn_state(void)
+{
+    const LONG n = InterlockedCompareExchange(&nworn, 0, 0);
+    return n != 0 && khdays_kh2_maps_live() ? n : 0;
+}
 
 /* Whether what `s` was looked up in has changed since. */
 static int stale(const Seen *s)
@@ -137,7 +149,7 @@ static int stale(const Seen *s)
         if (s->banks[k] >= 0 && khdays_origin_bank_changes(s->banks[k]) != s->changes[k])
             return 1;
     }
-    return s->hd != hd_on();
+    return s->hd != hd_on() || s->worn != worn_state();
 }
 
 static Seen *seen;
@@ -261,14 +273,67 @@ static Replacement *new_entry(int n, const char *name)
     return e->name != NULL ? e : NULL;
 }
 
-/* The index of the replacement named `name`, or -1. */
-static int find_entry(const char *name, int n)
+static unsigned name_hash(const char *name)
 {
-    for (int i = 0; i < n; ++i) {
-        if (strcmp(entry(i)->name, name) == 0)
-            return i;
+    unsigned h = 2166136261u;
+    while (*name != '\0')
+        h = (h ^ (unsigned char)*name++) * 16777619u;
+    return h;
+}
+
+/* The replacements by name: open addressing, each slot an id + 1 (0 empty), doubled before half full. `indexed` of
+ * them are in it: those added since are put in as one is looked for. */
+static int *by_name;
+static unsigned by_name_size;
+static int indexed;
+static SRWLOCK by_name_lock = SRWLOCK_INIT;
+
+static void index_entry(int id)
+{
+    unsigned i = name_hash(entry(id)->name) & (by_name_size - 1);
+    while (by_name[i] != 0)
+        i = (i + 1) & (by_name_size - 1);
+    by_name[i] = id + 1;
+}
+
+/* (`by_name_lock` held) */
+static int find_indexed(const char *name, int n)
+{
+    if (2u * (unsigned)n >= by_name_size) {
+        unsigned size = by_name_size ? by_name_size : 1024u;
+        int *grown;
+        while (2u * (unsigned)n >= size)
+            size *= 2u;
+        grown = (int *)calloc(size, sizeof(int));
+        if (grown == NULL) { /* (no memory: one by one) */
+            for (int i = 0; i < n; ++i) {
+                if (strcmp(entry(i)->name, name) == 0)
+                    return i;
+            }
+            return -1;
+        }
+        free(by_name);
+        by_name = grown;
+        by_name_size = size;
+        indexed = 0;
+    }
+    while (indexed < n)
+        index_entry(indexed++);
+    for (unsigned i = name_hash(name) & (by_name_size - 1); by_name[i] != 0; i = (i + 1) & (by_name_size - 1)) {
+        if (strcmp(entry(by_name[i] - 1)->name, name) == 0)
+            return by_name[i] - 1;
     }
     return -1;
+}
+
+/* The index of the first replacement named `name` of the `n` there are, or -1. */
+static int find_entry(const char *name, int n)
+{
+    int id;
+    AcquireSRWLockExclusive(&by_name_lock);
+    id = find_indexed(name, n);
+    ReleaseSRWLockExclusive(&by_name_lock);
+    return id;
 }
 
 int khdays_textures_replacements(void)
@@ -286,6 +351,61 @@ const KhdaysTextureReplacement *khdays_textures_replacement(int id)
     return id >= 0 && id < (int)InterlockedCompareExchange(&nreplacements, 0, 0) ? &entry(id)->texture : NULL;
 }
 
+/* The names no mod replaces, so a texture whose bank keeps changing asks the disk once (each khdays_mods_find is a
+ * file system query on the game's thread): open addressing, doubled before half full. */
+static char **missing;
+static unsigned missing_size, missing_count;
+static SRWLOCK missing_lock = SRWLOCK_INIT;
+
+static int is_missing(const char *name)
+{
+    int found = 0;
+    AcquireSRWLockShared(&missing_lock);
+    for (unsigned i = missing_size ? name_hash(name) & (missing_size - 1) : 0; missing_size && missing[i] != NULL;
+         i = (i + 1) & (missing_size - 1)) {
+        if (strcmp(missing[i], name) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&missing_lock);
+    return found;
+}
+
+static void put_missing(char **names, unsigned size, char *name)
+{
+    unsigned i = name_hash(name) & (size - 1);
+    while (names[i] != NULL)
+        i = (i + 1) & (size - 1);
+    names[i] = name;
+}
+
+static void add_missing(const char *name)
+{
+    char *copy = _strdup(name);
+    if (copy == NULL)
+        return;
+    AcquireSRWLockExclusive(&missing_lock);
+    if (2u * (missing_count + 1u) > missing_size) {
+        const unsigned size = missing_size ? missing_size * 2u : 256u;
+        char **grown = (char **)calloc(size, sizeof(char *));
+        if (grown == NULL) {
+            ReleaseSRWLockExclusive(&missing_lock);
+            free(copy);
+            return;
+        }
+        for (unsigned i = 0; i < missing_size; ++i)
+            if (missing[i] != NULL)
+                put_missing(grown, size, missing[i]);
+        free(missing);
+        missing = grown;
+        missing_size = size;
+    }
+    put_missing(missing, missing_size, copy);
+    ++missing_count;
+    ReleaseSRWLockExclusive(&missing_lock);
+}
+
 /* The replacement a mod has for `name` (mods/<Mod>/graphics/<name>.png),
  * read once. -1 if there is none, or it cannot be read. */
 static int replacement_for(const char *name, u32 param)
@@ -298,15 +418,19 @@ static int replacement_for(const char *name, u32 param)
     const int known = find_entry(name, n);
     if (known >= 0)
         return known;
+    if (is_missing(name))
+        return -1;
     snprintf(relative, sizeof(relative), "graphics/%s.png", name);
     if (!khdays_mods_find(relative, path, sizeof(path))) {
         /* one for the texture whatever its palette: <file>/tex/<texture>.png */
         const char *at = strrchr(name, '@');
         if (at == NULL || strstr(name, "/tex/") == NULL) {
+            add_missing(name);
             return -1;
         }
         snprintf(relative, sizeof(relative), "graphics/%.*s.png", (int)(at - name), name);
         if (!khdays_mods_find(relative, path, sizeof(path))) {
+            add_missing(name);
             return -1;
         }
     }
@@ -341,9 +465,35 @@ static int replacement_for(const char *name, u32 param)
     return n;
 }
 
+/* What is drawn in place of the texture `name`: the picture KH2's maps put on its object (khdays_textures_wear) while
+ * they are on, HD graphics or not, as the maps are; else a mod's with `hd`; else -1. */
+static int drawn_for(const char *name, u32 param, int hd)
+{
+    if (worn_state() != 0) {
+        char worn[200];
+        int n;
+        snprintf(worn, sizeof(worn), KHDAYS_WORN "%s", name);
+        n = find_entry(worn, (int)InterlockedCompareExchange(&nreplacements, 0, 0));
+        if (n >= 0)
+            return n;
+    }
+    return hd ? replacement_for(name, param) : -1;
+}
+
 int khdays_textures_mod_replacement(const char *name, uint32_t param)
 {
-    return replacement_for(name, param);
+    return drawn_for(name, param, 1);
+}
+
+int khdays_textures_known(const char *name)
+{
+    const int n = find_entry(name, (int)InterlockedCompareExchange(&nreplacements, 0, 0));
+    return n >= 0 && (entry(n)->texture.rgba != NULL || entry(n)->texture.blocks != NULL) ? n : -1;
+}
+
+void khdays_textures_worn(void)
+{
+    InterlockedIncrement(&nworn);
 }
 
 int khdays_textures_add(const char *name, int width, int height, const uint8_t *rgba)
@@ -354,13 +504,13 @@ int khdays_textures_add(const char *name, int width, int height, const uint8_t *
 /* A new entry, counted once whole: one that changes has its version and lock
  * before any other thread sees it (the card keeps no smaller sizes of those,
  * host/render/gpu_hd.c). */
-static int add(const char *name, int width, int height, const uint32_t *texels, uint32_t info, int changing)
+static int add(const char *name, int width, int height, const uint32_t *texels, uint32_t info, int changing,
+               const KhdaysTextureBlocks *levels, uint32_t key)
 {
     const int n = (int)InterlockedCompareExchange(&nreplacements, 0, 0);
-    const int known = find_entry(name, n);
     Replacement *e;
-    if (known >= 0)
-        return entry(known)->texture.rgba != NULL ? known : -1;
+    if (find_entry(name, n) >= 0)
+        return khdays_textures_known(name);
     e = new_entry(n, name);
     if (e == NULL) {
         fprintf(stderr, "textures: no memory for %s: it is not drawn\n", name);
@@ -370,6 +520,8 @@ static int add(const char *name, int width, int height, const uint32_t *texels, 
     e->texture.height = height;
     e->texture.rgba = texels;
     e->texture.info = info;
+    e->texture.blocks = levels;
+    e->texture.key = key;
     if (changing) {
         InitializeSRWLock(&e->lock);
         e->version = 1;
@@ -380,7 +532,15 @@ static int add(const char *name, int width, int height, const uint32_t *texels, 
 
 int khdays_textures_add_info(const char *name, int width, int height, const uint32_t *texels, uint32_t info)
 {
-    return add(name, width, height, texels, info, 0);
+    return add(name, width, height, texels, info, 0, NULL, 0);
+}
+
+int khdays_textures_add_blocks(const char *name, const KhdaysTextureBlocks *levels, uint32_t info, uint32_t key)
+{
+    if (levels == NULL || levels->levels < 1 || levels->width < 1 || levels->height < 1)
+        return -1;
+    return add(name, levels->width, levels->height, NULL,
+               info | KHDAYS_REPLACEMENT_ATLAS | KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_KH2, 0, levels, key);
 }
 
 int khdays_textures_add_changing(const char *name, int width, int height, uint32_t info)
@@ -390,7 +550,7 @@ int khdays_textures_add_changing(const char *name, int width, int height, uint32
     if (texels == NULL) {
         return -1;
     }
-    id = add(name, width, height, texels, info, 1);
+    id = add(name, width, height, texels, info, 1, NULL, 0);
     if (id < 0 || entry(id)->texture.rgba != texels) {
         free(texels);
     }
@@ -598,7 +758,8 @@ void khdays_textures_shown(const KhdaysG3dList *list)
         }
         s->named = name_of(param, pltt, name, sizeof(name), s->banks);
         s->hd = hd_on();
-        s->replacement = s->named && s->hd ? replacement_for(name, param) : -1;
+        s->worn = worn_state();
+        s->replacement = !s->named ? -1 : drawn_for(name, param, s->hd);
         if (trace) {
             if (s->named) {
                 fprintf(stderr, "textures: %s (param %08x pltt %04x)\n", name, param, pltt);

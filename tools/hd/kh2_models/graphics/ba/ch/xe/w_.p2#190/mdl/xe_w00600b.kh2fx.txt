@@ -1,0 +1,9 @@
+# Xemnas's thrown blade (ba/ch/xe/w_.p2 entry 190, xe_w00600b: 190 + the weapon's byte, his shot group,
+# Ov043_BuildPeerGroup; each shot fired by Ov043_SpawnProjectile, drawn along its way with its own render object,
+# Ov022_DrawShot; it plays no animation of its own, li_ea1's ef_xe_Limit02 in his Limit), as KH2's own while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: B_EX170_LAST.a.us's pax
+# ID 16 (record 16, effect 13: block 4's emitter 1, repeating; one unbound camera-facing sprite, 80 cm, 1.162 its size)
+# for every shot, facing the camera at its place, at KH2's size (`unscaled`), removed when the shot goes (`kill`).
+switch kh2_models
+pax kh2fx/B_EX170_LAST.a.us
+* 16 kill unscaled

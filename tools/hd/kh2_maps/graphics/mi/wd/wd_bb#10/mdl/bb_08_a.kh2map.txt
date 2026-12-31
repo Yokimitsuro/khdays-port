@@ -1,0 +1,64 @@
+# Beast's Castle's rooms 2 and 3 (mi/wd/wd_bb: room models #10 bb_08_a, #11 bb_08_b and #55 bb_08_c, both rooms'; collision
+# #9 room 2's, #15 room 3's, the boss's) drawn as KINGDOM HEARTS II's own bb08, the west hall (docs/KH2_MAPS.md), in
+# bb_08_a's place, placed by the collision settings' map_frame; the other two hidden (#55 keeps its marks).
+map kh2map/bb08.map
+# bb08.ard's map programs set 15054017574b (most: 1, 2, 3, 4, 5f, 1a), 150540175755 (0, 7, 1b), 15054017574d (5) or
+# 15054057574b (6): group 1 a plain wall shutting the landing's south doorway, group 2 the doorway open, groups 3 and
+# 4 the four suits of armour at the top of the stairs (two states, their walls with them). Program 0's, the doorway
+# open (Days's gate there shuts it, its thorns put over it when it is), without the armour, as the maintainer asked.
+# Kept: the eight suits in the lower corridor (6 to 20) and the statues (30 to 44).
+groups 150540175745
+# The west hall drawn out to Days's width (5.39 wider: bb08's west wall from x -23.5 to Days's -28.89): everything
+# west of the hall's line of symmetry (x -16.5: its end walls' and ceiling's corners mirror across it) moved 5.39
+# west, the faces across it drawn out, so the hall stays symmetric about its new middle. A face's picture carried on
+# where its packet tiles it (the end walls' tops), else drawn out (a part of a page of pictures). The collision's the
+# same; the map's effects (candles) move with it.
+stretch -16.5 -5.39
+# The two vaults and the arched walls under them are drawn out evenly from springing to springing, not at the line
+# (these in its places): the hall's (-20.44 to -12.58 in bb08, its knees at -18.79 and -14.21) and the north archway's
+# (-22.24 to -10.74, its knees at -21, -18.97, -13.86 and -12: put alike on either side, bb08's 0.17 apart).
+stretch_warp x z -31 31.2 0 -25.834 -25.834 -24.184 -23.062 -19.195 -19.195 -14.206 -15.328 -12.578 -12.578 y 21.5 25 cut
+stretch_warp x z -31 -12.85 0 -27.628 -27.628 -26.9 -26.9 -26.39 -25.804 -24.364 -22.948 -19.195 -19.195 -13.859 -15.442 -12 -12.586 -11.95 -11.95 -10.743 -10.743 y 14.07 20.2
+# The hall's vault keeps its coffers' size, four in a half for bb08's two (texture 5: from the springing to the first
+# bar, then from bar to bar three times, the other half the same turned over), and its five ribs theirs, a plain
+# stretch of their panel there and back again.
+stretch_lay x -20.45 21.8 -6.685 -12.57 24 -4.715 -20.444 -17.859 -17.859 -19.125 -19.125 -17.859 -17.859 -16.5 -16.5 -15.141 -15.141 -13.875 -13.875 -15.141 -15.141 -12.578 arch -20.444 21.852 -18.794 23.331 -16.5 23.994 -14.206 23.331 -12.578 21.852 tex 5
+stretch_lay x -20.45 21.8 0.515 -12.57 24 2.485 -20.444 -17.859 -17.859 -19.125 -19.125 -17.859 -17.859 -16.5 -16.5 -15.141 -15.141 -13.875 -13.875 -15.141 -15.141 -12.578 arch -20.444 21.852 -18.794 23.331 -16.5 23.994 -14.206 23.331 -12.578 21.852 tex 5
+stretch_lay x -20.45 21.8 7.715 -12.57 24 9.685 -20.444 -17.859 -17.859 -19.125 -19.125 -17.859 -17.859 -16.5 -16.5 -15.141 -15.141 -13.875 -13.875 -15.141 -15.141 -12.578 arch -20.444 21.852 -18.794 23.331 -16.5 23.994 -14.206 23.331 -12.578 21.852 tex 5
+stretch_lay x -20.45 21.8 14.915 -12.57 24 16.885 -20.444 -17.859 -17.859 -19.125 -19.125 -17.859 -17.859 -16.5 -16.5 -15.141 -15.141 -13.875 -13.875 -15.141 -15.141 -12.578 arch -20.444 21.852 -18.794 23.331 -16.5 23.994 -14.206 23.331 -12.578 21.852 tex 5
+stretch_lay x -20.45 21.8 22.115 -12.57 24 24.085 -20.444 -17.859 -17.859 -19.125 -19.125 -17.859 -17.859 -16.5 -16.5 -15.141 -15.141 -13.875 -13.875 -15.141 -15.141 -12.578 arch -20.444 21.852 -18.794 23.331 -16.5 23.994 -14.206 23.331 -12.578 21.852 tex 5
+stretch_lay x -20.45 21.8 -12.27 -12.57 24 29.71 -20.444 -17.942 -17.942 -16.537 -17.942 -16.537 -17.942 -16.5 -16.5 -15.058 -16.463 -15.058 -16.463 -15.058 -15.058 -12.578 arch -20.444 21.852 -18.794 23.331 -16.5 23.994 -14.206 23.331 -12.578 21.852 tex 5
+# The north archway's vault: four coffers in a half for bb08's three, a beam on the ridge and the same either side.
+stretch_lay x -22.25 14.05 -29.64 -10.73 21.2 -13.89 -22.238 -16.5 -19.2 -16.5 -16.5 -13.65 -16.5 -10.743 arch -22.238 14.065 -21 17.246 -18.974 20.033 -16.5 21.188 -13.859 20.033 -12 17.246 -10.743 14.065 tex 33
+# The south and north walls have three of bb08's panelled bays for its two (6.8 wide, here 6.34), the middle one half of
+# the east one and that half turned over: the panels, the arches over them, the dado's shields and the emblem too.
+stretch_lay x -23.5 0 30.19 -9.5 17.1 30.66 -23.5 -16.5 -16.5 -13.1 -13.1 -16.5 -16.5 -9.5 tex 1 3 4 12 14 17
+stretch_lay x -23.5 0 -30.15 -9.5 8.5 -29.59 -23.5 -16.5 -16.5 -13.1 -13.1 -16.5 -16.5 -9.5 tex 1 3 4 12 17
+stretch_lay x -23.5 8.5 -30.15 -9.5 14.2 -29.63 -23.5 -16.5 -16.5 -13.1 -13.1 -16.5 -16.5 -9.5 tex 1 3 4 12 17
+# The candles' light on those walls (texture 5 of the alpha pass) at its own size, with its candelabrum.
+stretch_whole -23.6 0 30.1 -15.4 6.3 30.6 at -20 30 tex 5
+stretch_whole -17.7 0 30.1 -9.4 6.3 30.6 at -13 30 tex 5
+stretch_whole -23.6 0 -30.1 -15.5 6.3 -29.5 at -20 -30 tex 5
+stretch_whole -17.6 0 -30.1 -9.4 6.3 -29.5 at -13 -30 tex 5
+# The four chandeliers moved whole onto the hall's new middle (each box's middle on the line, so half the stretch), at
+# their own size: 176 triangles each, about x -16.5, 16.18 to 24 high, at z 1.5, 8.7, 15.9 and 23.1; their collision
+# faces, 12 each, with them. Each box holds its own alone.
+stretch_whole -17.75 16.17 0.17 -15.25 24.01 2.83
+stretch_whole -17.75 16.17 7.37 -15.25 24.01 10.03
+stretch_whole -17.75 16.17 14.57 -15.25 24.01 17.23
+stretch_whole -17.75 16.17 21.77 -15.25 24.01 24.43
+# The lip over the landing's south door (Days's, its collision kept by the collision settings): bb_08a_4's six
+# triangles in that box (x 13.88 to 22.12, 8.28 to 9.57 high, 0.58 out from the wall); bb08's wall there is flat. In
+# that wall's own marble (texture 19), Days's vertex colours on its front (0.36 0.45 0.58) brought to the wall's
+# (0.34 0.41 0.52).
+keep bb_08a_4 box 13.8 8.2 -0.65 22.2 9.6 0.1 tex 19 tint 0.9 0.875 0.86
+# No glow: bb08's arif record (03system.bin, world 5 area 8) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow)
+# KH2's own mop and bucket, copied from bb11 (Beast's Castle's room 9's map, kh2map/bb11.map as installed for that
+# room: by its south door, the mop leaning on the wall at z 11.0) in place of Days's (#55's houki and baketuw): turned
+# so the side that leaned on the wall leans on the pedestal, the handle 0.03 off its west edge just under its top
+# (1.315 high; the mop 1.37), the bucket beside it as in bb11.
+copy kh2map/bb11.map 6.6 -0.05 10.49 7.45 1.4 11.01 7.255 0 11.0 -5.03 0 3.2 90
+# EV_BB 18: Roxas and Xion watch the Beast in the hall from the landing, past the stair's rail. bb08's middle post there is
+# 0.7 wide where Days's is 0.2, and hid him in both shots: it and its span of the rail are not drawn from those two places.
+hide_shot 3.45 8 -22.65 3.8 8.55 -22.3 -1.65 5.7 -16.75 -0.85 11.35 -15.95 tex 36
+hide_shot 3.45 8 -22.65 3.8 8.55 -22.3 -1.45 5.4 -17.6 -1.06 7.25 -15.08 tex 16

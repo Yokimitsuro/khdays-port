@@ -1,0 +1,8 @@
+# Xaldin's Limit's effect (li_e2.p.z, ef_xa_Limit01, 18 frames: Ov034_initSubObjectSlots), left out while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Days shows it three ways by its materials
+# (Ov034_enterState5/1/3ConfigAnims; Ov034_DriveGuardSequence): Particle01 on him through stage 0x2f, Particle01 and
+# Wind00-01 once at his anchor in his attack (0x30, timer 6), all ten at his place in his final one (0x31/0x33, timer
+# 18). KH2's take their place (the maintainer's): his body's loop (xaldin_h), his lances' trails in the attack and
+# the final attack's effects (xa_w00600a, xa_w00600b).
+switch kh2_models
+ef_xa_Limit01 none

@@ -1,0 +1,12 @@
+# Twilight Town's room 11 (mi/wd/wd_tt: its room model #36 tt_37; collision #37) drawn as KINGDOM HEARTS II's own map,
+# tt37 (docs/KH2_MAPS.md): drawn in tt_37's place. Its groups the area's one BgFlag (all four of tt37.ard's map programs
+# set 1: the whole map is group 0).
+map kh2map/tt37.map
+groups 1
+# tt37 glows: its area's arif record (03system.bin, world 2 area 37) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow
+# Days's shutters, three closed panels across passages that tt37 leaves open (z -4.2, 17.9 and 24.1 in Days's room;
+# drawn only: no collision, no animation): its shapes tt_37_39 (material 3702d, a bar) and tt_37_43 (3702h, the
+# panels) drawn as the game's, in tt37's openings where Days has them (`keep`, docs/KH2_MAPS.md).
+keep tt_37_39
+keep tt_37_43

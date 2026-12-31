@@ -1,0 +1,15 @@
+# Roxas's Limit's swing (ro_tra_L, li_e2: a trail model the game animates with the Limit, ro_tra_L001) as KH2's own,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): W_EX010.a.us's trail (element 4,
+# as the Kingdom Key's ro_w00_trace) with P_EX100_KH1F.a.us's records 31 and 32 (its pax ids 35 and 36, entries 24 and
+# 25: glows KH2 binds to the weapon's frame, 0x4005, and its tip, 0x4003) on the weapon while the trail shows. Each part
+# greyed and tinted with the hue of the Days part it replaces (the maintainer's): the trail as tra_L00 (the ribbon,
+# 0x237180), the glows as tra_L01 (the blade's glow, 0x477580): each texture's colour weighted by alpha x saturation
+# (its tinted rims, not its white core), its top channel at 0x80 (KH2's 1.0, so none brightens). The game draws the
+# trail model at its actor's own place (Ov030_DrawNodeAtOwner), so its weapon is the one drawn on that actor's weapon
+# node, whatever it is (`weapon game`, kh2_effects.cpp weapon_blade): Roxas's and Xion's at once each on their own.
+switch kh2_models
+pax kh2fx/W_EX010.a.us
+trail 4
+weapon game colour 237180
+with 31 kh2fx/P_EX100_KH1F.a.us colour 477580
+with 32 kh2fx/P_EX100_KH1F.a.us colour 477580

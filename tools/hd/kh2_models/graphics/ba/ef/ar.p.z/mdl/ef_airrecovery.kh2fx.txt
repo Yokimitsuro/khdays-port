@@ -1,0 +1,7 @@
+# The recovery in the air (ef_airrecovery, its animation ef_airrecovery) as KH2's own: Sora's P_EX100's element 0,
+# which KH2 binds to the object itself (its record's flag 1 and bone 0x4000: YS::OBJ::get_bone_matrix's object
+# matrix at its position) 119 cm above it at x 1.145. Drawn so on this model's own frame, following it, while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/P_EX100.a.us
+ef_airrecovery 0

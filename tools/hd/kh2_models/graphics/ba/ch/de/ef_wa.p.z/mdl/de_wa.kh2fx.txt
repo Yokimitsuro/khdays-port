@@ -1,0 +1,10 @@
+# Demyx's water (de_wa, its one 15-frame animation of that name; its pack registered by
+# Ov036_InitRegionRecordAndZero) as KH2's own, from obj/N_HB040_BTL.a.us, while Settings, Enhancements, KH2 models is
+# on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: record 4 (number 4: block 2's emitter 1, unbound),
+# at KH2's size, facing the camera; nothing more born from Days's frame 15 (`spawn_until 15`: its layers starting at
+# steps 17, 29, 35 and 55 never are), what was born played out; its glow behind (layer 10, a square 2.4 units across
+# lasting all 67 steps) left out (`hide 10`). Days's shapes are centred 0.94 units over the model's place, KH2's ring
+# on it: `facing size 1 place 0 -94 0` (KH2's centimetres, its y down).
+switch kh2_models
+pax kh2fx/N_HB040_BTL.a.us
+de_wa 4 facing size 1 place 0 -94 0 hide 10 spawn_until 15

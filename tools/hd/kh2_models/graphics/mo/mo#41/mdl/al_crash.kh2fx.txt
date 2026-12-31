@@ -1,0 +1,13 @@
+# Agrabah's clay pot breaking (mo/mo#41 al_crash) as KINGDOM HEARTS FINAL MIX's, where the pot is drawn as
+# KH1's (al_crash.kh2map.txt beside this: `prop`; docs/KH2_MAPS.md, "Agrabah's pots"). Ov016_BreakableBreakStep plays the
+# model's second track, al_crash_02, as the pot breaks: its dust and shards (the Plane shapes) are this effect's now.
+# KH1's mo_al_pot carries its own .dpx (al01.ard's object kind 9, part 3). Its break (sub_1402C49F0) starts element 0,
+# clay shards and dust for 45 steps, at the middle of the pot (sub_14029EB20's point 0x8003: 56 above its foot), on the
+# world's axes, neither turned nor sized. Elements 1 and 2 are flashes the break does not start.
+# Its place and size here are the pot's: KH1's 56 up times 1.124, and its size times 1.25 (the mean of the pot's 1.313,
+# 1.124 and 1.313), so the shards stay KH1's size against the pot. `keep`: the pot's prop is still drawn, fading.
+switch kh2_maps
+prop
+pax kh1fx/al01_pot.dpx
+world
+al_crash_02 0 keep place 0 -63 0 size 1.25

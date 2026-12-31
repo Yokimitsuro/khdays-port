@@ -522,8 +522,13 @@ fallback. JSON numbers are locale independent.
 Set these environment variables before launch for diagnostics:
 
 - `KHDAYS_TRACE_TEXT=1`: bindings, canvases, placement and overlay eligibility.
-- `KHDAYS_PROFILE_TEXT=1`: slow text-stage timings in the normal session log.
+- `KHDAYS_PROFILE_TEXT=1`: every 300 frames on stderr, the text stage's milliseconds a frame by step (before,
+  VRAM, placement, mapped, base, raster, after), its canvases and glyphs.
 - `KHDAYS_HD_FONT_DISABLE=1`: native-text control run with other mods retained.
+
+A canvas off the screen keeps its mapped image for 8 frames (`UNPLACED_KEPT`, `ui/text.c`): with the 3D on both
+screens the game shows a text layer every other frame, and each return otherwise redrew every mapped tile from
+nothing (about 1.5 ms a frame in Sora's memories; the kept image was checked equal to a fresh one, 651 times).
 
 Keep them unset for ordinary play. No source regeneration is needed for changing
 mod files or these diagnostics. Regenerate only when generation hooks change.
@@ -576,3 +581,8 @@ replacement, movie glyph records, TTF/OTF and mod hot reload are not implemented
 Pre-rendered text graphics require texture mods. A raw, unhooked identical-byte
 write cannot be observed from memory snapshots; any new such game path needs an
 operation hook. The renderer must not infer it by comparing original glyph ink.
+
+An unhooked write found in the snapshots (`observe_vram`) retires the shown draws whose native footprint it
+touches. The changed pixels are marked first and the draws walked once (`invalidate_marked`): walking them for
+each pixel cost a frame when a whole canvas changed under many draws (Sora's memories, engine A's banks
+swapped with the screens: 13 ms on the upper screen's frames, 2026-12-13).

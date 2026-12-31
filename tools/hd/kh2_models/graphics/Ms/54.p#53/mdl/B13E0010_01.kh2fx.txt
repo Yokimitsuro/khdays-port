@@ -1,0 +1,12 @@
+# The boss Riku powering up (Ms/54.p entry 53, B13E0010_01: Ov260_Construct's part 10, mode 0xa of
+# Ov260_ActorMessageHandler: on Bip01, Ov260_ModelNodeCallback's +0x3b8, turned as he faces; sent by Ov260_BlastEntry
+# as pose 0xc plays) as Re:Chain of Memories' own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md,
+# "KH2 effects"). The maintainer's choices: EFFECT/1500/EF1500.EFF's transform.dpx entry 0 (block 0, emitter 0:
+# repeating) from the start, its loop closed at Days's frame 30 (`until 30`, its ends played out), and entry 2 (block 0,
+# emitter 2) at frame 34, both on the boss's Bip01_Spine1 (`body`: his KH2 model's joint carrying it).
+switch kh2_models
+pax recomfx/EF1500_transform.dpx
+body 0 Bip01_Spine1
+body 2 Bip01_Spine1
+B13E0010_01 0 until 30
+B13E0010_01 2 at 34

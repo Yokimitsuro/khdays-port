@@ -2,6 +2,7 @@
 #include "shell_days.h"
 
 #include "../core/game_memory.h"
+#include "../rooms/kh2_collision_cast.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -348,7 +349,10 @@ static int cast_room(CastRoutine cast, unsigned world, const float from[3], cons
         *(unsigned short *)KHDAYS_W(params + CAST_MAP_ONLY) = 1;
         *(unsigned short *)KHDAYS_W(params + CAST_FLAGS) = 0;
         *(KhdaysRef *)KHDAYS_W(params + CAST_EXCLUDE) = 0;
+        /* a KH2 map's faces: an attack's, else a KH2 enemy's body's */
+        const int was = khdays_kh2_collision_scope(attacks ? KHDAYS_KH2_CAST_ATTACK : KHDAYS_KH2_CAST_ENEMY);
         const KhdaysRef h = cast(world, params);
+        khdays_kh2_collision_scope_end(was);
         words_done(v);
         if (h == 0) {
             return 0;

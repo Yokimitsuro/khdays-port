@@ -1,0 +1,9 @@
+# The boss Riku's dash (Ms/54.p entry 52, B13E009_02: Ov260_Construct's part 9, mode 9 of Ov260_ActorMessageHandler:
+# at the point the message carries, turned as he faces; sent by Ov260_DashEntryTick at its +0x10 point as the dash
+# starts) as KH2's own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The
+# maintainer's choices: KH2's P_EH000.a.us record 11 (Id 12: block 0, emitter 0; bound to KH2 Riku's bone 52, 13 cm
+# along it), on the model's own frame (`frame`) at Days's point (`place 0 0 0`, the record's offset on the bone left
+# out).
+switch kh2_models
+pax kh2fx/P_EH000.a.us
+B13E009_02 11 frame place 0 0 0

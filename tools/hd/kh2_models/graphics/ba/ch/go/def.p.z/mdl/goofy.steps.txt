@@ -1,0 +1,50 @@
+# Goofy's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# P_EX030.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.108). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_go_A000
+move b_go_A001
+
+# KH2 motions (P_EX030.mset)
+0 51 9 147 8
+4 20 1 48 0
+8 9 3 29 2
+14 2 4 2 5
+22 5 7 6 6
+24 18 13 29 12
+42 12 12 36 13 44 12 70 13
+46 22 13 72 12
+50 11 13 22 12 40 12 40 13
+54 15 12 19 13
+70 36 13 42 12 50 13 70 13
+78 20 13 30 12 68 13
+
+# Days's animations
+b_go_A000 16 8 23 9
+b_go_A001 1 2 9 3
+b_go_A003 0 4 0 5
+b_go_A004 4 7 8 6
+b_go_A008 9 12 20 13
+b_go_A005 9 12 17 13 21 12
+b_go_A007 10 13 17 12
+b_go_A006 16 13 22 12
+b_go_Ca002 15 12 15 13
+b_go_Ca003 8 13
+b_go_Ca004 12 12 29 13
+b_go_A012 12 12 12 13
+b_go_B000 17 13 29 13
+b_go_B001 34 13
+b_go_B003 32 12 37 13
+b_go_B006 41 12 41 13
+b_go_D000 20 12
+b_go_L001 8 12 14 13
+b_go_L002 17 12

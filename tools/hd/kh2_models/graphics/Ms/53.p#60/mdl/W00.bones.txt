@@ -9,6 +9,7 @@ switch kh2_models
 # along its z, KH2's along 379's x, the grips together (the root carries the blade from -37.9 cm, 379 from -38.6)
 held kh2_379 rest 0 90 0
 
-# Everything but the closed claymore: the body (0-9, 14, 15, 17, 18) and the berserk spikes (16). Shown: 10 the blade,
-# 11 by its head, 12 the ring of short spikes, 13 the inner ring.
-hide_mesh 0 1 2 3 4 5 6 7 8 9 14 15 16 17 18
+# Everything but the closed claymore: the body (0-9, 14, 15, 17, 18) and the berserk head: 13, the inner ring with
+# eight points the long spikes (16) grow from (seen in game drawn inside the calm ring, user). Shown: 10 the blade,
+# 11 by its head, 12 the ring of short spikes.
+hide_mesh 0 1 2 3 4 5 6 7 8 9 13 14 15 16 17 18

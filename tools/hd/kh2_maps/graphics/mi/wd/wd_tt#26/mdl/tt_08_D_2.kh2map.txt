@@ -1,0 +1,4 @@
+# The Sandlot's second room's second model (mi/wd/wd_tt's room 7; tt_08_2 and a closed shutter set back in its
+# doorway, tt08_81 to tt08_85): left out, KH2's tt08 drawn in tt_08_D_1's place (wd_tt#25/mdl/tt_08_D_1.kh2map.txt)
+# with its own shutter (group 3) in that doorway.
+hide

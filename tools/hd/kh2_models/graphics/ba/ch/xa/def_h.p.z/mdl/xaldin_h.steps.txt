@@ -1,0 +1,40 @@
+# Xaldin's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# B_EX130.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.146). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+# Only Ca000 plays a KH2 motion (slot 0, B_EX130 on its own skeleton 60 cm up): planted at its own lowest.
+stand b_xa_A000
+move b_xa_A001
+
+# KH2 motions (B_EX130.mset)
+0 23 12
+
+# Days's animations
+b_xa_A000 8 9 17 8
+b_xa_A001 7 3 17 2
+b_xa_A003 0 4 0 5
+b_xa_A004 4 7
+b_xa_A008 11 12 18 13
+b_xa_A005 11 12
+b_xa_A007 26 13
+b_xa_A006 11 12 13 13
+b_xa_Ca002 15 12 15 13
+b_xa_Ca003 6 13 10 12
+b_xa_Ca004 2 12 27 13
+b_xa_A012 5 13 23 13
+b_xa_B000 16 12 21 13
+b_xa_B001 29 12 30 13
+b_xa_B002 8 13 35 13
+b_xa_B006 18 12 28 13
+b_xa_B008 16 12 51 13 53 12
+b_xa_L003 8 12 8 13
+b_xa_D001 30 13 37 12

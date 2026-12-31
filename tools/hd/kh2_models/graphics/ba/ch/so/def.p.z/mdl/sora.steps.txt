@@ -1,0 +1,36 @@
+# Sora's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# no KH2 motions for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.111). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+# No replacement model yet: Days lines only. A replacement on P_EX100 plays its own trigger 0x13s for its slots.
+stand b_so_A000
+move b_so_A001
+
+# Days's animations
+b_so_A000 7 9 16 8
+b_so_A001 1 3 10 2
+b_so_A003 0 4 0 5
+b_so_A004 3 6 3 7
+b_so_A008 4 12
+b_so_A005 9 13 23 12
+b_so_A007 11 12 16 13
+b_so_A006 9 13 13 12
+b_so_Ca000 24 13
+b_so_Ca002 1 12 14 12 14 13
+b_so_Ca004 27 13
+b_so_A012 5 13 19 12
+b_so_B000 11 13 23 12
+b_so_B001 22 12
+b_so_B002 17 13 19 12 40 13
+b_so_B006 9 13 23 13 35 12 45 13 47 12
+b_so_L002 20 12
+b_so_D001 7 12 9 13 23 12 33 12 35 13

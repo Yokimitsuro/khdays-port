@@ -57,6 +57,10 @@ int khdays_host_frame_scale(void);
 #define KHDAYS_HOST_NO_CULLING 0x20 /* [video] culling = off: a mod's models drawn whole */
 int khdays_host_graphics_flags(void);
 
+/* The newest answer of the KH2 lens flare test kept by `key` (gfx/g3d.h khdays_g3d_flare_test): how much of its
+ * rectangle the depth test passed, 0..1, in `seen`. 0 when there is none (yet, or the card does not draw the 3D). */
+int khdays_host_flare_seen(uint32_t key, float *seen);
+
 /* The package the game thread fills next (NULL without a window). It belongs
  * to the game thread until khdays_host_frame_publish; the next call then
  * gives another one. */

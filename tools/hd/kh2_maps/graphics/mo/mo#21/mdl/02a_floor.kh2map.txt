@@ -1,0 +1,6 @@
+# Wonderland's miniature room's floor (mo/mo#21 02a_floor): Days's room 5 model (aw_02a) has none, and missions place
+# this piece at the room's middle for it (mission 201's slot 12, "1:21"). Left out while the room is drawn as
+# KINGDOM HEARTS FINAL MIX's aw00_02, whose floor it lay on (drawn twice, flickering; docs/KH2_MAPS.md "Wonderland's
+# Bizarre Room").
+hide
+room kh1map/aw00_02.bin

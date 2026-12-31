@@ -3,6 +3,7 @@
 #include "model_parts.h"
 #include "../core/phases.h"
 #include "../../gfx/mips.h"
+#include "texture_levels.h"
 
 #include <algorithm>
 #include <atomic>
@@ -258,6 +259,7 @@ void read_settings(Model *model, Loading &loading)
     model->held_rest = bones.held_rest;
     model->held_own_turn = bones.held_own_turn;
     model->held_body = bones.held_body;
+    model->game_visibility = bones.game_visibility;
     if (bones.held_own_turn)
         model->held_from_game = inverse(turn_of(bones.held_turn));
     if (bones.held_onto)
@@ -908,18 +910,26 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
             f.alpha = mode == AlphaMode::opaque ? 1 : mode == AlphaMode::mask ? 2 : 0;
             f.least = least;
             std::free(pixels);
-            f.replacement = khdays_textures_add_changing((name + "/" + key + tag + "@face").c_str(), texture.width,
-                                                         texture.height, 0);
+            f.replacement =
+                khdays_textures_add_changing((name + "/" + key + tag + "@face").c_str(), texture.width, texture.height,
+                                             loading.mdlx.empty() ? 0u : KHDAYS_REPLACEMENT_KH2);
             if (f.replacement < 0)
                 return nullptr;
             std::memcpy(khdays_textures_change_begin(f.replacement), f.picture.data(), bytes);
             khdays_textures_change_end(f.replacement);
             m.replacement = f.replacement;
             model->face_textures.push_back(std::move(f));
+        } else if (const KhdaysTextureBlocks *one =
+                       loading.mdlx.empty() ? nullptr
+                                            : khdays_texture_levels_rgba(pixels, texture.width, texture.height)) {
+            // a KH2 model's: on the card as KH2 draws it, its one level filtered by the card (texture_levels.h)
+            std::free(pixels);
+            m.replacement = khdays_textures_add_blocks((name + "/" + key + tag).c_str(), one, 0, 0);
         } else {
             m.replacement = khdays_textures_add_info((name + "/" + key + tag).c_str(), texture.width, texture.height,
                                                      reinterpret_cast<const std::uint32_t *>(pixels),
-                                                     KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_SMALLER);
+                                                     KHDAYS_REPLACEMENT_ON_DEMAND | KHDAYS_REPLACEMENT_SMALLER |
+                                                         (loading.mdlx.empty() ? 0u : KHDAYS_REPLACEMENT_KH2));
             mips_jobs.push_back({pixels, texture.width, texture.height});
         }
         m.w = texture.width;
@@ -975,6 +985,13 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
         triangles += out.indices.size() / 3;
         model->meshes.push_back(std::move(out));
     }
+    // a KH2 model's mesh drawn again in KH2's alpha pass (kh2_mdlx.cpp: `<its name>_alpha`, after all the others),
+    // hidden and limited with the mesh its number names
+    std::vector<int> alpha_copy(model->meshes.size(), -1);
+    for (std::size_t j = 0; j < mod.model.meshes.size() && j < alpha_copy.size(); ++j)
+        for (std::size_t i = 0; i < j; ++i)
+            if (mod.model.meshes[j].material_name == mod.model.meshes[i].material_name + "_alpha")
+                alpha_copy[i] = static_cast<int>(j);
     // `hide_mesh`: the file's meshes by number (still its own order here), their triangles dropped and their vertices
     // kept, as `hide` leaves them
     for (const int at : bones.hide_meshes) {
@@ -986,6 +1003,8 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
         khdays_log("models: %s: hide_mesh %d: %zu triangles not drawn", name.c_str(), at,
                    model->meshes[static_cast<std::size_t>(at)].indices.size() / 3U);
         model->meshes[static_cast<std::size_t>(at)].indices.clear();
+        if (alpha_copy[static_cast<std::size_t>(at)] >= 0)
+            model->meshes[static_cast<std::size_t>(alpha_copy[static_cast<std::size_t>(at)])].indices.clear();
     }
     for (const auto &[list, mode, what] : {std::tuple{&bones.limit_show_meshes, 1, "limit_show_mesh"},
                                            std::tuple{&bones.limit_hide_meshes, -1, "limit_hide_mesh"}}) {
@@ -996,6 +1015,9 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
                 continue;
             }
             model->meshes[static_cast<std::size_t>(at)].limit = static_cast<signed char>(mode);
+            if (alpha_copy[static_cast<std::size_t>(at)] >= 0)
+                model->meshes[static_cast<std::size_t>(alpha_copy[static_cast<std::size_t>(at)])].limit =
+                    static_cast<signed char>(mode);
             model->limit_meshes = true;
             khdays_log("models: %s: %s %d: %zu triangles %s", name.c_str(), what, at,
                        model->meshes[static_cast<std::size_t>(at)].indices.size() / 3U,
@@ -1033,7 +1055,8 @@ std::pair<std::size_t, std::size_t> add_meshes(Model *model, Loading &loading)
     return {vertices, triangles};
 }
 
-// `hide`: the vertices these joints carry most, between those heights at rest, not drawn, and faded back in
+// `hide`: the vertices these joints carry most, between those heights at rest (or places along x or z), not drawn, and
+// faded back in
 // below over `fade` (a gradient into the coat's dark inside). A triangle all hidden is dropped; one in
 // the fade goes to a blended mesh of its own (the same picture), the rest kept as they were: the whole
 // body blended would be drawn translucent, its parts covering each other wrongly.
@@ -1053,6 +1076,7 @@ void hide_vertices(Model *model, const Loading &loading)
             joint_hidden[static_cast<std::size_t>(j)] = 1;
         }
         const float top = h.top * 0.01F, bottom = h.bottom * 0.01F, fade = h.fade * 0.01F;
+        const auto axis = static_cast<std::size_t>(h.axis);
         std::vector<Mesh> faded_meshes;
         std::size_t dropped = 0, faded = 0;
         for (Mesh &mesh : model->meshes) {
@@ -1061,12 +1085,12 @@ void hide_vertices(Model *model, const Loading &loading)
             for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
                 const auto &vx = mesh.vertices[v];
                 const std::uint32_t j = vx.joints[heaviest_weight(vx)];
-                if (j >= joint_hidden.size() || !joint_hidden[j] || vx.position[1] > top)
+                if (j >= joint_hidden.size() || !joint_hidden[j] || vx.position[axis] > top)
                     continue;
-                if (vx.position[1] >= bottom)
+                if (vx.position[axis] >= bottom)
                     alpha[v] = 0.0F;
-                else if (fade > 0.0F && vx.position[1] > bottom - fade)
-                    alpha[v] = (bottom - vx.position[1]) / fade;
+                else if (fade > 0.0F && vx.position[axis] > bottom - fade)
+                    alpha[v] = (bottom - vx.position[axis]) / fade;
             }
             std::vector<std::uint32_t> kept, fading;
             for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
@@ -1074,9 +1098,9 @@ void hide_vertices(Model *model, const Loading &loading)
                             a2 = alpha[mesh.indices[t + 2]];
                 auto &to = a0 >= 1.0F && a1 >= 1.0F && a2 >= 1.0F ? kept : fading;
                 // a corner hidden: none of it, but at the bottom edge, where it fades from clear
-                const float highest = std::fmax(mesh.vertices[mesh.indices[t]].position[1],
-                                                std::fmax(mesh.vertices[mesh.indices[t + 1]].position[1],
-                                                          mesh.vertices[mesh.indices[t + 2]].position[1]));
+                const float highest = std::fmax(mesh.vertices[mesh.indices[t]].position[axis],
+                                                std::fmax(mesh.vertices[mesh.indices[t + 1]].position[axis],
+                                                          mesh.vertices[mesh.indices[t + 2]].position[axis]));
                 if ((a0 <= 0.0F && a1 <= 0.0F && a2 <= 0.0F) ||
                     ((a0 <= 0.0F || a1 <= 0.0F || a2 <= 0.0F) && highest > bottom + fade)) {
                     ++dropped;
@@ -1102,6 +1126,75 @@ void hide_vertices(Model *model, const Loading &loading)
             model->meshes.push_back(std::move(f));
         khdays_log("models: %s: hide: %zu triangles not drawn, %zu fading", name.c_str(), dropped, faded);
     }
+}
+
+// bones.txt's `held_by`, `lay` and `pose`: the joints and nodes they name, their turns (moved by the offset in the
+// bone's or node's axes, then turned), the posed frames and each mesh's joint
+void resolve_held(Model *model, const Loading &loading)
+{
+    const std::string &name = loading.name;
+    const BonesFile &bones = loading.bones;
+    const auto turned = [](const std::array<float, 3> &degrees, const std::array<float, 3> &offset) {
+        Mat t = turn_of(degrees);
+        for (std::size_t c = 0; c < 3; ++c)
+            t[12 + c] = offset[c] * 0.01F;
+        return t;
+    };
+    for (const HeldByLine &h : bones.held_by) {
+        const int j = joint_named(*model, h.joint);
+        if (j < 0)
+            khdays_log("models: %s: held_by %d %s: no such joint; check its name; the line is ignored", name.c_str(),
+                       h.bone, h.joint.c_str());
+        else
+            model->held_by.push_back({h.bone, j, turned(h.degrees, h.offset), h.follow});
+    }
+    for (const LayLine &l : bones.lays) {
+        const int j = joint_named(*model, l.joint);
+        const auto g = std::find(model->node_names.begin(), model->node_names.end(), l.node);
+        if (j < 0 || g == model->node_names.end())
+            khdays_log("models: %s: lay %s %s: %s; the line is ignored", name.c_str(), l.joint.c_str(), l.node.c_str(),
+                       j < 0 ? "no such joint; check its name"
+                             : "the game's model has no node of that name; check it (--dump-graphics)");
+        else
+            model->lays.push_back({j, static_cast<int>(g - model->node_names.begin()), turned(l.degrees, l.offset)});
+    }
+    if (bones.game_visibility_nodes)
+        for (const Model::Lay &l : model->lays) {
+            auto &lists = model->lay_lists.emplace_back();
+            for (const auto &mesh : loading.game.meshes)
+                if (mesh.node == l.node)
+                    lists.push_back(mesh.list_offset);
+        }
+    if (!bones.pose_mset.empty()) {
+        try {
+            const std::filesystem::path file = u8(loading.path).parent_path() / u8(bones.pose_mset);
+            std::ifstream in(file, std::ios::binary);
+            const std::vector<std::uint8_t> set{std::istreambuf_iterator<char>(in), {}};
+            if (set.empty() || loading.mdlx.empty())
+                throw std::runtime_error(loading.mdlx.empty() ? "the model is no .mdlx" : "cannot read the file");
+            const assets::kh2::MotionSet motions(set.data(), set.size());
+            const assets::kh2::Motion *motion = motions.motion(static_cast<std::size_t>(bones.pose_slot));
+            if (motion == nullptr)
+                throw std::runtime_error("no motion in slot " + std::to_string(bones.pose_slot));
+            assets::kh2::MotionPlayer player(
+                assets::kh2::read_motion_skeleton(loading.mdlx.data(), loading.mdlx.size()));
+            player.evaluate(*motion, bones.pose_tick, kIdentity, nullptr);
+            for (const Joint &joint : model->joints) {
+                const std::size_t bone = joint.name.rfind("kh2_", 0) == 0
+                                             ? static_cast<std::size_t>(std::atoi(joint.name.c_str() + 4))
+                                             : player.joints().size();
+                model->posed.push_back(bone < player.joints().size() ? in_metres(player.joints()[bone])
+                                                                     : inverse(joint.inverse_bind));
+            }
+            model->posed_by_body = bones.pose_body;
+        } catch (const std::exception &e) {
+            model->posed.clear();
+            khdays_log("models: %s: pose %s %d: %s; the model is drawn at rest", name.c_str(), bones.pose_mset.c_str(),
+                       bones.pose_slot, e.what());
+        }
+    }
+    for (const Mesh &mesh : model->meshes)
+        model->mesh_joint.push_back(mesh.vertices.empty() ? -1 : static_cast<int>(mesh.vertices[0].joints[0]));
 }
 
 // Each mesh's box, for leaving it out of a draw where the view does not reach it: a mesh whose vertices all
@@ -1349,12 +1442,14 @@ std::unique_ptr<Model> load(const std::string &name, const std::string &path, co
     set_rest_size(*model);
     resolve_cuffs(*model, loading.bones.cuffs, loading.bones.cuff_pose, name);
     load_kh2_motions(*model, path, loading.mdlx.empty() ? nullptr : &loading.mdlx);
+    load_steps(*model, path, loading.mdlx.empty() ? nullptr : &loading.mdlx);
     if (!model->held_name.empty() && std::none_of(model->joints.begin(), model->joints.end(),
                                                   [&](const Joint &j) { return j.name == model->held_name; }))
         khdays_log("models: %s: bones.txt's `held %s` names no joint of the model, so the weapon stays where the game "
                    "draws it; name the joint the weapon's mesh follows",
                    name.c_str(), model->held_name.c_str());
     box_meshes(*model); // last: the meshes as they are drawn
+    resolve_held(model.get(), loading);
     return model;
 }
 

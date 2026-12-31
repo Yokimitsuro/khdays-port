@@ -1,0 +1,10 @@
+# The World That Never Was's room 2 (mi/wd/wd_eh: its room models #7 eh_10_1 and #8 eh_10_2; collision #6) drawn as
+# KINGDOM HEARTS II's own eh10 (docs/KH2_MAPS.md) in eh_10_1's place, placed by the collision settings' map_frame.
+map kh2map/eh10.map
+# eh10.ard's map programs set 407 (most), 807, 1007 or 4000000000000405: group 0 (the room, both floors), 1 and 2 (the
+# cross-shaped walkway at the floor: its long arm, x -2.8 to 2.8, and its middle, x -16.2 to 16.2; Days's walls lie
+# on theirs), one of 10 to 12 (the heart's stages); the last drops group 1 for 62. Groups 3 to 8 are other states of
+# the middle. The first program's.
+groups 407
+# eh10 glows: its area's arif record (03system.bin, world 18 area 10) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

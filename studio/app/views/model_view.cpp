@@ -12,6 +12,7 @@
 #include "core/models/model_export.h"
 #include "core/models/model_files.h"
 #include "core/files/paths.h"
+#include "../game_meshes.h"
 #include "../preview3d.h"
 
 #include "khdays/vfs/filesystem.h"
@@ -65,6 +66,9 @@ struct Session {
     assets::SkeletalAnimation clip;  // the one shown
     float frame = 0.0f;
     bool playing = false;
+    // the animations only its materials, nodes or textures have (an effect's), and the one shown (-1: none)
+    std::vector<std::pair<std::string, int>> look_only;
+    int look = -1;
 
     // the shown animation replaced by a clip
     int clip_for = -1;  // the animation it replaces, -1: none
@@ -91,22 +95,38 @@ fs::path nitrofs() {
     return khdays::vfs::data_root() / "nitrofs";
 }
 
-const Texture* game_texture(const std::string& name) {
-    const auto found = s.game_textures.find(name);
+const Texture* game_texture(const std::string& name, const std::string& palette = {}) {
+    const std::string key = palette.empty() ? name : name + "@" + palette;
+    const auto found = s.game_textures.find(key);
     if (found != s.game_textures.end())
         return found->second.rgba.empty() ? nullptr : &found->second;
     Texture t;
-    const auto file = s.game.textures.find(name);
-    if (file != s.game.textures.end()) {
+    const fs::path file = game_texture_file(s.game, name, palette);
+    if (!file.empty()) {
         const char* error = nullptr;
-        std::uint8_t* px = khdays_png_read(u8(file->second).c_str(), &t.width, &t.height, &error);
+        std::uint8_t* px = khdays_png_read(u8(file).c_str(), &t.width, &t.height, &error);
         if (px != nullptr) {
             t.rgba.assign(px, px + static_cast<std::size_t>(t.width) * static_cast<std::size_t>(t.height) * 4u);
             khdays_png_free(px);
         }
     }
-    const auto it = s.game_textures.emplace(name, std::move(t)).first;
+    const auto it = s.game_textures.emplace(key, std::move(t)).first;
     return it->second.rgba.empty() ? nullptr : &it->second;
+}
+
+// The animation shown by name (a joint animation's, or one only the materials have; empty at rest) and
+// how many frames it lasts.
+std::string shown_animation_name() {
+    if (s.animation >= 0)
+        return s.game.animations[static_cast<std::size_t>(s.animation)].name;
+    if (s.look >= 0)
+        return s.look_only[static_cast<std::size_t>(s.look)].first;
+    return {};
+}
+int shown_frames() {
+    if (s.animation >= 0)
+        return s.clip.frame_count;
+    return s.look >= 0 ? s.look_only[static_cast<std::size_t>(s.look)].second : 0;
 }
 
 void rebuild() {
@@ -159,6 +179,14 @@ void open_item(App& app, int item) {
             s.frame = 0.0f;
             s.playing = true;
         }
+    }
+    // an effect with no joint animation: played by its materials' first
+    if (s.game_ok)
+        s.look_only = look_only_animations(s.game);
+    if (s.animation < 0 && !s.look_only.empty()) {
+        s.look = 0;
+        s.frame = 0.0f;
+        s.playing = true;
     }
     if (s.game_ok)
         frame_camera();
@@ -215,7 +243,8 @@ void draw_preview(App& app, ImVec2 size) {
     p.begin(w, h, vp, orbit_eye_direction(s.yaw, s.pitch));
 
     std::vector<Mat> node_world, palette;
-    pose_game_model(s.game, s.animation >= 0 ? &s.clip : nullptr, s.frame, &node_world, &palette);
+    const Mat camera = orbit_view(s.target, s.yaw, s.pitch, s.distance);
+    pose_game_model(s.game, s.animation >= 0 ? &s.clip : nullptr, s.frame, &node_world, &palette, &camera);
     const bool side = s.view == 0 && s.have_model;
     const std::array<float, 3> game_at{side ? -s.offset : 0.0f, 0, 0};
     const std::array<float, 3> mod_at{side ? s.offset : 0.0f, 0, 0};
@@ -225,44 +254,16 @@ void draw_preview(App& app, ImVec2 size) {
         return v;
     };
 
-    // the game's model (drawn both sides: the preview does not claim the DS's winding)
+    // the game's model as the game draws it at the frame shown (drawn both sides: the preview does not
+    // claim the DS's winding)
     if (s.view == 0 || !s.have_model) {
-        for (const auto& mesh : s.game.model.meshes) {
-            if (mesh.material_alpha <= 0.0f)
-                continue;  // the DS draws nothing of it
-            const Texture* t = mesh.texture_name.empty() ? nullptr : game_texture(mesh.texture_name);
-            PreviewImage image;
-            if (t != nullptr)
-                image = {t->rgba.data(), t->width, t->height, mesh.repeat, mesh.mirror};
-            const float tw = t != nullptr ? static_cast<float>(t->width) : 1.0f;
-            const float th = t != nullptr ? static_cast<float>(t->height) : 1.0f;
-            auto vertex = [&](const assets::NeutralVertex& v) {
-                PreviewVertex o;
-                std::array<float, 3> pos{0, 0, 0}, nrm{0, 0, 0};
-                for (int k = 0; k < 4; ++k) {
-                    const float wgt = v.weights[static_cast<std::size_t>(k)];
-                    const std::uint32_t jt = v.joints[static_cast<std::size_t>(k)];
-                    if (wgt <= 0.0f || jt >= palette.size())
-                        continue;
-                    const auto q = mat_point(palette[jt], v.position);
-                    const auto n = mat_vec(palette[jt], v.normal);
-                    for (int c = 0; c < 3; ++c) {
-                        pos[static_cast<std::size_t>(c)] += wgt * q[static_cast<std::size_t>(c)];
-                        nrm[static_cast<std::size_t>(c)] += wgt * n[static_cast<std::size_t>(c)];
-                    }
-                }
-                o.position = shift(pos, game_at);
-                o.normal = nrm;
-                o.uv = {v.texcoord[0] / tw, v.texcoord[1] / th};
-                o.colour = {v.color[0] / 255.0f, v.color[1] / 255.0f, v.color[2] / 255.0f,
-                            v.color[3] / 255.0f * mesh.material_alpha};
-                return o;
-            };
-            for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-                p.triangle(vertex(mesh.vertices[mesh.indices[i]]), vertex(mesh.vertices[mesh.indices[i + 1]]),
-                           vertex(mesh.vertices[mesh.indices[i + 2]]), image, false, {1, 1, 1});
-            }
-        }
+        draw_game_meshes(
+            p, s.game, palette, game_looks(s.game, shown_animation_name(), s.frame),
+            [](const std::string& texture, const std::string& pal) {
+                const Texture* t = game_texture(texture, pal);
+                return t != nullptr ? PreviewImage{t->rgba.data(), t->width, t->height} : PreviewImage{};
+            },
+            [&](std::array<float, 3>& pos, std::array<float, 3>&) { pos = shift(pos, game_at); }, false);
     }
 
     // the mod's model, by the port's rules (models.cpp draw(), lines 497-516)
@@ -753,17 +754,18 @@ void draw_model_view(App& app, const Item& item) {
     }
 
     // the controls above the picture
-    if (s.animation >= 0 && s.playing) {
+    const bool animated = s.animation >= 0 || s.look >= 0;
+    if (animated && s.playing) {
         s.frame += ImGui::GetIO().DeltaTime * 30.0f;
-        if (s.clip.frame_count > 0)
-            s.frame = std::fmod(s.frame, static_cast<float>(s.clip.frame_count));
+        if (shown_frames() > 0)
+            s.frame = std::fmod(s.frame, static_cast<float>(shown_frames()));
     }
     ImGui::SetNextItemWidth(260.0f * ImGui::GetStyle().FontScaleDpi);
-    const std::string current = s.animation < 0 ? tr(app.language, S::anim_rest)
-                                                : s.game.animations[static_cast<std::size_t>(s.animation)].name;
+    const std::string current = animated ? shown_animation_name() : std::string(tr(app.language, S::anim_rest));
     if (ImGui::BeginCombo(tr(app.language, S::animation), current.c_str())) {
-        if (ImGui::Selectable(tr(app.language, S::anim_rest), s.animation < 0)) {
+        if (ImGui::Selectable(tr(app.language, S::anim_rest), !animated)) {
             s.animation = -1;
+            s.look = -1;
             s.playing = false;
             s.clip_for = -1;
             frame_camera();
@@ -781,6 +783,7 @@ void draw_model_view(App& app, const Item& item) {
                 std::string why;
                 if (load_game_animation(nitrofs(), a, &s.clip, &why)) {
                     s.animation = static_cast<int>(i);
+                    s.look = -1;
                     s.frame = 0.0f;
                     s.playing = true;
                     s.clip_for = -1;
@@ -790,19 +793,36 @@ void draw_model_view(App& app, const Item& item) {
                 }
             }
         }
+        // those only its materials, nodes or textures have (an effect's)
+        if (!s.look_only.empty() && !s.game.animations.empty())
+            ImGui::Separator();
+        for (std::size_t i = 0; i < s.look_only.size(); ++i) {
+            const auto& [name, frames] = s.look_only[i];
+            const std::string label = name + "  (" + std::to_string(frames) + ")##look" + std::to_string(i);
+            if (ImGui::Selectable(label.c_str(), static_cast<int>(i) == s.look)) {
+                s.animation = -1;
+                s.look = static_cast<int>(i);
+                s.frame = 0.0f;
+                s.playing = true;
+                s.clip_for = -1;
+                frame_camera();
+            }
+        }
         ImGui::EndCombo();
     }
-    if (s.game.animations.empty()) {
+    if (s.game.animations.empty() && s.look_only.empty()) {
         ImGui::SameLine();
         ImGui::TextDisabled("%s", tr(app.language, S::animations_none));
     }
-    if (s.animation >= 0) {
+    if (animated) {
         same_line_if_room(button_width(s.playing ? tr(app.language, S::stop) : tr(app.language, S::play)));
         if (ImGui::Button(s.playing ? tr(app.language, S::stop) : tr(app.language, S::play)))
             s.playing = !s.playing;
         same_line_if_room(220.0f * ImGui::GetStyle().FontScaleDpi);
         ImGui::SetNextItemWidth(220.0f * ImGui::GetStyle().FontScaleDpi);
-        ImGui::SliderFloat("##frame", &s.frame, 0.0f, static_cast<float>(std::max<int>(1, s.clip.frame_count)), "%.0f");
+        ImGui::SliderFloat("##frame", &s.frame, 0.0f, static_cast<float>(std::max<int>(1, shown_frames())), "%.0f");
+    }
+    if (s.animation >= 0) {
         // on this line when it fits
         const char* replace = tr(app.language, S::anim_replace);
         ImGui::SameLine();

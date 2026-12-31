@@ -460,14 +460,18 @@ ImportedModel import_mdlx(const std::uint8_t* data, const std::size_t size, cons
         return key;
     };
 
-    // a mesh per subpart, and per face kind: one-sided, and seen from both sides
+    // a mesh per subpart, pass and face kind (one-sided, seen from both sides). KH2 draws a model in two passes
+    // (kn::ModelSKL::drawNormal 0x121568): opaque, every subpart but one of its alpha phase (bit 0) in a subtype-1
+    // model or with alphaEx (bit 21), its texels above the cut (getGsTEST); then its alpha phase's, blended, after
+    // every opaque one (meshes after all the others: `hide_mesh` numbers unchanged)
+    std::vector<NeutralMesh> alpha_pass;
     for (std::size_t g = 0; g < model.groups.size(); ++g) {
         const Group& group = model.groups[g];
         const bool textured = group.texture >= 0 && static_cast<std::size_t>(group.texture) < container.textures.size();
-        const bool additive = textured && ((group.attribute >> 27U) & 1U) != 0;
-        const std::string texture_key = !textured   ? std::string{}
-                                        : additive ? light_texture(group.texture)
-                                                   : "tex" + std::to_string(group.texture);
+        const bool alpha_phase = (group.attribute & 1U) != 0;
+        const bool opaque_pass = !alpha_phase || (model.subtype != 1 && ((group.attribute >> 21U) & 1U) == 0);
+        // (an additive subpart is added only in the alpha pass: setALPHA 0x48 there)
+        const bool additive = textured && alpha_phase && ((group.attribute >> 27U) & 1U) != 0;
         std::array<float, 2> texels{1.0F, 1.0F};
         const GsTexture* hd_region = nullptr;
         if (textured) {
@@ -494,32 +498,45 @@ ImportedModel import_mdlx(const std::uint8_t* data, const std::size_t size, cons
                               texels[1]};
             }
         }
-        for (const bool two_sided : {false, true}) {
-            NeutralMesh mesh;
-            mesh.name = name + "_" + std::to_string(g) + (two_sided ? "_both" : "");
-            mesh.texture_name = texture_key;
-            mesh.material_name = mesh.name;
-            mesh.double_sided = two_sided;
-            mesh.kh2_part = static_cast<int>((group.attribute >> 6) & 0x1FU);
-            // bit 1: translucent, and an additive one; otherwise drawn where the texture is opaque enough
-            mesh.alpha_mode = (group.attribute & 2U) != 0 || additive ? NeutralMesh::AlphaMode::blend
-                                                                      : NeutralMesh::AlphaMode::mask;
-            mesh.scroll = scroll;
-            for (const Triangle& t : group.triangles) {
-                if (t.two_sided != two_sided) {
-                    continue;
-                }
-                for (const Vertex& v : t.corners) {
-                    mesh.indices.push_back(static_cast<std::uint32_t>(mesh.vertices.size()));
-                    mesh.vertices.push_back(corner(v, world, texels, hd_region));
-                }
-            }
-            if (mesh.vertices.empty()) {
+        for (const bool blended : {false, true}) {
+            if (blended ? !alpha_phase : !opaque_pass) {
                 continue;
             }
-            result.model.header_vertex_count += static_cast<std::uint16_t>(mesh.vertices.size());
-            result.model.meshes.push_back(std::move(mesh));
+            const std::string texture_key = !textured             ? std::string{}
+                                            : blended && additive ? light_texture(group.texture)
+                                                                  : "tex" + std::to_string(group.texture);
+            for (const bool two_sided : {false, true}) {
+                NeutralMesh mesh;
+                mesh.name = name + "_" + std::to_string(g) + (two_sided ? "_both" : "") + (blended ? "_alpha" : "");
+                mesh.texture_name = texture_key;
+                mesh.material_name = mesh.name;
+                mesh.double_sided = two_sided;
+                mesh.kh2_part = static_cast<int>((group.attribute >> 6) & 0x1FU);
+                // the alpha pass blends every texel above 0 (getGsTEST's DRAW_OBJ_ALPHA: ATST GREATER, AREF 0)
+                mesh.alpha_mode = blended ? NeutralMesh::AlphaMode::blend : NeutralMesh::AlphaMode::mask;
+                // KH2's opaque pass draws texels above 239 of 255, or 31 for subtype 1 (getGsTEST 0x117464: AREF
+                // 0x78 or 0x10, the HD build's GSDevice::setTEST taking it as 2 AREF - 1); the rest not at all
+                mesh.alpha_cutoff = (model.subtype == 1 ? 31.5F : 239.5F) / 255.0F;
+                mesh.scroll = scroll;
+                for (const Triangle& t : group.triangles) {
+                    if (t.two_sided != two_sided) {
+                        continue;
+                    }
+                    for (const Vertex& v : t.corners) {
+                        mesh.indices.push_back(static_cast<std::uint32_t>(mesh.vertices.size()));
+                        mesh.vertices.push_back(corner(v, world, texels, hd_region));
+                    }
+                }
+                if (mesh.vertices.empty()) {
+                    continue;
+                }
+                result.model.header_vertex_count += static_cast<std::uint16_t>(mesh.vertices.size());
+                (blended ? alpha_pass : result.model.meshes).push_back(std::move(mesh));
+            }
         }
+    }
+    for (NeutralMesh& mesh : alpha_pass) {
+        result.model.meshes.push_back(std::move(mesh));
     }
     if (result.model.meshes.empty()) {
         throw std::runtime_error("KH2 model: no triangles; name a KH2 obj/*.mdlx that draws something");

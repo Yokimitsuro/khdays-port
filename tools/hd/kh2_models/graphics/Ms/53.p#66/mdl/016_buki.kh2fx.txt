@@ -1,0 +1,9 @@
+# The boss Saix's shockwave (Ms/53.p entry 66, 016_buki: Ov259_Construct's part 2, on his own place and turn,
+# Ov259_OnMessage's 2 from Ov259_TickDive, or 14: at a point turned to the claymore's ground normal) as KH2's own, while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's choice: B_EX160.a.us's
+# record 4 on the model's own frame (`frame`: flat on the ground as Days lays it), its widest ring Days's: Days's
+# ground ring (buki_01) widens to 8.4 of its units while whole (frame 19; 8.55 as it fades), KH2's to 708 cm at step
+# 20, so `size 1.2` (8.5 units).
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+016_buki 4 frame size 1.2

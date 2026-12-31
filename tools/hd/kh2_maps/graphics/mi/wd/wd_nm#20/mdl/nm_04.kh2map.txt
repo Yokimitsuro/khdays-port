@@ -1,0 +1,11 @@
+# Halloween Town's room 7 (mi/wd/wd_nm #20, nm_04; collision #19) drawn as KINGDOM HEARTS FINAL MIX's nm00_02 (kh1_third),
+# laid out as Days's (docs/KH2_MAPS.md, "Halloween Town rooms 1 and 7").
+map kh1map/nm00_02.bin
+kh1_area 4
+# KH1's groups less its southern yards (8: Days's rooms 2 and 3, as KH1's own area 2 leaves them out of sight) and with the hill's
+# curl rolled up (3) as Days's hill is, not let down (4)
+groups 4ef
+map_frame 1 1 1 0 0 0 0 0 0
+# in a cutscene drawn lower, as Days draws its yard under the floor it walks: nothing by the gate, 0.067 by the river
+shot_rise x -12 -300 -300 12 300 300 -0.067 0
+include mi/wd/nm00_02_room7.txt

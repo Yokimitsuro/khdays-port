@@ -51,6 +51,8 @@ enum {
                               * memories under the game's noise (host/render/onescreen.c) */
     KHDAYS_ST_MISSION_PANEL_MOD,
     KHDAYS_ST_INFORMATION_MOD, /* a sequence replaces the native information crops */
+    KHDAYS_ST_MEMORIES_MINIMAP, /* with lower-shown, the settings' Sora's memories as Minimap (host/render/onescreen.c) */
+    KHDAYS_ST_MEMORIES_OFF,     /* with lower-shown, the settings' Sora's memories Off: not in a battle */
     KHDAYS_STATES
 };
 
@@ -74,28 +76,31 @@ typedef struct KhdaysSituationInputs {
     /* which watched update functions ran since the VBlank before (bit KHDAYS_UPD_*): what the
      * game's objects are doing (khdays_situation_update_ran) */
     uint64_t updates[KHDAYS_UPDATE_WORDS];
-    int32_t scene;         /* gSceneCtl's current scene id (+8), RUNTIME_MAP section 1 */
-    int32_t pending;       /* and its pending one (+0xc) */
-    uint64_t overlays;     /* bit n: overlay n loaded (the ones below 64; the decision names a few) */
-    uint32_t powcnt1;      /* bit 15: engine A on the upper screen */
-    uint16_t bldcnt[2];    /* each engine's BLDCNT (0x04000050, 0x04001050) */
-    uint16_t bldalpha[2];  /* BLDALPHA (0x52) */
-    uint16_t master[2];    /* MASTER_BRIGHT (0x6c) */
-    uint8_t pause_mode;    /* gPauseMode (PauseMenu_SetMode): the pause */
-    uint8_t movie;         /* the game's own movie plays (runtime/movies/movie_hd.h khdays_movie_game_playing:
+    int32_t scene;          /* gSceneCtl's current scene id (+8), RUNTIME_MAP section 1 */
+    int32_t pending;        /* and its pending one (+0xc) */
+    uint64_t overlays;      /* bit n: overlay n loaded (the ones below 64; the decision names a few) */
+    uint32_t powcnt1;       /* bit 15: engine A on the upper screen */
+    uint16_t bldcnt[2];     /* each engine's BLDCNT (0x04000050, 0x04001050) */
+    uint16_t bldalpha[2];   /* BLDALPHA (0x52) */
+    uint16_t master[2];     /* MASTER_BRIGHT (0x6c) */
+    uint8_t pause_mode;     /* gPauseMode (PauseMenu_SetMode): the pause */
+    uint8_t movie;          /* the game's own movie plays (runtime/movies/movie_hd.h khdays_movie_game_playing:
                                * Ov024_MobiClip_OpenStreamSlot to Ov024_MobiClip_StopPlayback) */
-    uint8_t mission_flags; /* data_0204c240: bit 1 a challenge after the story's camp (Ov025_MissionList_StartMission
+    uint8_t mission_flags;  /* data_0204c240: bit 1 a challenge after the story's camp (Ov025_MissionList_StartMission
                                * sets 3 with the challenge's thresholds, 1 otherwise; RUNTIME_MAP 15.6) */
-    uint8_t party;         /* the battle's party members: data_ov022_020b2e78[1] + 0x34, ov022 loaded
+    uint8_t party;          /* the battle's party members: data_ov022_020b2e78[1] + 0x34, ov022 loaded
                                * (func_ov022_020882f8; Ov022_Party_SyncAndUpdate walks that many) */
-    int32_t mission_start; /* the panel of a mission's start (data_ov002_0207f614, ov002 loaded): its state +0x18c
+    int32_t mission_start;  /* the panel of a mission's start (data_ov002_0207f614, ov002 loaded): its state +0x18c
                                * (Ov002_Hud_IsPanelOpen: 1-8 open; 9-11 a person's talk, its box in 10), -1 without the panel */
-    int32_t event_status;  /* the field's event (ov023: data_ov023_0208a784[1]): its status halfword +0x8758c
+    int32_t event_status;   /* the field's event (ov023: data_ov023_0208a784[1]): its status halfword +0x8758c
                                * (bit 1 its dialogue raised, 2 text pending, 3 closing: Ov023_SceneRun,
                                * Ov023_SetPendingText, Ov023_BeginClose), -1 without the event */
-    uint32_t engine_swaps; /* how many of the last 8 VBlanks engine A changed screens in (the 3D on both
+    uint32_t engine_swaps;  /* how many of the last 8 VBlanks engine A changed screens in (the 3D on both
                                * screens) */
-    uint32_t event_runs;   /* how many of the last 8 VBlanks the field's event ran in (Ov023_SceneRun): with the 3D
+    uint32_t lower_mod[24]; /* bit x of row y: the lower screen's dot (4 + 8x, 4 + 8y) under a mod's polygon in the
+                               * 3D engine A last drew there with the 3D on both screens (its DS picture leaves
+                               * mods' models out: display.c, mod_cover) */
+    uint32_t event_runs;    /* how many of the last 8 VBlanks the field's event ran in (Ov023_SceneRun): with the 3D
                                * on both screens some VBlanks' updates leave it out, and one VBlank's alone made the
                                * dialog blink (day 172's Sora memory: a VBlank in three) */
     int8_t

@@ -1,0 +1,16 @@
+# Luxord's hand of cards (ba/ch/lu/w_.p2 entry 0's lu_w00600a: one square on node lu_w00a, a picture of five cards
+# fanned, backs on its +z side, faces on -z) drawn as B_EX150's five cards (meshes 4-8, one on each of bones 237-245),
+# spread as the picture shows them: the fan fitted to the picture's outline (one pivot, turned 0, 16, 27, 52 and 79
+# degrees), each 18.7 cm tall as Days's lu_w00600b's cards, 0.4 cm apart front to back. KH2's are 203 cm boss cards.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+scale 0.0919
+
+# A card's joint: x its top, its face (the plain side) on -x; laid as lu_w00600b's, top up the picture, backs on +z.
+lay kh2_241 lu_w00a rotate 90 0 -39.6 offset 6.88 -6.37 0
+lay kh2_239 lu_w00a rotate 90 0 -23.6 offset 8.28 -4.12 -0.4
+lay kh2_243 lu_w00a rotate 90 0 -13.2 offset 8.83 -2.47 -0.8
+lay kh2_237 lu_w00a rotate 90 0 11.8 offset 8.90 1.67 -1.2
+lay kh2_245 lu_w00a rotate 90 0 38.8 offset 7.01 5.71 -1.6
+
+hide_mesh 0 1 2 3 9

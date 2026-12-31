@@ -1,0 +1,11 @@
+# Larxene's knives' hits (ba/ch/la/w_.p2 entry 160's la_w00600_hit: la_w00600_hit00, _hit01 and _hit02, 15 frames each)
+# as KH2's own: obj/B_EX400.a.us's records 45 (directory number 31, block 3's emitter 1; 50 of KH2's steps) on _hit00
+# and _hit01, and 17 (number 12, block 2's emitter 2; 35 steps) on _hit02, both unbound, each a flash up to 1190 and
+# 1400 cm wide at its start at scale 1 (times its record's 1.234 and 1.612), then about 300-400 cm: the maintainer's
+# choice. Drawn at the hit's place, facing the camera, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). B_EX400 has no trail (no record with flag 0x10000): her trails stay the game's.
+switch kh2_models
+pax kh2fx/B_EX400.a.us
+la_w00600_hit00 45
+la_w00600_hit01 45
+la_w00600_hit02 17

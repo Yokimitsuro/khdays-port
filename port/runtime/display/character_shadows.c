@@ -63,6 +63,32 @@ static KhdaysRef scene_owner(const void *node)
 
 extern void ShadowVolume_Draw(KhdaysRef volume);
 extern KhdaysRef khdays_kh2_camera_faded_node(float *fade);
+extern KhdaysRef khdays_kh2_camera_player_node(void);
+extern int khdays_kh2_enemies_shadow_size(unsigned node);
+extern int khdays_kh2_enemies_entry_type(unsigned node);
+
+/* A caster's KH2 shadow size (character_shadow.h khdays_shadow_set_size_of), -1 none: a KH2 enemy's by its entry's
+ * + 0x56 (YS::OBJ::show_shadow 0x4697f4: 1-3 small to large; 0, and 4-6 until shown, hidden by YS::OBJ::
+ * is_hide_shadow 0x464b44); this game's player's KH2's player's (P_EX100's: 2, middle); any other small, as most KH2
+ * entries (an assumption: Days's characters have no entry). A Days character the game draws no shadow for has none. */
+static int shadow_size(uintptr_t owner)
+{
+    static const int texels[7] = {-1, 64, 128, 256, -1, -1, -1};
+    const int kh2 = khdays_kh2_enemies_shadow_size((unsigned)owner);
+    if (kh2 >= 0)
+        return kh2 < 7 ? texels[kh2] : 64;
+    const KhdaysRef player = khdays_kh2_camera_player_node();
+    return player != 0 && scene_owner(KHDAYS_W(player)) == (KhdaysRef)owner ? 128 : 64;
+}
+
+/* A caster's KH2 shadow reach and camera limit (character_shadow.h khdays_shadow_set_limits_of): a KH2 boss's
+ * (its entry's type 3) 20 and none, any other's a YS::OBJ's, 3 and 20 */
+static void shadow_limits(uintptr_t owner, float limits[2])
+{
+    const int boss = khdays_kh2_enemies_entry_type((unsigned)owner) == 3;
+    limits[0] = boss ? 20.0f : 3.0f;
+    limits[1] = boss ? 0.0f : 20.0f;
+}
 
 /* The KH2 camera's first person fades the player out, and what the player holds: all drawn in these scopes. */
 static float fade_now = 1.0f, *fade_outer;
@@ -92,6 +118,8 @@ static void fade_end(void)
 
 void khdays_character_shadow(const void *volume, const void *node)
 {
+    khdays_shadow_set_size_of(shadow_size);
+    khdays_shadow_set_limits_of(shadow_limits);
     fade_begin(scene_owner(node));
     khdays_shadow_volume_begin(KHDAYS_REF(node), khdays_character_shadows_enabled());
     ShadowVolume_Draw(KHDAYS_REF(volume));
@@ -247,6 +275,8 @@ int khdays_character_sprite_begin(const void *state)
     const int enemy = object_depth > 0 && object_depth <= object_capacity && shadow_object[object_depth - 1];
     if (!shadow_texture(resource, id, enemy))
         return 0;
+    khdays_shadow_set_size_of(shadow_size);
+    khdays_shadow_set_limits_of(shadow_limits);
     khdays_shadow_sprite_begin();
     return 1;
 }

@@ -1,0 +1,11 @@
+# Beast's Castle's room 11 (mi/wd/wd_bb: its room model #44 bb_02, collision #43), Belle's room, drawn as KINGDOM HEARTS
+# II's own bb02 (docs/KH2_MAPS.md) in bb_02's place. Only a cutscene uses it (ev/EV_BB.p2's 41, seen between the leaves
+# of its door), so Days's collision is kept.
+map kh2map/bb02.map
+# bb02.ard's map programs set b (most), 3 or f: group 0 the room and its view, 1 the north door shut (Days's is too, the
+# camera before it), 3 the chair by the bed (Days has one there), 2 more of the castle outside, which one program adds.
+groups b
+# Days built the room 1.5 times bb02's size, not turned: 16.51 by 21.0 and 9.0 high, bb02's 11.01 by 14.01 and 6.0 (the
+# same each way), so nothing is stretched. This is the map seen from Days's units (scale, turn, x, y, z).
+room_frame 0.666667 0 0.0533 0 1.0573
+# No glow: bb02's arif record (03system.bin, world 5 area 2) has flags 0x2, not bit 4 (YS::AREAINFO::IsGlow).

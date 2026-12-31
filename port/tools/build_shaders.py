@@ -64,11 +64,20 @@ _OF = (
 )
 _RASTER = (
     "gpu_raster3d.c",
-    "info.num_readonly_storage_textures = ro_textures; "
+    "info.num_samplers = samplers; info.num_readonly_storage_textures = ro_textures; "
     "info.num_readonly_storage_buffers = ro_buffers; info.num_readwrite_storage_textures = rw_textures; "
     "info.num_uniform_buffers = 1; info.num_readwrite_storage_buffers = rw_buffers;",
 )
-_SHADER = ("gpu_native3d.c", "info.num_storage_buffers = buffers; info.num_uniform_buffers = uniforms;")
+_NATIVE = (
+    "gpu_native3d.c",
+    "info.num_readonly_storage_buffers = buffers; info.num_readwrite_storage_buffers = rw_buffers; "
+    "info.num_readwrite_storage_textures = rw_textures; info.num_uniform_buffers = 1;",
+)
+_SHADER = (
+    "gpu_native3d.c",
+    "info.num_samplers = samplers; info.num_storage_buffers = buffers; info.num_uniform_buffers = uniforms;",
+)
+_ATLAS = ("gpu_atlas.h", "#define KHDAYS_ATLAS_BINDINGS 2u")
 
 
 def _cs(samplers=0, ro_textures=0, ro_buffers=0, rw_textures=0, rw_buffers=0, uniforms=0, where=()):
@@ -84,15 +93,21 @@ def _cs(samplers=0, ro_textures=0, ro_buffers=0, rw_textures=0, rw_buffers=0, un
     }
 
 
-def _gfx(stage, buffers, uniforms, entry):
+def _gfx(stage, buffers, uniforms, entry, atlas=False):
+    """`atlas`: with the replacements' arrays (gpu_atlas.h), its two sampled textures."""
     kind = "VERTEX" if stage == "vs" else "FRAGMENT"
+    samplers = "KHDAYS_ATLAS_BINDINGS" if atlas else "0"
     return {
         "stage": stage,
-        "samplers": 0,
+        "samplers": 2 if atlas else 0,
         "textures": 0,
         "buffers": buffers,
         "uniforms": uniforms,
-        "where": (_SHADER, ("gpu_native3d.c", f"{entry}, SDL_GPU_SHADERSTAGE_{kind}, {buffers}, {uniforms})")),
+        "where": (
+            _SHADER,
+            _ATLAS,
+            ("gpu_native3d.c", f"{entry}, SDL_GPU_SHADERSTAGE_{kind}, {samplers}, {buffers}, {uniforms})"),
+        ),
     }
 
 
@@ -106,33 +121,65 @@ METAL_COUNTS = {
         ro_buffers=8, rw_textures=6, uniforms=1, where=(_OF, ("gfx_render.c", "COMPOSE2D_CS_ENTRY, 8, 6)"))
     ),
     "raster3d_cs": _cs(
-        ro_buffers=7, rw_textures=2, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "RASTER3D_CS_ENTRY, 0, 7, 2, 0)"))
+        samplers=2,
+        ro_buffers=8,
+        rw_textures=2,
+        uniforms=1,
+        where=(_RASTER, _ATLAS, ("gpu_raster3d.c", "RASTER3D_CS_ENTRY, 0, 8, 2, 0, KHDAYS_ATLAS_BINDINGS)")),
     ),
     "compose_cs": _cs(
-        ro_buffers=1, rw_textures=3, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "COMPOSE_CS_ENTRY, 0, 1, 3, 0)"))
+        ro_buffers=1, rw_textures=3, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "COMPOSE_CS_ENTRY, 0, 1, 3, 0, 0)"))
     ),
     "shadow_mask_cs": _cs(
-        ro_buffers=5, rw_buffers=1, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "SHADOW_MASK_CS_ENTRY, 0, 5, 0, 1)"))
+        ro_buffers=5,
+        rw_buffers=1,
+        uniforms=1,
+        where=(_RASTER, ("gpu_raster3d.c", "SHADOW_MASK_CS_ENTRY, 0, 5, 0, 1, 0)")),
     ),
     "shadow_blur_cs": _cs(
-        ro_buffers=1, rw_buffers=1, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "SHADOW_BLUR_CS_ENTRY, 0, 1, 0, 1)"))
+        ro_buffers=2,
+        rw_buffers=1,
+        uniforms=1,
+        where=(_RASTER, ("gpu_raster3d.c", "SHADOW_BLUR_CS_ENTRY, 0, 2, 0, 1, 0)")),
     ),
-    "fxaa3d_cs": _cs(rw_textures=2, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "FXAA3D_CS_ENTRY, 0, 0, 2, 0)"))),
-    "trail3d_cs": _cs(rw_textures=3, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "TRAIL3D_CS_ENTRY, 0, 0, 3, 0)"))),
+    "previous3d_cs": _cs(
+        rw_textures=1,
+        rw_buffers=1,
+        uniforms=1,
+        where=(_RASTER, ("gpu_raster3d.c", "PREVIOUS3D_CS_ENTRY, 0, 0, 1, 1, 0)")),
+    ),
+    "fxaa3d_cs": _cs(rw_textures=2, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "FXAA3D_CS_ENTRY, 0, 0, 2, 0, 0)"))),
+    "trail3d_cs": _cs(
+        rw_textures=3, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "TRAIL3D_CS_ENTRY, 0, 0, 3, 0, 0)"))
+    ),
+    "glow3d_cs": _cs(rw_textures=3, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "GLOW3D_CS_ENTRY, 0, 0, 3, 0, 0)"))),
+    "flare3d_cs": _cs(
+        rw_textures=1, rw_buffers=1, uniforms=1, where=(_RASTER, ("gpu_raster3d.c", "FLARE3D_CS_ENTRY, 0, 0, 1, 1, 0)"))
+    ),
     "native3d_pack_cs": _cs(
         ro_buffers=1,
         rw_textures=8,
         uniforms=1,
         where=(
-            ("gpu_native3d.c", "#define TARGETS 6"),
-            (
-                "gpu_native3d.c",
-                "info.entrypoint = NATIVE3D_PACK_CS_ENTRY; "
-                "info.num_readonly_storage_buffers = 1; "
-                "info.num_readwrite_storage_textures = TARGETS + 2; "
-                "info.num_uniform_buffers = 1;",
-            ),
+            _NATIVE,
+            ("gpu_native3d.c", "#define TARGETS 7"),
+            ("gpu_native3d.c", "NATIVE3D_PACK_CS_ENTRY, 1, 0, TARGETS + 1)"),
         ),
+    ),
+    "native3d_finish_cs": _cs(
+        ro_buffers=4,
+        rw_buffers=2,
+        uniforms=1,
+        where=(_NATIVE, ("gpu_native3d.c", "NATIVE3D_FINISH_CS_ENTRY, 4, 2, 0)")),
+    ),
+    "clip3d_cs": _cs(
+        ro_buffers=4, rw_buffers=1, uniforms=1, where=(_NATIVE, ("gpu_native3d.c", "CLIP3D_CS_ENTRY, 4, 1, 0)"))
+    ),
+    "clip3d_surface_cs": _cs(
+        ro_buffers=2,
+        rw_textures=2,
+        uniforms=1,
+        where=(_NATIVE, ("gpu_native3d.c", "CLIP3D_SURFACE_CS_ENTRY, 2, 0, 2)")),
     ),
     "kh2_sequence_cs": _cs(
         ro_buffers=1,
@@ -147,10 +194,15 @@ METAL_COUNTS = {
         ),
     ),
     "native3d_vs": _gfx("vs", 4, 1, "NATIVE3D_VS_ENTRY"),
-    "native3d_ps": _gfx("ps", 4, 1, "NATIVE3D_PS_ENTRY"),
-    "native3d_z_ps": _gfx("ps", 4, 1, "NATIVE3D_Z_PS_ENTRY"),
+    "native3d_batch_vs": _gfx("vs", 4, 2, "NATIVE3D_BATCH_VS_ENTRY"),
+    "native3d_ps": _gfx("ps", 7, 1, "NATIVE3D_PS_ENTRY", atlas=True),
+    "native3d_z_ps": _gfx("ps", 7, 1, "NATIVE3D_Z_PS_ENTRY", atlas=True),
+    "native3d_effect_ps": _gfx("ps", 7, 1, "NATIVE3D_EFFECT_PS_ENTRY", atlas=True),
+    "native3d_effect_z_ps": _gfx("ps", 7, 1, "NATIVE3D_EFFECT_Z_PS_ENTRY", atlas=True),
+    "native3d_receiver_ps": _gfx("ps", 7, 1, "NATIVE3D_RECEIVER_PS_ENTRY", atlas=True),
     "native3d_rear_vs": _gfx("vs", 0, 0, "NATIVE3D_REAR_VS_ENTRY"),
     "native3d_rear_ps": _gfx("ps", 4, 1, "NATIVE3D_REAR_PS_ENTRY"),
+    "native3d_inside_ps": _gfx("ps", 7, 1, "NATIVE3D_INSIDE_PS_ENTRY"),
 }
 
 
@@ -168,7 +220,8 @@ def check_renderer_counts() -> list[str]:
 
 
 def spirv_resources(spirv: bytes) -> dict[str, tuple[str, int, int]]:
-    """A SPIR-V module's resources by name: ("buffer", "texture" or "sampler", descriptor set, binding).
+    """A SPIR-V module's resources by name: ("buffer", "texture" or "sampler", descriptor set, binding); a combined
+    image sampler `T` is texture `T` and sampler `TSmplr`, spirv-cross's name for the MSL argument it makes of it.
     dxc gives the set and binding of each HLSL register (tN/uN/bN, spaceM: set M, binding N) and keeps
     the HLSL name, which spirv-cross gives the MSL argument."""
     words = [int.from_bytes(spirv[i : i + 4], "little") for i in range(0, len(spirv) - 3, 4)]
@@ -190,8 +243,10 @@ def spirv_resources(spirv: bytes) -> dict[str, tuple[str, int, int]]:
             bindings[w[0]] = w[2]
         elif op == 32:  # OpTypePointer
             pointers[w[0]] = w[2]
-        elif op in (25, 27):  # OpTypeImage, OpTypeSampledImage
+        elif op == 25:  # OpTypeImage
             kinds[w[0]] = "texture"
+        elif op == 27:  # OpTypeSampledImage
+            kinds[w[0]] = "sampled"
         elif op == 26:  # OpTypeSampler
             kinds[w[0]] = "sampler"
         elif op == 30:  # OpTypeStruct
@@ -206,6 +261,9 @@ def spirv_resources(spirv: bytes) -> dict[str, tuple[str, int, int]]:
         kind = kinds.get(pointers.get(pointer))
         if kind is None or var not in names or names[var] in found:
             raise ValueError(f"a resource of the SPIR-V has no usable type or name (id {var})")
+        if kind == "sampled":
+            found[names[var] + "Smplr"] = ("sampler", sets[var], bindings[var])
+            kind = "texture"
         found[names[var]] = (kind, sets[var], bindings[var])
     return found
 

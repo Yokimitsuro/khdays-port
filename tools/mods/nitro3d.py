@@ -231,6 +231,54 @@ def node_parents(b: bytes, model: int, count: int) -> list[int]:
     return parents
 
 
+def shape_matrices(b: bytes, model: int) -> list[tuple[int, str]]:
+    """Each shape the model draws (its SBC's SHP, in order): the node whose matrix it is drawn with and how that
+    matrix faces the camera: "BB" (NNSi_G3dFuncSbc_BB, all its axes the camera's), "BBY" (its own Y kept), or ""
+    (the model's own: fixed to the model). A node under a billboarded matrix is taken as billboarded too."""
+    sbc = model + struct.unpack_from("<I", b, model + 4)[0]
+    end = model + struct.unpack_from("<I", b, model + 8)[0]
+    current: tuple[int, str] = (-1, "")
+    stack: dict[int, tuple[int, str]] = {}
+    shapes = []
+    p = sbc
+    while p < end:
+        op, variant = b[p] & 0x1F, b[p] >> 5
+        if op == 0x01:  # RET
+            break
+        if op in (0x06, 0x07, 0x08):  # NODEDESC (node, parent, flags), BB, BBY (node); then store, load
+            node, q = b[p + 1], p + (4 if op == 0x06 else 2)
+            store = load = None
+            if variant in (1, 3):
+                store, q = b[q], q + 1
+            if variant in (2, 3):
+                load, q = b[q], q + 1
+            base = stack.get(load, current) if load is not None else current
+            if op == 0x06:
+                current = (node, base[1])
+            else:
+                current = (node, "BB" if op == 0x07 else "BBY")
+            if store is not None:
+                stack[store] = current
+            p = q
+        elif op == 0x03:  # MTX: the stored matrix loaded
+            current = stack.get(b[p + 1], current)
+            p += 2
+        elif op == 0x05:  # SHP
+            shapes.append(current)
+            p += 2
+        elif op == 0x09:
+            p += 3 + 3 * b[p + 2]
+        elif op == 0x0A:
+            p += 9
+        elif op in (0x02, 0x0C, 0x0D):
+            p += 3
+        elif op == 0x04:
+            p += 2
+        else:
+            p += 1
+    return shapes
+
+
 def skeleton(nitrofs: Path, code: str) -> tuple[list[str], list[int], list[np.ndarray]]:
     """A character's field model (ba/ch/<code>/def.p.z, its first model): its nodes' names, parents and rest
     locals (4x4, row vectors)."""

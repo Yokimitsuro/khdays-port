@@ -1,0 +1,6 @@
+# Days's falling rain over the screen (mo/mo entry 117, eh_rain: streaks in the camera's plane, its one animation
+# eh_rain) left out while KH2's rain falls in The World That Never Was's room 7 (`unless ... anywhere`: the effect of
+# mi/wd/wd_eh#46's eh_02rain, its drops and splashes; docs/KH2_MODELS.md, "The rain in The World That Never Was"),
+# while Settings, Enhancements, KH2 models is on. Elsewhere it is drawn as the game draws it. The maintainer's choice.
+switch kh2_models
+unless mi/wd/wd_eh#46/mdl/eh_02rain anywhere

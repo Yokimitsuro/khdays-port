@@ -1,0 +1,7 @@
+# A rock lid over a hole in Neverland's rocks (mo/mo #12, ob_b, the missions' objects 1:12: 0954 lays them on room 4's
+# pits), in the rocks' own pictures: as dark as room 4's settings have the rocks, and shadows fall on it as on them.
+room kh1map/pp00_02.bin
+tint .55 .57 .64
+# in the rock of Birth by Sleep's tops (the rooms' settings), its sloping sides too
+wear rock02 bbsmap/pp01/pp_cl00.dds
+wear rock03 bbsmap/pp01/pp_cl00.dds

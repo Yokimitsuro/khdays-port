@@ -1,0 +1,47 @@
+# Demyx's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# B_EX120_HB.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.089). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_de_A000
+move b_de_A001
+
+# KH2 motions (B_EX120_HB.mset)
+0 24 9 110 8
+1 20 1 50 0 82 1 114 0
+5 4 6 55 7 98 6
+10 8 13 11 12 40 12
+11 35 13 57 12
+12 4 12 43 13 54 12
+13 2 12 38 12 45 13 62 12
+17 7 12 56 12 57 13
+19 10 13 16 12 48 13 51 12
+
+# Days's animations
+b_de_A000 6 9 14 8
+b_de_A001 7 3 16 2
+b_de_A003 0 4 0 5
+b_de_A004 16 7
+b_de_A008 20 12 26 13
+b_de_A005 4 13 9 12 26 13
+b_de_A007 3 12 17 13 24 12
+b_de_Ca002 14 12 15 13
+b_de_Ca003 7 13 8 12 29 12
+b_de_Ca004 15 13 25 12 29 13
+b_de_A012 2 13 16 13
+b_de_B000 8 12 21 12 34 13
+b_de_B001 4 13 17 13 20 12 27 13
+b_de_B002 13 13 46 13
+b_de_B003 14 12 25 13 34 13
+b_de_B006 20 12 33 13
+b_de_B008 4 12 30 13
+b_de_B010 40 12 46 13
+b_de_D001 6 12 21 13

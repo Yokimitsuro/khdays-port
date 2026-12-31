@@ -1,0 +1,76 @@
+# Olympus Coliseum's arena, room 10 (mi/wd/wd_he: room model #26 he_00h; collision #25), drawn as
+# KINGDOM HEARTS II's own he00 (docs/KH2_MAPS.md) in its place, placed by the collision settings' map_frame.
+map kh2map/he00.map
+# he00.ard's map programs set BgFlag 1, 3 or 7: group 0 the stands and walls, 1 the ring with its four columns, 2 one
+# dummy face. Every room of Days's has the ring and the columns: groups 0 and 1.
+groups 3
+# Days built the arena from he00 turned a quarter (its x along he00's z) and larger: the lines open it between the
+# ring and the columns (he00's ring +-9.2 to +-16.53 across, +-14.935 along; the columns at Days's +-17.81, +-15.95),
+# between the columns and the stands, and draw the stands' rows out to Days's back walls (29.38 from the middle).
+stretch x -10.99 -0.57 over 10.02 drawn
+stretch x 10.99 0.57 over 10.02 drawn
+stretch x -9.63 -0.48
+stretch x 9.63 0.48
+stretch x -5.45 -7.33
+stretch x 5.45 7.33
+stretch z -11.01 -0.766 over 8.99 drawn
+stretch z 11.01 0.766 over 8.99 drawn
+stretch z -9.63 -0.219
+stretch z 9.63 0.219
+stretch z -2.55 -5.735
+stretch z 2.55 5.735
+# Days's ring stands 0.436 over its sand, he00's 0.2: the ring's top and the top of its sides (the stretched ring, x
+# +-16.53, z +-14.935, nothing else between heights 0.1 and 0.3 there) raised 0.236, the side band drawn out with it.
+stretch_rise z x -16.6 16.6 0 -15.05 0 -15.0 0.236 15.0 0.236 15.05 0 y 0.1 0.3
+# The ring's top (texture 16, one slab a picture, 6 across) laid anew as five slabs on each axis, its middle slab
+# twice more, so no slab is drawn out; its sides' band (17) so along each side.
+stretch_lay x -9.25 0.15 -9.25 9.25 0.25 9.25 -9.2 -3 -3 3 -3 3 -3 3 3 9.2 across -9.2 -3 -3 3 -3 3 -3 3 3 9.2 light tex 16
+stretch_lay z 9.15 -0.05 -9.25 9.25 0.25 9.25 -9.2 -3 -3 3 -3 3 -3 3 3 9.2 light tex 17
+stretch_lay z -9.25 -0.05 -9.25 -9.15 0.25 9.25 -9.2 -3 -3 3 -3 3 -3 3 3 9.2 light tex 17
+stretch_lay x -9.25 -0.05 9.15 9.25 0.25 9.25 -9.2 -3 -3 3 -3 3 -3 3 3 9.2 light tex 17
+stretch_lay x -9.25 -0.05 -9.25 9.25 0.25 -9.15 -9.2 -3 -3 3 -3 3 -3 3 3 9.2 light tex 17
+# The stands between their aisles: their steps' blocks (8, 3 a picture) laid along them, the picture from -5 to -2
+# four times more; beyond the aisles (|z| 9 to 20) the steps drawn out evenly (`stretch_even`), not at the lines.
+stretch_lay z 10.9 -0.1 -7 21.05 4 7 -7 -5 -5 -2 -5 -2 -5 -2 -5 -2 -5 -2 -2 1 1 4 4 7 light tex 8
+stretch_lay z -21.05 -0.1 -7 -10.9 4 7 -7 -5 -5 -2 -5 -2 -5 -2 -5 -2 -5 -2 -2 1 1 4 4 7 light tex 8
+stretch_even z 10.9 -0.1 9 20.5 4 20.01 tex 7 8
+stretch_even z -20.5 -0.1 9 -10.9 4 20.01 tex 7 8
+stretch_even z 10.9 -0.1 -20.01 20.5 4 -9 tex 7 8
+stretch_even z -20.5 -0.1 -20.01 -10.9 4 -9 tex 7 8
+# The gate towers' roof (16 at 11) laid as the ring's top, three slabs more.
+stretch_lay x -23.1 10.9 -40 23.1 11.1 -21.4 -23 -3 -3 3 -3 3 -3 3 -3 3 3 23 light tex 16
+# The sand (5), the walls' bricks (1, 3 a picture) and their frieze and plinth (2) keep their size: each
+# plane laid as he00 lays it at one of its faces (`like`), so nothing is drawn out and no joint moves.
+stretch_still -21.1 -0.05 -25.2 21.1 0.05 20.2 like 0 0 15 tex 5
+stretch_still 4.3 1.69 -20.2 21.2 9.82 -19.8 like 7 3 -20 tex 1:s
+stretch_still -21.2 1.69 -20.2 -4.3 9.82 -19.8 like -7 3 -20 tex 1:s
+stretch_still 3.3 1.69 19.8 21.2 9.82 20.2 like 7 3 20 tex 1:s
+stretch_still -21.2 1.69 19.8 -3.3 9.82 20.2 like -7 3 20 tex 1:s
+stretch_still -6.1 3.85 -20.2 6.1 9.82 -19.8 like 2 6.3 -20 tex 1:s
+stretch_still -6.1 3.85 19.8 6.1 9.82 20.2 like 2 6.3 20 tex 1:s
+stretch_still 20.8 -0.1 -20.2 21.1 9.82 20.2 like 21 5 -3.5 tex 1:s
+stretch_still -21.1 -0.1 -20.2 -20.8 9.82 20.2 like -21 5 -3.5 tex 1:s
+stretch_still -21.2 9.75 -20.2 21.2 11.3 -19.8 like 7 10.5 -19.9 tex 2:s
+stretch_still -21.2 9.75 19.8 21.2 11.3 20.2 like 7 10.5 19.9 tex 2:s
+stretch_still 20.8 9.75 -22.1 23.1 11.3 22.1 like 20.9 10.5 -3.5 tex 2:s
+stretch_still -23.1 9.75 -22.1 -20.8 11.3 22.1 like -20.9 10.5 -3.5 tex 2:s
+stretch_still 4.3 -0.05 -20.2 21.2 1.75 -19.8 like 7 1 -19.9 tex 2:s
+stretch_still -21.2 -0.05 -20.2 -4.3 1.75 -19.8 like -7 1 -19.9 tex 2:s
+stretch_still 3.3 -0.05 19.8 21.2 1.75 20.2 like 7 1 19.9 tex 2:s
+stretch_still -21.2 -0.05 19.8 -3.3 1.75 20.2 like -7 1 19.9 tex 2:s
+# The three slots in each end wall (19) moved whole to where Days has its middle ones (+-11.77 from the middle).
+move_part 5.5 1.9 -20.05 11.5 7.1 -19.95 8.5 2 -20 11.77 2 -26.72 0 tex 19
+move_part -11.5 1.9 -20.05 -5.5 7.1 -19.95 -8.5 2 -20 -11.77 2 -26.72 0 tex 19
+move_part 5.5 1.9 19.95 11.5 7.1 20.05 8.5 2 20 11.77 2 26.72 0 tex 19
+move_part -11.5 1.9 19.95 -5.5 7.1 20.05 -8.5 2 20 -11.77 2 26.72 0 tex 19
+# Days's platforms on the ring kept where Days has them (their feet on the ring's
+# top): h their sides (picture block00), h_1 their tops (block01). The tops are drawn in he00's ring slab
+# (texture 16), Days's vertex colours (1 0.97 0.81) brought to the ring's top (0.95 0.96 0.82); `snap`: Days
+# insets their pictures' edges by 0.0195, which cut the slab's dark rim off. The sides are KH1's arena blocks'
+# (kh1_third he00_02.img's -33d05.dds, the maintainer's choice): four rows of swirls a picture, laid two rows a
+# 1-high level (every 2 up, a row's top at each level's). The picture does not tile across (its edges differ, the
+# gap there 39 texels, 31.5 elsewhere): columns 6 to 480 (0.0117 to 0.9375, 15 swirls, both ends mid-gap) do,
+# laid every 3.7 along so its texels stay square;
+# Days's colours (0.81 0.77 0.6) brought to 1, the picture's own as KH1 draws it.
+keep h picture kh1map/he00_02/-33d05.dds lay 3.7 2 0.0117 0.9375 tint 1.23 1.3 1.67
+keep h_1 tex 16 snap 0.03 tint 0.95 0.99 1.01

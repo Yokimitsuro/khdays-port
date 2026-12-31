@@ -1,0 +1,156 @@
+# Wonderland's room 5 (mi/wd/wd_aw collision #15), the Bizarre Room in miniature, on KINGDOM HEARTS FINAL MIX's
+# miniature in aw00_02 (x 17.2 to 22.8, z -2.8 to 2.8; its model settings: wd_aw#16/mdl/aw_02a.kh2map.txt). aw.wdt's
+# area 2. The full-size room lies west of it, past the miniature's walls.
+map kh1map/aw00_02.bin
+kh1_area 2
+# Days's drawn walls (x -6.36 to 5.46, z -6.48 to 5.62) are the miniature's 2.111 and 2.161 times its size, their
+# middles together; its height their mean (2.136). Every wall lies on Days's (measured from above, docs/KH2_MAPS.md
+# "Wonderland's Bizarre Room"); KH1's door on gate 14 (its middle 0.14 from the gate's).
+map_frame 2.111 2.136 2.161 0 0 0 -42.67 0 -0.43
+# KH1's script groups in the state the model settings draw: the pot (216) and flower (217) painted, not 3D. KH1's
+# miniature clock has no collision of its own: Days's clock box kept, where the model settings place the clock.
+script_off 216 217
+keep walls -6.6 -3.6 -5.5 -2.0
+# KH1's table and chair (aw03's items 3 and 1, pieces) on their own collision, where the model settings place them
+objects aw03 0 item1 item3
+kh1_place item3 19.856 0 -0.0069 0 scale 0.496
+kh1_place item1 20.0594 0 0.4092 0 scale 0.496
+# -- room 1's fit (aw_fit.py) on the miniature (aw_fit_mini.py): x 0.2 x + 20, y and z 0.2 of room 1's
+# -- the fit to Days's room (tools/hd/kh1_rooms/aw/aw_fit.py)
+# the wall closing the giant door's hole for the little door (KH1 x -1..1, 2.44 tall, at the wall) on the
+# little door, drawn at Days's door02's depth: its opening's width, up to its arch
+move_part 19.78 -0.01 -2.804 20.22 0.5 -2.796 20 0 -2.8 20.0731 0 -2.7765 0 scale 0.53 0.6623 1
+# armchair 1 (-107100, -117100) on Days's chair00
+move_part 17.21 -0.01 0.008 17.72 1.01 0.82 17.215 0 0.01 17.2103 0 0.5187 0 scale 0.7994 0.8176 0.7789 floors_stay 0.05 stay x 17.2
+# armchair 2 (-107100, -117100) on Days's chair00
+move_part 17.21 -0.01 0.82 17.72 1.01 1.632 17.215 0 0.83 17.2103 0 1.1423 0 scale 0.7994 0.8176 0.7789 floors_stay 0.05 stay x 17.2
+# the two crates and books on Days's box
+move_part 17.64 -0.01 1.44 18.07 0.486 1.85 17.89 0 1.636 17.9513 0 1.8761 0 scale 0.81 0.5139 0.81 floors_stay 0.05
+# the desk on Days's desk
+move_part 17.19 -0.01 1.59 18.41 0.51 2.81 17.2 0 2.8 17.1992 0 2.7965 0 scale 0.8682 0.9687 0.8645 floors_stay 0.05 stay x 17.2 stay z 2.8 stay z 2.76
+# the lion's head (-f7100, -d7101)
+move_part 17.19 2.89 -1.85 17.58 3.73 -0.94 17.2 3.314 -1.398 17.2 2.7637 -1.398 0 scale 1 1 1 stay x 17.2
+# the picture (-67101)
+move_part 17.19 2.4 -0.41 17.3 3.27 0.81 17.2 2.834 0.2 17.2 2.2771 0.2 0 scale 1 1 1 stay x 17.2
+# the hooks (-a7101)
+move_part 17.19 3.32 1.2 17.25 3.4 1.25 17.2 3.36 1.22 17.2 2.8104 1.22 0 scale 1 1 1 stay x 17.2
+# the books in the corner (-d7104, -d7105)
+move_part 17.19 2.15 -2.77 17.52 2.67 -2.42 17.2 2.16 -2.8 17.2 1.5937 -2.8 0 scale 1 1 1 stay x 17.2
+# the shelf (-87100)
+move_part 17.19 2.07 1.39 17.25 2.49 1.64 17.2 2.28 1.52 17.2 1.7154 1.52 0 scale 1 1 1 stay x 17.2
+# the rabbit picture on Days's obj00
+move_part 18.26 0.79 2.67 18.76 1.21 2.77 18.515 0.9988 2.76 18.5049 0.8593 2.76 0 scale 0.926 0.926 0.926
+# the carrot frame on Days's obj01
+move_part 20.84 1.99 2.66 21.74 2.79 2.77 21.2862 2.3934 2.76 21.3545 1.609 2.76 0 scale 0.894 0.894 0.894
+# the south window (and the frame on it), Days's window01's size
+move_part 19 2.85 2.74 21.02 4.02 2.81 20.2 3.47 2.8 20.2 2.9219 2.8 0 scale 1.0139 1.0139 1.0139 stay z 2.8
+# the south door at Days's door's height
+move_part 19.19 -0.01 2.72 20.81 1.57 2.86 20 0 2.8 20.0675 0 2.8 0 scale 0.6304 0.6304 0.6304 floors_stay 0.05 stay z 2.8
+# the tap on Days's tap00
+move_part 22.12 2.03 2.16 22.81 2.66 2.6 22.8 2.345 2.38 22.8 1.6486 2.5487 0 scale 0.5 0.5 0.5 stay x 22.8
+# the doorway on Days's door01
+move_part 17.76 -0.01 -3.3 18.64 0.82 -2.72 18.2 0 -2.8 18.2326 0 -2.8 0 scale 0.5431 0.5431 0.5431 stay z -2.8
+# the giant door at Days's wall's height
+move_part 19.19 -0.01 -2.85 21.01 1.71 -2.72 20.3 0 -2.8 20.3078 0 -2.8 0 scale 0.6604 0.6604 0.6604 floors_stay 0.05 stay z -2.8
+# the bent timber right of the giant door, with it
+move_part 20.75 -0.01 -2.81 21.21 1.71 -2.75 20.865 0 -2.8 20.681 0 -2.8 0 scale 0.6604 0.6604 0.6604 floors_stay 0.05 stay z -2.8
+# the timber over the doorway
+move_part 17.79 0.79 -2.81 18.01 1.71 -2.75 17.92 0.8 -2.8 18.0805 0.4345 -2.8 0 scale 0.7648 0.7648 0.7648 stay z -2.8
+# the slanted timber over the desk
+move_part 17.19 0.49 1.85 17.25 1.71 2.14 17.2 0.5 2.022 17.2 0.4538 2.022 0 scale 0.5575 0.5575 0.5575 stay x 17.2
+# the north window
+move_part 19.57 2.69 -2.812 20.83 3.77 -2.75 20.2 3.23 -2.8 20.2 2.6786 -2.8 0 scale 1.0139 1.0139 1.0139 stay z -2.8
+# the oven (-77100, its pots) on Days's renga01
+move_part 21.99 -0.01 -1.61 22.81 0.81 -0.79 22.8 0 -1.6 22.8 0 -1.2594 0 scale 0.733 0.7638 0.8077 floors_stay 0.05 stay x 22.8
+# the fireplace's side on the oven's top
+move_part 21.998 0.71 -0.81 22.81 1.21 -0.41 22.8 0.72 -1.6 22.8 0.5499 -1.2594 0 scale 0.733 0.8974 0.8077 stay x 22.8
+# the fireplace (-17102, -27101) on Days's renga00
+move_part 21.88 -0.01 -0.89 22.81 1.21 0.81 22.8 0 -1.6 22.8 0 -1.2594 0 scale 0.733 0.8172 0.8077 floors_stay 0.05 stay x 22.8
+# the rings shelf
+move_part 22.51 1.69 0.39 22.81 2.72 1.21 22.8 2.056 0.8 22.8 1.4888 0.7502 0 scale 1 1 1 stay x 22.8
+# the hood over the chimney
+move_part 21.18 4.26 -1.22 22.82 5.22 1.22 22.8 4.28 0 22.8 3.7431 0 0 scale 1.0139 1.0139 1.0139 stay x 22.8
+# the ceiling lamps under Days's ceiling
+move_part 18.72 4.85 -0.42 20.39 5.61 0.39 20 5.6 0 20 5.0814 0 0 scale 1 1 1
+# the book painted on the desk
+move_part 17.45 0.49 1.87 17.8 0.52 2.17 17.2 0 2.8 17.1992 0 2.7965 0 scale 0.8682 0.9076 0.8645
+# the little door's frame on Days's door00, knotted as drawn (its outline and depth Days's)
+move_part 19.69 -0.01 -3.21 20.29 0.68 -2.67 20 0 -2.8 20.0731 0 -2.8 0 scale 0.53 0.53 0.7556 knots x 19.9141 19.9214 19.9671 19.9725 20.1791 20.1762 20.2215 20.2283 knots y 0.0000 0.0000 0.2544 0.2585 0.2756 0.2935 0.3021 0.2976 0.3551 0.3580 knots z -3.1022 -3.1074 -2.8000 -2.8000 -2.7093 -2.7353 floors_stay 0.05 stay z -2.8
+# the plaque over the south door
+move_part 19.61 1.61 2.65 19.92 2.19 2.75 19.762 1.618 2.74 19.9136 1.0221 2.74 0 scale 0.664 0.664 0.664
+# the walls' bands on Days's (rail, beams, ceiling)
+stretch y 2.09 0.0486 over 3.51
+# the chimney on the fireplace's top, its hood under the rail as its column (x 0.73, z 0.81, y 0.66)
+stretch_warp z x 21.98 22.81 0 -2.8 -2.8 -1 -1 -0.42 -0.3063 0.4 0.3561 1 1 2.8 2.8 y 1.688 6
+stretch_warp z x 21.98 22.77 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 0.1 1.688
+stretch_warp z x 22.77 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y -0.02 1.688 tex not 4 25 44
+stretch_warp z x 22.75 22.77 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y -0.02 0.1 tex 22
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z -1.804 -1.596 tex 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z -1.803 -1.797 tex not 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z -1.603 -1.597 tex not 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z 1.188 1.396 tex 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z 1.189 1.195 tex not 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z 1.389 1.395 tex not 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z 2.196 2.404 tex 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z 2.197 2.203 tex not 22 16
+stretch_warp z x 22.75 22.81 0 -2.8 -2.8 -2 -2 -1.8 -1.3922 -1.6 -1.2594 1.192 0.9958 1.392 1.1286 2.2 2.2 2.4 2.3329 2.8 2.8 y 1.688 1.704 z 2.397 2.403 tex not 22 16
+stretch_warp x z -0.3263 0.3761 0 17.2 17.2 21.9966 22.2111 22.8 22.8 y 0.1 6
+stretch_warp y z -0.3263 0.3761 0 1.18 0.8851 1.69 1.224 y 1.18 1.692 x 21.88 22.82
+stretch_warp z x 21.52 22.762 0 -2.8 -2.8 -1.64 -1.3179 -0.62 -0.62 0.69 0.69 1.24 1.243 2.8 2.8 y -0.02 0.05 tex not 22
+stretch_warp x z -1.3379 1.263 0.3 17.2 17.2 21.2 21.2 21.56 21.6365 22.8 22.8 y -0.02 0.05 tex not 22
+stretch_warp x z -1.3379 1.263 0 17.2 17.2 22.72 22.72 22.7624 22.8 22.8 22.8 y -0.02 0.05 tex 4 25 44
+# the doors on Days's widths and heights
+stretch_warp x z -3.3 -2.66 0.06 17.2006 17.2006 17.6 17.6 17.8 18.0153 18.6 18.4498 19 19.4484 19.2006 19.5813 21 20.7701 21.2 21.0851 21.6 21.4851 21.773 21.773 22.7994 22.7994 y 1.688 1.704 x 18.996 19.204 tex 22 16
+stretch_warp x z -3.3 -2.66 0.06 17.2006 17.2006 17.6 17.6 17.8 18.0153 18.6 18.4498 19 19.4484 19.2006 19.5813 21 20.7701 21.2 21.0851 21.6 21.4851 21.773 21.773 22.7994 22.7994 y 1.688 1.704 x 18.997 19.003 tex not 22 16
+stretch_warp x z -3.3 -2.66 0.06 17.2006 17.2006 17.6 17.6 17.8 18.0153 18.6 18.4498 19 19.4484 19.2006 19.5813 21 20.7701 21.2 21.0851 21.6 21.4851 21.773 21.773 22.7994 22.7994 y 1.688 1.704 x 19.197 19.203 tex not 22 16
+stretch_warp x z 2.64 2.92 0.06 17.2006 17.2006 18.4 18.4716 18.6003 18.6045 18.8 19.1632 19.2 19.5632 20.8 20.5719 21.2 20.9719 21.4 21.4 21.6 21.5329 22.4 22.4 22.7994 22.7994 y 1.688 1.704 x 18.396 18.604 tex 22 16
+stretch_warp x z 2.64 2.92 0.06 17.2006 17.2006 18.4 18.4716 18.6003 18.6045 18.8 19.1632 19.2 19.5632 20.8 20.5719 21.2 20.9719 21.4 21.4 21.6 21.5329 22.4 22.4 22.7994 22.7994 y 1.688 1.704 x 18.397 18.403 tex not 22 16
+stretch_warp x z 2.64 2.92 0.06 17.2006 17.2006 18.4 18.4716 18.6003 18.6045 18.8 19.1632 19.2 19.5632 20.8 20.5719 21.2 20.9719 21.4 21.4 21.6 21.5329 22.4 22.4 22.7994 22.7994 y 1.688 1.704 x 18.597 18.603 tex not 22 16
+stretch_warp x z 2.64 2.92 0.06 17.2006 17.2006 18.4 18.4716 18.6003 18.6045 18.8 19.1632 19.2 19.5632 20.8 20.5719 21.2 20.9719 21.4 21.4 21.6 21.5329 22.4 22.4 22.7994 22.7994 y 1.688 1.704 x 21.396 21.604 tex 22 16
+stretch_warp x z 2.64 2.92 0.06 17.2006 17.2006 18.4 18.4716 18.6003 18.6045 18.8 19.1632 19.2 19.5632 20.8 20.5719 21.2 20.9719 21.4 21.4 21.6 21.5329 22.4 22.4 22.7994 22.7994 y 1.688 1.704 x 21.397 21.403 tex not 22 16
+stretch_warp x z 2.64 2.92 0.06 17.2006 17.2006 18.4 18.4716 18.6003 18.6045 18.8 19.1632 19.2 19.5632 20.8 20.5719 21.2 20.9719 21.4 21.4 21.6 21.5329 22.4 22.4 22.7994 22.7994 y 1.688 1.704 x 21.597 21.603 tex not 22 16
+stretch_warp x z -3.3 -2.66 0.06 17.2006 17.2006 17.6 17.6 17.8 18.0153 18.6 18.4498 19 19.4484 19.2006 19.5813 21 20.7701 21.2 21.0851 21.6 21.4851 21.773 21.773 22.7994 22.7994 y -0.02 1.688
+stretch_warp y z -2.84 -2.75 0 0 0 0.742 0.403 0.7422 0.4536 0.8 0.4851 0.92 0.92 y -0.02 1.688 x 17.9936 18.4661
+stretch_warp y z -2.86 -2.75 0 0 0 0.6066 0.403 0.6068 0.4536 1.1626 0.823 1.1628 0.8736 1.69 1.224 y -0.02 1.692 x 19.5819 20.7701
+stretch_warp x z 2.64 2.92 0.06 17.2006 17.2006 18.4 18.4716 18.6003 18.6045 18.8 19.1632 19.2 19.5632 20.8 20.5719 21.2 20.9719 21.4 21.4 21.6 21.5329 22.4 22.4 22.7994 22.7994 y -0.02 1.688
+stretch_warp y x 19.5632 20.5719 0.06 0 0 0.6393 0.403 0.6395 0.4536 1.2252 0.823 1.2254 0.8736 1.56 1.0846 y -0.02 1.562 z 2.64 2.92
+# KH1's walls cut to Days's rail in the paper's blank bands (BANDS), all above moved down
+stretch_warp y x 14 26 0 0 0 0.403 0.403 0.4536 0.403 0.823 0.7724 0.8736 0.7724 1.224 1.1228 1.69 1.1228
+# the clock's collision (script group 208) where the drawing's kh1_place puts KH1's clock: up to its top
+# (7.75), not the sconce over it (from 8.5); the wall behind it (the doorway it hid, shut by group 207) stays
+move_part 17.196 -0.01 -1.06 17.55 1.66 -0.34 17.2 0 -0.7 17.2 0 -1.1008 0 scale 0.835 0.835 0.835 floors_stay 0.05 stay x 17.2
+# the west wall's plane closed where KH1's collision has none: its doorway (room z -6.3 to -4.0, shut
+# in the drawing) and behind its bed (not shown): room z -6.6 to 3.7, on KH1's own wall faces beside it (map x
+# 17.24, room x -6.276, 0.04 before the drawn wall: KH1's hull, room 1's at 0.2 of its size; on the drawn wall
+# the player walked 0.085 further in there)
+fence -0.02 3.7669 17.24 -0.8986 17.24 0.5037
+# the ledge between armchair 2 and the desk (KH1's 1.9, Days's 1.84 to z 13.74) runs on under the desk's
+# top to z 14.03, over the desk's hollow (no floor past z 14.7): closed along its back, as Days's wall
+fence -0.02 0.4414 17.1908 1.9101 17.6825 1.9101
+# armchair 2's south arm (Days's chair00 to z 12.97, its arm 1.78 tall): KH1's crates stood against its
+# front and the desk's front wall along its side, so KH1 has no faces there; Days's box stands away under
+# the desk: its front and side closed to the arm's top (F12, 2026-12-16)
+fence -0.02 0.2455 17.61 1.6378 17.61 1.7658 17.1992 1.7658
+# the fireplace's moved side leans out over the oven's north-west corner, its slope under it: a notch a
+# body stepping off the oven hangs in; closed upright along the slope's foot (x 16.16, as Days's post)
+# (a fence is warped and cut as the map's faces: given where those take it to the room's)
+fence 0.5885 0.8874 22.2131 -0.8196 22.2131 -0.7066
+# the table and chair (KH1's pieces, items 3 and 0): their own collision, as the drawing places them
+# (room 1's own, left to room 5's settings) objects aw02 0 item0 item3
+# (room 1's own, left to room 5's settings) kh1_place item3 -0.9645 0 0.0272 0 scale 0.694
+# (room 1's own, left to room 5's settings) kh1_place item0 0.458 0 2.942 0 scale 0.694
+# Days's names: the chair's back (its sloped front, top and back, room y 1.87 to 4.36) slides you off
+# (room 1's own, left to room 5's settings) name slide -0.188 3.2675 1.1003 3.9142 y 1.2828 3.0345
+# the bottles' own ground (col_btl at 4.01: Days's, on KH1's bottles drawn at Days's size on the table;
+# its script's link to room 5): KH1's bottles have none in the room's collision
+# (room 1's own, left to room 5's settings) keep col_btl -1.4 -2.4 0.5 -1.2
+# Days's switchable walls (`col_wall<nn>`, which the game turns on and off): the armchair a mission puts
+# against the west wall (aw_chair, mo#129, drawn as KH1's armchair by its own settings) and the grate in
+# the fireplace's mouth (nohit), Days's own kept; KH1's grate (nohit, always on, before the fireplace's
+# move, the map's units) left out, so that the fireplace opens when Days opens it
+# (room 1's own, left to room 5's settings) keep col_wall00 -19.95 -2.7 -16.8 2.8
+# (room 1's own, left to room 5's settings) keep col_wall01 15.5 -1.1 15.6 1.45
+# (room 1's own, left to room 5's settings) drop 9.422 -1.0892 9.5265 0.9871 -0.1 1.8621
+# and KH1's camera hull about its grate (a box in the fireplace's mouth, x 9.48 to 9.99, to 1.81): the
+# camera met it in the open fireplace, a snap (F12, 2026-12-16); the hull's fireplace front about it stays
+# (room 1's own, left to room 5's settings) drop 9.45 -1.1 10.0 1.0 -0.6 1.85 camera

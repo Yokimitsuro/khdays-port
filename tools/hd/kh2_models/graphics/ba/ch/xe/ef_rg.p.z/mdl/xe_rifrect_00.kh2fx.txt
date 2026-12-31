@@ -1,0 +1,14 @@
+# Xemnas's reflect (ba/ch/xe/ef_rg.p.z, xe_rifrect_00, Ov043_ResetScriptRequest; Ov043_DriveScriptNode draws it at his
+# place and heading turned half round): his guard (mode 0x11) plays its material animation xe_rifrect_00 at the body
+# animation's frame, wrapped, so it comes round with the guard; a counter (0x12) plays xe_rifrect_01, else it plays
+# on to its end and is no longer drawn. Its two planes stand on the model's own matrices facing its z, 1.09 and 1.14
+# out along +z, 2.4 and 3.1 wide, centred 1.29 up. As KH2's own while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: B_EX170.a.us's pax ID 11 (record 11, effect 8: block
+# 4's emitter 0, 63 steps, repeating; unbound; its walls facing z, 2.5-3.7 m wide, centred 30 cm under its place)
+# for xe_rifrect_00, where Days places it: on the model's frame (`frame`), its centre on Days's planes (`place`, KH2's
+# cm, y down), not started again as the guard comes round. Once Days's goes (xe_rifrect_01 or no longer drawn) it runs
+# on, faded out over 4 of the game's frames, then removed (`fade 4`: KH2's loop end left out, the maintainer's).
+# xe_rifrect_01 stays Days's.
+switch kh2_models
+pax kh2fx/B_EX170.a.us
+xe_rifrect_00 11 frame place 0 -159 110 fade 4

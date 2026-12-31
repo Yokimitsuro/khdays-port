@@ -1,0 +1,11 @@
+# A prize's glow (ef_prize00, its animation ef_prize00) as KH2's own: element 5 of the system PAX (00effect.bar's
+# `syst`), unbound and repeating (its emitter's repeat): it runs on through the game's animation's loops and closes
+# (KH2's loop_end: its sparkles end their lives) when the game no longer draws this model. Drawn at the model's place
+# and size, facing the camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+# The game plays it whenever HP or magic comes back, an item's use too: while that item's KH2 effect plays at the
+# same character (ef_item, `unless`), nothing is drawn. Played out on the character it was drawn at (`follow`).
+switch kh2_models
+pax kh2fx/00effect.bar
+follow
+ef_prize00 5
+unless ba/ef/i.p.z/mdl/ef_item

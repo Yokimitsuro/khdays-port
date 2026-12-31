@@ -1,0 +1,18 @@
+# Xemnas's two blades (ba/ch/xe/w_.p2 entry 0, xe_w00600: the weapon's byte; his kind 0xd loads the one entry for both
+# parts, Ov002_BindActorResources, each its own render object, held on xe_h_L and xe_h_R, Ov043_Construct), as KH2's
+# own while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice:
+# B_EX170_LAST.a.us's pax IDs 3 and 4 (records 3 and 4, effect 2: block 2's emitter 0, repeating; bound to his KH2
+# model's blade bones 311, right, and 173, left, 7 cm out). Each copy plays the record on its hand's bone (`hands`,
+# the copy's nearest of them), while Days draws the blade (`*`: it plays no animation of its own), as KH2 binds them.
+# Days hides them by their nodes' scale (xe_h_L, xe_h_R: 0.01 on every axis in his idle, moves, damage and Limit;
+# grown in his attacks, thinned to 0.01 first as they go): drawn thinner than 0.03 counts as not drawn
+# (`hidden_below`), so KH2's blade closes with its own fade (its loop end) and starts again, from its first step,
+# when Days's grows back.
+switch kh2_models
+pax kh2fx/B_EX170_LAST.a.us
+weapon ba/ch/xe/def.p.z/mdl/xemnas
+weapon ba/ch/xe/def_h.p.z/mdl/xemnas_h
+hands 311 173
+hidden_below 0.03
+* 3
+* 4 after 0

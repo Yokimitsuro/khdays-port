@@ -646,6 +646,22 @@ static void test_video_settings(void)
     CHECK(load_text("[video]\nantialiasing = off\n", &q) == 0 && q.video.antialiasing == 1);
     CHECK(load_text("[video]\nantialiasing = 8x\n", &q) == 1 && q.video.antialiasing == 1);
 
+    /* Anisotropic filtering: KH2's 6x by default; each value back through a save; a bad value says so and is 6x. */
+    CHECK(p.video.anisotropy == 6);
+    CHECK(load_text("[video]\nanisotropic_filtering = 2x\n", &q) == 0 && q.video.anisotropy == 2);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.anisotropy == 2);
+    CHECK(load_text("[video]\nanisotropic_filtering = off\n", &q) == 0 && q.video.anisotropy == 1);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.anisotropy == 1);
+    CHECK(load_text("[video]\nanisotropic_filtering = 16x\n", &q) == 0 && q.video.anisotropy == 16);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.anisotropy == 16);
+    CHECK(load_text("[video]\nanisotropic_filtering = 8x\n", &q) == 1 && q.video.anisotropy == 6);
+
     /* The screens: one by default; one with 16:9 when no aspect is given (before or after it), two with the DS's
      * 4:3; a bad value says so and keeps one; back through a save. */
     CHECK(p.video.one_screen && p.video.hud_size == 4);
@@ -676,6 +692,20 @@ static void test_video_settings(void)
     CHECK(r.video.hud_size == 6);
     CHECK(load_text("[video]\nhud_size = 9\n", &q) == 1 && q.video.hud_size == 4);
     CHECK(load_text("[video]\nhud_size = big\n", &q) == 1 && q.video.hud_size == 4);
+
+    /* The smooth pace's FPS limit: none by default, any number; a bad value says so. */
+    CHECK(p.video.fps_limit == 0);
+    CHECK(load_text("[video]\nfps_limit = 97\n", &q) == 0 && q.video.fps_limit == 97);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.fps_limit == 97);
+    CHECK(load_text("[video]\nfps_limit = 1000\n", &q) == 0 && q.video.fps_limit == 1000);
+    CHECK(load_text("[video]\nfps_limit = Off\n", &q) == 0 && q.video.fps_limit == 0);
+    CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+    khdays_profile_load(&r, path, count_notice);
+    CHECK(r.video.fps_limit == 0);
+    CHECK(load_text("[video]\nfps_limit = -5\n", &q) == 1 && q.video.fps_limit == 0);
+    CHECK(load_text("[video]\nfps_limit = 60fps\n", &q) == 1 && q.video.fps_limit == 0);
 
     /* The graphics API: SDL's choice by default; each name, and back through a save. */
     CHECK(p.video.backend == KHDAYS_BACKEND_AUTO);
@@ -784,6 +814,7 @@ static void test_video_page(void);
 static void test_face_buttons(void);
 static void test_sound_page(void);
 static void test_network_page(void);
+static void test_settings_fps_limit(void);
 static void test_settings_mouse(void);
 static void test_settings_changes(void);
 static void test_settings_language(void);
@@ -929,6 +960,17 @@ static void to_row(int id, int action)
     CHECK(!"the row is in the section");
 }
 
+/* Up the rows to the setting `id`. */
+static void to_row_up(int id)
+{
+    int row_id = -1, row_action;
+    for (int i = 0; i < KHDAYS_MODEL_ROWS_MAX && row_id != id; ++i) {
+        key(SDL_SCANCODE_UP);
+        focused(&row_id, &row_action);
+    }
+    CHECK(row_id == id);
+}
+
 /* Left or right along a binding row to its cell `c` (keyboard 1, 2, gamepad
  * 1, 2). */
 static void to_cell(int c)
@@ -978,6 +1020,7 @@ static void test_settings_model(void)
         {KHDAYS_SET_SCREEN_RESOLUTION, KHDAYS_ROW_CHOICE, 0, 0, 0}, /* the desktop's: no screen without the video */
         {KHDAYS_SET_RESOLUTION, KHDAYS_ROW_CHOICE, 0, 15, 0},  /* as the window allows, 2x-16x: 1x is not offered */
         {KHDAYS_SET_ANTIALIASING, KHDAYS_ROW_CHOICE, 0, 1, 0}, /* off, FXAA */
+        {KHDAYS_SET_ANISOTROPY, KHDAYS_ROW_CHOICE, 0, 4, 0},   /* off, 2x, 4x, 6x, 16x */
         {KHDAYS_SET_ASPECT, KHDAYS_ROW_CHOICE, 0, KHDAYS_ASPECT_COUNT - 1, 0},
         {KHDAYS_SET_SCREENS, KHDAYS_ROW_CHOICE, 0, 1, 0},
         {KHDAYS_SET_TWO_SCREENS, KHDAYS_ROW_CHOICE, 0, KHDAYS_TWO_SCREENS_COUNT - 1, 0},
@@ -990,6 +1033,7 @@ static void test_settings_model(void)
         {KHDAYS_SET_MOVIES, KHDAYS_ROW_CHOICE, 0, KHDAYS_MOVIES_COUNT - 1, 0},
         {KHDAYS_SET_SUBTITLES, KHDAYS_ROW_SWITCH, 0, 1, 0},
         {KHDAYS_SET_PACE, KHDAYS_ROW_CHOICE, 0, 1, 0},
+        {KHDAYS_SET_FPS_LIMIT, KHDAYS_ROW_AMOUNT, 30, 0, 5},
         {KHDAYS_SET_SHOW_FPS, KHDAYS_ROW_SWITCH, 0, 1, 0},
         {KHDAYS_SET_BACKEND, KHDAYS_ROW_CHOICE, 0, KHDAYS_BACKEND_COUNT - 1, 0},
         {KHDAYS_SET_RESTORE_VIDEO, KHDAYS_ROW_COMMAND, 0, 0, 0},
@@ -1417,6 +1461,7 @@ static void test_settings_screen(void)
     test_face_buttons();
     test_sound_page();
     test_network_page();
+    test_settings_fps_limit();
     test_settings_mouse();
     test_settings_changes();
     test_settings_language();
@@ -1508,6 +1553,19 @@ static void test_video_page(void)
     CHECK(v->antialiasing == 2);
     key(SDL_SCANCODE_LEFT);
     CHECK(v->antialiasing == 1);
+    key(SDL_SCANCODE_DOWN); /* the anisotropic filtering: 6x (KH2's), 16x, round to off, 2x, back to 6x */
+    CHECK(v->anisotropy == 6);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 16);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 1);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 2);
+    key(SDL_SCANCODE_LEFT);
+    key(SDL_SCANCODE_LEFT);
+    CHECK(v->anisotropy == 16);
+    key(SDL_SCANCODE_LEFT);
+    CHECK(v->anisotropy == 6);
     key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_RIGHT);
     CHECK(v->aspect == KHDAYS_ASPECT_16_9);
@@ -1568,6 +1626,9 @@ static void test_video_page(void)
     key(SDL_SCANCODE_DOWN); /* nor the antialiasing */
     key(SDL_SCANCODE_RIGHT);
     CHECK(v->antialiasing == 1);
+    key(SDL_SCANCODE_DOWN); /* nor the anisotropic filtering */
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->anisotropy == 6);
     key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_DOWN); /* the aspect cannot be chosen either, nor the screens: on to scaling */
     key(SDL_SCANCODE_RIGHT);
@@ -1703,6 +1764,88 @@ static void test_network_page(void)
     key(SDL_SCANCODE_RETURN);
     CHECK(strcmp(n->server, "myserver.example:35821") == 0);
     shot("13-network-changed");
+    key(SDL_SCANCODE_ESCAPE);
+    CHECK(key(SDL_SCANCODE_ESCAPE) == 1);
+}
+
+/* The FPS limit: stepped from none to 30, then by fives; typed, any number; none again with nothing typed or
+ * below 30; only with the smooth pace. */
+static void test_settings_fps_limit(void)
+{
+    KhdaysProfile p;
+    const KhdaysVideo *v = &khdays_settings_profile()->video;
+    khdays_profile_default(&p);
+    khdays_settings_open(&p);
+    to_section(KHDAYS_SECTION_VIDEO);
+    to_row(KHDAYS_SET_FPS_LIMIT, -1);
+    shot("14-fps-limit-none");
+    key(SDL_SCANCODE_LEFT);
+    CHECK(v->fps_limit == 0);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->fps_limit == 30);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->fps_limit == 35);
+    key(SDL_SCANCODE_RETURN); /* typed over the 35 it had */
+    key(SDL_SCANCODE_BACKSPACE);
+    key(SDL_SCANCODE_BACKSPACE);
+    type_text("1x44 ");
+    shot("15-fps-limit-typing");
+    CHECK(v->fps_limit == 35); /* nothing kept before Enter */
+    key(SDL_SCANCODE_RETURN);
+    CHECK(v->fps_limit == 144);
+    shot("16-fps-limit-typed");
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->fps_limit == 145);
+    key(SDL_SCANCODE_RETURN);
+    type_text("6");
+    key(SDL_SCANCODE_ESCAPE); /* left as it was */
+    CHECK(v->fps_limit == 145);
+    key(SDL_SCANCODE_RETURN);
+    for (int i = 0; i < 3; ++i) {
+        key(SDL_SCANCODE_BACKSPACE);
+    }
+    type_text("17");
+    key(SDL_SCANCODE_RETURN);
+    CHECK(v->fps_limit == 17); /* under the lowest step too */
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->fps_limit == 30);
+    key(SDL_SCANCODE_LEFT);
+    CHECK(v->fps_limit == 0);
+    key(SDL_SCANCODE_RETURN);
+    type_text("12345678901");
+    key(SDL_SCANCODE_RETURN);
+    CHECK(v->fps_limit == 123456789);
+    key(SDL_SCANCODE_RETURN);
+    for (int i = 0; i < 9; ++i) {
+        key(SDL_SCANCODE_BACKSPACE);
+    }
+    key(SDL_SCANCODE_RETURN);
+    CHECK(v->fps_limit == 0);
+    /* the mouse: the arrows at the value's ends step it, its middle types it */
+    {
+        SDL_FRect r;
+        int row = 0, section, in_rows, cell;
+        khdays_settings_focus(&section, &in_rows, &row, &cell);
+        key(SDL_SCANCODE_RIGHT);
+        khdays_settings_draw(screen, NULL);
+        CHECK(khdays_settings_place(KHDAYS_PLACE_VALUE, row, &r));
+        click_at(r.x + r.w * 0.95f, r.y + r.h / 2, SDL_BUTTON_LEFT);
+        CHECK(v->fps_limit == 35);
+        click_at(r.x + r.w * 0.05f, r.y + r.h / 2, SDL_BUTTON_LEFT);
+        CHECK(v->fps_limit == 30);
+        click_at(r.x + r.w * 0.5f, r.y + r.h / 2, SDL_BUTTON_LEFT);
+        type_text("0");
+        key(SDL_SCANCODE_RETURN);
+        CHECK(v->fps_limit == 300);
+    }
+    /* as on the DS: the game's own rate, no limit to set (its number kept) */
+    to_row_up(KHDAYS_SET_PACE);
+    key(SDL_SCANCODE_RIGHT);
+    CHECK(v->picture_ds);
+    to_row(KHDAYS_SET_FPS_LIMIT, -1);
+    key(SDL_SCANCODE_RIGHT);
+    key(SDL_SCANCODE_RETURN);
+    CHECK(v->fps_limit == 300);
     key(SDL_SCANCODE_ESCAPE);
     CHECK(key(SDL_SCANCODE_ESCAPE) == 1);
 }
@@ -2379,7 +2522,10 @@ static void test_hud_settings(void)
     CHECK(p.enh.hud[KHDAYS_OPT_UI_PADDING] == 0);
     CHECK(memcmp(p.enh.hud, q.enh.hud, sizeof(p.enh.hud)) == 0);
     for (int i = 0; i < KHDAYS_OPT_COUNT; ++i)
-        p.enh.hud[i] = i < KHDAYS_OPT_MISSION_VISIBILITY ? (i & 1) : i == KHDAYS_OPT_MISSION_VISIBILITY ? 1 : 9;
+        p.enh.hud[i] = i < KHDAYS_OPT_MISSION_VISIBILITY    ? (i & 1)
+                       : i == KHDAYS_OPT_MISSION_VISIBILITY ? 1
+                       : i == KHDAYS_OPT_SORA_MEMORIES      ? KHDAYS_MEMORIES_MINIMAP
+                                                            : 9;
     path_of("hud.ini", path, sizeof(path));
     CHECK(khdays_profile_save(&p, path, count_notice) == 0);
     notices = 0;
@@ -2397,7 +2543,7 @@ static void test_hud_settings(void)
     const int count = khdays_model_rows(KHDAYS_SECTION_ENHANCEMENTS, &q, &context, rows);
     int found = 0;
     for (int i = 0; i < count; ++i)
-        if (rows[i].id >= KHDAYS_SET_HUD_FONT && rows[i].id <= KHDAYS_SET_HUD_MISSION_PAUSE_ANCHOR) {
+        if (rows[i].id >= KHDAYS_SET_HUD_FONT && rows[i].id <= KHDAYS_SET_HUD_SORA_MEMORIES) {
             const int option = rows[i].id - KHDAYS_SET_HUD_FONT;
             ++found;
             CHECK(rows[i].value == &q.enh.hud[option] && rows[i].available);

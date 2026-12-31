@@ -7,11 +7,13 @@
 #include "instance.h"
 #include "../screens/ui_text.h"
 
+#include <SDL3/SDL_atomic.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_scancode.h>
 #include <SDL3/SDL_stdinc.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <string.h>
@@ -256,11 +258,13 @@ void khdays_video_default(KhdaysVideo *v)
      * pixels to show */
     v->internal_resolution = KHDAYS_RESOLUTION_WINDOW;
     v->antialiasing = 1;            /* off */
+    v->anisotropy = 6;              /* KH2's (its HD build's BG pictures: RSXDeviceImpl::flushContext) */
     v->aspect = KHDAYS_ASPECT_16_9; /* for one screen; two screens use 4:3 */
     v->smooth_scaling = 0;
     v->texture_smoothing = 0;
     v->movies = KHDAYS_MOVIES_HD; /* the maintainer's choice */
     v->picture_ds = 0;            /* the maintainer's choice */
+    v->fps_limit = 0;             /* none */
     v->show_fps = 0;
     v->backend = KHDAYS_BACKEND_AUTO;
     v->hd_graphics = 1;
@@ -394,9 +398,11 @@ int khdays_profile_repair(KhdaysProfile *p)
     changed += clamp(&p->enh.mouse_speed, 10, 300);
     changed += clamp(&p->enh.run_threshold, 50, 95);
     changed += clamp(&p->enh.walk_speed, 20, 90);
-    for (int i = 0; i < KHDAYS_OPT_COUNT; ++i)
-        changed +=
-            clamp(&p->enh.hud[i], i >= KHDAYS_OPT_MISSION_ANCHOR ? 1 : 0, i >= KHDAYS_OPT_MISSION_ANCHOR ? 9 : 1);
+    for (int i = 0; i < KHDAYS_OPT_COUNT; ++i) {
+        int low, high;
+        khdays_hud_setting_range(i, &low, &high);
+        changed += clamp(&p->enh.hud[i], low, high);
+    }
     if (p->preset != KHDAYS_PRESET_DS && p->preset != KHDAYS_PRESET_KH2) {
         p->preset = KHDAYS_PRESET_DS;
         ++changed;
@@ -415,6 +421,7 @@ int khdays_profile_repair(KhdaysProfile *p)
             ++changed;
         }
         changed += clamp(&p->video.hud_size, 1, 8);
+        changed += clamp(&p->video.fps_limit, 0, INT_MAX);
         changed += clamp(&p->video.display, 0, KHDAYS_DISPLAY_COUNT - 1);
     }
     changed += clamp(&p->sound.volume, 0, 100);
@@ -529,13 +536,24 @@ void khdays_host_user_path(const char *name, char *path, int size)
     SDL_snprintf(path, (size_t)size, "%s/%s", khdays_host_user_folder(), name);
 }
 
+/* The settings saved since the language was read last (khdays_profile_save): the HUD asks for the language each
+   frame, and reading the settings file each time cost the game's thread a file system query a frame. */
+static SDL_AtomicInt settings_saves;
+
 int khdays_settings_game_language(void)
 {
-    KhdaysProfile profile;
-    char path[512];
-    khdays_settings_path(path, sizeof(path));
-    khdays_profile_load(&profile, path, NULL);
-    return khdays_language_choose(profile.language);
+    static SDL_AtomicInt read_at = {-1};
+    static SDL_AtomicInt language;
+    const int saves = SDL_GetAtomicInt(&settings_saves);
+    if (SDL_GetAtomicInt(&read_at) != saves) {
+        KhdaysProfile profile;
+        char path[512];
+        khdays_settings_path(path, sizeof(path));
+        khdays_profile_load(&profile, path, NULL);
+        SDL_SetAtomicInt(&language, khdays_language_choose(profile.language));
+        SDL_SetAtomicInt(&read_at, saves);
+    }
+    return SDL_GetAtomicInt(&language);
 }
 
 void khdays_settings_nickname(char *nickname, int size)
@@ -862,13 +880,16 @@ static void read_enhancement(Reader *r, const char *key, const char *value, cons
     KhdaysEnhancements *e = &r->profile->enh;
     for (int i = 0; i < KHDAYS_OPT_COUNT; ++i)
         if (SDL_strcasecmp(key, khdays_hud_setting_keys[i]) == 0) {
+            int low, high;
+            khdays_hud_setting_range(i, &low, &high);
             if (i < KHDAYS_OPT_MISSION_VISIBILITY)
                 read_switch(r, key, value, &e->hud[i]);
             else
-                read_number(r, key, value, i >= KHDAYS_OPT_MISSION_ANCHOR ? 1 : 0,
-                            i >= KHDAYS_OPT_MISSION_ANCHOR ? 9 : 1, &e->hud[i]);
+                read_number(r, key, value, low, high, &e->hud[i]);
             return;
         }
+    if (SDL_strcasecmp(key, "kh2_scaled_maps") == 0)
+        return; /* retired: KH2's maps are always fitted to Days's rooms */
     static const struct {
         const char *name;
         size_t offset;
@@ -952,6 +973,20 @@ static void read_video(Reader *r, const char *key, const char *value, const char
         }
         return;
     }
+    if (SDL_strcasecmp(key, "anisotropic_filtering") == 0) {
+        if (SDL_strcasecmp(value, "off") == 0) {
+            v->anisotropy = 1;
+        } else if (SDL_strcasecmp(value, "2x") == 0 || SDL_strcasecmp(value, "4x") == 0 ||
+                   SDL_strcasecmp(value, "6x") == 0) {
+            v->anisotropy = value[0] - '0';
+        } else if (SDL_strcasecmp(value, "16x") == 0) {
+            v->anisotropy = 16; /* (past KH2's 6x: the card's usual most) */
+        } else {
+            say_localized(r, TXT_VIDEO_BAD_VALUE, key, value, "6x");
+            v->anisotropy = defaults.anisotropy;
+        }
+        return;
+    }
     if (SDL_strcasecmp(key, "aspect") == 0) {
         for (int a = 0; a < KHDAYS_ASPECT_COUNT; ++a) {
             if (SDL_strcasecmp(value, aspects[a]) == 0) {
@@ -1020,6 +1055,19 @@ static void read_video(Reader *r, const char *key, const char *value, const char
         } else {
             say_localized(r, TXT_VIDEO_BAD_VALUE, key, value, "smooth");
             v->picture_ds = defaults.picture_ds;
+        }
+        return;
+    }
+    if (SDL_strcasecmp(key, "fps_limit") == 0) {
+        char *end = NULL;
+        const long n = SDL_strtol(value, &end, 10);
+        if (SDL_strcasecmp(value, "off") == 0) {
+            v->fps_limit = 0;
+        } else if (end != value && *trim(end) == '\0' && n >= 1) {
+            v->fps_limit = (int)n;
+        } else {
+            say_localized(r, TXT_VIDEO_BAD_VALUE, key, value, "off");
+            v->fps_limit = defaults.fps_limit;
         }
         return;
     }
@@ -1576,7 +1624,10 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
     add_unknown(&t, "enhancements");
     {
         const KhdaysVideo *v = &p->video;
-        char resolution[16], screen[24];
+        char resolution[16], screen[24], limit[16] = "off";
+        if (v->fps_limit > 0) {
+            SDL_snprintf(limit, sizeof(limit), "%d", v->fps_limit);
+        }
         if (v->internal_resolution == KHDAYS_RESOLUTION_WINDOW) {
             SDL_strlcpy(resolution, "window", sizeof(resolution));
         } else {
@@ -1601,6 +1652,9 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
             "# antialiasing: off or fxaa -- the 3D's edges smoothed once it is drawn (FXAA), the HUD\n"
             "# and the text left sharp\n"
             "antialiasing = %s\n"
+            "# anisotropic_filtering: off, 2x, 4x, 6x (KH2's) or 16x -- KH2's maps' pictures kept sharp far away\n"
+            "# and at a slant\n"
+            "anisotropic_filtering = %s\n"
             "# screens: two (the DS's) or one (one picture)\n"
             "screens = %s\n"
             "# two_screens: with two screens, stacked (the upper above the lower, as the DS has them)\n"
@@ -1624,21 +1678,29 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
             "subtitles = %s\n"
             "# picture_pace: smooth (the 3D at the monitor's rate, up to a logic frame behind) or ds\n"
             "picture_pace = %s\n"
+            "# fps_limit: off, or the most pictures a second the smooth pace draws, any number (the monitor's\n"
+            "#            rate is the top without it too)\n"
+            "fps_limit = %s\n"
             "# show_fps: the pictures drawn a second, in a corner\n"
             "show_fps = %s\n"
             "# backend: the graphics API -- auto (Direct3D 12 on Windows, Vulkan under Wine or Proton),\n"
             "#          direct3d12 or vulkan\n"
             "backend = %s\n",
             displays[v->display >= 0 && v->display < KHDAYS_DISPLAY_COUNT ? v->display : 0], screen, resolution,
-            v->antialiasing > 1 ? "fxaa" : "off", v->one_screen ? "one" : "two",
-            v->two_screens == KHDAYS_TWO_SIDE_BY_SIDE ? "side-by-side" : "stacked", v->hud_size,
-            aspects[v->aspect >= 0 && v->aspect < KHDAYS_ASPECT_COUNT ? v->aspect : 0],
+            v->antialiasing > 1 ? "fxaa" : "off",
+            v->anisotropy == 2    ? "2x"
+            : v->anisotropy == 4  ? "4x"
+            : v->anisotropy == 16 ? "16x"
+            : v->anisotropy <= 1  ? "off"
+                                  : "6x",
+            v->one_screen ? "one" : "two", v->two_screens == KHDAYS_TWO_SIDE_BY_SIDE ? "side-by-side" : "stacked",
+            v->hud_size, aspects[v->aspect >= 0 && v->aspect < KHDAYS_ASPECT_COUNT ? v->aspect : 0],
             v->smooth_scaling ? "smooth" : "sharp", v->texture_smoothing ? "on" : "off", v->hd_graphics ? "on" : "off",
             v->culling ? "on" : "off", v->dump_graphics ? "on" : "off",
             v->movies == KHDAYS_MOVIES_DS   ? "ds"
             : v->movies == KHDAYS_MOVIES_PC ? "pc"
                                             : "hd",
-            v->subtitles ? "on" : "off", v->picture_ds ? "ds" : "smooth", v->show_fps ? "on" : "off",
+            v->subtitles ? "on" : "off", v->picture_ds ? "ds" : "smooth", limit, v->show_fps ? "on" : "off",
             v->backend == KHDAYS_BACKEND_D3D12    ? "direct3d12"
             : v->backend == KHDAYS_BACKEND_VULKAN ? "vulkan"
                                                   : "auto");
@@ -1739,6 +1801,7 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
     if (!ok) {
         say(notice, "settings: %s could not be written: %s", path, SDL_GetError());
     }
+    SDL_AddAtomicInt(&settings_saves, 1); /* khdays_settings_game_language reads the file again */
     SDL_free(t.data);
     return ok ? 0 : -1;
 }

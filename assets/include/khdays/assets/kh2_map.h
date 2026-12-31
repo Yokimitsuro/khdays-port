@@ -20,13 +20,18 @@
 namespace khdays::assets::kh2 {
 
 // Entry types in a map's BAR.
-inline constexpr std::uint32_t kEntryModel = 0x04;       // MAP, SK0, SK1, BOB
-inline constexpr std::uint32_t kEntryCollision = 0x06;   // ID_<w>: where characters walk (COCT)
-inline constexpr std::uint32_t kEntryTextures = 0x07;    // the model of the same name's textures
-inline constexpr std::uint32_t kEntryRadar = 0x0a;       // rada: the room's top view (TIM2)
-inline constexpr std::uint32_t kEntryPlacements = 0x15;  // out: where each piece (BOB) stands
-inline constexpr std::uint32_t kEntryMotions = 0x1e;     // low 16 bits: a piece's motions (a BAR)
-inline constexpr std::uint32_t kEntryMotion = 0x09;      // in a motion BAR: one motion
+inline constexpr std::uint32_t kEntryModel = 0x04;            // MAP, SK0, SK1, BOB
+inline constexpr std::uint32_t kEntryCollision = 0x06;        // ID_<w>: where characters walk (COCT)
+inline constexpr std::uint32_t kEntryTextures = 0x07;         // the model of the same name's textures
+inline constexpr std::uint32_t kEntryRadar = 0x0a;            // rada: the room's top view (TIM2)
+inline constexpr std::uint32_t kEntryPlacements = 0x15;       // out: where each piece (BOB) stands
+inline constexpr std::uint32_t kEntryMotions = 0x1e;          // low 16 bits: a piece's motions (a BAR)
+inline constexpr std::uint32_t kEntryMotion = 0x09;           // in a motion BAR: one motion
+inline constexpr std::uint32_t kEntryDrawOctree = 0x05;       // DOCT: the background's draw entries and their boxes
+inline constexpr std::uint32_t kEntryCameraCollision = 0x0b;  // CH_<w>: what the camera stops at (COCT)
+inline constexpr std::uint32_t kEntryMapColor = 0x0e;         // the background colour, the light colours, the fog
+inline constexpr std::uint32_t kEntryColorCollision = 0x0f;   // COL_: which light colour lights what stands there
+inline constexpr std::uint32_t kEntryPax = 0x12;              // the map's own effects (a PAX)
 
 // --- Textures ---
 
@@ -154,6 +159,8 @@ struct Vertex final {
     // A vertex blended from several bones (characters), up to seven; empty
     // for one of a single bone. `position` and `bone` are then its first's.
     std::vector<Influence> influences;
+    // A map model's specular packet's (Group::specular): its normal, model space (unit). Zero otherwise.
+    std::array<float, 3> normal{};
 };
 
 struct Triangle final {
@@ -166,7 +173,11 @@ struct Group final {
     int texture = 0;  // GS info index in the model's container
     bool transparent = false;
     bool light = false;          // an object's light added over the model (its chain's flag 0x400000)
-    std::uint8_t uv_option = 0;  // as stored: bit 1 scrolls, bits 2-5 the UVSC index
+    std::uint8_t uv_option = 0;  // as stored: bits 1-5 the UVSC index + 1 (0 none), bit 6 added, bit 7 taken away
+    // A map model's chain with the specular bit (its row's u16 +6 bit 0; kn::createVBSubSub keys it) whose packets
+    // carry their strip vertices' normals (a fifth header row: count, address; V3-32, as kn::mergeVB skips them):
+    // the PS2's reflection, its picture placed by the normals seen from the camera (docs/KH2_MAPS.md, "Specular").
+    bool specular = false;
     // Object models: the subpart's attribute word as stored (kn::ModelSKLRAWAttribute):
     // bit 1 translucent, bits 16-20 its drawing priority, bit 27 additive.
     std::uint32_t attribute = 0;
@@ -186,6 +197,8 @@ struct Bone final {
 
 struct Model final {
     int kind = 0;  // 2 map model (background, sky), 3 object model (piece)
+    // kn::ModelHeader::subtype (+4): 1 sets an object's solid groups' alpha test (kn::VU1Draw::getGsTEST, 0x117464)
+    int subtype = 0;
     std::vector<Group> groups;
     std::vector<Bone> bones;
 };
@@ -203,6 +216,12 @@ struct Placement final {
     std::array<float, 3> scale{1.0F, 1.0F, 1.0F};
     int piece = 0;    // which BOB, in BAR order
     int motion = -1;  // which of its motions it plays; -1 none
+    // (dk::ObjEntry::create, dk::BgObj::BgObj:) +40 its group (made while the map's group is shown), +48 where its
+    // motion starts (dk::Motion::start at twice it), +52 its flags: 1 a spot ("BGOBJ SPOT"), 2 lit by the colour of
+    // the colour collision under its place ("BGOBJ COLOR ON")
+    int group = 0;
+    std::uint32_t motion_offset = 0;
+    std::uint32_t flags = 0;
 };
 
 std::vector<Placement> read_placements(const std::uint8_t* data, std::size_t size, std::size_t at);
@@ -234,7 +253,7 @@ struct PoseValue final {
 
 // An interpolated motion (the only kind seen in pieces: F-curves, no
 // constraints or expressions), in KH2's world axes like the placements.
-struct Motion final {
+struct PieceMotion final {
     float start = 0.0F;  // motion frames
     float end = 0.0F;
     float fps = 0.0F;
@@ -245,7 +264,7 @@ struct Motion final {
 };
 
 // The motions of a piece's motion BAR, in its order (empty entries skipped).
-std::vector<Motion> read_motions(const std::uint8_t* data, std::size_t size, std::size_t at);
+std::vector<PieceMotion> read_motions(const std::uint8_t* data, std::size_t size, std::size_t at);
 float evaluate(const MotionCurve& curve, float time);
 
 // --- Collision ---
@@ -255,12 +274,23 @@ float evaluate(const MotionCurve& curve, float time);
 struct CollisionFace final {
     std::array<std::array<float, 3>, 3> corners{};
     std::uint32_t surface = 0;  // the COCT's surface flags
+    // The face record's first two bytes (dk::Octree::getOnPolygonInfo): in COL_ the light colour it gives what
+    // stands on it (MapColor::on_colors, under 16), and its floor level; in ID_ the first is its ground kind
+    // (CollPolygon::m_ground, OnPolygonInfo::OnGround: dk::DbgGround's GROUND_NULL 0, STONE 1 ... DEEPWATER 14 ...).
+    std::uint8_t color = 0;
+    std::uint8_t level = 0;
+    // The group of its run of faces (the 20-byte run table at header +32: a box, its first and end face at +12 and
+    // +14, shown +16, group +17; dk::OctCollFile::setVisibleGroup): the map's groups turn collision on and off too.
+    std::uint8_t group = 0;
 };
 
 // A surface word's fields (`dk::ATTR_BIT`, read from the PS3 build): its kind in the low four bits (KIND_NULL 0,
 // FLOOR 1, WALL 2, DUMMY0 3, STEP 4, WATER 5), then whom it stops (the faces a test reads, `setSelectMask`).
 constexpr std::uint32_t kSurfaceKind = 0xFU;
 constexpr std::uint32_t kSurfaceWall = 2U;
+constexpr std::uint32_t kSurfaceStep = 4U;
+constexpr std::uint32_t kSurfaceIk = 0x200U;      // what feet stand on (dk::Octree::intersectLineIk's mask)
+constexpr std::uint32_t kSurfaceDangle = 0x400U;  // a ledge one hangs from (dk::OctCollFile::getDanglePoint's)
 constexpr std::uint32_t kStopsPlayer = 0x10U;
 constexpr std::uint32_t kStopsEnemy = 0x20U;
 constexpr std::uint32_t kStopsFlyingEnemy = 0x40U;
@@ -286,8 +316,60 @@ struct MapFile final {
     std::optional<std::size_t> collision;  // ID_
     std::vector<std::size_t> radar;
     int hd_pictures = 0;  // the -N.dds the parts' textures take
+    // the first entry of each of these types (kEntry...), when the map has one
+    std::optional<std::size_t> draw_octree, camera_collision, map_color, color_collision, pax;
 };
 
 MapFile read_map(const std::uint8_t* data, std::size_t size);
+
+// --- The background's draw entries (DOCT, PS3 dk::OctDrawFile) ---
+
+// A box: its least corner, then its greatest (dk::Aabbox), in KH2's world axes (a model vertex's (x, -y, -z); seen:
+// tt08's 53,373 corners all in their entries' boxes so, most outside them unflipped).
+using Box = std::array<float, 6>;
+
+// A node of the tree: up to eight children (-1 none), its box, and the draw entries it holds (first .. end).
+struct DrawOctreeNode final {
+    std::array<int, 8> children{-1, -1, -1, -1, -1, -1, -1, -1};
+    Box box{};
+    int first_entry = 0;
+    int end_entry = 0;
+};
+
+// A draw entry (dk::DrawModelInfo, 28 bytes: +0 shown, +1 group, +2 floor level, +4 its box): the background's
+// packets (its chains, in read_model's group order) it draws, from the model's group table
+// (kn::ModelBG::setDisplayFlag: per entry an offset to the packets' indices, ending at a negative one).
+struct DrawOctreeEntry final {
+    int group = 0;  // 0..63: shown while the map's groups have it (dk::Map::setVisibleGroup)
+    int floor = 0;
+    Box box{};
+    std::vector<int> packets;
+};
+
+struct DrawOctree final {
+    std::vector<DrawOctreeNode> nodes;  // the root first
+    std::vector<DrawOctreeEntry> entries;
+};
+
+// The octree at `doct_at` (its header "DOCT", version 2: words 5 and 6 the nodes' offset and size, 48 bytes each;
+// 7 and 8 the entries', 28 bytes each) and the packets of each entry from the background model at `model_at` (its
+// BAR entry: the header at +0x90, its group count u16 at +0x16 and table at +0x18). A model without the table (its
+// count 0) gives each entry no packet. Throws std::runtime_error when either cannot be read.
+DrawOctree read_draw_octree(const std::uint8_t* data, std::size_t size, std::size_t doct_at, std::size_t model_at);
+
+// --- The map's colours (entry type 0x0e, PS3 dk::MapColor, 88 bytes) ---
+
+using Rgba = std::array<std::uint8_t, 4>;  // as stored: 0x80 = 1.0
+
+struct MapColor final {
+    Rgba background{};                 // +0
+    std::array<Rgba, 16> on_colors{};  // +4: the light colours COL_'s faces pick (dk::MapColor::setOnColorTable)
+    Rgba fog_color{};                  // +0x44 (dk::Fog)
+    float fog_near = 0.0F, fog_far = 0.0F, fog_min = 0.0F, fog_max = 255.0F;
+    // KH2 draws no fog when min is 0, max 255 and the colour 0x80 grey (dk::MapColor::setup); a max of 0 is 255
+    bool fog_on() const;
+};
+
+MapColor read_map_color(const std::uint8_t* data, std::size_t size, std::size_t at);
 
 }  // namespace khdays::assets::kh2

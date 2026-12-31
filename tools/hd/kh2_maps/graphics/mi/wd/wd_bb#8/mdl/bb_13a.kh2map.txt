@@ -1,0 +1,16 @@
+# Beast's Castle's room 1 (mi/wd/wd_bb: its room models #8 bb_13a, #52 bb_13b, #53 bb_13c, #54 bb_13d, #56 bb_13e,
+# #57 bb_13f, #58 bb_13g and #59 bb_13h; collision #7) drawn as KINGDOM HEARTS II's own bb13, the bridge
+# (docs/KH2_MAPS.md), in bb_13a's place, placed by the collision settings' map_frame; the other seven hidden.
+map kh2map/bb13.map
+# bb13's MAP is all group 0 (no BOB pieces).
+groups 1
+# No glow: bb13's arif record (03system.bin, world 5 area 13) has flags 0x1, not bit 4 (YS::AREAINFO::IsGlow)
+# The world's first scene (ev/EV_BB.p2's 1, Roxas's arrival) is seen from past the bridge's south end, where Days's room has
+# nothing and bb13 its gate: the camera stood behind the gate's west post. While a cutscene's camera is there (the map's
+# -3.43 0.33 26.54; EV_BB 4 has the same shot) the post, the gate and their shadows on the ground are not drawn.
+hide_shot -3.9 0 26.2 -2.9 0.8 26.9 -4.25 -0.05 24.9 -2.6 7.8 26.6 tex 7 8
+hide_shot -3.9 0 26.2 -2.9 0.8 26.9 -2.83 -0.05 25.6 2.83 9.4 25.8 tex 26 27
+hide_shot -3.9 0 26.2 -2.9 0.8 26.9 -7.8 0.01 23.9 7.8 0.05 27.6 tex 0 14
+# EV_BB 61's last shots begin on the bridge's east side where Days's parapet is empty and bb13 has a statue (x 7.2 to 9.9,
+# z -0.6 to 1.7): it stood in the camera. Not drawn until the camera has risen past it; its pedestal stays.
+hide_shot 7.9 1.5 0.4 9.5 4.3 2 7.1 0.74 -0.7 9.95 7.6 1.75 tex 5 6

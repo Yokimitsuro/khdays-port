@@ -1,0 +1,5 @@
+# The Samurai's lunge (Ms/43.p entry 2, E02, its one animation E02: Ov240_LungeTick starts it) left out while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): the maintainer's choice, as KH2's
+# M_EX910.a.us effect on the next one (Start_N_51 and END_N_51's settings) already shows it. No KH2 effect of its own.
+switch kh2_models
+E02 none
