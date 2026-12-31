@@ -29,6 +29,7 @@ enum KhdaysSection {
 enum KhdaysRowKind {
     KHDAYS_ROW_SWITCH,
     KHDAYS_ROW_NUMBER,
+    KHDAYS_ROW_AMOUNT, /* a number with no top: left and right step it from `low`, Enter types any; 0 is none */
     KHDAYS_ROW_CHOICE,
     KHDAYS_ROW_BINDING, /* an action and its four cells: keyboard 1 and 2, gamepad 1 and 2 */
     KHDAYS_ROW_TEXT,
@@ -101,6 +102,7 @@ enum KhdaysSettingId {
     KHDAYS_SET_SCREEN_RESOLUTION,
     KHDAYS_SET_RESOLUTION,
     KHDAYS_SET_ANTIALIASING,
+    KHDAYS_SET_ANISOTROPY,
     KHDAYS_SET_ASPECT,
     KHDAYS_SET_SCREENS,
     KHDAYS_SET_TWO_SCREENS,
@@ -113,6 +115,7 @@ enum KhdaysSettingId {
     KHDAYS_SET_MOVIES,
     KHDAYS_SET_SUBTITLES,
     KHDAYS_SET_PACE,
+    KHDAYS_SET_FPS_LIMIT,
     KHDAYS_SET_SHOW_FPS,
     KHDAYS_SET_BACKEND,
     KHDAYS_SET_RESTORE_VIDEO,
@@ -156,6 +159,7 @@ enum KhdaysSettingId {
     KHDAYS_SET_HUD_PRIZES,
     KHDAYS_SET_HUD_KH2_MODELS,
     KHDAYS_SET_HUD_CORRIDORS,
+    KHDAYS_SET_HUD_KH2_MAPS,
     KHDAYS_SET_HUD_REACTION_COMMANDS,
     KHDAYS_SET_HUD_PAUSE_TARGET,
     KHDAYS_SET_HUD_INFORMATION_HUD,
@@ -163,6 +167,7 @@ enum KhdaysSettingId {
     KHDAYS_SET_HUD_MISSION_VISIBILITY,
     KHDAYS_SET_HUD_MISSION_ANCHOR,
     KHDAYS_SET_HUD_MISSION_PAUSE_ANCHOR,
+    KHDAYS_SET_HUD_SORA_MEMORIES, /* KHDAYS_SET_HUD_FONT + KHDAYS_OPT_SORA_MEMORIES, as the others */
     /* its native code: the switch, then each plugin (`layer` its place among them) */
     KHDAYS_SET_NATIVE_CODE,
     KHDAYS_SET_PLUGIN_HEADING,
@@ -180,8 +185,8 @@ typedef struct KhdaysRow {
     int id;              /* KhdaysSettingId */
     const char *label;   /* in the menu's language */
     const char *note;    /* shown while the row is chosen, or NULL */
-    int *value;          /* switch, number, choice: in the working profile */
-    int low, high, step; /* number; for a choice, high is the last choice */
+    int *value;          /* switch, number, amount, choice: in the working profile */
+    int low, high, step; /* number, amount (no high); for a choice, high is the last choice */
     const char *const *choices;
     const int *values; /* choice: what *value holds for each choice (NULL: its index) */
     int layer, action; /* binding */
@@ -189,7 +194,7 @@ typedef struct KhdaysRow {
     char *text;        /* text: the string it edits, `text_size` bytes including the end */
     int text_size;
     int (*accepts)(int c);
-    const char *placeholder; /* text: shown while it is empty, or NULL */
+    const char *placeholder; /* text: shown while it is empty, or NULL; amount: what 0 is called */
     int command;             /* KhdaysCommand */
     int available;           /* 0: shown greyed out; `note` says why */
     int apply;               /* KhdaysApply */

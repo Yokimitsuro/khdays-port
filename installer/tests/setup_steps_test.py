@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from argparse import Namespace
 from pathlib import Path
 from unittest import mock
 
@@ -156,6 +157,7 @@ class State(unittest.TestCase):
                     install=install,
                     menus=True,
                     models=False,
+                    maps=False,
                     videos=False,
                     c1525=Path(folders["1.5+2.5"]),
                     c28=Path(folders["2.8"]),
@@ -362,6 +364,7 @@ class PortModsInTheHdPack(unittest.TestCase):
                         install=self.install,
                         menus=True,
                         models=False,
+                        maps=False,
                         videos=False,
                         c1525=Path("a"),
                         c28=Path("b"),
@@ -527,6 +530,7 @@ class HdMenusAndKh2Models(unittest.TestCase):
                 "install": install,
                 "menus": False,
                 "models": True,
+                "maps": False,
                 "videos": False,
                 "c1525": Path("a"),
                 "c28": None,
@@ -542,6 +546,7 @@ class HdMenusAndKh2Models(unittest.TestCase):
                 ({"menus": True, "models": False, "c28": None}, "hd-needs-both"),
                 ({"menus": True, "models": False, "c1525": None, "c28": Path("b")}, "hd-needs-both"),
                 ({"c1525": None}, "hd-models-need-1525"),
+                ({"models": False, "maps": True, "c1525": None}, "hd-maps-need-1525"),
             ):
                 with self.assertRaises(s.Refusal) as refused:
                     s.build_hd(self.args(Path(d), **over))
@@ -549,8 +554,11 @@ class HdMenusAndKh2Models(unittest.TestCase):
             # KH2's models alone: the menus' tools not run (here the only ones to make: nothing done)
             with mock.patch.object(s, "menu_tools_to_make", return_value=["save_screen.py", "kh2_fonts.py"]):
                 self.assertTrue(s.build_hd(self.args(Path(d)))["skipped"])
+            # the maps, 2.3 GB, only when asked for: not made by an update or an install that chose the others
+            with mock.patch.object(s, "menu_tools_to_make", return_value=["kh2_maps.py"]):
+                self.assertTrue(s.build_hd(self.args(Path(d), menus=True, c28=Path("b")))["skipped"])
             # the menus alone: KH2's models' tool not run
-            with mock.patch.object(s, "menu_tools_to_make", return_value=["kh2_models.py"]):
+            with mock.patch.object(s, "menu_tools_to_make", return_value=["kh2_models.py", "kh2_maps.py"]):
                 self.assertTrue(s.build_hd(self.args(Path(d), menus=True, models=False, c28=Path("b")))["skipped"])
 
     def test_a_tool_failing_again_keeps_its_pieces(self):
@@ -626,6 +634,10 @@ class HdMenusAndKh2Models(unittest.TestCase):
                 self.assertEqual(result["missing"].split(", "), ["kh2_fonts.py", *(t for t, _ in s.HD_VIDEO_TOOLS)])
                 self.assertEqual((mod / "fonts" / "kh2.txt").read_text(), "font")
                 self.assertEqual(s.load_state(install), state)
+                with mock.patch.object(s, "menu_tools_to_make", return_value=["kh2_maps.py"]):  # the maps alone: too
+                    result = s.build_hd(self.args(install, maps=True))
+                self.assertEqual((result["kept"], result["missing"]), (s.HD_MOD, "kh2_maps.py"))
+                self.assertEqual(s.check_folder.call_args.args[2], ("maps",))
                 (mod / "fonts" / "kh2.txt").unlink()  # nothing made before is there: the DS's look
                 with self.assertRaises(s.Refusal) as refused:
                     s.build_hd(args)
@@ -654,6 +666,33 @@ class HdMenusAndKh2Models(unittest.TestCase):
                 self.assertEqual(str(reached.exception), "tools reached")
 
 
+class HdMade(unittest.TestCase):
+    """`hd-made`: the pieces an update makes again over an install whose installer kept no choice."""
+
+    def made(self, steps: dict) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            install = Path(folder)
+            if steps:
+                s.save_state(install, {"steps": steps})
+            return s.hd_made_here(Namespace(install=install))["made"]
+
+    def test_only_what_the_install_has(self):
+        tool = {"by": "x", "files": []}
+        menus = {"tools": {"theater_title.py": tool}}
+        released = {"tools": {"theater_title.py": tool, "kh2_models.py": tool}}  # 0.1.5's one box for both
+        for steps, made in (
+            ({}, ""),
+            ({"port-mods": {}}, ""),
+            ({"hd-menus": {"complete": True, "inputs": {}}}, "menus"),  # 0.1.3 and before
+            ({"hd-menus": menus}, "menus"),
+            ({"hd-menus": released}, "menus,kh2"),
+            ({"hd-menus": released, "hd-videos": {"complete": True}}, "menus,kh2,videos"),
+            ({"hd-menus": {"tools": {"kh2_models.py": tool, "kh2_maps.py": tool}}}, "kh2,maps"),
+            ({"hd-videos": {"complete": True}}, "videos"),
+        ):
+            self.assertEqual(self.made(steps), made, steps)
+
+
 class CollectionCheck(unittest.TestCase):
     """A 1.5+2.5 collection is checked for what the chosen pieces read: one holding only what the videos read
     (as the Japanese one does, its other archives' entries elsewhere) gives the videos, not the menus."""
@@ -679,7 +718,7 @@ class CollectionCheck(unittest.TestCase):
             self.assertIn("Image/dt/kh2_first.hed/.pkg", menus)
             self.assertIn(s.KH2_EXE, menus)
             self.assertTrue(any(m.startswith("Image/Mare: ") for m in menus), menus)  # the menus read more of it
-            self.assertEqual(s.check_folder("1.5+2.5", folder), s.check_folder("1.5+2.5", folder, ("menus", "videos")))
+            self.assertEqual(s.check_folder("1.5+2.5", folder), s.check_folder("1.5+2.5", folder, s.PIECES))
             # a movie missing: the videos say so
             (movies / videos["movies"][0]).unlink()
             self.assertTrue(s.check_folder("1.5+2.5", folder, ("videos",)))

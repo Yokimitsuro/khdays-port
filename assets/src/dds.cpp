@@ -79,6 +79,56 @@ void decode_bc3(const std::uint8_t* body, const int width, const int height, std
     }
 }
 
+// `count` plain 32-bit texels at `body` as RGBA (red first), the channels by the header's masks
+void plain_to_rgba(const std::uint8_t* header, const std::uint8_t* body, const std::size_t count, std::uint8_t* out) {
+    const std::uint32_t masks[4] = {read_u32(header, 92), read_u32(header, 96), read_u32(header, 100),
+                                    read_u32(header, 104)};
+    // each mask's shift and width found once, not per texel; 8-bit masks need no widening
+    unsigned shifts[4] = {0, 0, 0, 0};
+    std::uint32_t maxes[4] = {0, 0, 0, 0};
+    bool bytes_only = true;
+    for (int c = 0; c < 4; ++c) {
+        if (masks[c] == 0) {
+            bytes_only = false;
+            continue;
+        }
+        while (((masks[c] >> shifts[c]) & 1U) == 0) {
+            ++shifts[c];
+        }
+        maxes[c] = masks[c] >> shifts[c];
+        bytes_only = bytes_only && maxes[c] == 255U;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::uint32_t pixel = read_u32(body, i * 4U);
+        for (int c = 0; c < 4; ++c) {
+            out[i * 4U + c] = bytes_only ? static_cast<std::uint8_t>((pixel & masks[c]) >> shifts[c])
+                              : maxes[c] == 0
+                                  ? static_cast<std::uint8_t>(c == 3 ? 255 : 0)
+                                  : static_cast<std::uint8_t>(((pixel & masks[c]) >> shifts[c]) * 255U / maxes[c]);
+        }
+    }
+}
+
+std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        const auto text = path.u8string();
+        throw std::runtime_error("cannot open " + std::string(text.begin(), text.end()));
+    }
+    // read in one go (an istreambuf_iterator takes it a byte at a time, the most of an HD model's load)
+    file.seekg(0, std::ios::end);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(std::max<std::streamoff>(0, file.tellg())));
+    file.seekg(0, std::ios::beg);
+    file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    bytes.resize(static_cast<std::size_t>(file.gcount()));
+    return bytes;
+}
+
+std::string stem_of(const std::filesystem::path& path) {
+    const auto stem = path.stem().u8string();
+    return std::string(stem.begin(), stem.end());
+}
+
 }  // namespace
 
 DecodedTexture decode_dds(const std::uint8_t* data, const std::size_t size, const std::string& name) {
@@ -111,34 +161,8 @@ DecodedTexture decode_dds(const std::uint8_t* data, const std::size_t size, cons
         if (body_size < static_cast<std::size_t>(width) * height * 4U) {
             throw std::runtime_error("DDS picture cut short: " + name);
         }
-        const std::uint32_t masks[4] = {read_u32(data, 92), read_u32(data, 96), read_u32(data, 100),
-                                        read_u32(data, 104)};
         texture.format_name = "RGBA32";
-        // each mask's shift and width found once, not per texel; 8-bit masks need no widening
-        unsigned shifts[4] = {0, 0, 0, 0};
-        std::uint32_t maxes[4] = {0, 0, 0, 0};
-        bool bytes_only = true;
-        for (int c = 0; c < 4; ++c) {
-            if (masks[c] == 0) {
-                bytes_only = false;
-                continue;
-            }
-            while (((masks[c] >> shifts[c]) & 1U) == 0) {
-                ++shifts[c];
-            }
-            maxes[c] = masks[c] >> shifts[c];
-            bytes_only = bytes_only && maxes[c] == 255U;
-        }
-        std::uint8_t* out = texture.rgba.data();
-        for (std::size_t i = 0; i < static_cast<std::size_t>(width) * height; ++i) {
-            const std::uint32_t pixel = read_u32(body, i * 4U);
-            for (int c = 0; c < 4; ++c) {
-                out[i * 4U + c] = bytes_only ? static_cast<std::uint8_t>((pixel & masks[c]) >> shifts[c])
-                                  : maxes[c] == 0
-                                      ? static_cast<std::uint8_t>(c == 3 ? 255 : 0)
-                                      : static_cast<std::uint8_t>(((pixel & masks[c]) >> shifts[c]) * 255U / maxes[c]);
-            }
-        }
+        plain_to_rgba(data, body, static_cast<std::size_t>(width) * height, texture.rgba.data());
         return texture;
     }
     std::string code;
@@ -150,19 +174,71 @@ DecodedTexture decode_dds(const std::uint8_t* data, const std::size_t size, cons
 }
 
 DecodedTexture read_dds(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
-        const auto text = path.u8string();
-        throw std::runtime_error("cannot open " + std::string(text.begin(), text.end()));
+    const auto bytes = read_file(path);
+    return decode_dds(bytes.data(), bytes.size(), stem_of(path));
+}
+
+DdsLevels decode_dds_levels(const std::uint8_t* data, const std::size_t size, const std::string& name) {
+    if (size < kHeaderSize || data[0] != 'D' || data[1] != 'D' || data[2] != 'S' || data[3] != ' ') {
+        throw std::runtime_error("not a DDS picture: " + name);
     }
-    // read in one go (an istreambuf_iterator takes it a byte at a time, the most of an HD model's load)
-    file.seekg(0, std::ios::end);
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(std::max<std::streamoff>(0, file.tellg())));
-    file.seekg(0, std::ios::beg);
-    file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    bytes.resize(static_cast<std::size_t>(file.gcount()));
-    const auto stem = path.stem().u8string();
-    return decode_dds(bytes.data(), bytes.size(), std::string(stem.begin(), stem.end()));
+    DdsLevels out;
+    const std::uint32_t height = read_u32(data, 12);
+    const std::uint32_t width = read_u32(data, 16);
+    if (width == 0 || height == 0 || width > 16384 || height > 16384) {
+        throw std::runtime_error("DDS picture of an unusable size: " + name);
+    }
+    out.width = static_cast<int>(width);
+    out.height = static_cast<int>(height);
+    const std::uint32_t fourcc = read_u32(data, 84);
+    const bool bc3 = fourcc == 0x35545844U;  // "DXT5"
+    if (!bc3 && !(fourcc == 0 && read_u32(data, 88) == 32)) {
+        return out;  // (levels empty: decode_dds says why)
+    }
+    out.format = bc3 ? DdsLevels::Format::Bc3 : DdsLevels::Format::Rgba8;
+    // the header's level count (+28) when its flags (+8) say it holds one (DDSD_MIPMAPCOUNT); each level half the one
+    // before, a level cut short by the file's end left out with those after it
+    const std::uint32_t stored = (read_u32(data, 8) & 0x20000U) != 0 ? std::max(1U, read_u32(data, 28)) : 1U;
+    std::size_t at = kHeaderSize, total = 0;
+    std::vector<std::size_t> sizes;
+    for (std::uint32_t l = 0, w = width, h = height; l < stored; ++l) {
+        const std::size_t file_bytes =
+            bc3 ? static_cast<std::size_t>((w + 3) / 4) * ((h + 3) / 4) * 16U : static_cast<std::size_t>(w) * h * 4U;
+        if (at + file_bytes > size) {
+            break;
+        }
+        sizes.push_back(file_bytes);
+        at += file_bytes;
+        total += file_bytes;
+        if (w == 1 && h == 1) {
+            break;
+        }
+        w = std::max(1U, w / 2);
+        h = std::max(1U, h / 2);
+    }
+    if (sizes.empty()) {
+        throw std::runtime_error("DDS picture cut short: " + name);
+    }
+    out.data.resize(total);
+    at = 0;
+    for (std::size_t l = 0, w = width, h = height; l < sizes.size(); ++l) {
+        out.offsets.push_back(at);
+        const std::uint8_t* from = data + kHeaderSize + at;
+        if (bc3)
+            std::copy(from, from + sizes[l], out.data.begin() + static_cast<std::ptrdiff_t>(at));
+        else
+            plain_to_rgba(data, from, w * h, out.data.data() + at);
+        at += sizes[l];
+        w = std::max<std::size_t>(1, w / 2);
+        h = std::max<std::size_t>(1, h / 2);
+    }
+    out.offsets.push_back(at);
+    return out;
+}
+
+DdsLevels read_dds_levels(const std::filesystem::path& path) {
+    const auto bytes = read_file(path);
+    return decode_dds_levels(bytes.data(), bytes.size(), stem_of(path));
 }
 
 }  // namespace khdays::assets

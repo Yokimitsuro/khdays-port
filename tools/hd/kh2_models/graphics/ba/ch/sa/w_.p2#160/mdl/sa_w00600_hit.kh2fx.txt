@@ -1,0 +1,8 @@
+# Saix's claymore hit (ba/ch/sa/w_.p2 entry 160, sa_w00600_hit: 160 + the weapon's byte; 15 frames each), as KH2's own
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): sa_w00600_hit00 a normal hit,
+# _hit01 a full one. The maintainer's choice: the boss Saix's hits (Ms/53.p#64 016_hit00 and #70 016_hit01),
+# B_EX160.a.us's records 1 and 2 (unbound), facing the camera at the model's place.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+sa_w00600_hit00 1
+sa_w00600_hit01 2

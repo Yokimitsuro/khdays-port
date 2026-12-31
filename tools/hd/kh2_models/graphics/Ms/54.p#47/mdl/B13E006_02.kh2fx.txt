@@ -1,0 +1,6 @@
+# The boss Riku's turn (Ms/54.p entry 47, B13E006_02: Ov260_Construct's part 5, mode 5 of Ov260_ActorMessageHandler:
+# on Bip01, Ov260_ModelNodeCallback's +0x3b8, turned as he faces; sent by Ov260_TickTurn) left out while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): the maintainer's choice, nothing drawn in its
+# place.
+switch kh2_models
+B13E006_02 none

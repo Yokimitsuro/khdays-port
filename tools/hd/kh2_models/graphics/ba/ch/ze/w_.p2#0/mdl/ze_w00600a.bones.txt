@@ -1,0 +1,24 @@
+# Zexion's lexicon (ba/ch/ze/w_.p2 entry 0's ze_w00600a: the book on ze_w00, its covers on ze_w00_R and ze_w00_L) drawn
+# as his KH2 model's own: B_EX370's book (bones 93-113 under its spine 94; meshes 5 and 6), the rest of him hidden.
+# KH2's size. Days opens it in its own animations by turning the covers apart about one hinge along ze_w00's x (w_.p2
+# entry 220's: the idle 85 degrees, the walk shut, others up to 160); his KH2 motions open it as KH2 does.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# Posed shut as his walk holds it (slot 1), every leaf closed; `body`: in his KH2 motions the book (94 and what hangs
+# from it) is posed on 94 as they pose it, so it opens and shuts with them (his idle open, his landing opening it).
+pose B_EX370.mset 1 0 body
+
+# 94 on ze_w00 by the inverse of the body's `weapon_model ... ze_w00 94 hand 254 rotate -90 180 0 offset -9.5 -0.1
+# 5.0`, so in KH2 motions the book is exactly where B_EX370 has it (Days's book lies within 1 to 3 cm of it).
+lay kh2_94 ze_w00 rotate 90 0 180 offset 9.5 0.1 -5.0
+# In the game's animations each half turns with its Days cover, laid as it lies on 94 shut: the right (cover 96-97,
+# pages 98-100, leaf 101-103) on ze_w00_R, which opens toward its side (ze_w00's +y), the left (106-113) on ze_w00_L.
+lay kh2_96 ze_w00_R rotate 90 30 90 offset 2.17 4.45 0.03
+lay kh2_98 ze_w00_R rotate 90 71.8 90 offset 2.17 4.45 0.03
+lay kh2_101 ze_w00_R rotate 90 60 90 offset 2.09 0.12 -2.64
+lay kh2_106 ze_w00_L rotate 90 30 -90 offset 2.13 -4.37 -0.02
+lay kh2_108 ze_w00_L rotate 90 71.8 -90 offset 2.13 -4.37 -0.02
+lay kh2_111 ze_w00_L rotate 90 60 -90 offset 2.09 0.12 -2.67
+
+hide_mesh 0 1 2 3 4 7

@@ -1,0 +1,11 @@
+# Xigbar's Limit's impact (ba/ch/xi/li_e2.p.z, ef_xi_Limit1: effect slot 5, Ov032_MissionStart), as KH2's own while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). It plays once where a Limit shot
+# (ef_xi_Limit2) hits or misses: ef_xi_Limit1_01 (18 frames) for a normal shot, _02 (18) for a charged one. Its shapes
+# are all full billboards (SBC BB), centred on its place, so the effect faces the camera there. The maintainer's
+# choice: B_EX140.a.us's pax ID 83 (record 53, effect 47: block 2, emitter 4) and pax ID 37 (record 13, effect 12:
+# block 5, emitter 0), both unbound. 83's sparks fly 1-2 m out along its +x (KH2 turns it along the shot), to the
+# screen's right when facing: turned so its +x comes toward the viewer (`facing turn 0 1.5708 0`), centred as Days's.
+switch kh2_models
+pax kh2fx/B_EX140.a.us
+ef_xi_Limit1_01 53 facing turn 0 1.5708 0
+ef_xi_Limit1_02 13

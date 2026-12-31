@@ -1,0 +1,5 @@
+# The boss Riku's blast on his sword (Ms/54.p entry 54, B13E0010_02: Ov260_Construct's part 11, mode 0xb of
+# Ov260_ActorMessageHandler: on the sword's wA node, sent by Ov260_BlastTick) left out while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): the maintainer's choice, nothing drawn in its place.
+switch kh2_models
+B13E0010_02 none

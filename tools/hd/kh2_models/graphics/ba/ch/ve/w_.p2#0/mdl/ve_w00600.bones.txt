@@ -1,0 +1,9 @@
+# Vexen's shield (ba/ch/ve/w_.p2 entry 0's ve_w00600) drawn as his KH2 model's own: N_CM040's, mesh 3 (all on bone
+# 156), the rest of him hidden. KH2's size.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# 156's rest frame on the bone holding it (the body's `weapon ve_w_tg 156`).
+held kh2_156 rest
+
+hide_mesh 0 1 2 4 5 6

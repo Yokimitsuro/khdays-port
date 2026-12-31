@@ -1019,13 +1019,30 @@ static void command_menu_selections(int primary_row)
         emit();
         CHECK(image_ends == stable_uploads && paint_calls == stable_paints);
     }
-    /* Empty selections remove references while published HD glyphs still exist. */
+    /* Off the screen for a frame (the 3D on both screens shows a text layer every other frame): the mapped
+       image is kept, and back on the screen nothing is drawn again. */
     uint16_t saved_map[1024];
     memcpy(saved_map, map_cells, sizeof(saved_map));
+    {
+        const MappedImage *kept = c->extra;
+        const int uploads = image_ends, paints = paint_calls, requests = image_requests;
+        memset(map_cells, 0, sizeof(map_cells));
+        emit();
+        CHECK(c->extra == kept && kept != NULL);
+        memcpy(map_cells, saved_map, sizeof(saved_map));
+        emit();
+        CHECK(c->extra == kept && image_requests == requests && paint_calls == paints);
+        CHECK(image_ends - uploads <= 2); /* the primary image's own upload, not the mapped tiles' */
+    }
+    /* Empty selections remove references while published HD glyphs still exist; the mapped image goes once the
+       canvas has been off the screen UNPLACED_KEPT frames. */
     memset(map_cells, 0, sizeof(map_cells));
     submission_count = 0;
     memset(suppressed, 0, sizeof(suppressed));
     emit();
+    CHECK(submission_count == 0 && c->display_count == 24);
+    for (int k = 0; k < UNPLACED_KEPT; ++k)
+        emit();
     CHECK(submission_count == 0 && c->extra == NULL && c->display_count == 24);
     for (int i = 0; i < 1024; ++i)
         CHECK(!suppressed[i]);
@@ -1489,6 +1506,9 @@ static void fitted_duplicate_tail_tests(void)
     memset(suppressed, 0, sizeof(suppressed));
     submission_count = 0;
     emit();
+    CHECK(submission_count == 0 && !suppressed[2 * 32 + 8]);
+    for (int k = 0; k < UNPLACED_KEPT; ++k)
+        emit();
     CHECK(!c->extra && submission_count == 0 && !suppressed[2 * 32 + 8]);
     fit_widths[0] = 0;
 }
@@ -2406,6 +2426,17 @@ int main(int argc, char **argv)
     upload(0, c->bytes);
     render();
     CHECK(image_ends == unchanged_uploads);
+    /* The whole canvas changed at once (a bank remapped under it) retires every draw, as each pixel would. */
+    memset(vram + 32, 0x22, c->bytes);
+    observe_vram(c);
+    CHECK(c->display_count == 0);
+    draw(0);
+    draw(8);
+    upload(0, c->bytes);
+    render();
+    CHECK(c->display_count == 2);
+    CHECK(displayed_at(7, 0));
+    CHECK(displayed_at(15, 0));
     /* An unhooked VRAM erase must remove PNG ink outside the original silhouette. */
     memset(vram + 32, 0, 32);
     observe_vram(c);

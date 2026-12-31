@@ -111,6 +111,11 @@ void khdays_composition_set_hud_options(unsigned options);
 /* The game's mission panel (`at mission-panel`): its place in play and in the pause, 1 to 9 (top left to bottom
  * right, a row at a time), and whether it shows in the pause alone. */
 void khdays_composition_set_mission_panel(int field_anchor, int pause_anchor, int pause_only);
+/* KH2's radar in place of Days's map (ui/minimap.cpp: minimap.json's map_scale, map_offset_x/y and map_opacity), or
+ * `kh2` 0 for Days's: where and how `memories-map` puts the lower screen. */
+void khdays_composition_set_radar(int kh2, float scale, float offset_x, float offset_y, float opacity);
+/* How far Sora's memories have faded in (0 to 1, host/render/onescreen.c): `halves` and `memories-map`'s opacity. */
+void khdays_composition_set_memories_presence(float presence);
 /* The HUD's factor its size gives (1 at the default size 4). */
 float khdays_composition_hud_factor(void);
 int khdays_composition_columns(void);

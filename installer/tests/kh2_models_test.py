@@ -1,6 +1,7 @@
 """The KH2 models in the HD pack: made from the collection's files alone, each setting's file provided."""
 
 import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -32,6 +33,22 @@ def collection(root: Path, without: str = "") -> tuple[Path, Path, Path]:
             pictures.mkdir(parents=True)
             for n in range(2):
                 (pictures / f"-{n}.dds").write_bytes(f"{name} {n}".encode())
+    for name, archive in models.EFFECTS.items():
+        target = places[archive] / "original" / "obj" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(name.encode())
+        pages = places[archive] / "remastered" / "obj" / name
+        pages.mkdir(parents=True)
+        for n in models.EFFECT_PAGES.get(name, range(1)):
+            page = models.EFFECT_PAGE_NAMES.get(name, "-{}.dds").format(n)
+            (pages / page).write_bytes(f"{name} {n}".encode())
+    for name, page, archive, *_ in models.TEXTURES:  # a picture 4 x 2, its top-left corner red, else blue
+        from PIL import Image
+
+        picture = Image.new("RGBA", (4, 2), (0, 0, 255, 255))
+        picture.putpixel((0, 0), (255, 0, 0, 255))
+        (places[archive] / "remastered" / name).mkdir(parents=True, exist_ok=True)
+        picture.save(places[archive] / "remastered" / name / page, format="PNG")
     return first, fifth, sixth
 
 
@@ -60,12 +77,191 @@ class Models(unittest.TestCase):
             self.assertEqual((place / "P_EX110.mset").read_bytes(), b"P_EX110.mset")
             self.assertEqual((mod / "graphics/ba/ch/ro/w_.p2#0/mdl/ro_w00600/-0.dds").read_bytes(), b"W_EX010.mdlx 0")
             self.assertEqual((mod / "graphics/ba/ch/r2/def_h.p.z/mdl/roxas_bf_h.mdlx").read_bytes(), b"B_EX390.mdlx")
+            # KH2's effect files into kh2fx/, their HD pages under their stem, named by the effect models' settings
+            self.assertEqual((mod / "kh2fx/W_EX010.a.us").read_bytes(), b"W_EX010.a.us")
+            self.assertEqual((mod / "kh2fx/W_EX010/-0.dds").read_bytes(), b"W_EX010.a.us 0")
+            # a room's PAX's pages renumbered from -0 (EFFECT_PAGES)
+            self.assertEqual((mod / "kh2fx/al00/-0.dds").read_bytes(), b"../map/al00.map 114")
+            self.assertEqual((mod / "kh2fx/al00/-2.dds").read_bytes(), b"../map/al00.map 116")
+            # a Limit's pages named by its BAR (EFFECT_PAGE_NAMES), renamed in their order
+            self.assertEqual((mod / "kh2fx/riku/-12.dds").read_bytes(), b"../limit/us/riku.bar 12")
+            # KH2's pictures as Days's textures, turned: a quarter clockwise puts the top-left corner top-right
+            from PIL import Image
+
+            for *_, part, turns, textures in models.TEXTURES:
+                for texture in textures:
+                    with Image.open(mod / texture) as turned:
+                        self.assertIsNone(part)
+                        self.assertEqual(turned.size, (2, 4) if turns == 1 else (4, 2))
+                        red = (turned.width - 1, 0) if turns == 1 else (0, 0)
+                        self.assertEqual(turned.getpixel(red), (255, 0, 0, 255))
+                        self.assertEqual(turned.getpixel((turned.width - 1 - red[0], 0)), (0, 0, 255, 255))
+            self.assertTrue((mod / "graphics/mi/wd/wd_al#30/tex/thorn@thorn_pl.png").is_file())
+            # none of the rooms' maps, their own tool's (kh2_maps.py)
+            self.assertEqual([p.name for p in mod.iterdir() if p.name.endswith("map")], [])
+            self.assertEqual(list(mod.rglob("*.kh2map.txt")), [])
+            hits = (mod / "graphics/ba/ch/ro/w_.p2#160/mdl/ro_w00600_hit.kh2fx.txt").read_text(encoding="utf-8")
+            self.assertIn("pax kh2fx/W_EX010.a.us", hits)
             for source in (models.SETTINGS / "graphics").rglob("*"):
                 if source.is_file():
                     target = mod / source.relative_to(models.SETTINGS)
                     self.assertEqual(target.read_bytes(), source.read_bytes())
             for folder, *_ in models.MODELS:
                 self.assertEqual((mod / folder / models.PRESETS.name).read_bytes(), models.PRESETS.read_bytes())
+
+    def test_recom_files(self):
+        # Re:COM's files unwrapped from their tables into recomfx/: EF0001.EFF's texcommon with its 4x pages
+        # numbered, an effect's .dpx with its pages (named by their pixels' offset) in the port's order
+        def eff(name: bytes, data: bytes, at: int = 0x40) -> bytes:
+            entry = struct.pack("<I", at) + name.ljust(24, b"\0") + struct.pack("<I", 0x80000000 | len(data))
+            return entry.ljust(at, b"\0") + data
+
+        def effs(names: list[str], data: bytes) -> bytes:  # a Re:COM file holding `data` under each name
+            at = 0x20 * len(names) + 0x20
+            table = b"".join(
+                struct.pack("<I", at + k * len(data))
+                + n.encode().ljust(24, b"\0")
+                + struct.pack("<I", 0x80000000 | len(data))
+                for k, n in enumerate(names)
+            )
+            return table.ljust(at, b"\0") + data * len(names)
+
+        def picture(tbp: int) -> bytes:
+            return struct.pack("<8H", tbp, 0x3D40, 2, 0x13, 0, 0, 64, 64).ljust(32, b"\0")
+
+        # a 0x83 directory of one entry, its block's two pictures: tbp 0x3840 first (pixels at 0x78), 0x3800 (0x98)
+        directory = struct.pack("<4I", 0x83, 0, 0, 1) + struct.pack("<3I", 0x38, 0, 0).ljust(32, b"\0")
+        lists = struct.pack("<I", 0) + struct.pack("<3I", 2, 0x20, 0x40) + struct.pack("<3I", 0, 0, 0)
+        dpx = directory + struct.pack("<2I", 1, 0x38) + (b"\x96\0\0\0" + lists).ljust(0x20, b"\0")
+        dpx += picture(0x3840) + picture(0x3800)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first, fifth, sixth = collection(root)
+            recom = root / "Recom.hed_out"
+            block = b"\x96\0\0\0" + bytes(12)
+            source = recom / "original" / models.RECOM_COMMON
+            source.parent.mkdir(parents=True)
+            source.write_bytes(eff(b"texcommon.dpd", block))
+            pages = recom / "remastered" / models.RECOM_COMMON
+            pages.mkdir(parents=True)
+            for n in range(models.RECOM_COMMON_PAGES):
+                (pages / f"texcommon_dpd{n}.dds").write_bytes(f"page {n}".encode())
+            (pages / "texcommon_dpd90.dds").write_bytes(b"2x")
+            for file in models.RECOM_EFFECTS:
+                names = [name for name, _ in models.recom_dpx(file)]
+                (recom / "original" / file).parent.mkdir(parents=True, exist_ok=True)
+                (recom / "original" / file).write_bytes(effs(names, dpx))
+                (recom / "remastered" / file).mkdir(parents=True)
+                for name in names:
+                    for pixels in (0x78, 0x98):
+                        page = f"{name.replace('.', '_')}{pixels:x}.dds"
+                        (recom / "remastered" / file / page).write_bytes(f"pixels {pixels:x}".encode())
+            mod = root / "mod"
+            models.make(first, fifth, sixth, mod, recom)
+            self.assertEqual((mod / "recomfx/texcommon.dpd").read_bytes(), block)
+            self.assertEqual((mod / "recomfx/texcommon/-8.dds").read_bytes(), b"page 8")
+            self.assertFalse((mod / "recomfx/texcommon/-9.dds").exists())
+            self.assertEqual(models.recom_pages(dpx), [0x98, 0x78])
+            for file in models.RECOM_EFFECTS:
+                for _, stem in models.recom_dpx(file):
+                    self.assertEqual((mod / f"recomfx/{stem}.dpx").read_bytes(), dpx)
+                    self.assertEqual((mod / f"recomfx/{stem}/-0.dds").read_bytes(), b"pixels 98")
+                    self.assertEqual((mod / f"recomfx/{stem}/-1.dds").read_bytes(), b"pixels 78")
+            # a file giving several .dpx: each as EF<n>_<its stem>
+            self.assertTrue((mod / "recomfx/EF1500_transform.dpx").is_file())
+            source.write_bytes(eff(b"elsewhere.dpd", block))
+            with self.assertRaises(SystemExit) as stop:
+                models.make(first, fifth, sixth, root / "mod2", recom)
+            self.assertIn("holds no texcommon.dpd", str(stop.exception))
+
+    def test_repeated_pictures(self):
+        # a picture at an earlier one's tbp and rectangle in its block (the remaster may have no HD page for it)
+        def picture(tbp: int) -> bytes:
+            return struct.pack("<8H", tbp, 0x3D40, 2, 0x13, 0, 0, 64, 64).ljust(32, b"\0")
+
+        lists = struct.pack("<I", 0) + struct.pack("<4I", 3, 0x40, 0x60, 0x80) + struct.pack("<3I", 0, 0, 0)
+        block = (b"\x96\0\0\0" + lists).ljust(0x40, b"\0") + picture(0x3640) + picture(0x3600) + picture(0x3640)
+        directory = struct.pack("<4I", 0x78, 0, 0, 1) + struct.pack("<3I", 0x38, 0, 0).ljust(32, b"\0")
+        dpx = directory + struct.pack("<2I", 1, 0x38) + block
+        self.assertEqual(models.repeated_pictures(dpx), {0x38 + 0x80 + 0x20})
+
+    def test_kh1_files(self):
+        # KH1's into kh1fx/: texcommon.dpd's block (from 0x10, its size from +0xc) with its 2x pages renumbered by
+        # tbp, an effect's .dpx (a part of its file) with its pages named by their pixels' offset in that file
+        def picture(tbp: int) -> bytes:
+            return struct.pack("<8H", tbp, 0x3D40, 2, 0x13, 0, 0, 64, 64).ljust(32, b"\0")
+
+        lists = struct.pack("<I", 0) + struct.pack("<3I", 2, 0x20, 0x40) + struct.pack("<3I", 0, 0, 0)
+        block = (b"\x96\0\0\0" + lists).ljust(0x20, b"\0") + picture(0x3640) + picture(0x3600)
+        common = bytes(12) + struct.pack("<I", 0x50000000 | len(block) // 16) + block + bytes(0x40)
+        directory = struct.pack("<4I", 0x82, 0, 0, 1) + struct.pack("<3I", 0x38, 0, 0).ljust(32, b"\0")
+        dpx = directory + struct.pack("<2I", 1, 0x38) + block
+
+        def parts(part: int) -> bytes:  # the .dpx at 0x80 as part `part` of a file of parts
+            starts = [0x60] * part + [0x80, 0x80 + len(dpx), 0x200]
+            return struct.pack(f"<{len(starts) + 1}I", len(starts) - 1, *starts).ljust(0x80, b"\0") + dpx + b"model"
+
+        def room(*parts: int) -> bytes:  # likewise as entries `parts` of a room's .bin, (offset, size) pairs from 0x10
+            pairs = [(0x80, len(dpx)) if n in parts else (0x70, 4) for n in range(max(parts) + 1)]
+            pairs.append((0x80 + len(dpx), 5))
+            table = struct.pack("<I", len(pairs)).ljust(0x10, b"\0") + b"".join(struct.pack("<2I", *p) for p in pairs)
+            return table.ljust(0x80, b"\0") + dpx + b"model"
+
+        def area_with(kind: int) -> bytes:  # likewise as the part 3 of an area's object `kind`, the .dpx at 0x80
+            kinds = struct.pack("<I", kind + 1) + struct.pack("<I", 0x40 - 8) * (kind + 2)
+            carrying = struct.pack("<6I", 4, 0x40, 0x40, 0x40, 0x40, 0x40 + len(dpx))
+            return (struct.pack("<2I", 1, 8) + kinds).ljust(0x40, b"\0") + carrying.ljust(0x40, b"\0") + dpx
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first, fifth, sixth = collection(root)
+            kh1 = root / "kh1_first.hed_out"
+            (kh1 / "original").mkdir(parents=True)
+            (kh1 / "original" / models.KH1_COMMON).write_bytes(common)
+            (kh1 / "remastered" / models.KH1_COMMON).mkdir(parents=True)
+            for pixels in (0x40, 0x60):  # the block's pictures' pixels (+0x20 past each), the block at 0x10
+                (kh1 / "remastered" / models.KH1_COMMON / f"-{0x10 + pixels:x}.dds").write_bytes(b"%x" % pixels)
+            for file, (archive, part) in models.KH1_EFFECTS.items():
+                folder = root / f"{archive}.hed_out"
+                (folder / "original").mkdir(parents=True, exist_ok=True)
+                script = [p for f, (_, p) in models.KH1_SCRIPT_EFFECTS.items() if f == file]  # (its second .dpx)
+                (folder / "original" / file).write_bytes(room(part, *script) if file.endswith(".bin") else parts(part))
+                (folder / "remastered" / file).mkdir(parents=True)
+                for pixels in (0x78, 0x98):  # in the .dpx, which starts at 0x80
+                    (folder / "remastered" / file / f"-{0x80 + pixels:x}.dds").write_bytes(b"%x" % pixels)
+            for area, archive, kind in models.KH1_OBJECT_EFFECTS.values():  # an area whose object carries an effect
+                folder = root / f"{archive}.hed_out"
+                (folder / "original").mkdir(parents=True, exist_ok=True)
+                (folder / "original" / area).write_bytes(area_with(kind))
+                (folder / "remastered" / area).mkdir(parents=True, exist_ok=True)
+                for pixels in (0x78, 0x98):
+                    (folder / "remastered" / area / f"-{0x80 + pixels:x}.dds").write_bytes(b"%x" % pixels)
+            archives = {a for a, _ in models.KH1_EFFECTS.values()}
+            kh1s = sorted({kh1, *(root / f"{a}.hed_out" for a in archives)})
+            mod = root / "mod"
+            models.make(first, fifth, sixth, mod, kh1=kh1s)
+            self.assertEqual((mod / "kh1fx/texcommon.dpd").read_bytes(), block)
+            self.assertEqual((mod / "kh1fx/texcommon/-0.dds").read_bytes(), b"60")  # tbp 0x3600 first
+            self.assertEqual((mod / "kh1fx/texcommon/-1.dds").read_bytes(), b"40")
+            for file in models.KH1_EFFECTS:
+                stem = Path(file).stem
+                self.assertEqual((mod / f"kh1fx/{stem}.dpx").read_bytes(), dpx)
+            for file, (_, part) in models.KH1_SCRIPT_EFFECTS.items():
+                stem = f"{Path(file).stem}_{part}"
+                self.assertEqual((mod / f"kh1fx/{stem}.dpx").read_bytes(), dpx)
+                self.assertEqual((mod / f"kh1fx/{stem}/-0.dds").read_bytes(), b"98")
+                self.assertEqual((mod / f"kh1fx/{stem}/-1.dds").read_bytes(), b"78")
+            for name in models.KH1_OBJECT_EFFECTS:  # an object's own: its part 3
+                self.assertEqual((mod / f"kh1fx/{name}.dpx").read_bytes(), dpx)
+                self.assertEqual((mod / f"kh1fx/{name}/-0.dds").read_bytes(), b"98")
+                self.assertEqual((mod / f"kh1fx/{name}/-1.dds").read_bytes(), b"78")
+            with self.assertRaises(SystemExit) as stop:
+                models.make(first, fifth, sixth, root / "mod2", kh1=[kh1])
+            self.assertIn("--kh1 lacks", str(stop.exception))
+            (kh1 / "original" / models.KH1_COMMON).write_bytes(bytes(0x40))
+            with self.assertRaises(SystemExit) as stop:
+                models.make(first, fifth, sixth, root / "mod2", kh1=kh1s)
+            self.assertIn("is not KH1's texcommon.dpd", str(stop.exception))
 
     def test_a_missing_file_is_named(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -242,15 +438,36 @@ class Models(unittest.TestCase):
             self.assertIn(["switch", "kh2_models"], lines, path)
 
     def test_wiring(self):
-        self.assertIn(("kh2_models.py", ["{kh2}", "{kh2_gauge}", "{kh2_sixth}"]), setup.HD_MENU_TOOLS)
+        self.assertIn(
+            (
+                "kh2_models.py",
+                [
+                    "{kh2}",
+                    "{kh2_gauge}",
+                    "{kh2_sixth}",
+                    "--recom",
+                    "{recom}",
+                    "--kh1",
+                    "{kh1}",
+                    "{kh1_second}",
+                    "{kh1_third}",
+                    "{kh1_fifth}",
+                ],
+            ),
+            setup.HD_MENU_TOOLS,
+        )
         self.assertIn("tools/hd/kh2_models.py", installer.TOOLS)
         self.assertEqual(
-            set(setup.model_settings()),
+            set(setup.tool_settings("kh2_models.py")),
             {p.relative_to(ROOT).as_posix() for p in models.SETTINGS.rglob("*") if p.is_file()},
         )
-        inputs = setup.hd_inputs()
+        inputs = setup.hd_inputs(("menus",))
         for name, archive in models.SOURCES.items():
             self.assertIn(f"obj/{name}", inputs[f"kh2_{archive}"])
+        self.assertIn(models.RECOM_COMMON, inputs["Recom"])
+        self.assertIn(models.KH1_COMMON, inputs["kh1_first"])
+        for file, (archive, _) in models.KH1_EFFECTS.items():
+            self.assertIn(file, inputs[archive])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,7 @@
+# Riku's ri_w14600's swing trail (ri_w00_trace, its picture ri_w14600_tra) as KH2's own: obj/W_EX010_20.a.us's
+# element 4 (KH2's id 10) on the KH2 keyblade drawn for ri_w14600, shown while the game's trail shows,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010_20.a.us
+trail 4
+weapon ba/ch/ri/w_.p2#2/mdl/ri_w14600

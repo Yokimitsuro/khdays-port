@@ -1,0 +1,20 @@
+# Axel's Limit's chakrams (ef_ax_Limit1, drawn once at each joint his chakrams are carried on, ax_h_L and ax_h_R:
+# Ov031_ActorCtor, Ov031_configureSubObjectSlot) as KH2's own, from obj/B_EX110_LV99.a.us, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The right copy shows while the Limit runs, the
+# left at its second level (Ov031_updateSubObjectsAndRebind); each plays _01 then _02 (Ov031_ResetChannelsAndArm),
+# _03 on b_ax_L001's throw (right) or when the Limit ends, _04 on L002's (both: Ov031_ActorApplyModeChange).
+# The maintainer's choice of records: 49 (right chakram, bone 235) and 50 (left, 148), one repeating start and loop
+# (directory number 38) through _01 and _02, closed by KH2's loop end; 9 (right) and 8 (left) on _01 alone; 53 (number
+# 40, on 148 alone in KH2) on _03 and _04, on each copy's own chakram (`hand`). Each copy plays its own chakram's
+# records (`hands`: the copy the one nearest bone 148 or 235 of the KH2 chakram).
+switch kh2_models
+pax kh2fx/B_EX110_LV99.a.us
+weapon ba/ch/ax/w_.p2#0/mdl/ax_w00600
+hands 148 235
+ef_ax_Limit1_01 49
+ef_ax_Limit1_01 50 after 0
+ef_ax_Limit1_01 9 after 0
+ef_ax_Limit1_01 8 after 0
+ef_ax_Limit1_02 continues ef_ax_Limit1_01
+ef_ax_Limit1_03 53 hand
+ef_ax_Limit1_04 53 hand

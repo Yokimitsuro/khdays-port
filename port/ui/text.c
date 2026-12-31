@@ -28,6 +28,7 @@
 #include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -97,6 +98,7 @@ static int binding_count, binding_room;
 #define EXTRA_COLS 33
 #define EXTRA_ROWS 25
 #define EXTRA_CELLS (EXTRA_COLS * EXTRA_ROWS)
+#define UNPLACED_KEPT 8 /* frames a canvas off the screen keeps its mapped image (each ~21 MB at scale 10) */
 typedef struct MappedImage {
     int image, hd_image, scale, hide_ds, invalid;
     int source[EXTRA_CELLS];
@@ -145,6 +147,8 @@ typedef struct Canvas {
     int command_cache;   /* Names cached by Ov002_DrawPanelRowText. */
     int editing_display; /* temporary command-list views can dirty published images */
     MappedImage *extra;
+    int unplaced;              /* frames in a row off the screen: the mapped image kept a while (the 3D on both screens
+                     shows a text layer every other frame) */
     uint32_t button_signature; /* khdays_button_icons_signature its button icons were drawn with */
     int information, display_information;
     int notification, display_notification;
@@ -1584,6 +1588,30 @@ static void invalidate_draws(Canvas *c, int x, int y, int w, int h)
     c->op_count = kept;
 }
 
+/* invalidate_draws for every pixel `marked` (area_w * 8 by area_h * 8, one byte each) sets within the rectangle
+   l, t, r, b: one pass over the draws however many pixels changed (observe_vram's frame of changes). */
+static void invalidate_marked(Canvas *c, const uint8_t *marked, int l, int t, int r, int b)
+{
+    const int w = c->area_w * 8;
+    int kept = 0;
+    for (int i = 0; i < c->op_count; ++i) {
+        const GlyphOp *op = &c->ops[i];
+        const int x0 = op->source_x > l ? op->source_x : l,
+                  x1 = op->source_x + op->source_w < r ? op->source_x + op->source_w : r;
+        const int y0 = op->source_y > t ? op->source_y : t,
+                  y1 = op->source_y + op->source_h < b ? op->source_y + op->source_h : b;
+        int hit = 0;
+        for (int y = y0; y < y1 && !hit; ++y)
+            hit = x0 < x1 && memchr(marked + (size_t)y * w + x0, 1, (size_t)(x1 - x0)) != NULL;
+        if (hit) {
+            if (c->editing_display)
+                dirty_rect(c, op->clip_l, op->clip_t, op->clip_r, op->clip_b);
+        } else
+            c->ops[kept++] = *op;
+    }
+    c->op_count = kept;
+}
+
 static uint32_t pixel_offset(const Canvas *c, int x, int y)
 {
     return ((uint32_t)(y / 8) * c->param + x / 8) * (8u * c->bpp) + (y & 7) * c->bpp + (x & 7) / (8 / c->bpp);
@@ -2299,6 +2327,12 @@ static void observe_vram(Canvas *c)
     display.op_room = c->display_room;
     display.ops_disabled = 0;
     int changed = 0;
+    /* the pixels changed, for one invalidate_marked pass after the scan (a pass per pixel cost a frame when a
+       canvas with many draws was redrawn: the memories' upper screen, 2026-12-13) */
+    static uint8_t *marked;
+    static size_t marked_room;
+    const size_t mark_bytes = (size_t)c->area_w * 8 * (size_t)c->area_h * 8;
+    int mark_l = INT_MAX, mark_t = INT_MAX, mark_r = 0, mark_b = 0;
     for (uint32_t at = 0; at < c->bytes; ++at) {
         if (!at || !((c->vram + at) % KHDAYS_VRAM_PAGE)) {
             uint32_t n = KHDAYS_VRAM_PAGE - (c->vram + at) % KHDAYS_VRAM_PAGE;
@@ -2321,7 +2355,25 @@ static void observe_vram(Canvas *c)
             const unsigned mask = c->bpp == 4 ? 15u : 255u;
             const unsigned value = (*now >> (n * c->bpp)) & mask;
             if (value != ((c->seen[at] >> (n * c->bpp)) & mask) && x + n < c->area_w * 8) {
-                invalidate_draws(&display, x + n, y, 1, 1);
+                if (mark_r == 0 && !display.ops_disabled) {
+                    uint8_t *grown = mark_bytes > marked_room ? (uint8_t *)realloc(marked, mark_bytes) : marked;
+                    if (grown != NULL) {
+                        marked = grown;
+                        marked_room = mark_bytes > marked_room ? mark_bytes : marked_room;
+                        memset(marked, 0, mark_bytes);
+                    } else {
+                        display.ops_disabled = 1; /* as a failed edit: the display redrawn from storage */
+                    }
+                }
+                /* (y < area_h * 8 since at < bytes, x + n < area_w * 8 above: always inside) */
+                const size_t pixel = (size_t)y * c->area_w * 8 + (size_t)x + (size_t)n;
+                if (!display.ops_disabled && pixel < mark_bytes) {
+                    marked[pixel] = 1;
+                    mark_l = x + n < mark_l ? x + n : mark_l;
+                    mark_t = y < mark_t ? y : mark_t;
+                    mark_r = x + n + 1 > mark_r ? x + n + 1 : mark_r;
+                    mark_b = y + 1 > mark_b ? y + 1 : mark_b;
+                }
                 put_pixel(c, c->display_base, x + n, y, value);
                 dirty_rect(c, x + n, y, x + n + 1, y + 1);
             }
@@ -2329,6 +2381,8 @@ static void observe_vram(Canvas *c)
         c->seen[at] = *now;
         changed = 1;
     }
+    if (mark_r > 0 && !display.ops_disabled)
+        invalidate_marked(&display, marked, mark_l, mark_t, mark_r, mark_b);
     c->display_ops = display.ops;
     c->display_count = display.op_count;
     c->display_room = display.op_room;
@@ -3416,12 +3470,23 @@ static int emit_information(Canvas *c, int ox, int oy, const KhdaysBgLayer *laye
                                       coverage);
 }
 
+/* KHDAYS_PROFILE_TEXT's clock, in nanoseconds. */
+static long long text_ticks(void)
+{
+    struct timespec t;
+    if (timespec_get(&t, TIME_UTC) != TIME_UTC) {
+        return 0;
+    }
+    return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
 static void emit(void)
 {
     const int profile = profiling();
-    clock_t started = profile ? clock() : 0, stamp = started;
-    clock_t elapsed[5] = {0};
-    int profiled_glyphs = 0;
+    long long started = profile ? text_ticks() : 0, stamp = started;
+    static long long elapsed[7], total_ticks;
+    static int profiled_frames;
+    static int profiled_glyphs;
     const int scale = khdays_ui_scale();
     uint32_t palettes[2] = {0};
     unsigned palettes_valid = 0;
@@ -3431,6 +3496,9 @@ static void emit(void)
     prepare_obtained(scale);
     prepare_obtained_sequence(scale);
     prepare_breakthrough(scale);
+    if (profile) {
+        elapsed[5] += text_ticks() - stamp;
+    }
     for (int i = 0; i < canvas_count; ++i) {
         Canvas *c = &canvases[i];
         KhdaysUiElement e;
@@ -3460,20 +3528,22 @@ static void emit(void)
             continue;
         }
         if (profile)
-            stamp = clock();
+            stamp = text_ticks();
         observe_vram(c);
         if (profile) {
-            elapsed[0] += clock() - stamp;
-            stamp = clock();
+            elapsed[0] += text_ticks() - stamp;
+            stamp = text_ticks();
             profiled_glyphs += c->display_count;
         }
         c->pending = 0;
         c->in_vram = 1;
         const int placed = display_layer(c, &l, &ox, &oy);
         if (profile)
-            elapsed[1] += clock() - stamp;
+            elapsed[1] += text_ticks() - stamp;
         if (!placed) {
-            release_extra(c);
+            if (++c->unplaced > UNPLACED_KEPT) {
+                release_extra(c);
+            }
             if (tracing() && c->said_shown != 2) {
                 say("canvas %08x (engine %c's BG%d, BG memory +%u) not on the screen", c->cc, c->engine ? 'B' : 'A',
                     c->bg, c->vram);
@@ -3481,39 +3551,40 @@ static void emit(void)
             }
             continue;
         }
+        c->unplaced = 0;
         observe_graphics(c);
         if (strcmp(c->id, "text.canvas") == 0)
             snprintf(c->id, sizeof(c->id), "text.%c%d.%d.%d", c->engine ? 'b' : 'a', c->bg, ox, oy);
         if (profile)
-            stamp = clock();
+            stamp = text_ticks();
         if (!(palettes_valid & (1u << c->engine))) {
             palettes[c->engine] = khdays_ui_palette_hash(c->engine);
             palettes_valid |= 1u << c->engine;
         }
         build_extra(c, &l, ox, oy, scale, palettes[c->engine]);
         if (profile)
-            elapsed[2] += clock() - stamp;
+            elapsed[2] += text_ticks() - stamp;
         if (tracing() && c->said_shown != 1) {
             say("canvas %08x shown on engine %c's BG%d from cell %d,%d (%dx%d characters, %d bits)", c->cc,
                 c->engine ? 'B' : 'A', c->bg, ox, oy, c->area_w, c->area_h, c->bpp);
             c->said_shown = 1;
         }
         if (profile)
-            stamp = clock();
+            stamp = text_ticks();
         make_image(c, &l, ox, oy);
         if (profile) {
-            elapsed[3] += clock() - stamp;
-            stamp = clock();
+            elapsed[3] += text_ticks() - stamp;
+            stamp = text_ticks();
         }
         if (c->cells)
             build_hd(c, scale, palettes[c->engine]);
         if (profile) {
-            elapsed[4] += clock() - stamp;
-            stamp = clock();
+            elapsed[4] += text_ticks() - stamp;
+            stamp = text_ticks();
         }
         make_image(c, &l, ox, oy);
         if (profile)
-            elapsed[3] += clock() - stamp;
+            elapsed[3] += text_ticks() - stamp;
         if (tracing() && c->hd_image >= 0 && !c->hd_reported) {
             say("HD overlay ready: canvas %08x engine %c BG%d, %d glyph operations, retained=%d", c->cc,
                 c->engine ? 'B' : 'A', c->bg, c->display_count, c->detached);
@@ -3619,6 +3690,8 @@ static void emit(void)
             for (int k = 0; k < c->area_w * c->area_h; ++k)
                 c->dirty[k] &= 0xfeu;
     }
+    if (profile)
+        stamp = text_ticks();
     khdays_ui_information_end();
     emit_obtained();
     for (int bg = 1; bg <= 3; bg += 2)
@@ -3628,13 +3701,20 @@ static void emit(void)
                     khdays_ui_left_out_cell(KHDAYS_UI_TEXT, 0, bg, col, row);
     khdays_ui_obtained_end();
     if (profile) {
-        const double ms = 1000.0 / CLOCKS_PER_SEC;
-        const double total = (clock() - started) * ms;
-        if (total >= 2)
-            khdays_log("text profile: %.1f ms, VRAM %.1f, placement %.1f, mapped %.1f, base %.1f, raster %.1f; "
-                       "%d canvases, %d glyphs, scale %d",
-                       total, elapsed[0] * ms, elapsed[1] * ms, elapsed[2] * ms, elapsed[3] * ms, elapsed[4] * ms,
-                       canvas_count, profiled_glyphs, scale);
+        elapsed[6] += text_ticks() - stamp;
+        total_ticks += text_ticks() - started;
+        if (++profiled_frames == 300) {
+            const double ms = 1.0e-6 / profiled_frames;
+            fprintf(stderr,
+                    "text profile, ms a frame: %.3f; before %.3f, VRAM %.3f, placement %.3f, mapped %.3f, base %.3f, "
+                    "raster %.3f, after %.3f; %d canvases, %.1f glyphs a frame, scale %d\n",
+                    (double)total_ticks * ms, (double)elapsed[5] * ms, (double)elapsed[0] * ms, (double)elapsed[1] * ms,
+                    (double)elapsed[2] * ms, (double)elapsed[3] * ms, (double)elapsed[4] * ms, (double)elapsed[6] * ms,
+                    canvas_count, (double)profiled_glyphs / profiled_frames, scale);
+            memset(elapsed, 0, sizeof elapsed);
+            total_ticks = 0;
+            profiled_glyphs = profiled_frames = 0;
+        }
     }
 }
 

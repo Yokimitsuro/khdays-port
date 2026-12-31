@@ -1,0 +1,16 @@
+# Wonderland's little door of room 5 as an event object (mi/ob/52.z aw_02adoor2: #29's door02 alone, on node `door`,
+# its middle at the model's origin) drawn as KINGDOM HEARTS FINAL MIX's leaf (aw03's _door_aw03event), as #29 has it
+# (docs/KH2_MAPS.md, "Wonderland's Bizarre Room"); Days's door02 not drawn. EV_AW 3 and 48 stand it on #29's door
+# (-0.2900 0 -6.4399, Ov023_CmdPlaceActor) once #29 is put away (Ov023_Cmd_StopEntitySound), with the event's Doorknob
+# (mi/ch/48.z) on it: KH1's leaf at #29's place less door02's middle there (-0.293 0 -6.434), its keyhole plate hidden
+# and shut, moving with `door` as its motions move it.
+map kh1map/aw00_02.bin
+objects aw03 0 _door_aw03event
+# (as door02 itself: x -0.2183 to 0.2183, 0.5427 up its sides, z -0.01 to 0.01)
+kh1_place _door_aw03event -0.2183 0 0.01 0 scale 1.0913 1.1306 0.7136
+hide_faces 0.0511 0.1433 0.0040 0.1742 0.3241 0.0160
+shut 0.0552 0.1476 0.0040 0.1701 0.3198 0.0160
+# the leaf's back (KH1 points it at a black corner of its page) laid as its front, its keyhole shut too
+shut 0.0560 0.1475 -0.0130 0.1709 0.3198 -0.0070
+back_laid -0.24 -0.01 -0.03 0.23 0.66 0.02 from z+
+prop_object _door_aw03event

@@ -1,0 +1,9 @@
+# Marluxia's scythe (ba/ch/ma/w_.p2 entry 0's ma_w00600) drawn as his KH2 model's own: N_CM000_BTL's, mesh 4 (all on
+# bone 258), the rest of him hidden. KH2's size.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# 258's rest frame on the bone holding it (the body's `weapon ma_h_R 258 rotate -90 0 -90`).
+held kh2_258 rest
+
+hide_mesh 0 1 2 3 5

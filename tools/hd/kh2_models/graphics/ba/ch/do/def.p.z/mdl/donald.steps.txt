@@ -1,0 +1,50 @@
+# Donald's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# P_EX020.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.038). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_do_A000
+move b_do_A001
+
+# KH2 motions (P_EX020.mset)
+0 169 8 196 9
+4 10 0 38 1
+8 15 2 32 3
+14 2 4 2 5
+22 1 7 2 6
+24 20 12
+42 40 12 67 13
+46 62 13
+50 62 13
+54 40 12 67 13
+70 24 12 41 12 74 13
+78 25 12 68 13
+
+# Days's animations
+b_do_A000 25 8 34 9
+b_do_A001 0 2 9 3
+b_do_A003 0 4 0 5
+b_do_A004 7 6 19 7
+b_do_A008 11 12 22 13
+b_do_A005 10 12
+b_do_A007 7 12 8 13
+b_do_A006 14 12 14 13
+b_do_Ca000 3 13 6 12 25 13 28 12
+b_do_Ca003 32 13 35 12
+b_do_Ca004 4 13 10 12
+b_do_A012 18 13 23 12
+b_do_A013 12 13
+b_do_B000 29 12 29 13
+b_do_B001 28 13 39 13
+b_do_B002 35 12
+b_do_B006 4 13 5 12 29 12
+b_do_D000 3 12 11 13
+b_do_D001 18 13

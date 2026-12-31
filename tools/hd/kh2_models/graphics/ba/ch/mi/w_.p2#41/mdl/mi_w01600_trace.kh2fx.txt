@@ -1,0 +1,7 @@
+# Mickey's mi_w01600's swing trail (mi_w01600_trace) as KH2's own: obj/W_EX010_30.a.us's element 4 (KH2's id 10)
+# on the KH2 keyblade drawn for mi_w01600, shown while the game's trail shows,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010_30.a.us
+trail 4
+weapon ba/ch/mi/w_.p2#1/mdl/mi_w01600

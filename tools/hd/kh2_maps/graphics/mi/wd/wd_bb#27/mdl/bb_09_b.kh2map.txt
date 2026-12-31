@@ -1,0 +1,3 @@
+# Beast's Castle's room 6's model #27 bb_09_b, a part of the room: left out, KH2's bb09 drawn in bb_09_a's place
+# (wd_bb#26/mdl/bb_09_a.kh2map.txt).
+hide

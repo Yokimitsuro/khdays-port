@@ -137,6 +137,11 @@ void khdays_log_frame(u32 value)
     }
 }
 
+u32 khdays_log_frame_now(void)
+{
+    return (u32)frame;
+}
+
 void khdays_log(const char *format, ...)
 {
     LARGE_INTEGER now;

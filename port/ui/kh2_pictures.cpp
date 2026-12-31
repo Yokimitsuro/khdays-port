@@ -13,6 +13,7 @@
 #include "kh2_pictures.h"
 
 #include "../gfx/kh2_sequence.h"
+#include "../gfx/picture_corners.h"
 
 extern "C" {
 #include "../runtime/core/rom.h"
@@ -404,23 +405,13 @@ extern "C" void khdays_ui_kh2_pictures_draw(void)
     render::encode_sequence_quads(c.commands, quads);
     // KH2's screen over the 3D's clip space: its 512 x 416 dots the 4:3 picture's (x 256 its middle, y 208), whatever
     // the picture's width (a wider one shows what lies beyond), in front of everything
-    KhdaysG3dClipVertex v[4]{};
-    constexpr int corners[]{0, 1, 3, 2}; // top-left, top-right, bottom-right, bottom-left
-    for (int k = 0; k < 4; ++k) {
-        const int corner = corners[k];
-        auto &o = v[k];
-        const float x = (corner & 1) ? x1 : x0, y = (corner & 2) ? y1 : y0;
-        o.x = (x - 256.0F) / 256.0F * 1024.0F;
-        o.y = (208.0F - y) / 208.0F * 1024.0F;
-        o.z = -0.99F * 1024.0F;
-        o.w = 1024.0F;
-        o.r = o.g = o.b = 63;
-        o.a = 1;
-        o.s = (corner & 1) ? 128.0F : 0.0F;
-        o.t = (corner & 2) ? 128.0F : 0.0F;
-    }
+    const auto across = [](float x) { return (x - 256.0F) / 256.0F * 1024.0F; };
+    const auto up = [](float y) { return (208.0F - y) / 208.0F * 1024.0F; };
+    const auto corners =
+        khdays::render::picture_corners(across(x0), up(y0), across(x1), up(y1), -0.99F * 1024.0F, 1024.0F);
     constexpr unsigned kPolygonId = 61;
-    khdays_g3d_sequence_polygon(v, 4, 0xc0u | (31u << 16) | (kPolygonId << 24), atlas.id, unsigned(c.token));
+    khdays_g3d_sequence_polygon(corners.data(), 4, 0xc0u | (31u << 16) | (kPolygonId << 24), atlas.id,
+                                unsigned(c.token));
 }
 
 extern "C" void khdays_ui_kh2_pictures_commands(const KhdaysG3dList *list, KhdaysSequenceImage *out)

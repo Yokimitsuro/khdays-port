@@ -1,0 +1,7 @@
+# The Kingdom Key's hits (ro_w00600_hit) as KH2's own: obj/W_EX010.a.us's PAX, whose elements are 0, 1, 2, 3 and
+# the fifth (the maintainer's 10); 1 and 2 are the keyblade's two hits. Drawn at the hit's place and size, facing
+# the camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010.a.us
+ro_w00600_hit00 1
+ro_w00600_hit01 2

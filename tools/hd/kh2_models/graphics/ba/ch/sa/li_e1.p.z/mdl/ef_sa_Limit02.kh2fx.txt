@@ -1,0 +1,10 @@
+# Saix's Limit weapon flash (ba/ch/sa/li_e1.p.z, ef_sa_Limit02: the effect block's main slot, started by
+# Ov033_BindDefaultAnimsIfIdle on state code 0x2e, drawn by Ov033_UpdateSlotsAndFlush on +0x558, sa_h_R's matrix:
+# Ov033_Boot's +0x518, the hand holding the claymore) as KH2's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: B_EX160.a.us's record 7, bound as KH2 binds it (bone
+# 379, flag 1: -32 cm along it, turned 90 degrees about z) on his KH2 claymore (w_.p2#0 sa_w00600), at its own size:
+# the boss's claymore glow (Ms/53.p#71 016_weapon). Days's has no ground ring: streaks along the blade, glints.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+ef_sa_Limit02 7
+weapon ba/ch/sa/w_.p2#0/mdl/sa_w00600

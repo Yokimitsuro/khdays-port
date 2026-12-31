@@ -1,0 +1,37 @@
+# Wonderland's room 2 (mi/wd/wd_aw: model #8 aw_03, collision #7), the Queen's Castle court, drawn as KINGDOM HEARTS
+# FINAL MIX's aw00_03 (docs/KH2_MAPS.md, "KH1 rooms" and "The Queen's Castle court"), placed by the collision settings'
+# map_frame and stretched as they are.
+map kh1map/aw00_03.bin
+# KH1's area (as the collision settings'): the effects its .bin places for it start as it loads (docs/KH2_MAPS.md,
+# "KH1 effects").
+kh1_area 3
+# The court as Days's (the maintainer's choice of aw00_03's groups): the floor and doorways (0) with its grass (1), the
+# painted sky, hedges and trees on the walls (16-18, 22-25) and the castle painting behind the throne (19-21: Days's
+# "castle"). Left out: the hedges shutting both doorways (3), the trial's stand and its floor (4-11, 27, 28, 30, 2), the
+# shadows (12-15: the hedge and seat are KH1's pieces, placed below), the high heart cards (26) and the seat as the map
+# lowers it (29: its pieces item4 and item10 placed below as it lowers them).
+groups 3ff0003
+# Days's room is 2.69 longer than aw00_03: drawn out evenly (as the collision settings'), its pictures with it, by 1.10
+# from the throne's wall to the south doorway's middle and 1.09 past it, so the doorway stands on Days's and no wall
+# has a line across it.
+stretch z -6 1.4465 over 14 drawn
+stretch z 9.4465 1.2451 over 14 drawn
+# (the clouds on the sky's ceiling and the grass tufts on the floor: each moved whole by its own middle)
+stretch_whole -4.6 7.9 -6.1 13.6 8.1 25.1 tex 22 23 each
+stretch_whole -6.6 -0.1 -6.1 13.6 1.6 25.1 tex 0 1 each
+# aw04.ard's program 0 pieces, each on Days's own (docs/KH2_MAPS.md, "The Queen's Castle court"; the maintainer's
+# sizes): the hedge (item0) and its top (item1) knotted onto Days's hedge (its west end at x 2.68, the arch's crossbar
+# 6.08 to 8.83, the blocks' inner faces z 6.01 and -5.23, its top 3.45 under pent27_1/_3, the heart's 5.97), its pictures
+# repeated at their own size; the conifers (item2 north, item3 south) on its top, their middles on Days's clumps', 1.05
+# and 1.08 their size (Days's are lower and wider); the Queen's desk (item4) lowered 2.6 as KH1's map lowers it (group
+# 29: its top 1.35, Days's), its back on Days's backboard's front, its middle on Days's desk's; the backboard (item10) as
+# wide as Days's (4.65) and its top Days's (4.13); the Queen's chair on the desk's seat; the gear on Days's.
+objects aw04 0 item0 item1 item2 item3 item4 item10 mo_judge8_aw04 mo_gear_aw04
+kh1_place item0 4.5 0 15 0 knots z 10 9.2157 14 12.6404 16 15.4105 22 22.6226 knots x -4.5 -4.5 -1.5 -1.1458 10.5 10.176 13.5 13.5 knots y 0 0 4.13 3.4751 6.66 6.0134 tile
+kh1_place item1 4.5 0 15 0 knots z 10 9.2157 14 12.6404 16 15.4105 22 22.6226 knots x -4.5 -4.5 -1.5 -1.1458 10.5 10.176 13.5 13.5 knots y 0 0 4.13 3.4751 6.66 6.0134 tile
+kh1_place item2 3.793 -0.8614 14.3398 0 scale 1.05
+kh1_place item3 5.3059 -0.9853 14.2154 0 scale 1.08
+kh1_place item4 4.6511 -2.6 -4.2668 0
+kh1_place item10 4.7138 -2.6528 -5.8714 0 scale 0.8516
+kh1_place mo_judge8_aw04 4.6461 0.7 -5.3544 0 scale 0.9
+kh1_place mo_gear_aw04 6.3648 4.5263 -5.8539 0 scale 0.9107

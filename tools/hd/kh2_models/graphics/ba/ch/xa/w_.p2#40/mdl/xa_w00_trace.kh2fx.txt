@@ -1,0 +1,14 @@
+# Xaldin's lance swing trails (xa_w00_trace, its animations xa_w00_trace000-010 with b_xa_B000-B010we_a: two
+# shapes, tra_a riding xa_w_R01's lance and tra_b xa_w_L's, 0.16 from it against 0.6-1.9 from the other through
+# every animation) as KH2's own: obj/B_EX130.a.us's records 28 and 24 (effect 14, block 2's emitter 0; on KH2's lance
+# bones 313 and 311: xa_w00600a.bones.txt), each while its shape shows, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The file's twelve lance trails (records 23-34 and 86-97, two emitters, each on
+# one of his six lance bones 307-317) and nine others (107-122) are one swing each, none repeating: 14's is the
+# longest (15 steps) and lies on the blade, 0.53 to 1.26 of the bone's 168.8 cm (86-97 on the shaft, 107-122 the
+# whole lance). Full from step 3 to 10, fading 11-14: its last full step looped (`loop 9 10`, the maintainer's:
+# looping) while the shape shows, then it fades at once.
+switch kh2_models
+pax kh2fx/B_EX130.a.us
+trail 24 loop 9 10
+weapon ba/ch/xa/w_.p2#0/mdl/xa_w00600a kh2fx/B_EX130.a.us 28 tra_a
+weapon ba/ch/xa/w_.p2#0/mdl/xa_w00600a kh2fx/B_EX130.a.us 24 tra_b

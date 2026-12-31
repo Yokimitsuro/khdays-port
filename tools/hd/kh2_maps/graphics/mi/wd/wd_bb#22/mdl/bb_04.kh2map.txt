@@ -1,0 +1,14 @@
+# Beast's Castle's room 5 (mi/wd/wd_bb: its room model #22 bb_04; collision #21) drawn as KINGDOM HEARTS II's own bb04,
+# the ballroom (docs/KH2_MAPS.md), in bb_04's place, placed by the collision settings' map_frame.
+map kh2map/bb04.map
+# bb04.ard's map programs 0, 76, 77, 70 and 1a show groups 0, 1, 2 and 4. bb04 has the great chandelier twice in one
+# place: group 4's (its piece 1 in four quarters, 1676 triangles) and group 5's, finer (2650), with its own effects (four
+# elements of bb04's PAX). Group 5's alone is drawn, the maintainer's choice. Left out too: what stands behind the south
+# door when it opens (3) and a battle's barrier (62).
+groups 27
+# Days's upper door, which bb04 lacks: the lower door's whole block (its panel, frame, arch and door) copied onto the
+# gallery in front of its southernmost window (the panel between the window's two posts, over its glass and arch), 7%
+# taller so that it fills the bay from the gallery's floor to the cornice.
+copy kh2map/bb04.map -3.07 -0.12 29.0 3.07 10.85 29.7 0 0 29.39 0 11.57 29.09 0 scale 1 1.0738 1
+# The castle's great T-shaped wall outside, south of the windows: Days's own (its picture KH2's: kh2_models.py TEXTURES)
+keep polygon11 box -37 -11 29.4 37 37.3 42.9

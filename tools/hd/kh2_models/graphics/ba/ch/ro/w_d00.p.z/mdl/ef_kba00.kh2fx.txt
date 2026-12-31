@@ -1,0 +1,14 @@
+# The keyblade appearing (ef_kba00, its animation ef_kba00) as KH2's own: the keyblade's PAX's element 0, which KH2
+# binds to the keyblade's bone 2 (the element's own record) and moves with it, the KH2 keyblade white at first. Drawn
+# on the KH2 keyblade the game draws first, with that keyblade's PAX, while Settings, Enhancements, KH2 models is on;
+# W_EX010_W0 has no such element (KH2 shows none): with ro_w15600 the game's effect. With another of Roxas's keyblades
+# (one with no KH2 model: `otherwise`), W_EX010's element 0 on the blade Roxas's hand would hold a KH2 keyblade's by
+# (KH2's bone 2), as his keyblades are attached to him (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010.a.us
+ef_kba00 0
+weapon ba/ch/ro/w_.p2#0/mdl/ro_w00600
+weapon ba/ch/ro/w_.p2#21/mdl/ro_w13600 kh2fx/W_EX010_10.a.us
+weapon ba/ch/ro/w_.p2#26/mdl/ro_w9999a kh2fx/W_EX010_P0.a.us
+weapon ba/ch/ro/w_.p2#22/mdl/ro_w15600 none
+otherwise ba/ch/ro/w_.p2#*/mdl/ro_w?????

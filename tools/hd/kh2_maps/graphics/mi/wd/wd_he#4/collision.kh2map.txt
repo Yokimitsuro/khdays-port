@@ -1,0 +1,12 @@
+# Olympus Coliseum's room 1 collision (mi/wd/wd_he #4) made again from KINGDOM HEARTS II's he01, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn, squeezed and drawn out as the map's settings
+# draw it (Days's room is he01 at its own heights, narrower and shallower).
+map kh2map/he01.map
+groups 7
+stretch_scale x 0.892 0
+stretch_scale z 0.89 0
+stretch z -7.111 0.948 over 21.342 drawn
+# Days's floor (its collision) at 0.16, he01's at 0; its walls and blocks start at 0 in both. The floor kept.
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.000000 1.000000 1.000000 0.0000 0.0000 0.0000 0.0000 0.1600 -5.9100

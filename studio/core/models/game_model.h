@@ -4,6 +4,7 @@
 #pragma once
 
 #include "khdays/assets/animation.h"
+#include "khdays/assets/material_animation.h"
 #include "khdays/assets/mesh.h"
 
 #include <array>
@@ -44,11 +45,18 @@ struct GameModel {
     std::string label;  // the data holding its BMD0
     std::string name;   // the model's name
     khdays::assets::NeutralModel model;
-    std::vector<Mat> rest;                                  // W_G per node (models.cpp lines 246-248)
-    std::vector<int> parents;                               // per node, -1 a root
-    std::map<std::string, std::filesystem::path> textures;  // texture name -> its dumped PNG
-    std::vector<GameAnimation> animations;                  // the animations with as many nodes: those that fit first
+    std::vector<Mat> rest;                                          // W_G per node (models.cpp lines 246-248)
+    std::vector<int> parents;                                       // per node, -1 a root
+    std::map<std::string, std::filesystem::path> textures;          // texture name -> its dumped PNG
+    std::map<std::string, std::filesystem::path> texture_palettes;  // "<texture>@<palette>" -> its dumped PNG
+    std::vector<GameAnimation> animations;  // the animations with as many nodes: those that fit first
+    // its own data's visibility, material colour, texture SRT and pattern animations (a KAPH's members 1-4,
+    // bound by the game with its joints' by index: ModelAnimSet_Bind), named as the joints' are
+    khdays::assets::MaterialAnimations looks;
 };
+
+// The dumped picture of `texture` in `palette` (empty: any of its palettes); empty when there is none.
+std::filesystem::path game_texture_file(const GameModel& g, const std::string& texture, const std::string& palette);
 
 // Whether an animation was made for this model's skeleton: at its first
 // frame its bones keep the model's lengths (most of them, within a tenth).
@@ -70,8 +78,9 @@ bool load_game_animation(const std::filesystem::path& nitrofs, const GameAnimati
 
 // The model's node matrices at `frame` of `animation` (rest when null), in the
 // space of `rest`: what the port pairs a mod's joints with (models.cpp draw():
-// D_G = M_G * inverse(W_G)). Also the game's own palette, to draw its mesh.
+// D_G = M_G * inverse(W_G)). Also the game's own palette, to draw its mesh: its billboards facing
+// `camera` (a view matrix) when given one.
 void pose_game_model(const GameModel& g, const khdays::assets::SkeletalAnimation* animation, float frame,
-                     std::vector<Mat>* node_world, std::vector<Mat>* palette);
+                     std::vector<Mat>* node_world, std::vector<Mat>* palette, const Mat* camera = nullptr);
 
 }  // namespace studio

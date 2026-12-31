@@ -1,6 +1,7 @@
 // The native 3D renderer's targets (native3d.hlsl) as raster3d.hlsl's two, which finish3d.hlsli and the
 // composition read: the colour with the first translucent one over an empty pixel added back, the rear
-// plane's where nothing was drawn. The targets the picture did not write (`outputs`) are not read.
+// plane's where nothing was drawn. The targets the picture did not write (`outputs`) are not read. (A clip
+// volume's inside: clip3d_surface.hlsl after.)
 
 ByteAddressBuffer vram : register(t0, space0);
 
@@ -39,7 +40,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
             rgb = (int3)clamp(floor((c.rgb + f.rgb * c.a) * cmax + 0.13f), 0.0f, cmax);
         }
         out_color[id.xy] = (uint)rgb.x | ((uint)rgb.y << 8) | ((uint)rgb.z << 16) | ((uint)a << 24) |
-                           ((uint)round(fl.g) << 29) | ((uint)round(fl.r) << 31);
+                           ((uint)round(fl.g) << 29) | ((uint)round(fl.b) << 30) | ((uint)round(fl.r) << 31);
         out_attr[id.xy] = depth | ((uint)round(ids.r * 255.0f) << 24) | ((uint)round(ids.g) << 30) | (fogged << 31);
     }
 }

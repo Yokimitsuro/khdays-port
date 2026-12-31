@@ -499,6 +499,8 @@ void khdays_gpu3d_draw(const KhdaysG3dList *list, const uint8_t *io, const Khday
 {
     uint32_t disp3dcnt;
     int wbuffer;
+    /* (a batch's polygons are a mod's, left out below: not expanded, which cost the game's thread tens of thousands
+     * of triangles at each display capture of a KH2 map's room) */
     rio = io;
     rvram = vram;
     disp3dcnt = io16(0x60);

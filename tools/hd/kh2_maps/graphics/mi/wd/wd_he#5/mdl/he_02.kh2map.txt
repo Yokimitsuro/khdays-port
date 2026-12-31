@@ -1,0 +1,28 @@
+# Olympus Coliseum's room 1 (mi/wd/wd_he: its room model #5 he_02; collision #4), the lobby, drawn as KINGDOM HEARTS
+# II's own he01 (docs/KH2_MAPS.md) in he_02's place, placed by the collision settings' map_frame.
+map kh2map/he01.map
+# he01.ard's six map programs all set BgFlag 7: group 0 the room, 1 the south door's two leaves standing open against
+# its jambs, 2 the north doorway's shut panel. No group shuts the south door; Days's is shut (its gate01 there).
+groups 7
+# The south door shut: each leaf (group 1, x 2.0 to 2.3 along z 20 to 22.3) turned a quarter about its hinge at the
+# room's face (x 2.3, z 20), its inner face to the room, 0.3 in front of the wall as Days's door is (0.39); put and
+# sized where the stretches below take that hinge (x 2.0516, z 18.748), which leave a moved part alone.
+move_part 1.95 0.95 19.95 2.35 7.45 22.35 2.3 0 20 2.0516 0 18.748 -90 scale 0.89 1 0.892 tex 26
+move_part -2.35 0.95 19.95 -1.95 7.45 22.35 -2.3 0 20 -2.0516 0 18.748 90 scale 0.89 1 0.892 tex 26
+# Days built the room from he01 at its own heights (walls 16 high, the side blocks 1.2, the south steps 1.0) but
+# narrower and shallower: its walls at x +-19.62 (he01's +-22: 0.892 everywhere across, the blocks' and steps' edges
+# too), its ends 0.89 as deep (the north blocks 7.14 for 8.0, the south steps 3.57 for 4.0) and the floor between
+# them 22.29 long for 23.98. Squeezed across and along, then the floor between the ends drawn out evenly.
+stretch_scale x 0.892 0
+stretch_scale z 0.89 0
+stretch z -7.111 0.948 over 21.342 drawn
+# The leader boards (examined in Days) put where Days has them, KH2's own height kept: Days's three west boards
+# (rank00-02) stand 2.723 wide with their frames at x -15.82, -12.65 and -9.56, its blue east board (rank03) 8.965 wide
+# at 12.40; the squeeze alone leaves he01's at -16.5, -13.38, -10.26 and 13.38. Each west board with its frame (tex 10),
+# and the east one with the three behind it, their frames and its ropes, sized about its middle to Days's and put there.
+move_part -20.05 0.75 19.75 -16.95 7.25 20.05 -18.5 1 19.9 -15.8185 1 18.659 0 scale 0.9077 1 0.89 tex 10 11
+move_part -16.55 0.75 19.75 -13.45 7.25 20.05 -15 1 19.9 -12.6505 1 18.659 0 scale 0.9077 1 0.89 tex 10 12
+move_part -13.05 0.75 19.75 -9.95 7.25 20.05 -11.5 1 19.9 -9.5565 1 18.659 0 scale 0.9077 1 0.89 tex 10 14
+move_part 9.95 0.75 19.5 20.05 8.3 21.7 15 1 19.9 12.4005 1 18.659 0 scale 1.0933 1 0.89 tex 10 15 16
+# Element 0 of its effects is the dark portal past the south door, KH2's way out; Days's door never opens.
+effect_off 0

@@ -1,0 +1,9 @@
+# Beast's Castle's room 8 (mi/wd/wd_bb: its room model #34 bb_12; collision #33) drawn as KINGDOM HEARTS II's own
+# bb12 (docs/KH2_MAPS.md) in bb_12's place, placed by the collision settings' map_frame.
+map kh2map/bb12.map
+# bb12.ard's map programs set 2aff, aa7f, 560b, 550b, 5501 or 2a81. 2aff: the lanterns lit (groups 1 and 2, their
+# four flames the map's PAX elements of those groups; 3 to 6 their colliders), the east door open (7: 14 and 15 shut
+# it) and the rooms in the lanterns' light (9, 11, 13: the light on the walls, texture 8, which 8, 10 and 12 lack),
+# as the maintainer asked.
+groups 2aff
+# No glow: bb12's arif record (03system.bin, world 5 area 12) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow)

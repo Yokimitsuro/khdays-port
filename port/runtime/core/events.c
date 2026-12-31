@@ -1,6 +1,7 @@
 /* Timed hardware events (events.h): VBlank, the alarm timer, the interrupts they raise, and the
  * game's waits, in which time runs forward to the next event. */
 #include "events.h"
+#include "load_watch.h"
 #include "window.h"
 #include "files.h"
 #include "clock.h"
@@ -10,6 +11,7 @@
 #include "../input/input.h"
 #include "session_log.h"
 #include "phases.h"
+#include "frame_trace.h"
 #include "../movies/video.h"
 #include "../net/net_session.h"
 #include "../sound/sound_bridge.h"
@@ -160,9 +162,26 @@ static void timing_report(void)
     fflush(stderr);
 }
 
+/* KHDAYS_PROFILE: the time the VBlanks' work took (the display's package on this thread), its longest, and the
+ * VBlanks whose interrupt the game had not taken yet (a frame that missed one; the next waits a VBlank more). */
+static u64 vblank_work, vblank_work_longest;
+static u32 vblank_missed;
+/* ... and by the screen engine A drew a run's frame for (the 3D on both screens alternates them), each run
+ * from one wait's end to the next: how many, their time running and the VBlanks' work in their wait, their
+ * longest, and how many VBlanks they took (1, 2, 3 or more). */
+static u64 work_since_wait, screen_runs[2], screen_busy[2], screen_work[2], screen_longest[2];
+static u32 screen_spans[2][3];
+
 void khdays_events_update(void)
 {
     const u64 now = khdays_clock_cycles();
+    const u64 work_from = now < next_vblank ? 0 : now;
+    static int marked;
+    if (!marked) {
+        marked = 1;
+        khdays_phases_game_thread();
+        khdays_frame_trace_start();
+    }
     if (alarm_armed && now >= alarm_at) {
         alarm_armed = 0;
         khdays_io_request_irq(1u << 4); /* timer 1: the SDK's alarm handler */
@@ -173,14 +192,18 @@ void khdays_events_update(void)
     while (now >= next_vblank) {
         /* VBlank: the frame the game prepared is shown (only the last when several VBlanks passed at once),
          * then the next frame's input is read. */
+        khdays_frame_trace_vblank(vblank_count, (u32)((now - next_vblank) * 1000000ull / KHDAYS_CLOCK_HZ));
         if (now < next_vblank + KHDAYS_CYCLES_PER_FRAME) {
+            const unsigned long long display_from = khdays_phase_start();
             khdays_display_vblank(vblank_count);
+            khdays_phase_end(KHDAYS_PHASE_VBLANK, display_from);
         }
         khdays_input_frame(vblank_count + 1);
         khdays_room_place_frame(); /* a room's music: where the player is */
         if (IO16(0x004) & 0x0008) { /* DISPSTAT: VBlank IRQ enabled */
             if (IO32(0x214) & 1u) {
                 ++timing_merged; /* the last VBlank's interrupt is not taken yet: one handler serves both */
+                ++vblank_missed;
             }
             khdays_io_request_irq(1u << 0);
         }
@@ -201,6 +224,13 @@ void khdays_events_update(void)
             timing_report();
         }
     }
+    if (work_from != 0) {
+        const u64 took = khdays_clock_cycles() - work_from;
+        khdays_frame_trace_vblank_done();
+        vblank_work += took;
+        vblank_work_longest = took > vblank_work_longest ? took : vblank_work_longest;
+        work_since_wait += took;
+    }
     khdays_sound_bridge_event(now);
     last_update = now;
 }
@@ -215,6 +245,9 @@ static int irq_line(void)
 void khdays_irq_poll(void)
 {
     khdays_events_update();
+    if (khdays_load_test_at != 0 && khdays_load_test_here()) {
+        IO32(0x214) |= 1; /* as if a VBlank fell here (load_watch.c) */
+    }
     while (khdays_irq_deliver()) {
     }
 }
@@ -223,6 +256,25 @@ void khdays_irq_poll(void)
  * game that never waits starves its lower-priority threads), and its longest run without a wait. */
 static int profile = -1;
 static u64 wait_end, busy, waited, waits, report_at, longest;
+static int run_upper;        /* engine A on the upper screen as the last run waited */
+static u64 run_time;         /* that run's time */
+static u32 run_vblank = ~0u; /* the VBlank count as the wait before it ended */
+
+/* A wait ended: the run before it counted by its screen (screen_runs above), with the VBlanks it took. */
+static void profile_wait_end(void)
+{
+    const int s = run_upper ? 0 : 1;
+    if (run_vblank != ~0u && run_time != 0) {
+        const u32 span = vblank_count - run_vblank;
+        ++screen_runs[s];
+        screen_busy[s] += run_time;
+        screen_work[s] += work_since_wait;
+        screen_longest[s] = run_time > screen_longest[s] ? run_time : screen_longest[s];
+        ++screen_spans[s][span < 1 ? 0 : span > 3 ? 2 : span - 1];
+    }
+    work_since_wait = 0;
+    run_vblank = vblank_count;
+}
 
 static void profile_wait(u64 enter)
 {
@@ -232,18 +284,40 @@ static void profile_wait(u64 enter)
     if (!profile) {
         return;
     }
+    run_time = 0;
     if (wait_end != 0) {
         busy += enter - wait_end;
+        run_time = enter - wait_end;
         if (enter - wait_end > longest) {
             longest = enter - wait_end;
         }
     }
+    run_upper = (IO16(0x304) & 0x8000) != 0;
     ++waits;
     if (enter >= report_at) {
-        fprintf(stderr, "wait: %llu waits, %.1f ms running, %.1f ms waiting in the last second, longest %.1f ms\n",
+        fprintf(stderr,
+                "wait: %llu waits, %.1f ms running, %.1f ms waiting in the last second, longest %.1f ms; the VBlanks' "
+                "work %.1f ms, longest %.1f ms; %u VBlanks the game missed\n",
                 waits, busy * 1000.0 / KHDAYS_CLOCK_HZ, waited * 1000.0 / KHDAYS_CLOCK_HZ,
-                longest * 1000.0 / KHDAYS_CLOCK_HZ);
+                longest * 1000.0 / KHDAYS_CLOCK_HZ, vblank_work * 1000.0 / KHDAYS_CLOCK_HZ,
+                vblank_work_longest * 1000.0 / KHDAYS_CLOCK_HZ, vblank_missed);
+        for (int s = 0; s < 2 && screen_runs[0] != 0 && screen_runs[1] != 0; ++s) { /* the 3D on both screens */
+            const double n = screen_runs[s] != 0 ? (double)screen_runs[s] : 1.0;
+            fprintf(stderr,
+                    "wait: engine A on the %s screen: %llu runs, %.2f ms running and %.2f ms of the VBlanks' work in "
+                    "the wait after each, longest run %.2f ms; taking 1 VBlank %u, 2 %u, 3 or more %u\n",
+                    s ? "lower" : "upper", screen_runs[s], screen_busy[s] * 1000.0 / KHDAYS_CLOCK_HZ / n,
+                    screen_work[s] * 1000.0 / KHDAYS_CLOCK_HZ / n, screen_longest[s] * 1000.0 / KHDAYS_CLOCK_HZ,
+                    screen_spans[s][0], screen_spans[s][1], screen_spans[s][2]);
+        }
+        memset(screen_runs, 0, sizeof(screen_runs));
+        memset(screen_busy, 0, sizeof(screen_busy));
+        memset(screen_work, 0, sizeof(screen_work));
+        memset(screen_longest, 0, sizeof(screen_longest));
+        memset(screen_spans, 0, sizeof(screen_spans));
         busy = waited = waits = longest = 0;
+        vblank_work = vblank_work_longest = 0;
+        vblank_missed = 0;
         khdays_files_second();  /* the file reads of that second */
         khdays_video_second();  /* the movie frames of that second */
         khdays_phases_second(); /* the frame's phases in that second */
@@ -314,6 +388,7 @@ static void wait_for_interrupt(int (*stop)(void))
     static u64 log_wait_end;
     const u64 enter = khdays_clock_cycles();
     profile_wait(enter);
+    khdays_frame_trace_wait();
     if (log_wait_end != 0 && enter - log_wait_end > KHDAYS_CLOCK_HZ / 20 && khdays_log_on()) {
         /* the session log: over 50 ms without a wait (so without a frame), and in which scene */
         /* the memory free then: a PC short of it pages, and the game's thread waits on the disk */
@@ -338,12 +413,15 @@ static void wait_for_interrupt(int (*stop)(void))
             if (profile) {
                 wait_end = khdays_clock_cycles();
                 waited += wait_end - enter;
+                profile_wait_end();
             }
             log_wait_end = khdays_clock_cycles();
+            khdays_frame_trace_resume(IO32(0x210) & IO32(0x214));
             khdays_irq_deliver();
             return;
         }
         if (stop != NULL && stop()) {
+            khdays_frame_trace_resume(~0u);
             return;
         }
         khdays_clock_sleep_until_or_woken(next_event());

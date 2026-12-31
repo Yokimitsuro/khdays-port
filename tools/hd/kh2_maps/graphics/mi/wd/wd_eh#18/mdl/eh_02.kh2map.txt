@@ -1,0 +1,9 @@
+# The World That Never Was's room 7 (mi/wd/wd_eh: its room model #18 eh_02; collision #17) drawn as KINGDOM HEARTS II's
+# own eh02 (docs/KH2_MAPS.md), placed by the collision settings' map_frame. Days's #46 eh_02rain, the rain, is left as
+# the game draws it.
+map kh2map/eh02.map
+# eh02.ard's three map programs set 1ffff00401, 1ffff00801 and 1ffff01001: group 0 (the streets), 20-36 (the buildings)
+# and one of 10, 11 or 12 (pieces high over the streets, y 120 to 220). The first program's.
+groups 1ffff00401
+# eh02 glows: its area's arif record (03system.bin, world 18 area 2) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

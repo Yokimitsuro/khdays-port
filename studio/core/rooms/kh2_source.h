@@ -58,6 +58,10 @@ bool kh2_radar(const Settings& settings, const std::string& map, khdays::assets:
 // `out` (a .gltf) and its pictures made from map `map` (tt02) in `folder`; false with the reason.
 bool make_kh2_room(const std::filesystem::path& folder, const std::string& map, const std::filesystem::path& out,
                    Kh2Made* made, std::string* why);
+// The same from the map's file and its HD pictures' folder (-N.dds) wherever they are (the HD pack's kh2map/<map>.map
+// and kh2map/<map>/, as the HD tool installs them).
+bool make_kh2_room_from(const std::filesystem::path& map_file, const std::filesystem::path& hd, const std::string& map,
+                        const std::filesystem::path& out, Kh2Made* made, std::string* why);
 
 // Where the studio makes a map's model before a room change takes it: kh2_folder()/made/<map>/<map>.gltf.
 std::filesystem::path kh2_made_model(const Settings& settings, const std::string& map);

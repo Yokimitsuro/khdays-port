@@ -1,0 +1,23 @@
+# Wonderland's room 0 (mi/wd/wd_aw: collision #2, room model #3 aw_01), collides as KINGDOM HEARTS FINAL MIX's aw00_01,
+# stretched as its drawing is (wd_aw#3/mdl/aw_01.kh2map.txt).
+map kh1map/aw00_01.bin
+# aw01 is aw.wdt's area 0: its event faces of group 1 are on (sub_140191040).
+kh1_area 0
+stretch x 9.25 0.95 over 2 drawn
+stretch x 13 0.6 over 3 squeeze drawn
+# Days's room is aw00_01 turned half round, 1.07 its size, 0.2 west and 0.05 south: one plan fit of both rooms' drawn
+# walls (2026-12-15), the dome alone (median 0.05 apart); the corridor and landing then by the stretches (the landing
+# 0.6 narrower, as Days's). Every spawn (pent00_0..3) on aw00_01's walkable floor. Its floor at Days's, -0.092 (its
+# drawn walls' foot and its collision's `ground`; the sheet over it at 0, a footstep kind's, is not where the cutscenes
+# stand their actors: at 0 their feet were in the floor, 2026-12-15).
+map_frame 1.07 1.07 1.07 180 0 0 -0.2 -0.092 0.05
+# The exit: aw00_01's own wall shutting the doorway behind its doors (its face 2411 and KH1's exit faces, trigger 101,
+# z 9), named Days's gate 0, so the doorway's whole width leads out; Days's short slanted gate face left its west half.
+name gate00 13.45 8.95 15.55 9.05
+# Mission 253's shadow globs on walls (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the first four met), where KH1's court has another surface in reach:
+# groups 9 and 15 on the wall leaning over the slope (17 degrees), not the hedge's edge beside it
+place -18.5 3.2 -2.96 17.3364 2.3131 2.8364
+# group 16 on the bare wall clear of the picture frames, whose sides turned it (more than four faces met)
+place -1.2 2.8 -5.7 0.4439 2.7336 4.9579
+# group 17 0.18 nearer the hedge at its back, out of its reach, and its back wholly on the hedge
+place -3.226 0 4.172 3.1785 0.2336 -4.2028

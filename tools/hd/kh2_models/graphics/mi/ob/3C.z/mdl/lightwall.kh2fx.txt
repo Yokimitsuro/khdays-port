@@ -1,0 +1,14 @@
+# An event's light wall (mi/ob/3C.z, lightwall: lightwall00 its start, 60 frames, lightwall01 its 30-frame loop,
+# lightwall02 its loop's end; who plays it not traced) as KH2's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "The light walls"). The maintainer's choices: F_HE010.a.us's record 1 on the model's own frame at
+# the gate walls' size and place (mi/wd/*/mdl/lightwall.kh2fx.txt), from lightwall00 on through lightwall01
+# (`continues`), its loop closed and played out by lightwall02 (`ends`); with its start record 0 once (`until 0`: its
+# repeat closed at once, one pass played).
+# Raised 5 cm (`place 0 -5 0`: at 0 it sank into the ground) and coloured as Days's texture (`colour 804a80`: its
+# light01's magenta, 255 148 255, times 128/255), the maintainer's choices.
+switch kh2_models
+pax kh2fx/F_HE010.a.us
+lightwall00 1 frame place 0 -5 0 turn 0 0 0 size 0.869 colour 804a80
+lightwall00 0 after 0 frame place 0 -5 0 turn 0 0 0 size 0.869 colour 804a80 until 0
+lightwall01 continues lightwall00
+lightwall02 ends lightwall01

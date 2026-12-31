@@ -1,0 +1,16 @@
+# Twilight Town's Station Heights (mi/wd/wd_tt's room 2: its room models #8 tt_04_1, #9 tt_04_2 the sky and backdrop;
+# collision #10) drawn as KINGDOM HEARTS II's own map, tt04 (docs/KH2_MAPS.md): drawn in tt_04_1's place, #9 hidden.
+# Its groups the area's most common (tt04.ard's map programs: BgFlag 0xfffc0000407 in 13 of 31: groups 0, 1, 2, 10,
+# 30-43; group 0 the room and its floors and walls, 30-43 its buildings, drawn alone; 1, 2 a triangle each). Left out:
+# group 3 (a triangle, in 0x40f), 20, 21 and 62 (invisible walls a fight's programs put up: 16 faces about the middle,
+# 6 longer ones).
+map kh2map/tt04.map
+groups fffc0000407
+# tt04 glows: its area's arif record (03system.bin, world 2 area 4) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow
+# EV_TT 6's shot across the plaza starts inside the bush by the west wall, where Days's is not drawn from within: tt04's
+# filled the picture, and is left out for that shot.
+hide_shot -15 0.7 6.4 -14.7 0.95 6.7 -16.7 0.3 4.9 -14.3 2.9 7.4 tex 6
+# tt04's street (its picture 2) lies 0.1 under its pavement, Days's floor is level: its cutscenes' characters stood over
+# the street. While one plays the street is drawn again at the pavement's height.
+copy kh2map/tt04.map -60 -0.11 -60 60 -0.09 60 0 -0.1 0 0 0 0 0 cutscene tex 2

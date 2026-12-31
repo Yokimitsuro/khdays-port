@@ -578,3 +578,19 @@ int khdays_link_overlay_loaded(int id)
 {
     return khdays_overlay_loaded(id);
 }
+
+int khdays_test_memories_active(void); /* KHDAYS_TEST_MEMORIES (core/runtime.c) */
+
+void khdays_link_log_pace(void)
+{
+    /* the session log: the frame-rate mode main's frame loop paces by, when it changes */
+    static int last = -1;
+    if (khdays_test_memories_active() && khdays_link_scene(NULL) == 2) {
+        *(volatile unsigned char *)KHDAYS_W(KHDAYS_DS_gObjSystem) = 2;
+    }
+    const int mode = *(const volatile unsigned char *)KHDAYS_W(KHDAYS_DS_gObjSystem);
+    if (mode != last) {
+        khdays_log("frame loop: frame-rate mode %d (0 two VBlanks, 1 three, 2 one)", mode);
+    }
+    last = mode;
+}

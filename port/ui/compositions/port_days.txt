@@ -132,8 +132,15 @@ shape upper 128 64 128 127 at bottom-right margin 0 0 5 6 scale 0.766667 away-fr
 # under the game's noise (mission 61's Guard Armor). In an event the lower
 # screen takes the picture's place while they show, at the DS's size, an event's
 # dialog over it; in a battle (the HUD) the two screens as one, joined in the
-# middle -- Roxas's left half and Sora's right half, the fights in step -- each
-# at its own brightness, the HUD over them.
+# middle -- Roxas's screen as it is shown alone (the camera unchanged) and Sora's
+# right half over the right half -- each at its own brightness, the HUD over them.
+# With the settings' Sora's memories as Minimap, in a battle the lower screen
+# where the map is in the field (as KH2's radar, its middle square, or whole in
+# Days's map's box, as the Minimap setting has it), its edges fading out, under
+# the enemy's health (memories-map: after the HUD's shapes), the sigils under it
+# as in the field. Off: not in a battle (memories-off); an event still shows
+# them. In a battle they fade in and out over 8 frames (each view's opacity),
+# Roxas's 3D at the upper's brightness under them (brightness shapes).
 [field-3d-both if lower-shown !hud dialog]
 shape upper at bottom scale 1 at-most fixed(1)
 [field-3d-both if lower-shown !hud]
@@ -142,9 +149,12 @@ brightness own
 hide3d all
 shape lower at centre scale fixed(1) force
 stop
-[field-3d-both if lower-shown hud]
+[field-3d-both if lower-shown hud memories-minimap]
+memories-map
+brightness shapes
+[field-3d-both if lower-shown hud !memories-minimap !memories-off]
 halves
-brightness halves
+brightness shapes
 
 # ----------------------------------------------------------------------------
 # The field with the 3D on both screens: the field's upper HUD and its
@@ -167,7 +177,11 @@ stop
 shape upper 0 0 108 86 at top-left margin 0 29 0 0 scale 0.666667
 shape upper 93 0 70 20 at top margin 0 5 0 0 scale 0.666667
 shape upper 163 0 93 22 at top-right margin 0 5 5 0 scale 0.666667
+[field-3d-both if hud !memories-minimap]
 shape upper 163 25 93 30 at top-right margin 0 27 5 0 scale 0.666667
+[field-3d-both if hud memories-minimap]
+shape upper 163 25 93 30 at top-right margin 0 47.333333 5 0 scale 0.666667
+[field-3d-both if hud]
 shape upper 0 84 112 108 at bottom-left margin 5 0 0 6 scale 0.833333
 [field-3d-both if hud !party-4]
 shape upper 128 84 128 107 at bottom-right margin 0 0 5 6 scale 0.766667

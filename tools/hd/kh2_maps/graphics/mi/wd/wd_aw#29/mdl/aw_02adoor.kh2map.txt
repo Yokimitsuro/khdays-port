@@ -1,0 +1,24 @@
+# Wonderland's little door and Doorknob in room 5 (mi/wd/wd_aw model #29 aw_02adoor: the miniature's door02 on node
+# `door`, hinged at its west edge, and Days's Doorknob) drawn as KINGDOM HEARTS FINAL MIX's, the model's units the
+# room's (docs/KH2_MAPS.md, "Wonderland's Bizarre Room"); Days's door02 not drawn. EV_AW 3 turns `door` open (-68
+# degrees) and shut (Ov023_Cmd_SetEntityAngles), so KH1's leaf (aw03's _door_aw03event) is drawn here on that node, not
+# in the room's map: where room 5's fit puts it (map 19.9671 0 -2.7765 at 0.53; the room's frame 2.111 2.136 2.161 at
+# -42.67 0 -0.43), its keyhole plate hidden and shut as the map had it. The Doorknob (xa_aw_1090.mdls) on the plate's
+# middle (room -0.1794 0.2340, the leaf's front -6.4300) as room 1's #28 on its own, at room 1's size x 0.2 x 2.136 /
+# 1.45 (0.4925). Playing its motion, asleep.
+map kh1map/aw00_02.bin
+objects aw03 0 _door_aw03event
+# (as Days's door02 here: x -0.5115 to -0.075, 0.5427 up its sides, its front at -6.4236, 0.02 thick)
+kh1_place _door_aw03event -0.5115 0 -6.424 0 scale 1.0913 1.1306 0.7136
+hide_faces -0.2421 0.1433 -6.4300 -0.1190 0.3241 -6.4180
+shut -0.2380 0.1476 -6.4300 -0.1231 0.3198 -6.4180
+# the leaf's back (KH1 points it at a black corner of its page) laid as its front, its keyhole shut too
+shut -0.2372 0.1475 -6.4470 -0.1223 0.3198 -6.4410
+back_laid -0.53 -0.01 -6.47 -0.06 0.66 -6.42 from z+
+kh1_model doorknob kh1map/xa_aw_1090
+prop_object _door_aw03event doorknob
+kh1_play doorknob
+kh1_actor doorknob
+kh1_face doorknob 5
+# (on Days's Doorknob plate here: x -0.2757 to -0.1092, 0.1333 to 0.4774 up; as deep for its size as the events')
+kh1_place doorknob -0.1925 0.1313 -6.4101 0 scale 0.602 0.602 0.515

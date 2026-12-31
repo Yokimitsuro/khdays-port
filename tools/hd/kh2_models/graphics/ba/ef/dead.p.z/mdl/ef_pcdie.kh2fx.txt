@@ -1,0 +1,10 @@
+# A death (ef_pcdie, its one 27-frame animation ef_pcdie: a billboard, its root node's BB, centred on its origin, its
+# rings 2.35 units across at its start and 4.7 to 4.9 at its widest) as KH2's own, while Settings, Enhancements, KH2
+# models is on (docs/KH2_MODELS.md, "KH2 effects"). The game loads dead.p.z as every actor's effect slot 3 under
+# global bit 2 (Ov022_BuildEffectSlots); which moment plays it is not traced. The maintainer's choice: KH2's
+# N_EX610_BTL2.a.us element 5 (block 2, emitter 0; its record bound to the object, 0x4000, flag 5: by its place on
+# KH2's world axes, 57 cm up, scale 0.861), at size 2.1 (Days's rings against KH2's 110 cm disc and 222 to 232 cm
+# widest, at 100 cm a unit) and centred on the model's place (`place 0 0 0`, as Days's is on its origin).
+switch kh2_models
+pax kh2fx/N_EX610_BTL2.a.us
+ef_pcdie 5 size 2.1 place 0 0 0

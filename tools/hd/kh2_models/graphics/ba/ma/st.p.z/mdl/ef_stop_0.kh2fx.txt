@@ -1,0 +1,12 @@
+# Stop, Stopra and Stopga (ef_stop_0, its animations ef_stop_0, ef_stpr_0 and ef_stpg_0 from ba/ma/s0_mo, s1_mo and
+# s2_mo, 30 frames each) as Re:Chain of Memories' own, from EF2050.EFF (its stop_all.dpx, recomfx/EF2050.dpx: no
+# records, so each element unbound at scale 1), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md,
+# "KH2 effects"). The maintainer's choice of elements: 0, 1 and 2, one a level (each 45 of KH2's steps, ending on its
+# own). On KH2's world axes (`world`) at the game's place for the model (the port plays Stop on Cure's handlers:
+# docs/RUNTIME_MAP.md, "Stop in the port's battle").
+switch kh2_models
+pax recomfx/EF2050.dpx
+world
+ef_stop_0 0
+ef_stpr_0 1
+ef_stpg_0 2

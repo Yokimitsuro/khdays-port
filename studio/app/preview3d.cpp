@@ -574,7 +574,7 @@ void orbit_move(std::array<float, 3>& target, float yaw, float pitch, float dist
         add({0, 1, 0}, -step);
 }
 
-Mat orbit_view_projection(std::array<float, 3> target, float yaw, float pitch, float distance, float aspect) {
+Mat orbit_view(std::array<float, 3> target, float yaw, float pitch, float distance) {
     const auto dir = orbit_eye_direction(yaw, pitch);
     const std::array<float, 3> eye{target[0] + dir[0] * distance, target[1] + dir[1] * distance,
                                    target[2] + dir[2] * distance};
@@ -582,8 +582,12 @@ Mat orbit_view_projection(std::array<float, 3> target, float yaw, float pitch, f
     const auto f = normalized({target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]});
     const auto s = normalized(cross(f, {0, 1, 0}));
     const auto u = cross(s, f);
-    const Mat view{s[0], u[0], -f[0], 0, s[1],         u[1],         -f[1],       0,
-                   s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1};
+    return {s[0], u[0], -f[0], 0, s[1],         u[1],         -f[1],       0,
+            s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1};
+}
+
+Mat orbit_view_projection(std::array<float, 3> target, float yaw, float pitch, float distance, float aspect) {
+    const Mat view = orbit_view(target, yaw, pitch, distance);
     const float fovy = 35.0f * 0.0174532925f, n = std::max(1e-3f, distance * 0.01f), fz = distance * 20.0f;
     const float k = 1.0f / std::tan(fovy * 0.5f);
     const Mat proj{k / aspect, 0, 0, 0, 0, k, 0, 0, 0, 0, (fz + n) / (n - fz), -1, 0, 0, 2 * fz * n / (n - fz), 0};

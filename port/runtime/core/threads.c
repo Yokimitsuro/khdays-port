@@ -20,6 +20,18 @@ static u32 word(u32 reference)
     return *(volatile u32 *)KHDAYS_W(reference);
 }
 
+int khdays_thread_waits_turn(void)
+{
+    const u32 running = word(0x02044334u); /* OSi_ThreadInfo.current */
+    u32 t = word(0x02044338u);
+    for (int n = 0; t != 0 && n < 32; ++n, t = word(t + 0x68)) {
+        if (t != running && word(t + 0x64) == 1 && word(t + 0x70) < 32) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* KHDAYS_TRACE_THREADS: each thread creation and switch, with the SDK's thread list
  * (OSi_ThreadInfo.list at 0x02044338; OSThread state +0x64, next +0x68, priority +0x70). */
 static int trace_threads;

@@ -1,0 +1,5 @@
+# An enemy's defeat, S_END_B (Ms/SharedEffect.p2f entry 2; attach slot 3's kind 3, data_ov107_020cb9a4, with
+# S_END_C_002 when the enemy's action becomes 3, Ov107_ProcessObjectTick) left out while Settings, Enhancements, KH2
+# models is on (docs/KH2_MODELS.md, "KH2 effects"): the maintainer's choice, S_END_C's KH2 effect in its place.
+switch kh2_models
+S_END_B none

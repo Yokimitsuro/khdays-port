@@ -1,0 +1,8 @@
+# The boss Riku's dark orb (Ms/54.p entry 38, B13E002_02: the model of his thrown part, Ov260_SubPartBConstruct's
+# +0x384 rig at 0.625, released from his hand by Ov260_ThrowTick and flown by Ov260_HomingShotTick) as KH2's own, while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: KH2's
+# P_EH000.a.us record 2 (block 0, emitter 2: unbound, repeating), on the orb model's own frame (`frame`: placed and
+# turned as Days draws it), at the record's size.
+switch kh2_models
+pax kh2fx/P_EH000.a.us
+B13E002_02 2 frame

@@ -149,11 +149,11 @@ inline std::uint32_t closing_ticks(const std::shared_ptr<const kh2::EffectBlock>
     return 0;
 }
 
-// Whether a corridor whose oval's closing clip has `left` of the game's frames left (each `ticks_per_frame` of
-// KH2's) closes now: when its closing takes as long as the clip has left, both ending together.
-inline bool closes_now(float left, unsigned ticks_per_frame, std::uint32_t close_ticks)
+// Whether a corridor whose oval's closing clip has `left` of the game's frames left (each `steps_per_frame` of
+// KH2's steps) closes now: when its closing takes as long as the clip has left, both ending together.
+inline bool closes_now(float left, float steps_per_frame, std::uint32_t close_ticks)
 {
-    return left >= 0.0F && left * static_cast<float>(ticks_per_frame) <= static_cast<float>(close_ticks);
+    return left >= 0.0F && left * steps_per_frame <= static_cast<float>(close_ticks);
 }
 
 } // namespace khdays::kh2_corridor

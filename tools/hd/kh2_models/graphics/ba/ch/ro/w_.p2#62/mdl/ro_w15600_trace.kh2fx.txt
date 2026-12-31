@@ -1,0 +1,6 @@
+# ro_w15600's swing trail as KH2's own: obj/W_EX010_W0.a.us's element 3 (KH2's id 10), on the KH2 keyblade drawn for
+# ro_w15600 while the game's trail shows (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010_W0.a.us
+trail 3
+weapon ba/ch/ro/w_.p2#22/mdl/ro_w15600

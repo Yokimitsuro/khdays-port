@@ -417,6 +417,7 @@ std::uint32_t cast(Enemy &e, int number, unsigned player, bool on_weapon, const 
     try {
         Enemy::Running r;
         r.fx = std::make_unique<kh2::EffectInstance>(k.fx[it->second.effect], it->second.emitter, e.fx_seed++);
+        r.fx->set_event_depth(true); // bZcrct sprites as the KH2 rooms take them (Hades's flame before his hair)
         r.element = &it->second;
         r.player = player;
         r.motion = motion_of(e, player);

@@ -85,6 +85,10 @@ add_library(
         src/animation.cpp
         src/audio.cpp
         src/cell.cpp
+        src/days_collision.cpp
+        src/days_collision_build.cpp
+        src/plan_mesh.cpp
+        src/days_step_places.cpp
         src/dds.cpp
         src/fbx.cpp
         src/filesystem.cpp
@@ -104,6 +108,7 @@ add_library(
         src/ddd_map.cpp
         src/kh1_map.cpp
         src/recom_map.cpp
+        src/material_animation.cpp
         src/mesh.cpp
         src/message.cpp
 )
@@ -120,7 +125,7 @@ if(BUILD_TESTING)
     # khdays-<name>. khdays-asset-tests builds them all: CI builds that target
     # instead of naming each test, so adding a test here is the only place it
     # has to be added.
-    set(KHDAYS_TESTS audio cell ddd_map font graphics2d kh1_map kh2_ai kh2_event kh2_map kh2_mdlx kh2_motion mesh message model_import recom_map vfs)
+    set(KHDAYS_TESTS audio cell ddd_map dds font graphics2d kh1_map kh2_ai kh2_event kh2_map kh2_mdlx kh2_motion mesh message model_import recom_map vfs)
     set(KHDAYS_TEST_TARGETS)
     foreach(name IN LISTS KHDAYS_TESTS)
         string(REPLACE "_" "-" dashed "${name}")

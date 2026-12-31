@@ -3,6 +3,7 @@
 // Limit and stats; its forms, each with what it gives of its own and the rule that chooses it. Every change made in
 // the description as the tool shows it, saved when the port's own reader takes it.
 #include "../app.h"
+#include "../game_meshes.h"
 #include "../preview3d.h"
 
 #include "core/characters/character_files.h"
@@ -52,7 +53,7 @@ struct View {
     std::vector<std::string> keys, names;
     bool stale = true;
 
-    std::string key;  // the one open
+    std::string key;   // the one open
     std::string form;  // its page shown: empty its default form, else a form's id
     IniText ini;
     std::string saved;  // its character.ini as on disk
@@ -273,27 +274,33 @@ void take_model(const Mod& m) {
     v.model_width = hi[0] > lo[0] ? hi[0] - lo[0] : 0.0f;
 }
 
-// A game model's texture by name, its dumped PNG read once into `cache`.
-const Texture* game_texture(const GameModel& g, std::map<std::string, Texture>& cache, const std::string& name) {
-    const auto found = cache.find(name);
+// A game model's texture by name (in `palette`, empty: any of its), its dumped PNG read once into `cache`.
+const Texture* game_texture(const GameModel& g, std::map<std::string, Texture>& cache, const std::string& name,
+                            const std::string& palette = {}) {
+    const std::string key = palette.empty() ? name : name + "@" + palette;
+    const auto found = cache.find(key);
     if (found != cache.end())
         return found->second.rgba.empty() ? nullptr : &found->second;
     Texture t;
-    const auto file = g.textures.find(name);
-    if (file != g.textures.end()) {
+    const fs::path file = game_texture_file(g, name, palette);
+    if (!file.empty()) {
         const char* error = nullptr;
-        std::uint8_t* px = khdays_png_read(u8(file->second).c_str(), &t.width, &t.height, &error);
+        std::uint8_t* px = khdays_png_read(u8(file).c_str(), &t.width, &t.height, &error);
         if (px != nullptr) {
             t.rgba.assign(px, px + static_cast<std::size_t>(t.width) * static_cast<std::size_t>(t.height) * 4u);
             khdays_png_free(px);
         }
     }
-    const auto it = cache.emplace(name, std::move(t)).first;
+    const auto it = cache.emplace(key, std::move(t)).first;
     return it->second.rgba.empty() ? nullptr : &it->second;
 }
 
-const Texture* base_texture(const std::string& name) {
-    return game_texture(v.base, v.base_textures, name);
+// A game model's pictures for draw_game_meshes, from `cache`.
+GamePicture game_pictures(const GameModel& g, std::map<std::string, Texture>& cache) {
+    return [&g, &cache](const std::string& texture, const std::string& palette) {
+        const Texture* t = game_texture(g, cache, texture, palette);
+        return t != nullptr ? PreviewImage{t->rgba.data(), t->width, t->height} : PreviewImage{};
+    };
 }
 
 // The base's model as the graphics dump has it, and the names of its animations (again when the base changes).
@@ -512,8 +519,8 @@ void take_weapon(App& app, const Mod& m) {
         v.own_weapon_for = "\x01";
         std::string why;
         if (!key.empty())
-            v.weapon_ok = load_game_model(nitrofs(), resolve(app.settings, app.settings.graphics_dump), key, &v.weapon,
-                                          &why);
+            v.weapon_ok =
+                load_game_model(nitrofs(), resolve(app.settings, app.settings.graphics_dump), key, &v.weapon, &why);
     }
     std::string file;
     for (const auto& [game, value] : weapon_entries())
@@ -605,41 +612,16 @@ void draw_weapon(Preview& p, const Mat& hand, float across, bool character) {
         }
         return;
     }
-    // the game's own model
-    for (const auto& mesh : v.weapon.model.meshes) {
-        if (mesh.material_alpha <= 0.0f)
-            continue;
-        const Texture* t = mesh.texture_name.empty() ? nullptr : game_texture(v.weapon, v.weapon_textures, mesh.texture_name);
-        PreviewImage image;
-        if (t != nullptr)
-            image = {t->rgba.data(), t->width, t->height, mesh.repeat, mesh.mirror};
-        const float tw = t != nullptr ? static_cast<float>(t->width) : 1.0f;
-        const float th = t != nullptr ? static_cast<float>(t->height) : 1.0f;
-        auto vertex = [&](const assets::NeutralVertex& vx) {
+    // the game's own model, at rest
+    draw_game_meshes(
+        p, v.weapon, palette, game_looks(v.weapon, {}, 0.0f), game_pictures(v.weapon, v.weapon_textures),
+        [&](std::array<float, 3>& pos, std::array<float, 3>& nrm) {
             PreviewVertex o;
-            std::array<float, 3> pos{0, 0, 0}, nrm{0, 0, 0};
-            for (std::size_t k = 0; k < 4; ++k) {
-                const float wgt = vx.weights[k];
-                const std::uint32_t jt = vx.joints[k];
-                if (wgt <= 0.0f || jt >= palette.size())
-                    continue;
-                const auto q = mat_point(palette[jt], vx.position);
-                const auto n = mat_vec(palette[jt], vx.normal);
-                for (std::size_t c = 0; c < 3; ++c) {
-                    pos[c] += wgt * q[c];
-                    nrm[c] += wgt * n[c];
-                }
-            }
             placed(pos, nrm, o);
-            o.uv = {vx.texcoord[0] / tw, vx.texcoord[1] / th};
-            o.colour = {vx.color[0] / 255.0f, vx.color[1] / 255.0f, vx.color[2] / 255.0f,
-                        vx.color[3] / 255.0f * mesh.material_alpha};
-            return o;
-        };
-        for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
-            p.triangle(vertex(mesh.vertices[mesh.indices[i]]), vertex(mesh.vertices[mesh.indices[i + 1]]),
-                       vertex(mesh.vertices[mesh.indices[i + 2]]), image, false, {1, 1, 1});
-    }
+            pos = o.position;
+            nrm = o.normal;
+        },
+        false);
 }
 
 // The base (the game's model, its animation shown) and the character (its clip shown, scaled as the port scales
@@ -678,46 +660,18 @@ void draw_preview(App& app, const Mod& m, ImVec2 size) {
         const float frame = anim != nullptr && anim->frame_count > 0
                                 ? std::fmod(static_cast<float>(v.time) * 30.0f, static_cast<float>(anim->frame_count))
                                 : 0.0f;
+        // the camera as the base sees it (moved `apart` to the left): what its billboards face
+        Mat camera = orbit_view(v.target, v.yaw, v.pitch, v.distance);
+        for (std::size_t r = 0; r < 3; ++r)
+            camera[12 + r] -= camera[r] * apart;
         std::vector<Mat> node_world, palette;
-        pose_game_model(v.base, anim, frame, &node_world, &palette);
+        pose_game_model(v.base, anim, frame, &node_world, &palette, &camera);
         if (weapon)
             draw_weapon(p, node_world[static_cast<std::size_t>(hand_node)], -apart, false);
-        for (const auto& mesh : v.base.model.meshes) {
-            if (mesh.material_alpha <= 0.0f)
-                continue;
-            const Texture* t = mesh.texture_name.empty() ? nullptr : base_texture(mesh.texture_name);
-            PreviewImage image;
-            if (t != nullptr)
-                image = {t->rgba.data(), t->width, t->height, mesh.repeat, mesh.mirror};
-            const float tw = t != nullptr ? static_cast<float>(t->width) : 1.0f;
-            const float th = t != nullptr ? static_cast<float>(t->height) : 1.0f;
-            auto vertex = [&](const assets::NeutralVertex& vx) {
-                PreviewVertex o;
-                std::array<float, 3> pos{0, 0, 0}, nrm{0, 0, 0};
-                for (std::size_t k = 0; k < 4; ++k) {
-                    const float wgt = vx.weights[k];
-                    const std::uint32_t jt = vx.joints[k];
-                    if (wgt <= 0.0f || jt >= palette.size())
-                        continue;
-                    const auto q = mat_point(palette[jt], vx.position);
-                    const auto n = mat_vec(palette[jt], vx.normal);
-                    for (std::size_t c = 0; c < 3; ++c) {
-                        pos[c] += wgt * q[c];
-                        nrm[c] += wgt * n[c];
-                    }
-                }
-                pos[0] -= apart;
-                o.position = pos;
-                o.normal = nrm;
-                o.uv = {vx.texcoord[0] / tw, vx.texcoord[1] / th};
-                o.colour = {vx.color[0] / 255.0f, vx.color[1] / 255.0f, vx.color[2] / 255.0f,
-                            vx.color[3] / 255.0f * mesh.material_alpha};
-                return o;
-            };
-            for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
-                p.triangle(vertex(mesh.vertices[mesh.indices[i]]), vertex(mesh.vertices[mesh.indices[i + 1]]),
-                           vertex(mesh.vertices[mesh.indices[i + 2]]), image, false, {1, 1, 1});
-        }
+        draw_game_meshes(
+            p, v.base, palette, game_looks(v.base, anim != nullptr ? v.shown_game : std::string(), frame),
+            game_pictures(v.base, v.base_textures),
+            [&](std::array<float, 3>& pos, std::array<float, 3>&) { pos[0] -= apart; }, false);
     }
 
     // the character, on the right: its own clip shown (own skeleton), else at rest
@@ -732,7 +686,8 @@ void draw_preview(App& app, const Mod& m, ImVec2 size) {
             const std::string bone = named.empty() ? hand : named;
             const int at = character_node(v.model, bone);
             if (at < 0) {
-                weapon_note = fmt(app.language, S::chars_weapon_no_bone, {bone, base_display(app.language, v.base_for)});
+                weapon_note =
+                    fmt(app.language, S::chars_weapon_no_bone, {bone, base_display(app.language, v.base_for)});
             } else {
                 std::array<float, 3> turn{0, 0, 0};
                 const std::string turned = model_value("weapon_turn");
@@ -815,10 +770,10 @@ void draw_preview(App& app, const Mod& m, ImVec2 size) {
     if (hovered && ImGui::GetIO().MouseWheel != 0.0f)
         v.distance *= std::pow(0.9f, ImGui::GetIO().MouseWheel);
     // the names under it: the game's on the left, the character's on the right
-    const std::string left = v.base_ok
-                                 ? fmt(app.language, S::chars_preview_base,
-                                       {base_display(app.language, v.base_for), v.shown_game.empty() ? "-" : v.shown_game})
-                                 : v.base_error;
+    const std::string left =
+        v.base_ok ? fmt(app.language, S::chars_preview_base,
+                        {base_display(app.language, v.base_for), v.shown_game.empty() ? "-" : v.shown_game})
+                  : v.base_error;
     const std::string name = v.ini.get("character", "name") + (v.form.empty() ? "" : " [" + v.form + "]");
     const std::string right = !v.have_model ? std::string()
                                             : fmt(app.language, S::chars_preview_character,
@@ -854,10 +809,10 @@ void ask_files(App& app, Wanted what, const std::string& sound_key = {}) {
     static const SDL_DialogFileFilter pictures[] = {{"PNG, JPEG, BMP, TGA", "png;jpg;jpeg;bmp;tga"}};
     static const SDL_DialogFileFilter sounds[] = {{"WAV, FLAC, OGG", "wav;flac;ogg"}};
     static const SDL_DialogFileFilter pngs[] = {{"PNG", "png"}};  // the game's HUD reads PNG
-    const SDL_DialogFileFilter* filters = what == Wanted::face                                         ? pictures
+    const SDL_DialogFileFilter* filters = what == Wanted::face                                        ? pictures
                                           : what == Wanted::portrait || what == Wanted::portrait_ally ? pngs
-                                          : what == Wanted::sound                                      ? sounds
-                                                                                                       : models;
+                                          : what == Wanted::sound                                     ? sounds
+                                                                                                      : models;
     SDL_ShowOpenFileDialog(
         [](void* user, const char* const* files, int) {
             if (files == nullptr)
@@ -1216,9 +1171,9 @@ S known_animation(const std::string& name, int* number) {
     };
     // by the name's ending, whatever its base's code
     static const std::map<std::string, S> room_endings = {
-        {"_result00", S::chars_anim_throne_seated},  {"_result01", S::chars_anim_throne_winner},
+        {"_result00", S::chars_anim_throne_seated},       {"_result01", S::chars_anim_throne_winner},
         {"_result02", S::chars_anim_throne_winner_after}, {"_result04", S::chars_anim_throne_rank},
-        {"_result05", S::chars_anim_throne_after},   {"_mission00", S::chars_anim_game_over},
+        {"_result05", S::chars_anim_throne_after},        {"_mission00", S::chars_anim_game_over},
     };
     const auto suffix = name.rfind('_');
     const auto ending = suffix != std::string::npos ? room_endings.find(name.substr(suffix)) : room_endings.end();
@@ -1238,7 +1193,7 @@ struct Action {
     std::string clip;
     int blend = 100;
     bool keep = false, game_time = false;
-    int loop = 0; // past its end: 0 as the game's, 1 its last pose held, 2 looped from loop_from
+    int loop = 0;  // past its end: 0 as the game's, 1 its last pose held, 2 looped from loop_from
     float loop_from = 0.0f;
 };
 
@@ -1296,8 +1251,7 @@ void draw_animations_tab(App& app, const Mod& m) {
     for (const auto& file : files) {
         auto found = v.clip_animations.find(file);
         if (found == v.clip_animations.end())
-            found = v.clip_animations
-                        .emplace(file, clip_animation_names(character_dir(m.dir, v.key) / path_u8(file)))
+            found = v.clip_animations.emplace(file, clip_animation_names(character_dir(m.dir, v.key) / path_u8(file)))
                         .first;
         const std::size_t before = clips.size();
         if (found->second.size() > 1)
@@ -1465,8 +1419,8 @@ void draw_pairs(App& app, const std::string& part_name, const char* key_hint, co
     // the two fields share what the line's buttons leave (the file's, the one taking it away)
     const char* choose = tr(app.language, S::chars_choose_sound);
     const float buttons = (files ? button_room(choose) : 0.0f) + button_room("x");
-    const float each = fit(16 * ImGui::GetFontSize(), (ImGui::GetContentRegionAvail().x + buttons +
-                                                       ImGui::GetStyle().ItemSpacing.x) * 0.5f);
+    const float each = fit(16 * ImGui::GetFontSize(),
+                           (ImGui::GetContentRegionAvail().x + buttons + ImGui::GetStyle().ItemSpacing.x) * 0.5f);
     for (std::size_t i = 0; i < entries.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         ImGui::SetNextItemWidth(each);
@@ -1713,8 +1667,8 @@ void items_unknown(int item, void* context) {
 
 // One condition's row: its kind and operands. True when it changed.
 bool draw_condition(Language lang, RuleCondition& c) {
-    static const S kinds[] = {S::forms_cond_gear, S::forms_cond_links, S::forms_cond_panel, S::forms_cond_dual,
-                              S::forms_cond_level, S::forms_cond_hp, S::forms_cond_plugin};
+    static const S kinds[] = {S::forms_cond_gear,  S::forms_cond_links, S::forms_cond_panel, S::forms_cond_dual,
+                              S::forms_cond_level, S::forms_cond_hp,    S::forms_cond_plugin};
     const float em = ImGui::GetFontSize();
     bool changed = ImGui::Checkbox(tr(lang, S::forms_not), &c.negate);
     beside(10 * em);
@@ -1768,8 +1722,7 @@ bool draw_condition(Language lang, RuleCondition& c) {
             changed = true;
         }
         break;
-    case RuleCondition::dual:
-        break;
+    case RuleCondition::dual: break;
     }
     return changed;
 }
@@ -1895,7 +1848,8 @@ void draw_form_tab(App& app) {
     ImGui::Separator();
     // whom it plays as
     const std::string own_base = v.ini.get(fp, "base");
-    const std::string default_base = fmt(lang, S::forms_default_base, {base_display(lang, v.ini.get("character", "base"))});
+    const std::string default_base =
+        fmt(lang, S::forms_default_base, {base_display(lang, v.ini.get("character", "base"))});
     ImGui::SetNextItemWidth(fit(16 * ImGui::GetFontSize(), label_room(tr(lang, S::chars_moves_like))));
     if (ImGui::BeginCombo(tr(lang, S::chars_moves_like),
                           own_base.empty() ? default_base.c_str() : base_display(lang, own_base).c_str())) {

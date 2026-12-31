@@ -1,6 +1,8 @@
 // Drawing: KH2 models and effects in Days's 3D, the players held, the ghosts of the fallen.
 #include "internal.h"
 
+#include "../../core/game_memory.h"
+
 namespace khdays::kh2_enemies::shell {
 namespace {
 
@@ -816,6 +818,30 @@ bool character_model(const void *resource)
 
 using namespace khdays::kh2_enemies;
 using namespace khdays::kh2_enemies::shell;
+
+// KH2's shadow size (00objentry.bin + 0x56, kept at OBJ + 0x9ac by YS::OBJ::OBJ 0x45f4bc) of the KH2 enemy whose
+// Days enemy's model node (+0x9c) is `node`; -1 when none has it
+extern "C" int khdays_kh2_enemies_shadow_size(unsigned node) {
+    for (const auto& [days, e] : enemies) {
+        if (days >= kAllyIds || !e->actor || checked_rd32(days + 0x9cu) != node)
+            continue;
+        const std::uint32_t entry = e->actor->u32(field::kEntry);
+        return entry != 0 ? int((mod().memory.u32(entry + 0x54u) >> 16) & 0xffu) : -1;
+    }
+    return -1;
+}
+
+// The object type (00objentry.bin + 4; 3 a boss: YS::OBJENTRY::Appear 0x46b790 makes a YS::BOSS) of the KH2 enemy
+// whose Days enemy's model node is `node`; -1 when none has it
+extern "C" int khdays_kh2_enemies_entry_type(unsigned node) {
+    for (const auto& [days, e] : enemies) {
+        if (days >= kAllyIds || !e->actor || checked_rd32(days + 0x9cu) != node)
+            continue;
+        const std::uint32_t entry = e->actor->u32(field::kEntry);
+        return entry != 0 ? int(mod().memory.u32(entry + 4u) & 0xffu) : -1;
+    }
+    return -1;
+}
 
 extern "C" int khdays_kh2_enemies_draw_begin(const void *resource, const void *render_obj)
 {

@@ -1,0 +1,13 @@
+# Shocked (electric, its animations electric00 and electric01, 15 frames each) as KH2's own, on the pelvis of the
+# character's KH2 model (`body`; one without, an enemy's, where the game draws the model), while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov022_StepChargeEntries runs entry 1 while
+# flags2 bit 49 or 50 is up: electric00 with bit 49 alone, electric01 with bit 50, played once (its end drops the
+# charge's released bit). electric00: THUNDER_3.mag's element 0 (Thundaga's cast glow, KH2's on the weapon's tip,
+# 0x4003, repeating by its data) at size 1.5, started once and repeating until the game stops drawing it.
+# electric01: element 4 (unbound, an 18-step one-shot) at size 1, played out. Sizes the maintainer's.
+switch kh2_models
+pax kh2fx/THUNDER_3.mag
+body 0 Bip01_Pelvis
+body 4 Bip01_Pelvis
+electric00 0 size 1.5 once
+electric01 4 size 1

@@ -1,0 +1,8 @@
+# Demyx's sitar's hits (ba/ch/de/w_.p2 entry 160's de_w00600_hit: de_w00600_hit00 and _hit01, 15 frames each) as
+# KH2's own: obj/B_EX120_HB.a.us's record 2 (directory number 2, block 0's emitter 1: unbound, 30 of KH2's steps, about
+# 980 cm wide at its start, then 300-500 cm) on both: the maintainer's choice. Drawn at the hit's place, facing the
+# camera, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/B_EX120_HB.a.us
+de_w00600_hit00 2
+de_w00600_hit01 2

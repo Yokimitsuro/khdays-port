@@ -1,0 +1,9 @@
+# Zexion's lexicon's hits (ba/ch/ze/w_.p2 entry 160's ze_w00600_hit: ze_w00600_hit00 and _hit01, 15 frames each) as
+# KH2's own: obj/B_EX380.a.us's record 3 (directory number 3, Id 6, block 1's emitter 0: unbound, about 600 cm across,
+# gone by KH2's step 25) on both: the maintainer's choice. Drawn at the hit's place, facing the camera, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). B_EX380 has no trail (no record with flag
+# 0x10000): his trails stay the game's.
+switch kh2_models
+pax kh2fx/B_EX380.a.us
+ze_w00600_hit00 3
+ze_w00600_hit01 3

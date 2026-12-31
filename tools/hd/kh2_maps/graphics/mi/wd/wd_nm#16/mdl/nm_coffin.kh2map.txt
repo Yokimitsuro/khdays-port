@@ -1,0 +1,8 @@
+# Halloween Town room 5's coffin (mi/wd/wd_nm #16: exit 4's model, its lid pushed back while the exit is open, nm_coffin_03, else shut,
+# nm_coffin_01) as KH1's (nm00_02's base, nm03.ard's lid item2, there laid open behind it: tilted over, it shuts on the base's
+# hinge edge), a fifth larger as Days's is long; the lid goes with Days's own (docs/KH2_MAPS.md, "Halloween Town room 5")
+map kh1map/nm00_02.bin
+prop 24.0 2.9 -9.1 28.6 3.9 -6.7 26.2755 2.97 -7.896 1.245 0.020 -34.290 0 scale 1.2 0.7 1.157 tex 9
+objects nm03 0
+prop_object item2
+kh1_place item2 1.1319 0.6668 -35.5343 5.001 scale 1.2 0.7 1.157 tilt 180 0 on polygon1

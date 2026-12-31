@@ -1,0 +1,28 @@
+# Twilight Town's room 14 (mi/wd/wd_tt: room models #42 tt_08_event1, #43 tt_08_event2; collision #44): the clock
+# tower's top, where the characters sit on its lip, drawn as KINGDOM HEARTS II's tt08 in tt_08_event1's place, #43
+# hidden. The room is left where the game has it (its collision, the events' places); the map is drawn into its frame
+# (`room_frame`) so that tt08's lip is Days's drawn lip (tt_08_event1's tt08_63, not the collision's ground): Days built
+# the tower 1.2 times tt08's at the same origin (the lip's top 37.80 / 31.50, its rim 38.16 / 31.80, front edge
+# z -20.64 / -17.20, half widths 7.26 / 6.05 and 7.50 / 6.25, back edge -32.16 / -26.80), so 1/1.2, unturned, unmoved.
+# Groups as room 15's.
+map kh2map/tt08.map
+groups 67
+room_frame 0.833333 0 0 0 0
+# tt08 glows: its area's arif record (03system.bin, world 2 area 8) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow
+# The box behind the lip (the belfry's foot) is 0.14 (Days units) slimmer on every side in Days: its walls (map x +-4, z
+# -18.5 and -25.5, y 31.59 to 35.3) go onto Days's, the rest stays. In EV_S 121 a character stands between the two.
+stretch_warp z x -4.2 4.2 0 -25.7 -25.7 -25.55 -25.41 -25.5 -25.37 -24.7 -24.7 -19.3 -19.3 -18.5 -18.62 -18.45 -18.58 -18.4 -18.4 y 31.59 35.295
+stretch_warp x z -25.7 -18.3 0 -4.2 -4.2 -4.05 -3.91 -4 -3.86 -3.2 -3.2 3.2 3.2 4 3.86 4.05 3.91 4.2 4.2 y 31.59 35.295
+# Cutscenes whose camera stands behind the front wall look out through it: Days's walls have no back. While the camera is
+# in the box (first six numbers) the front wall is not drawn (last six); every other shot sees it whole.
+hide_shot -4.2 31.4 -26 4.2 36 -18.42 -4.1 31.49 -19.55 4.1 35.35 -18.4
+# EV_S 86's pan starts inside the box and looks along the terrace: the box's east side and its floor too.
+hide_shot 0.5 31.95 -19.55 0.65 32.2 -19.35 3.45 31.49 -25.6 4.1 35.35 -18.4
+hide_shot 0.5 31.95 -19.55 0.65 32.2 -19.35 -3.6 31.54 -25.1 3.6 31.56 -18.9
+# EV_S 121's camera passes through the corner spire.
+hide_shot 4.1 32.95 -19.3 5.6 33.15 -18.22 4.9 31.82 -19.05 5.8 40 -18.15
+# tt08's terrace has no floor under the box, seen in EV_S 86 once the box is hidden: the terrace's east strip laid over
+# the hole twice, in cutscenes only (0.003 and 0.006 under the terrace's own, so they never fight).
+copy kh2map/tt08.map 4 31.49 -25.5 5.85 31.505 -18.5 4 31.5 -22 4.02 31.497 -21.98 0 scale -1 1 1 cut cutscene tex 10
+copy kh2map/tt08.map 4 31.49 -25.5 5.85 31.505 -18.5 4 31.5 -22 0.33 31.494 -21.98 0 cut cutscene tex 10

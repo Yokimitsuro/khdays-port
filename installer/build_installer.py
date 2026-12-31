@@ -51,6 +51,8 @@ TOOLS = [
     "tools/hd/minimap_icons.py",
     "tools/hd/heart_points.py",
     "tools/hd/kh2_models.py",
+    "tools/hd/kh2_maps.py",
+    "tools/hd/kh2_files.py",
     "port/tools/heart_model_export.cpp",
     "port/tools/kh2_center_gauge.py",
     "port/tools/kh2_add_limit_gauge.py",
@@ -338,9 +340,10 @@ def main() -> int:
     for source in tracked("tools/mods"):
         if "tests" not in source.relative_to(ROOT).parts:
             copy(source, STAGE / source.relative_to(ROOT), packed)
-    # kh2_models.py's settings (text of the port's own: its models and motions come from the player's collection)
-    for source in tracked("tools/hd/kh2_models"):
-        copy(source, STAGE / source.relative_to(ROOT), packed)
+    # kh2_models.py's and kh2_maps.py's settings (text of the port's own: what they set comes from the player's collection)
+    for folder in ("tools/hd/kh2_models", "tools/hd/kh2_maps"):
+        for source in tracked(folder):
+            copy(source, STAGE / source.relative_to(ROOT), packed)
     # the port's license and the third parties' notices, at the install's root
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         copy(ROOT / name, STAGE / name, packed)

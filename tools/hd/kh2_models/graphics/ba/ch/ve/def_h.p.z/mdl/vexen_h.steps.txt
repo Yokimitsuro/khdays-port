@@ -1,0 +1,50 @@
+# Vexen's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# N_CM040_BTL.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.277). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+# N_CM040_BTL stands and walks 17 cm over its other motions (Vexen floats): each slot planted at its own
+# lowest foot; its idle (0) and walk (2) never touch down, so they keep only the idle ripples (idle) and none.
+stand b_ve_A000
+move b_ve_A001
+
+# KH2 motions (N_CM040_BTL.mset)
+0 24 9 54 8
+5 1 6
+10 14 13 31 12
+11 22 12 30 13
+12 14 12
+13 22 12
+16 4 13
+17 40 13
+19 9 13
+
+# Days's animations
+b_ve_A000 7 9 16 8
+b_ve_A001 4 3 9 2
+b_ve_A003 0 4 0 5
+b_ve_A004 3 7 4 6
+b_ve_A008 8 13 9 12
+b_ve_A005 8 13 12 12
+b_ve_A007 3 12 16 13
+b_ve_A006 10 12 11 13
+b_ve_Ca002 12 13 14 12
+b_ve_Ca003 34 13
+b_ve_Ca004 2 13
+b_ve_A012 7 12
+b_ve_B000 13 12 13 13
+b_ve_B001 29 13
+b_ve_B002 32 12
+b_ve_B003 10 12 21 13
+b_ve_B005 35 12
+b_ve_B006 12 12
+b_ve_L002 4 13 17 13 21 12 38 12
+b_ve_D002 22 13

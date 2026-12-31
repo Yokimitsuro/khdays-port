@@ -1,0 +1,12 @@
+# Mission Mode's copy of the appearing (ef_appe_1, its animation ef_appe_1) as KH2's own, as appe.p.z's ef_appe_0:
+# M_EX920.a.us's element 0 facing the camera with its back to it, 150 cm above the root of the character at the model's
+# place, and element 35 twice at once (the second mirrored on its x) upside down at size 2 1 2 coloured 180842, 100 cm
+# above it, both 4 steps in (the maintainer's). The game loads it in Mission Mode (data_0204c240 bit 2) for the other
+# actors, as their slot 4 and sequence (Ov022_BuildEffectSlots), and draws it at the actor while +0x694 bit 4 is up
+# (func_ov022_0209d3a0, Ov022_PlayHitFeedback: held by flags2 bit 51, then 6.0 more); which event raises that bit in
+# play is not known.
+switch kh2_models
+pax kh2fx/M_EX920.a.us
+ef_appe_1 0 root own place 0 -150 0 turn 0 3.14 0 size 1 facing skip 4
+ef_appe_1 35 after 0 root own place 0 -100 0 turn 0 0 3.14 size 2 1 2 colour 180842 skip 4
+ef_appe_1 35 after 0 root own place 0 -100 0 turn 0 0 3.14 size -2 1 2 colour 180842 skip 4

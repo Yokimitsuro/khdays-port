@@ -150,4 +150,7 @@ int khdays_link_write(unsigned address, const void *in, size_t size);
 /* Whether overlay `id` is loaded and running (its data then in main RAM). */
 int khdays_link_overlay_loaded(int id);
 
+/* Logs the frame-rate mode main paces the frame by when it changes (the session log). */
+void khdays_link_log_pace(void);
+
 #endif

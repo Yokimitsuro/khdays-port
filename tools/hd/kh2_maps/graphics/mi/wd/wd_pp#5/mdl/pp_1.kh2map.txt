@@ -1,0 +1,72 @@
+# Neverland's room 1 (mi/wd/wd_pp #5, pp_1: the captain's cabin; collision #4) drawn as KINGDOM HEARTS FINAL MIX's
+# pp00_01 (kh1_third), its PC model (the .bin's .mvbl) as the PC exe draws it (docs/KH2_MAPS.md, "KH1 rooms" and "The
+# Captain's Cabin"), placed by the collision settings' map_frame. Written by tools/hd/kh1_rooms/pp/cabin_fit.py.
+map kh1map/pp00_01.bin
+# KH1's area (as the collision settings'): the effects its .bin places for it start as it loads (docs/KH2_MAPS.md,
+# "KH1 effects").
+kh1_area 6
+# pp.wdt's area 6 shows 0x340 (its record +4; sub_14017D580): the cabin (group 6) and the two below (8, and 9 with the
+# speaking pipe up into this one), seen through its trapdoors, which Days has shut: their lids (12 and 14), whose hand
+# slots are holes, and the little table by the right one (16) drawn too.
+groups 15340
+# The area's own things (pp07.ard): the chair, the piano's stool, the door and the closed door of the cabin below. Not
+# the ladder up from it (mo_ldr_7pp6b), whose head stands 0.48 over the floor, through the shut lid, nor the chest on the
+# bed (mo_pp_tbox09: Days has none); the two lids (item0) are groups 12 and 14 again.
+objects pp07 0 mo_chair_pp7a mo_chair_pp7b mo_dr_7pp9 mo_dr_6pp6b
+# EV_PP 44's first camera stands outside the south windows (2.85 16.25 30.70, the map's units), past Days's wall:
+# KH1's is left out of that shot
+hide_shot 2.7 16 30.5 3 16.5 30.9 -6.4 14 29.3 6.4 18.1 30.4 tex 10 15 32 37 44 45 52 68 92 120
+# the chair at the table
+kh1_place mo_chair_pp7a 0 14.315 28.157 0 knots x -0.4376 -0.3459 0.4376 0.3459 knots y 14.0919 14.0566 16.1389 15.7683 knots z 27.7476 28.0229 28.6017 28.7217
+# the piano's stool
+kh1_place mo_chair_pp7b -5.444 14.302 27.734 0 knots x -5.6681 -5.7316 -5.2234 -5.3011 knots y 14.0496 14.046 14.5437 14.4484 knots z 27.5217 27.8676 27.9452 28.3052
+# the carpet, as wide as Days's, laid on the floor
+move_part -3.8117 14.0707 24.1335 3.8117 14.1131 29.7099 -3.7481 14.0919 24.19 -3.1199 14.0566 25.0229 0 scale 0.8324 1 0.8357 joined tex 137
+# the table
+move_part -1.1294 14.0637 25.7217 1.1294 15.0208 27.3099 -1.1012 14.0919 25.757 -0.9176 14.0566 26.3923 0 scale 0.8333 0.8206 0.8443 joined tex 42 115 69
+# its shadow
+move_part -1.2 14.0707 25.6865 1.2 14.1201 27.3805 -1.1012 14.099 25.757 -0.9176 14.0651 26.3923 0 scale 0.8333 1 0.8443 joined tex 110
+# the map spread on it, which Days has in its scenes alone (their mi/ob/F3)
+move_part -0.727 15.0219 26.23 0.3318 15.1578 27.0558 0 0 0 0 0 0 0 joined gone tex 94
+# the books
+move_part -1.0235 15.0131 25.757 -0.4235 15.4825 26.11 -0.9882 15.0166 25.7712 -0.7976 14.8154 26.4064 0 scale 0.7532 0.75 0.913 joined tex 96 97 98
+# the pens
+move_part 0.6282 15.0131 25.8629 0.8717 15.306 26.1241 0.6706 15.0166 25.9123 0.5788 14.8154 26.5476 0 scale 0.7143 0.7895 0.6897 joined tex 122 124
+# the ink
+move_part 0.8753 14.9954 26.0394 1.0588 15.306 26.2511 0.8823 15.0166 26.0606 0.7412 14.8154 26.6817 0 scale 0.7895 0.9286 0.7895 joined tex 123
+# the piano
+move_part -7.4116 14.0284 26.8158 -5.8587 15.553 28.877 -7.3904 14.046 26.837 -7.3904 14.046 27.2323 0 scale 0.9052 0.8496 0.9056 joined tex 46 16 93 121
+# its shadow
+move_part -7.5175 14.0496 26.6747 -5.8587 14.0637 29.004 -7.3904 14.0566 26.837 -7.3904 14.0566 27.2323 0 scale 0.9052 1 0.9056 joined tex 110
+# the sofa
+move_part -7.761 14.0284 21.1266 -6.3034 15.2919 26.117 -7.7575 14.046 21.1407 -7.8422 14.046 21.0207 0 scale 0.9706 0.8376 1.0057 joined tex 33 48 95
+# the crates
+move_part 6.4234 14.0284 26.2617 7.6022 14.6989 27.0982 6.4446 14.0566 26.2653 6.6281 14.0601 26.2582 0 scale 0.9506 0.9333 0.9573 joined tex 138
+# the bed's front
+move_part 5.7881 14.0284 21.1689 5.9822 14.9531 26.0394 5.7952 14.046 21.2183 5.8163 14.046 21.0066 0 scale 1 0.8314 1.0382 joined tex 47
+# the mattress, its highest fold under Days's flat top (0.53): the scene's map lands on it
+move_part 5.9575 14.5154 22.0654 7.8069 14.5895 25.1641 5.9646 14.5225 22.0724 5.9857 14.3954 21.8113 0 scale 1 1 1.0984 joined tex 22
+# the pillow
+move_part 6.2116 14.5331 22.4254 7.5386 14.6778 23.1453 5.9646 14.5366 22.0724 5.9857 14.4131 21.8113 0 scale 1 1.2105 1.0984 joined tex 125
+# the bed's head
+move_part 5.9646 14.4237 21.056 7.821 14.8825 22.0865 5.9716 14.046 21.063 5.9928 14.046 20.8654 0 scale 1 0.8314 0.9375 joined tex 10
+# the bed's foot
+move_part 5.9646 14.2472 25.1429 7.821 14.706 26.1523 5.9716 14.046 25.15 5.9928 14.046 25.1923 0 scale 1 0.8314 0.922 joined tex 10
+# the bed's end
+move_part 5.9716 14.0284 26.0817 7.8281 15.0378 26.2723 5.9787 14.046 26.0888 5.9928 14.046 26.0606 0 scale 1.0077 0.8244 1 joined tex 11
+# the little table's cloth, the goblets and their shadow
+move_part 2.3999 14.0284 21.663 3.2893 15.4825 22.6089 2.527 14.046 21.8042 2.4352 14.046 21.9948 0 scale 0.8261 0.9424 0.8557 joined tex 50 129 130 111
+# the looking glass
+move_part -5.9293 15.0519 19.7219 -5.8657 16.0966 20.3642 -5.9152 15.0589 19.736 -5.9152 15.006 19.6301 0 scale 1 0.9658 0.9886 joined tex 100
+# a lantern on its post
+move_part -5.9999 15.2989 25.6159 -5.6469 16.273 26.0323 -5.9857 15.6872 25.6865 -5.9787 15.6554 25.6794 0 scale 0.8537 0.8272 0.8261 joined tex 135
+# the other
+move_part 5.6469 15.2989 25.6159 5.9999 16.273 26.0323 5.6963 15.6872 25.6865 5.7316 15.6554 25.6794 0 scale 0.8537 0.8272 0.8261 joined tex 135
+# the speaking pipe, down to the cabin below
+move_part 1.6235 9.9767 18.5572 2.6117 16.4354 20.3219 1.8847 14.046 19.2348 1.8282 14.046 19.1925 0 scale 0.8889 0.8378 0.8121 joined tex 31
+# the left trapdoor, and the floor about it
+move_part -5.208 13.99 22.589 -3.688 14.06 24.109 -5.198 14.05 22.599 -5.1175 14.0637 22.9689 0 scale 0.8282 1 0.8282 joined tex 3
+shut -5.198 14.049 22.599 -3.698 14.051 24.099 frame -5.0975 22.9889 -3.8952 24.1912
+# the right trapdoor, and the floor about it
+move_part 3.295 13.99 19.868 4.815 14.06 21.388 3.305 14.05 19.878 3.5646 14.0637 20.2442 0 scale 0.8282 1 0.8235 joined tex 3
+shut 3.305 14.049 19.878 4.805 14.051 21.378 frame 3.5846 20.2642 4.7869 21.4595

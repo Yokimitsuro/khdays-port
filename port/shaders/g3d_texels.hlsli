@@ -36,6 +36,19 @@ int wrap(int c, int size, uint repeat, uint flip)
     return c & (size - 1);
 }
 
+// `wrap` for a replacement's own texels, whose sizes need not be powers of two (a KH1 page 384 wide): the DS's mask
+// there read a page's texels 128-255 as 0-127, its middle third drawn as its first
+int wrap_any(int c, int size, uint repeat, uint flip)
+{
+    if (repeat == 0u) {
+        return clamp(c, 0, size - 1);
+    }
+    const int n = flip != 0u ? 2 * size : size;
+    int m = c % n;
+    m = m < 0 ? m + n : m;
+    return m >= size ? 2 * size - 1 - m : m;
+}
+
 // A texel: RGB 5 bits each in bits 0-14, alpha 0-31 in bits 16-20.
 uint texel(uint param, uint pltt, int s, int t)
 {
