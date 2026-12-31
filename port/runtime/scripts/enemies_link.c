@@ -141,6 +141,9 @@ const char *khdays_enemy_name(int id); /* enemy_names.c */
 #define PLACES 6
 #define PLACE_SIZE 0x1e00
 #define FIRST_BUILD 114 /* FS_OVERLAY_ID_ov113 + 1 */
+/* Cogsworth walks a path (his actor's +0x398, Ov243_ArriveWaypoint) that only a mission's script gives him: one made
+ * without it reads the path at 0 */
+#define KIND_COGSWORTH 69
 
 typedef void (*PlaceFn)(KhdaysRef self, KhdaysRef at, int reach);
 typedef void (*ShowFn)(KhdaysRef self, int shown);
@@ -240,7 +243,7 @@ int khdays_enemies_kinds(int *out, int room)
     for (unsigned i = 0, count = checked_rd8(objs + OBJECTS_PLACE_COUNT); i < count; ++i) {
         const int row = (signed char)checked_rd8(checked_rd32(objs + OBJECTS_PLACES) + 2u * i);
         const int kind = row >= 0 ? (int)checked_rd8(row_at(objs, row)) : -1;
-        int seen = kind < 0;
+        int seen = kind < 0 || kind == KIND_COGSWORTH; /* (not one a mod can make) */
         for (unsigned j = 0; j < i && !seen; ++j) {
             const int other = (signed char)checked_rd8(checked_rd32(objs + OBJECTS_PLACES) + 2u * j);
             seen = other >= 0 && (int)checked_rd8(row_at(objs, other)) == kind;
@@ -289,6 +292,9 @@ const char *khdays_enemies_can_make(int kind)
     }
     if (kind < 0 || kind >= KINDS) {
         return "unknown kind";
+    }
+    if (kind == KIND_COGSWORTH) {
+        return "needs its mission's path";
     }
     if (checked_rd8(objs + OBJECTS_PLACE_COUNT) == 0) {
         return "no enemies here";
