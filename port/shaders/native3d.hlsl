@@ -32,6 +32,20 @@ ByteAddressBuffer hd : register(t5, space2);   // the replacements (host/render/
 ByteAddressBuffer previous3d : register(t6, space2);  // the 3D drawn the frame before (gpu_raster3d.c)
 ByteAddressBuffer shadow_mask : register(t7, space2); // the enhanced shadows' masks (gpu_raster3d.c shadow_soft)
 ByteAddressBuffer clip3d : register(t8, space2);     // each pixel's clip volumes (clip3d.hlsl)
+#if defined(NATIVE3D_SEQUENCE)
+ByteAddressBuffer sequences : register(t9, space2); // the list's native sequences (gpu_raster3d.c)
+#define KSI_SHADER
+#include "../gfx/sequence_image.h"
+uint seq_word(uint program, uint at)
+{
+    return sequences.Load((program * KSI_WORDS + at) * 4u);
+}
+uint seq_hd_word(uint at)
+{
+    return hd.Load(at);
+}
+#include "kh2_sequence_sample.hlsli"
+#endif
 #define G3D_SCREEN_PICTURE
 #endif
 
@@ -218,7 +232,8 @@ float test_depth(Polygon p, uint depth, float z, float w, bool equal)
 // stencil's its polygon ID and shadow rules), its colour and what it leaves in each target. The
 // blending is the targets' (gpu_raster3d.c polygon_pipeline). Each kind of polygon its own small shader, as
 // KH2 has one for each kind it draws (Axa::GX::GXDevice::RSXDeviceImpl::createShaders 0x69b8b8): a KH2 effect's
-// (native3d_effect.hlsl), an enhanced shadow's receiver's (native3d_receiver.hlsl), the rest here.
+// (native3d_effect.hlsl), an enhanced shadow's receiver's (native3d_receiver.hlsl), a native sequence's
+// (native3d_sequence.hlsl), the rest here.
 Targets ps_main(Corner i)
 {
     const float2 st = i.st / 16.0f;
@@ -252,6 +267,54 @@ Targets ps_main(Corner i)
             }
             o.colour = float4(kh2_fogged(p, c.rgb, i.w) * c.a, c.a);
         }
+        return o;
+    }
+#elif defined(NATIVE3D_SEQUENCE)
+    {
+        // a native sequence's quads (raster3d.hlsl plot_sequence): each blended over or added to those before, all of
+        // them together one colour to add and one share of the scene to keep, which the targets' blend takes
+        const uint program = p.pltt / 4u;
+        if (program >= KSI_3D_PROGRAMS || seq_word(program, KSI_OUTPUT) != p.pltt ||
+            seq_word(program, KSI_COUNT) > KSI_MAX_QUADS) {
+            discard;
+        }
+        const float opacity = (float)((p.attr >> 16) & 31u) / 31.0f * saturate(i.shade.w);
+        const float2 sample_at =
+            i.st / 128.0f * float2(seq_word(program, KSI_WIDTH), seq_word(program, KSI_HEIGHT));
+        float3 over = 0.0f, added = 0.0f; // (none is over an added one: sequence_drawable)
+        float kept = 1.0f, bare = 1.0f;   // the scene's share left, and an empty pixel's
+        uint mask = 0u;
+        bool touched = false;
+        for (uint q = 0u; q < seq_word(program, KSI_COUNT); ++q) {
+            float4 src;
+            uint how;
+            if (!seq_sample(program, q, sample_at, mask, src, how)) {
+                continue;
+            }
+            src.a *= opacity;
+            if (src.a <= 0.0f || (how != 0u && all(src.rgb <= 0.0f))) {
+                continue;
+            }
+            const float a = src.a / 255.0f;
+            if (how == 0u) {
+                over = over * (1.0f - a) + src.rgb / 255.0f * a;
+                kept *= 1.0f - a;
+            } else {
+                added += src.rgb / 255.0f * a;
+            }
+            bare *= 1.0f - a;
+            touched = true;
+        }
+        if (!touched) {
+            discard;
+        }
+        o.depth = test_depth(p, depth, i.z, i.w, false);
+        o.depth24 = (float)depth;
+        o.colour = float4(over + added, 1.0f - kept);
+        // on an empty pixel the quads' own colour whole (the pack adds this by the share left)
+        o.first = float4(kept < 1.0f ? over / (1.0f - kept) : float3(0.0f, 0.0f, 0.0f), 1.0f);
+        o.fog = float4(0.0f, 0.0f, 0.0f, ds_fog_bit(p) == 0u ? 1.0f : 0.0f);
+        o.flags = float4(1.0f, (float)(((uint)p.flags >> 3) & 1u), 0.0f, 1.0f - bare);
         return o;
     }
 #elif defined(NATIVE3D_RECEIVER)

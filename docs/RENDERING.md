@@ -658,8 +658,12 @@ Roxas's coat (its clip volume comes first in the list), left out the whole room
 (a black screen under the dialog boxes, fixed 2026-11-06).
 `native3d_pack.hlsl` then writes `raster3d.hlsl`'s
 two targets, which `compose.hlsl`, the one-screen picture and the capture read
-as before. The native sequences (a mod's KH2-style HUD) blend with the scene in
-ways the card's blending cannot, so the list from the first of them on is drawn
+as before. A native sequence in the world (a KH2 prize's picture, a selection
+marker) is drawn by `native3d_sequence.hlsl`: its quads blended together in the
+shader into one colour to add and one share of the scene to keep. One whose
+quads that cannot give (one taken from the scene, one over an added one), any over
+a rear plane that is not opaque (their alphas would add up there) and the
+HUD's (a mod's KH2-style HUD) it leaves: the list from the first of them on is drawn
 by `raster3d.hlsl`, starting from what the targets hold (one hidden or off the
 picture, as the world's pass moves the HUD's, stops nothing:
 `gpu_native3d.c drawn_sequence`). A HUD sequence before the world's polygons

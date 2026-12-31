@@ -1544,9 +1544,11 @@ void khdays_raster3d_set_expand(int on)
 
 /* How many of the list's polygons, from its first, come before any batch the card cannot finish and draw itself (all of
  * them: none is left to the CPU). The native 3D draws every one this pass keeps (layer_of: the HUD's pass none, no
- * batch being the HUD's; the world's with the HUD moved off) up to a sequence it leaves to raster3d.hlsl (a KH2 prize's
- * picture): KH2's effects, drawn after that, are finished on the CPU, the map before it still on the card */
-static int batches_native(const KhdaysG3dList *list)
+ * batch being the HUD's; the world's with the HUD moved off) up to a sequence it leaves to raster3d.hlsl
+ * (khdays_native3d_count): KH2's effects, drawn after that, are finished on the CPU, the map before it still on the
+ * card */
+static int batches_native(const KhdaysG3dList *list, const KhdaysSequenceImage *programs, uint32_t disp3dcnt,
+                          uint32_t clear_color)
 {
     const int layered = hud_apart || glow_phase != 0, hud_pass = drawing_hud || glow_phase == 2;
     if (list->nbatches == 0 || (layered && hud_pass && native && !expand_batches)) {
@@ -1560,7 +1562,8 @@ static int batches_native(const KhdaysG3dList *list)
             return 0; /* (place_all moves the polygons' vertices into a menu's frame: a slot's on the CPU too) */
         }
     }
-    const int count = khdays_native3d_count(list, hidden_flags() | (layered ? KHDAYS_G3D_HUD : 0));
+    const int count = khdays_native3d_count(list, programs, hidden_flags() | (layered ? KHDAYS_G3D_HUD : 0), disp3dcnt,
+                                            clear_color);
     for (int i = count; i < list->npolys; ++i) {
         if (list->polys[i].count == 0 && (list->polys[i].flags & KHDAYS_G3D_MOD)) {
             return count; /* (raster3d.hlsl would draw it) */
@@ -1764,8 +1767,11 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
      * CPU */
     static KhdaysG3dList expanded;
     KhdaysG3dList some;
+    /* a native sequence's polygon names the program made with its list (its token, the list's build slot): a
+     * list drawn instead comes with its own, or its pieces are not drawn at all */
+    const KhdaysSequenceImage *const programs = programs_instead != NULL ? programs_instead : p->sequence3d_images;
     choose_batches();
-    const int card = batches_native(list);
+    const int card = batches_native(list, programs, p->disp3dcnt, io32(p->io3d, 0x50));
     if (card < list->npolys) {
         if (!khdays_g3d_expand_from(list, card, &expanded)) {
             SDL_SetError("out of memory for a KH2 map's polygons");
@@ -1790,9 +1796,6 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     const int tiles_x = (columns + TILE - 1) / TILE;
     const int w = columns * scale, h = KHDAYS_FRAME_H * scale;
     const int scratch_ok = scratch_for(list);
-    /* a native sequence's polygon names the program made with its list (its token, the list's build slot): a
-     * list drawn instead comes with its own, or its pieces are not drawn at all */
-    const KhdaysSequenceImage *const programs = programs_instead != NULL ? programs_instead : p->sequence3d_images;
     hud_programs = programs;
     KhdaysG3dList placed;
     /* In widescreen the HUD's polygons go to the sides; on one screen where the composition's 3D shapes
@@ -1909,7 +1912,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     }
     const unsigned long long native_started = khdays_phase_start();
     if (use_native) {
-        drawn_natively = khdays_native3d_count(list, hidden_flags());
+        drawn_natively = khdays_native3d_count(list, programs, hidden_flags(), frame.disp3dcnt, frame.clear_color);
         if (!khdays_native3d_prepare(list, drawn_natively, hidden_flags(), &frame, &corner_bytes)) {
             fprintf(stderr, "host: the card's rasterizer cannot draw the 3D (%s): raster3d.hlsl draws it\n",
                     SDL_GetError());
@@ -1950,8 +1953,12 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
         }
     }
     vram_valid = 1;
-    /* (KH2's sequences: read by raster3d.hlsl alone) */
-    const uint32_t sequence_bytes = rest ? (uint32_t)sizeof(p->sequence3d_images) : 0u;
+    /* (KH2's sequences: read by raster3d.hlsl, or by the native 3D for the polygons it draws of them) */
+    int sequenced = rest;
+    for (int i = 0; i < drawn_natively && !sequenced; ++i) {
+        sequenced = (list->polys[i].flags & KHDAYS_G3D_SEQUENCE) != 0;
+    }
+    const uint32_t sequence_bytes = sequenced ? (uint32_t)sizeof(p->sequence3d_images) : 0u;
     size = poly_bytes + vert_bytes + tile_bytes + record_bytes + sequence_bytes + corner_bytes +
            (uint32_t)nchanged * KHDAYS_FRAME_VRAM_PAGE;
     if (size > upload_size) {
@@ -2047,7 +2054,7 @@ static int draw_body(const KhdaysFramePackage *p, int scale, int texture_smoothi
     draw_shadows(cmd, list);
     if (use_native) {
         khdays_native3d_draw(cmd, &frame, polys, verts, vram, khdays_gpu_hd_buffer(), previous, shadow_soft,
-                             (uint32_t)list->nverts + 8u * slots, color3d, attr3d);
+                             sequences, (uint32_t)list->nverts + 8u * slots, color3d, attr3d);
     }
     if (rest) {
         RasterParams rp;
