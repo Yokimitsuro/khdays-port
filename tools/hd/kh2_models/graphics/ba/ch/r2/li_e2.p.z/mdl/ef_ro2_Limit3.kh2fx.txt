@@ -1,0 +1,8 @@
+# Dual-wield Roxas's Limit's hits (ef_ro2_Limit3, li_e2: the player's effect slot 5, as Roxas's li_e3,
+# Ov049_InitEffectSlots) as KH2's own, from B_EX390.a.us's PAX, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"): record 18 (entry 14) for both, as Roxas's Limit's hits (the maintainer's).
+# Drawn at the hit's place and size, facing the camera.
+switch kh2_models
+pax kh2fx/B_EX390.a.us
+ef_ro2_Limit3_1 18
+ef_ro2_Limit3_2 18

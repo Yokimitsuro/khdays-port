@@ -1,0 +1,10 @@
+# Twilight Town's Tram Common collision (mi/wd/wd_tt #16, room 4's) made again from KINGDOM HEARTS II's tt06, its ID_ and
+# CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0x557; group 4's two faces close the raised
+# north way as the panel drawn there does). Its exits (2, 3, 4, 5) have thorns, no shutter, and stay Days's.
+map kh2map/tt06.map
+groups 557
+# Days's drawn room is tt06 at 1.2 times its size in every direction, unturned, moved 9 east: its upright corners stand
+# on tt06's, its streets as wide, its floors at 1.2 times tt06's heights (docs/KH2_MAPS.md, room 4).
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 9.0000 0.0000 0.0000

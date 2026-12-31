@@ -1,0 +1,8 @@
+# The spark on the cutscenes' red pumpkin bomb (mi/ob/4A.z e_loc_bomb_F_297, attached by script op 1.4 to the node
+# bomb_dummy of mi/ob/49.z, the end of Days's stem) as KINGDOM HEARTS FINAL MIX's lit fuse, element 3 of its bomb's
+# own .dpx (nm04.ard's object kind 11, part 3), as the missions' (mo/mo#70 count). On the node's own frame, so it
+# tumbles with the bomb; the node's own scale (0.459, 0.459, 0.197) divided out of its size and place: the glow 0.144
+# of KH1's, the mean KH1's bomb is sized by here, on the bomb's top, 5.5 cm under the node (the stem's end).
+switch kh2_maps
+pax kh1fx/nm04_bomb.dpx
+e_loc_bomb_F_297 3 frame kill place 5.2 43.3 6.1 size 0.314 0.314 0.731

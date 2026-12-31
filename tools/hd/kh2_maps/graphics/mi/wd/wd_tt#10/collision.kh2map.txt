@@ -1,0 +1,18 @@
+# Twilight Town's Station Heights collision (mi/wd/wd_tt #10, room 2's) made again from KINGDOM HEARTS II's tt04, its
+# ID_ and CH_ (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0xfffc0000407: group 0 holds all its
+# floors and walls; the fights' invisible walls, groups 20, 21 and 62, left out). Its exits (10, 11, 12) have thorns,
+# no shutter, and stay Days's.
+map kh2map/tt04.map
+groups fffc0000407
+# Days's drawn room is tt04 at 1.2 times its size in every direction, in its place and unturned: 148 of its 171 upright
+# corners stand on tt04's, a median 0.006 units apart, and its floors and roofs at 1.2 times tt04's heights. (Days's own
+# collision walls stand inside the drawn ones, unevenly, and are no measure of the room.)
+# map_frame: the map's place in the room (its scale on x, y and z, its turn about y, x and z (degrees), and where it
+# stands; docs/KH2_MAP_ROOMS.md)
+map_frame 1.200000 1.200000 1.200000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+# By exit 12 Days's collision closes the corner south of the gate and tt04's does not: one could step round the gate.
+# Days's collision is kept there (nothing is drawn for it).
+keep walls 29 -15 30 -13
+# Mission 106's shadow glob of group 3 (Ov294_TickEnemyAi: the drawn face 1.125 straight up, else the nearest within 1.125, the first four met): tt04's drawn wall there ends at 4.8, lower
+# than Days's: 1 lower, on it
+place 15 5.5 10 12.5 3.75 8.4375

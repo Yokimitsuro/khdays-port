@@ -1,0 +1,17 @@
+# Wonderland's yellow flower (mo/mo#24 flower_y, placed by missions) drawn as KINGDOM HEARTS FINAL MIX's while the room
+# is drawn as aw00_04 (docs/KH2_MAPS.md, "The Lotus Forest"): a yellow one (mo_flower3_aw05),
+# on its stalk, which is part of KH1's map (pictures -35502 and -35503, the golden cap its). It is shut, opens and is
+# open as Days's is (its clips flower_01, _02, _03): KH1's motion 1, the opening, at the frame as far open as Days's on
+# each of its own (the petals' width). The model's units: the foot at its origin, facing +z, 1.201 times KH1's size.
+map kh1map/aw00_04.bin
+kh1_area 4
+room kh1map/aw00_04.bin
+prop 9.04 -0.1 -7.92 10.24 2.4 -6.72 9.64 0 -7.32 0 0 0 -7.6 scale 1.2014 1.2014 1.2014 tex 13 14
+objects aw05 0
+prop_object mo_flower3_aw05
+kh1_place mo_flower3_aw05 0.0006 2.5324 0.5406 -7.6 scale 1.2014
+kh1_play mo_flower3_aw05
+kh1_pose mo_flower3_aw05 1 109
+kh1_follow mo_flower3_aw05 flower_01 0
+kh1_follow mo_flower3_aw05 flower_02 0 0 8 14 18 21 26 33 37 40 42 44 46 48 49 49 52 56 59 64 68 73 77 82 86 91 95 100 104 109
+kh1_follow mo_flower3_aw05 flower_03 109

@@ -1,0 +1,22 @@
+# Luxord's five cards apart (ba/ch/lu/w_.p2 entry 80's lu_w00600b: one 12 x 18.8 cm card centred on each of nodes
+# lu_w00b00-04, its picture's top along the node's +y (lu_w00b00's along -y), face (plain) on -z, back on +z) drawn as
+# B_EX150's five cards (meshes 4-8 on bones 237-245), scaled to Days's card (KH2's are 203 cm boss cards; the
+# maintainer's choice). Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+scale 0.0919
+
+# A card's joint: x its top, face on -x, centred; fitted to Days's card within 0.1 cm, both pictures the same way up.
+# lu_w00b00's picture lies half round on its node (its texture's top, the spike, at the node's -y; the others' at +y),
+# so its card is turned half round: KH2's picture top and right then match Days's (measured posed: the guard,
+# b_lu_Ca003we_b frame 14, where it is the centre card, and b_lu_B005we_b frame 18; KH2's and Days's pages alike).
+lay kh2_237 lu_w00b00 rotate 90 0 -90
+lay kh2_239 lu_w00b01 rotate 90 0 90
+lay kh2_241 lu_w00b02 rotate 90 0 90
+lay kh2_243 lu_w00b03 rotate 90 0 90
+lay kh2_245 lu_w00b04 rotate 90 0 90
+
+# A move using fewer cards hides the others by its visibility animation (BVA0), leaving them lying on the floor (the
+# guard's frame 14: b03 and b04 hidden, at y 0): a card is drawn only while the game draws its node's shape
+game_visibility nodes
+
+hide_mesh 0 1 2 3 9

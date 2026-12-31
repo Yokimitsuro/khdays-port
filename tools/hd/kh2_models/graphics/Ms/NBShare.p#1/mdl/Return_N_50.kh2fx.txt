@@ -1,0 +1,11 @@
+# The Dusk's and Samurai's leaving (Ms/NBShare.p entry 1, Return_N_50, its animations Return_N_50 and Return_N_51:
+# their sub-state 8, Ov239_BeginPushAway and its ov240 copy, starts it at the actor's place when the enemy framework
+# tells it to leave, func_ov107_020c73a0's event 2 through the +0x1e0 hook) as KH2's own, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: KH2's M_EX990.a.us
+# record 1 (its Id 1, No 1: block 0, emitter 1; bound to the object, 0x4000, flag 1: on the model's frame, 106.7 cm
+# up, scale 1.109) for both animations, placed as its record says.
+# Started at its first visible step (`skip`: the first at a fifth of its brightest, alpha x colour, effect dump).
+switch kh2_models
+pax kh2fx/M_EX990.a.us
+Return_N_50 1 skip 4
+Return_N_51 1 skip 4

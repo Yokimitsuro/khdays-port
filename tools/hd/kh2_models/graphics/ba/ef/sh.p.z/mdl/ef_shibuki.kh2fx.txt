@@ -1,0 +1,11 @@
+# A splash (ef_shibuki, its one 15-frame animation ef_shibuki) as KINGDOM HEARTS's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Ov022_SetUpDustEffect builds an object from sh.p.z for an
+# actor whose flags hold bit 36 (with the nine ag.p.z blocks); which moment plays it is not traced. The maintainer's
+# choice: KH1's pp00_02.bin's first .dpx (its entry 5, at 0x1bddd0; kh1_third) element 2 (block 1, emitter 0: no
+# records, so unbound), at its own size, on KH2's world axes turned to the game model's +z (`world`, `along`: the
+# model standing still), so it turns as the game turns its splash; 10 cm up (`place`: its ring lies flat at its
+# origin and went partly through the ground there). It draws its own pictures.
+switch kh2_models
+pax kh1fx/pp00_02.dpx
+world
+ef_shibuki 2 along place 0 -10 0

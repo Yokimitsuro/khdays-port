@@ -1,0 +1,8 @@
+# The World That Never Was's room 6 (mi/wd/wd_eh: its room model #16 eh_06; collision #15) drawn as KINGDOM HEARTS
+# II's own eh06 (docs/KH2_MAPS.md) in eh_06's place, placed by the collision settings' map_frame.
+map kh2map/eh06.map
+# eh06.ard's map programs set 401, 801 or 1001: group 0 (the whole room) and one of 10, 11 or 12 (the heart's stages,
+# far off). The first program's.
+groups 401
+# eh06 glows: its area's arif record (03system.bin, world 18 area 6) has flags 0x10, bit 4 (YS::AREAINFO::IsGlow)
+glow

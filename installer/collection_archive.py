@@ -86,6 +86,9 @@ class Cipher:
 class Entry:
     data: bytes
     assets: list[tuple[str, bytes]] = field(default_factory=list)
+    # each asset's record's second word: the low 29 bits its image's place in the original file, bits 29-30 its
+    # glare (Axa::AxaEntryTex::_ImageSearchEntry; kn::send_BG_KICK: 2 all of it glows, 3 its texels over 0x80)
+    words: list[int] = field(default_factory=list)
 
 
 def path_hash(path: str) -> bytes:
@@ -161,11 +164,12 @@ class Archive:
         self.pkg.seek(data_at)
         entry = Entry(self._payload(header, length, stored))
         at = data_at + (stored if stored > 0 else (length + 15) & ~15)
-        for name, _f20, _f24, alength, astored in records:
+        for name, _f20, word, alength, astored in records:
             self.pkg.seek(at)
             entry.assets.append(
                 (name.split(b"\0", 1)[0].decode("ascii", "replace"), self._payload(header, alength, astored))
             )
+            entry.words.append(word & 0xFFFFFFFF)
             at += astored if astored > 0 else (alength + 15) & ~15
         return entry
 
@@ -184,6 +188,11 @@ def materialise(archive: Archive, paths: list[str], out: Path) -> int:
             asset = out / "remastered" / path / name
             asset.parent.mkdir(parents=True, exist_ok=True)
             asset.write_bytes(data)
+            written += 1
+        if entry.assets:
+            # each asset's name and its record's word (Entry.words), for what the pictures leave out (the glare)
+            listing = "".join(f"{name} {word:08x}\n" for (name, _), word in zip(entry.assets, entry.words))
+            (out / "remastered" / path / "assets.txt").write_text(listing, encoding="ascii")
             written += 1
     return written
 

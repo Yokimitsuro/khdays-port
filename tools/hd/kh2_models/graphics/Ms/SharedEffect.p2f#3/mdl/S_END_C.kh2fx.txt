@@ -1,0 +1,16 @@
+# An enemy's defeat (Ms/SharedEffect.p2f entry 3, S_END_C; attach slot 2, data_ov107_020cb9a4: _001 or _002 when the
+# enemy's action becomes 3, Ov107_ProcessObjectTick, with S_END_D or S_END_B by its variant) as KH2's own, while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: _001 KH2's
+# M_EX020.a.us record 0 (Id 2, No 0: block 0, emitter 0; 0x4000, flag 1: on the model's frame), _002
+# M_EX420.a.us record 0 (Id 2, No 0: block 0, emitter 0; 0x4000, flag 5: on KH2's world axes), each sized
+# to Days's: the animation's widest or tallest over its frames (its nodes' visibility applied; Days's units in
+# comments) over KH2's (M_EX020's 147 cm, M_EX420's 272, from step 4), at 100 cm a unit.
+# Started at its first visible step (`skip`: the first at a fifth of its brightest, alpha x colour, effect dump).
+# Placed so the middle of its life's bounds stands at the middle of the Days animation's (`place`, its height
+# only: KH2's record holds it 36-78 cm up, Days's model stands at the enemy's point; in comments, Days's units).
+# Both are all smoke, so compared cloud to cloud; Days's puffs are camera-facing sprites the dumped model holds as
+# points (their own size not measured, only where they go), so its cloud may be one puff larger than this says.
+switch kh2_models
+pax kh2fx/M_EX020.a.us
+S_END_C_001 0 size 1.29 place 0 -40 0 skip 3                       # 1.9 x 1.6, centre 0.67 up
+S_END_C_002 0 kh2fx/M_EX420.a.us size 2.24 place 0 -151 0 skip 3  # 6.1 x 5.0, centre 2.09 up

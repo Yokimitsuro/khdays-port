@@ -1,0 +1,11 @@
+# Xaldin's two held lances (ba/ch/xa/w_.p2 entry 0's xa_w00600a, nodes xa_w_L and xa_w_R01, drawn as B_EX130's lances
+# on KH2's bones 311 and 313: xa_w00600a.bones.txt) with KH2's swing trails in his Limit's attack (li_ea0's
+# L002we_a), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"): B_EX130.a.us's record
+# 23 (effect 14, block 2's emitter 0: the blade) on each lance (`bone`), its last full step looped (`loop 9 10`) while
+# the animation plays, then played out, as on the thrown lances (xa_w00600b). The maintainer: a trail on every lance.
+# The model is its own `weapon`, kept drawn (`keep`).
+switch kh2_models
+pax kh2fx/B_EX130.a.us
+weapon ba/ch/xa/w_.p2#0/mdl/xa_w00600a
+b_xa_L002we_a 23 bone 311 loop 9 10 keep
+b_xa_L002we_a 23 after 0 bone 313 loop 9 10 keep

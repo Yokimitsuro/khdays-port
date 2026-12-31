@@ -1,0 +1,40 @@
+# Beast's Castle's room 12 (mi/wd/wd_bb: its room models #46 bb_03_1 and #47 bb_03_2; collision #45), the Beast's room,
+# drawn as KINGDOM HEARTS II's own bb03 (docs/KH2_MAPS.md) in bb_03_1's place, bb_03_2 hidden. Only cutscenes use it
+# (ev/EV_BB.p2's 10, 46 and 66, each seen between the leaves of its door), so Days's collision is kept.
+map kh2map/bb03.map
+# Group 0 is the whole room; group 1 has only the rose and its glass on the table, an effect of the map's own (its PAX's
+# record 2), which bb03.ard's programs switch.
+groups 3
+# Days built the room 1.2 times bb03's size, not turned: 19.2 by 26.76 and 13.22 high, bb03's 16.0 by 22.3 and 11.01
+# (the same 1.2 each way), so nothing is stretched. This is the map seen from Days's units (scale, turn, x, y, z).
+room_frame 0.833333 0 0.1417 0 -2.1917
+# Days's room has no south wall: the camera stands behind it. The maintainer's choice: the wall taken out with
+# everything that hangs on it or stands before it (the map's units; the things by the side walls are kept).
+# The wall itself with its wainscot and frieze.
+hide_faces -8.2 -0.01 10.85 8.2 9.42 10.96 0 0 -1
+# The door.
+hide_faces -2.7 -0.05 10.7 1.2 8.6 10.96
+# The two niches with their busts.
+hide_faces -7.7 1.9 10.4 -6.4 5.3 11.8
+hide_faces 6.4 1.9 10.4 7.7 5.3 11.8
+# The banner, pictures, sconces, stool, chairs, bench and slab.
+hide_faces -6.06 0.003 8.23 6.0 8.6 10.96
+hide_faces 6.0 0.003 9.1 7.2 8.6 10.96
+hide_faces -6.3 -0.01 7.95 -4.3 1.1 9.4 tex 26 23 25
+hide_faces -6.15 -0.04 9.4 -4.2 5.7 10.8 tex 8 16 18
+hide_faces -5.4 -0.05 8.0 -2.2 1.1 10.96 tex 23 5 20 25 14
+hide_faces 1.9 -0.01 7.25 6.95 2.6 10.96 tex 20 22 4
+hide_faces 4.7 0.5 8.2 6.2 2 9.9 tex 2
+hide_faces 5.0 -0.02 9.7 7.4 2.6 10.96 tex 38
+hide_faces -7.2 -0.02 9.35 -6.0 1.6 10.8 tex 2 4
+# Their shadows on the floor.
+hide_faces -6.3 -0.01 7.8 -2.5 0.02 11.45 tex 13 23 26
+hide_faces 1.9 0 7.6 3.4 0.02 9.2 tex 15
+# The table with the rose in its glass stood where the door's leaf hides it from the scenes' camera: both at the place of
+# Days's (e_rose, x 0.083 and z -7.683 here; 0.09 behind it, so that the table's foot stands on the dais). The table, the
+# glass's shadow on it and its own cracks; then its shadow: across alone down the steps, begun at its foot on the dais.
+move_part -0.35 0.4 -8.75 0.9 1.32 -7.5 0.2659 0 -8.1261 0.0834 0 -7.7661 0 tex 8 13 25
+move_part -0.3 0.403 -8.4 0.95 0.405 -7.43 0 0 -7.44 -0.1825 0 -7.44 0 scale 1 1 0.61 tex 19
+move_part -0.3 0.003 -7.45 0.95 0.405 -6.4 0 0 0 -0.1825 0 0 0 tex 19
+move_group 1 0.2659 0 -8.1261 0.0834 0 -7.7661 0
+# No glow: bb03's arif record (03system.bin, world 5 area 3) has flags 0x2, not bit 4 (YS::AREAINFO::IsGlow).

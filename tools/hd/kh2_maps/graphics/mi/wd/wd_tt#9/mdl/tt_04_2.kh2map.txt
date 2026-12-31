@@ -1,0 +1,3 @@
+# Station Heights' second room model (mi/wd/wd_tt's room 2): its sky and far backdrop, left out, KH2's tt04 (its own sky
+# among it) drawn in tt_04_1's place (wd_tt#8/mdl/tt_04_1.kh2map.txt).
+hide

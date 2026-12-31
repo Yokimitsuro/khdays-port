@@ -1,0 +1,16 @@
+# Halloween Town room 2's gate 7 (mi/wd/wd_nm #9, nm_02_2_gate07: the cat house's door, shut in nm_02_2_gate07_1 and _d, opening in
+# _2 (15 frames), open in _3) as KH1's (nm06.ard's mo_dr_6nm4) where room 2 draws KH1's cat house; while Days's opens, KH1's plays its
+# own opening (motion 1, 24 frames) (docs/KH2_MAPS.md, "Halloween Town rooms 2 and 3")
+map kh1map/nm00_02.bin
+groups 0
+objects nm06 0
+prop_object mo_dr_6nm4
+kh1_place mo_dr_6nm4 -6.577 -0.119 -11.855 0 scale 1.03 1.03 1.03
+kh1_play mo_dr_6nm4
+# (shut while Days plays none of its clips, as in the cutscenes)
+kh1_pose mo_dr_6nm4 1 0
+kh1_motion mo_dr_6nm4 1
+kh1_follow mo_dr_6nm4 nm_02_2_gate07_1 0
+kh1_follow mo_dr_6nm4 nm_02_2_gate07_d 0
+kh1_follow mo_dr_6nm4 nm_02_2_gate07_2 0 2 4 6 8 10 12 14 16 18 20 21 22 23 24
+kh1_follow mo_dr_6nm4 nm_02_2_gate07_3 24

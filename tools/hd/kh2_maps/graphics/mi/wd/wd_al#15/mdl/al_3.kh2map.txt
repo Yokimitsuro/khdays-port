@@ -1,0 +1,17 @@
+# Agrabah's room 6 (mi/wd/wd_al #15, al_3; collision #14, left as the game has it), the desert only cutscenes use (EV_AL#17,
+# #28, #37), drawn as KINGDOM HEARTS FINAL MIX's al00_01 (kh1_second), the .bin's map at its origin: the desert on the way
+# to the Cave of Wonders (al.wdt's area 0, its group 0). Rooms 3 and 14 are the same .bin's other map, 400 units off.
+# (docs/KH2_MAPS.md, "The desert of the cutscenes")
+map kh1map/al00_01.bin
+# Its area: the blowing sand its .bin places (key 100: puffs about the middle, a haze round it) starts with it.
+kh1_area 0
+# The haze stands far behind Days's sandstorm (mi/ob/D4, the scenes' own prop), whose see-through sand writes no depth.
+kh1_effect_behind 100
+groups 1
+# From above Days's painted dunes are KH1's, crest for crest, 2.442 times as large and turned 4.58 degrees: KH1's crests lie
+# a median 1.5 units from Days's lines (71 units of floor), twice that with no turn. KH1's level sand at Days's floor.
+map_frame 2.4419 2.4419 2.4419 4.578 0 0 -5.8185 -10.85 21.6545
+# Days's floor is flat where the scenes play (its collision, y -10.85): KH1's dunes are laid on it there, its own past it.
+lay_ground 1.6 6 tex 12 25 26 walk -10.207 -24.253 18.686 -21.939 16.373 6.954 -12.520 4.640
+lay_ground_face -72.022 0 -96.829  -85.096 0 66.455  91.262 0 -83.754
+lay_ground_face 91.262 0 -83.754  -85.096 0 66.455  78.188 0 79.53

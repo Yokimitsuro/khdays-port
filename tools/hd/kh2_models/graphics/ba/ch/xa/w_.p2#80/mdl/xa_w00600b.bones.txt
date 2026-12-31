@@ -1,0 +1,15 @@
+# Xaldin's four thrown lances (ba/ch/xa/w_.p2 entry 80's xa_w00600b, on nodes xa_w00-03) drawn as four of B_EX130's
+# six (bones 311, 309, 313 and 315: shafts 3, 4, 6, 7, heads 13, 17, 12, 14). KH2's size (the maintainer's). Days's
+# glow around them (its material 1 shapes) is not drawn: the model replaces Days's whole.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+
+# A lance's joint: x along it from its point (-205 cm, an asymmetric blade) to its star (+169 cm), the blade flat in
+# x-z, its hook at the blade's foot toward -z; Days's lance points -z, its hook toward +y. KH2's and Days's shafts are
+# each half the lance; the joint at KH2's shaft's middle on the node, as Days's shaft's middle (1.8 cm off).
+lay kh2_311 xa_w00 rotate 0 -90 90 offset 0 0 -1.8
+lay kh2_309 xa_w01 rotate 0 -90 90 offset 0 0 -1.8
+lay kh2_313 xa_w02 rotate 0 -90 90 offset 0 0 -1.8
+lay kh2_315 xa_w03 rotate 0 -90 90 offset 0 0 -1.8
+
+hide_mesh 0 1 2 5 8 9 10 11 15 16

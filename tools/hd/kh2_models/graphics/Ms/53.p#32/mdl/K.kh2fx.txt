@@ -1,0 +1,14 @@
+# The boss Saix's swing trail (Ms/53.p entry 32, K: Ov259_Construct's +0x390 part, animated by entry 33's K_000; shown
+# only in his hit windows, Ov259_HitWindowStep sending 0x11 and 0x10, which Ov259_OnMessage's 17 and 16 turn into its
+# scale 1 and 0) as KH2's own, on his KH2 claymore (W00, the berserk W01, Mission Mode's A_W00 and A_W01), while
+# Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix"). B_EX160.a.us's record 19: of its
+# trails (records 16-20 and 23-25, flag 0x10000, bone 379 the claymore, one emitter's layer each) the one that repeats
+# (steps 3-5) until it is closed, as the player's W_EX010 trail does; 16-18 and 20 are one-shots of 31-46 steps, 23-25
+# the same repeating emitter with its far point at 1.01 of the bone instead of 1.21.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+trail 19
+weapon Ms/53.p#60/mdl/W00
+weapon Ms/53.p#61/mdl/A_W00
+weapon Ms/53.p#62/mdl/W01
+weapon Ms/53.p#63/mdl/A_W01

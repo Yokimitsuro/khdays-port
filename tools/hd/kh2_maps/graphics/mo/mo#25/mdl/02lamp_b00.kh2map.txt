@@ -1,0 +1,7 @@
+# Wonderland's wall lamp (mo/mo#25 02lamp_b00): missions place it on the Bizarre Room's walls (rooms 1 and 10, the
+# game's trace: x y z -18.787 9.081 -3.777 turned 270, -12.157 and 0.243 9.081 19.545 turned 0), its wall plate (its z
+# 0) 1.03 and its arm's back (z 0.30) 0.73 before Days's wall planes. While the room is drawn as KINGDOM HEARTS FINAL
+# MIX's aw00_02, whose rail stands 0.30 before those planes (fitted on them), it is moved 0.725 back along its own z:
+# its plate on the rail's face, its arm's back on the wall (docs/KH2_MAPS.md, "Wonderland's Bizarre Room").
+room kh1map/aw00_02.bin
+shift 0 0 0.725

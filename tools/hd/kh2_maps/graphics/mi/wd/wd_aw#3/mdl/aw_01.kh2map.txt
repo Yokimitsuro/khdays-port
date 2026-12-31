@@ -1,0 +1,32 @@
+# Wonderland's room 0 (mi/wd/wd_aw #3, aw_01: the Rabbit Hole's bottom; collision #2) drawn as KINGDOM HEARTS FINAL
+# MIX's aw00_01 (kh1_second), its PC model (the .bin's .mvbl) as the PC exe draws it (docs/KH2_MAPS.md, "KH1 rooms"),
+# placed by the collision settings' map_frame.
+map kh1map/aw00_01.bin
+# KH1's area (as the collision settings'): the effects its .bin places for it start as it loads (docs/KH2_MAPS.md,
+# "KH1 effects").
+kh1_area 0
+# The groups aw01 shows (aw.wdt's first area, its record +4: 0x19; sub_14017D580): 0, 3 and 4.
+groups 19
+# KH1's objects (docs/KH2_MAPS.md, "KH1 objects"), as aw01.ard's program 0 places them: the corridor's end, its three
+# doors one behind another (_door1_aw01to02, the user's choice in place of Days's), without collision of its own (Days's
+# exit is crossed before them). Left out: the chair and table floating up the shaft (a script spawns them, for a
+# cutscene: in neither game's play), chests, Trinity mark and dog.
+objects aw01 0 _door1_aw01to02
+# Days's doors stand open: the door's motion 1, a still pose (its constants turn joints 2, 5 and 8, the doors, 90, 100
+# and 135 degrees about y: where motion 2, their 110-frame opening, ends); motion 0 holds them shut.
+kh1_play _door1_aw01to02
+kh1_motion _door1_aw01to02 1
+# Measured from above on both rooms' drawn walls (as the collision settings' map_frame, 2026-12-15): Days's corridor is
+# longer, its landing 0.95 further out (before the frame's 1.07). Its walls slant and its floor's checks are faces of
+# their own, so no bay repeats without a seam: the corridor past the doorway's arch drawn out evenly (x 9.25 to 11.25,
+# 1.48 times); Days's landing is 0.6 narrower, squeezed over its east part (13 to 16). Its alcove behind the shelf stays
+# KH1's (0.7 deep, Days's 1.3).
+stretch x 9.25 0.95 over 2 drawn
+stretch x 13 0.6 over 3 squeeze drawn
+# What hangs on the corridor's and the landing's walls moved whole with them, not drawn out: two lamps, a frame, the
+# shelf and the clock.
+stretch_whole 11.25 1.9 2.75 12.2 3.3 3.5 tex 17 28 42 43 44 45 47
+stretch_whole 11.9 1.65 4.15 13.05 3.9 6.35 tex 38 40 41
+stretch_whole 12.1 1.75 6.3 12.9 2.9 6.5 tex 26
+stretch_whole 12.6 2.6 1.5 14.7 3.55 6.5 tex 77
+stretch_whole 13.4 3.1 -0.95 14.8 4.5 0.4 tex 69 78

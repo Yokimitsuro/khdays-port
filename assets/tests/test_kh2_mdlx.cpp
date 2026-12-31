@@ -164,7 +164,7 @@ Bytes model(bool weighted) {
     w.b.insert(w.b.end(), codes.b.begin(), codes.b.end());
     w.u32(6U << 28U);  // ret
     w.zeros(12);
-    w.set_u32(subpart, 2U | (3U << 6U));  // attribute: translucent, of part 3
+    w.set_u32(subpart, 3U | (3U << 6U));  // attribute: of the alpha phase, translucent, of part 3
     w.set_u32(subpart + 4, 0);
     w.set_u32(subpart + 0x10, static_cast<std::uint32_t>(chain - h));
     return w.b;
@@ -430,10 +430,18 @@ void test_model() {
     expect(!m.joints[0].no_envelope && m.joints[1].no_envelope, "bone 1 a helper: +0xC bit 0");
     expect(m.joints[0].length == 0.0F && near(m.joints[1].length, 0.5F), "bone 1's length (+0x1C), in metres");
     expect(m.model.palette.size() == 3, "an identity, then a palette entry per joint");
-    expect(m.model.meshes.size() == 1 && m.model.meshes[0].vertices.size() == 3, "one triangle");
+    // KH2's two passes (kn::ModelSKL::drawNormal): its texels above 239 solid, then all of them blended
+    expect(m.model.meshes.size() == 2 && m.model.meshes[0].vertices.size() == 3 &&
+               m.model.meshes[1].vertices.size() == 3,
+           "one triangle, in both passes");
     const auto& mesh = m.model.meshes[0];
-    expect(mesh.texture_name == "tex0" && mesh.alpha_mode == khdays::assets::NeutralMesh::AlphaMode::blend,
-           "its texture, translucent");
+    expect(mesh.texture_name == "tex0" && mesh.alpha_mode == khdays::assets::NeutralMesh::AlphaMode::mask &&
+               near(mesh.alpha_cutoff, 239.5F / 255.0F),
+           "its texture, cut in the opaque pass");
+    expect(m.model.meshes[1].texture_name == "tex0" &&
+               m.model.meshes[1].alpha_mode == khdays::assets::NeutralMesh::AlphaMode::blend &&
+               m.model.meshes[1].kh2_part == 3,
+           "then blended in the alpha pass");
     expect(mesh.kh2_part == 3, "its part (the attribute's bits 6-10: kn::ModelSKL's showPart and hidePart)");
     const auto& v = mesh.vertices;
     // 10 x on bone 0; 10 x on bone 1 turned to y, 100 up; 0.25 of (0 20 0) on bone 0 with 0.75 of (4 0 0) on bone 1

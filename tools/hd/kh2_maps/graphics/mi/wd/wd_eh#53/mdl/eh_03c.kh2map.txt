@@ -1,0 +1,3 @@
+# The World That Never Was's room 1's model #53 eh_03c, a part of the room: left out, KH2's eh03 drawn in eh_03a's place
+# (wd_eh#5/mdl/eh_03a.kh2map.txt).
+hide

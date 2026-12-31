@@ -1,0 +1,109 @@
+# Xaldin's four thrown lances (ba/ch/xa/w_.p2 entry 80's xa_w00600b, nodes xa_w00-03, drawn as B_EX130's lances on
+# KH2's bones 311, 309, 313 and 315: xa_w00600b.bones.txt) with KH2's effects while Settings, Enhancements, KH2 models
+# is on (docs/KH2_MODELS.md, "KH2 effects"). The model is its own `weapon`; every line keeps it drawn (`keep`).
+# - Days's flash, material ef_xa_w00_b (not drawn: the KH2 lances replace the model), shows as the lances appear and
+#   vanish in his attacks (w_.p2 190-194 and 221's we_b animations) and his Limit's start and end (li_ea1's L000we_b,
+#   L004we_b): there B_EX130.a.us's pax ID 38 (record 38, effect 19: at a lance's point, 216 cm along its bone 317,
+#   turned 90 degrees about x; the maintainer's) plays on each lance (`bone`), from the frame the flash first shows
+#   (L000we_b's at 0: its joints' animation one frame, its flash's material one 12). Days's lances grow in from 0.2
+#   and are 1.5-3.1 times their size thrown (B005, B002, L003): KH2's size throughout (`unscaled`: the model's root's,
+#   the maintainer's), at the point as the lance's size puts it. Held, a guard loops back past its frames: not again.
+# - His Limit's attack (L002we_b): KH2's swing trail, record 23 (effect 14: block 2's emitter 0, on bone 317 from 0.53
+#   to 1.26 of its 168.8 cm, the blade) on each lance (`bone`), its last full step looped (`loop 9 10`: full 3-10,
+#   fading 11-14) while the animation plays, then played out (the maintainer: a trail on every lance).
+# - His Limit's final attack (L003we_b): pax ID 78 (record 78, effect 22: on lance bone 309, by its place, at 212 cm
+#   along it) when Days shows its own (timer 18: Ov034_DriveGuardSequence) and pax ID 39 (record 39, effect 20: on his
+#   object) 2 of Days's frames later (the maintainer's), KH2's size (the lances are 3.1 times theirs then).
+switch kh2_models
+pax kh2fx/B_EX130.a.us
+weapon ba/ch/xa/w_.p2#80/mdl/xa_w00600b
+b_xa_L000we_b 38 at 0 bone 311 unscaled keep
+b_xa_L000we_b 38 at 0 bone 309 unscaled keep
+b_xa_L000we_b 38 at 0 bone 313 unscaled keep
+b_xa_L000we_b 38 at 0 bone 315 unscaled keep
+b_xa_L004we_b 38 at 1 bone 311 unscaled keep
+b_xa_L004we_b 38 at 1 bone 309 unscaled keep
+b_xa_L004we_b 38 at 1 bone 313 unscaled keep
+b_xa_L004we_b 38 at 1 bone 315 unscaled keep
+b_xa_B002we_b 38 at 5 bone 311 unscaled keep
+b_xa_B002we_b 38 at 5 bone 309 unscaled keep
+b_xa_B002we_b 38 at 5 bone 313 unscaled keep
+b_xa_B002we_b 38 at 5 bone 315 unscaled keep
+b_xa_B002we_b 38 at 28 bone 311 unscaled keep
+b_xa_B002we_b 38 at 28 bone 309 unscaled keep
+b_xa_B002we_b 38 at 28 bone 313 unscaled keep
+b_xa_B002we_b 38 at 28 bone 315 unscaled keep
+b_xa_B005we_b 38 at 3 bone 311 unscaled keep
+b_xa_B005we_b 38 at 3 bone 309 unscaled keep
+b_xa_B005we_b 38 at 3 bone 313 unscaled keep
+b_xa_B005we_b 38 at 3 bone 315 unscaled keep
+b_xa_B005we_b 38 at 19 bone 311 unscaled keep
+b_xa_B005we_b 38 at 19 bone 309 unscaled keep
+b_xa_B005we_b 38 at 19 bone 313 unscaled keep
+b_xa_B005we_b 38 at 19 bone 315 unscaled keep
+b_xa_B008we_b 38 at 1 bone 311 unscaled keep
+b_xa_B008we_b 38 at 1 bone 309 unscaled keep
+b_xa_B008we_b 38 at 1 bone 313 unscaled keep
+b_xa_B008we_b 38 at 1 bone 315 unscaled keep
+b_xa_B008we_b 38 at 43 bone 311 unscaled keep
+b_xa_B008we_b 38 at 43 bone 309 unscaled keep
+b_xa_B008we_b 38 at 43 bone 313 unscaled keep
+b_xa_B008we_b 38 at 43 bone 315 unscaled keep
+b_xa_B009we_b 38 at 4 bone 311 unscaled keep
+b_xa_B009we_b 38 at 4 bone 309 unscaled keep
+b_xa_B009we_b 38 at 4 bone 313 unscaled keep
+b_xa_B009we_b 38 at 4 bone 315 unscaled keep
+b_xa_B009we_b 38 at 24 bone 311 unscaled keep
+b_xa_B009we_b 38 at 24 bone 309 unscaled keep
+b_xa_B009we_b 38 at 24 bone 313 unscaled keep
+b_xa_B009we_b 38 at 24 bone 315 unscaled keep
+b_xa_B011we_b 38 at 10 bone 311 unscaled keep
+b_xa_B011we_b 38 at 10 bone 309 unscaled keep
+b_xa_B011we_b 38 at 10 bone 313 unscaled keep
+b_xa_B011we_b 38 at 10 bone 315 unscaled keep
+b_xa_B011we_b 38 at 27 bone 311 unscaled keep
+b_xa_B011we_b 38 at 27 bone 309 unscaled keep
+b_xa_B011we_b 38 at 27 bone 313 unscaled keep
+b_xa_B011we_b 38 at 27 bone 315 unscaled keep
+b_xa_Ca003we_b 38 at 2 bone 311 unscaled keep
+b_xa_Ca003we_b 38 at 2 bone 309 unscaled keep
+b_xa_Ca003we_b 38 at 2 bone 313 unscaled keep
+b_xa_Ca003we_b 38 at 2 bone 315 unscaled keep
+b_xa_Ca003we_b 38 at 24 bone 311 unscaled keep
+b_xa_Ca003we_b 38 at 24 bone 309 unscaled keep
+b_xa_Ca003we_b 38 at 24 bone 313 unscaled keep
+b_xa_Ca003we_b 38 at 24 bone 315 unscaled keep
+b_xa_Ca004we_b 38 at 21 bone 311 unscaled keep
+b_xa_Ca004we_b 38 at 21 bone 309 unscaled keep
+b_xa_Ca004we_b 38 at 21 bone 313 unscaled keep
+b_xa_Ca004we_b 38 at 21 bone 315 unscaled keep
+b_xa_D001we_b 38 at 3 bone 311 unscaled keep
+b_xa_D001we_b 38 at 3 bone 309 unscaled keep
+b_xa_D001we_b 38 at 3 bone 313 unscaled keep
+b_xa_D001we_b 38 at 3 bone 315 unscaled keep
+b_xa_D001we_b 38 at 29 bone 311 unscaled keep
+b_xa_D001we_b 38 at 29 bone 309 unscaled keep
+b_xa_D001we_b 38 at 29 bone 313 unscaled keep
+b_xa_D001we_b 38 at 29 bone 315 unscaled keep
+b_xa_D002we_b 38 at 3 bone 311 unscaled keep
+b_xa_D002we_b 38 at 3 bone 309 unscaled keep
+b_xa_D002we_b 38 at 3 bone 313 unscaled keep
+b_xa_D002we_b 38 at 3 bone 315 unscaled keep
+b_xa_D002we_b 38 at 29 bone 311 unscaled keep
+b_xa_D002we_b 38 at 29 bone 309 unscaled keep
+b_xa_D002we_b 38 at 29 bone 313 unscaled keep
+b_xa_D002we_b 38 at 29 bone 315 unscaled keep
+b_xa_D003we_b 38 at 1 bone 311 unscaled keep
+b_xa_D003we_b 38 at 1 bone 309 unscaled keep
+b_xa_D003we_b 38 at 1 bone 313 unscaled keep
+b_xa_D003we_b 38 at 1 bone 315 unscaled keep
+b_xa_D003we_b 38 at 27 bone 311 unscaled keep
+b_xa_D003we_b 38 at 27 bone 309 unscaled keep
+b_xa_D003we_b 38 at 27 bone 313 unscaled keep
+b_xa_D003we_b 38 at 27 bone 315 unscaled keep
+b_xa_L002we_b 23 bone 311 loop 9 10 keep
+b_xa_L002we_b 23 after 0 bone 309 loop 9 10 keep
+b_xa_L002we_b 23 after 0 bone 313 loop 9 10 keep
+b_xa_L002we_b 23 after 0 bone 315 loop 9 10 keep
+b_xa_L003we_b 78 at 18 unscaled keep
+b_xa_L003we_b 39 at 20 unscaled keep

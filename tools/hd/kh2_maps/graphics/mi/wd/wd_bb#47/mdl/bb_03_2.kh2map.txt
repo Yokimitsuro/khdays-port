@@ -1,0 +1,2 @@
+# Beast's Castle's room 12's second room model (its furniture and clutter): in bb03 itself (#46's settings).
+hide

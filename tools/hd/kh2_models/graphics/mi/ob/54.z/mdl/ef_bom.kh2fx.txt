@@ -1,0 +1,13 @@
+# The cutscenes' explosion (mi/ob/54.z ef_bom) as KINGDOM HEARTS FINAL MIX's pumpkin bomb's, element 4 of its own .dpx
+# (nm04.ard's object kind 11, part 3), as the missions' (mo/mo#68). In Halloween Town's rooms alone (`room`): there it
+# is the trio's bomb (EV_NM 13, 59, 67, 69, 70, 72, 87, scaled 0.4 or 0.5 by op 1.35); EV_S 162 blows Xigbar up with
+# it in Wonderland, which stays Days's. Days's six billboards grow from 0.8 to 2.4 about a point 0.3 up over the first
+# 10 of its 30 frames and are gone by frame 25. Measured alike, KH1's two cloud layers (0, 1) x 1.4 reach 2.4 and its
+# flash and sparks x 0.85 the same; at 1.45 of its speed it ends with Days's (sizes and speed the maintainer's: Days's
+# own). `depth` is each line's size.
+switch kh2_maps
+room kh1map/nm*
+pax kh1fx/nm04_bomb.dpx
+world
+ef_bom 4 place 0 -30 0 size 1.4 depth 1.4 rate 1.45 hide 2 hide 3 hide 4 hide 5 hide 6 hide 7 hide 8 hide 9
+ef_bom 4 after 0 place 0 -30 0 size 0.85 depth 0.85 rate 1.45 hide 0 hide 1

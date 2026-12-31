@@ -1,0 +1,6 @@
+# The armchair in mission 201's cutscenes (EV_AW0201_51 and _52 load mi/ob/BC.z, whose one model aw_chair is mo#129's
+# own: the same 91 vertices, x -2.291..2.29, y 0..5.955, z -1.431..1.431). Drawn as KH1's armchair 1 as mo#129's is
+# (its settings; the user's F12 marks 1 and 2 in the cutscene, 2026-12-16).
+map kh1map/aw00_02.bin
+room kh1map/aw00_02.bin
+prop -13.95 -0.05 0.04 -11.4 5.05 4.1 -13.925 0 2.05 0 0 -1.43 -90 scale 1.1479 1.1855 1.1442 tex 0 1

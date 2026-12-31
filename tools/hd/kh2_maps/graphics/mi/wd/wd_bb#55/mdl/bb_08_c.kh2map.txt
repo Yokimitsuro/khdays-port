@@ -1,0 +1,11 @@
+# Beast's Castle's rooms 2 and 3's model #55 bb_08_c: its pedestal and statue (c_13, c_19) and the stairs' foot (c_20)
+# left out, KH2's bb08 drawn in bb_08_a's place (wd_bb#10/mdl/bb_08_a.kh2map.txt) with its own; its marks
+# kept (`keep` on a hidden model: its shapes drawn alone, moved onto the map with the room).
+hide
+# The marks: the blood (ti) on the corridor's and the landing's floor, the prints (asiato01 in the west hall, asiato2
+# on the landing) and the claw marks (tume01 to tume05, tume2). Each stands 0.04 to 0.18 before bb08's surface (its
+# west hall stretched to Days's width, `stretch` in bb_08_a's settings), so none is shifted.
+keep Plane0*
+keep asiato*
+keep tume*
+# The mop and the bucket (houki, baketuw) are not kept: KH2's own from bb11 is drawn (bb_08_a's settings, `copy`).

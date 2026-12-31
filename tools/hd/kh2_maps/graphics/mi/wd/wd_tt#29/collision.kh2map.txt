@@ -1,0 +1,35 @@
+# Twilight Town's room 8 collision (mi/wd/wd_tt #29) made again from KINGDOM HEARTS II's tt13, its ID_ and CH_
+# (docs/KH2_MAPS.md, "The collision"): its groups as the map's drawn (0xfe1; all its faces are group 0's). Days's own
+# walls that open (col_wall at both exits: the barricade's at 18) are kept where the game has them.
+# Days built the forest tt13 times 1.2, unturned and unmoved: the corners of its trunks vote for that and nothing near
+# it, so its markers stand among tt13's trees as among its own.
+map kh2map/tt13.map
+groups fe1
+map_frame 1.2 1.2 1.2 0 0 0 0 0 0
+# The exits are tt13's own (the maintainer's choice): its invisible walls (surface 0x172) where its exit triggers lie
+# (tt13.ard m_10, m_11: boxes at x -28.5, z 13, and x 12.5, z -22, across each way) are named Days's gates (`name`,
+# docs/KH2_MAP_ROOMS.md); Days's own gate faces are then not kept: its north path runs 7 further, between trunks tt13
+# draws no back of. They let the camera through (`camera_passes`) to tt13's own walls for it, 3 behind (x -32, z -25).
+name gate17 -28.55 9.95 -28.45 15.05 camera_passes
+name gate18 7.4 -22.05 18.6 -21.95 camera_passes
+# Put by hand (`place <x> <y> <z> <map x> <map y> <map z>`, docs/KH2_MAP_ROOMS.md): exit 18's arrival points in Days's
+# formation (scaled) about tt13's own (m_00: x 11.5..13.5, z -18.5..-19.5), each 0.05 over the ground; mission 151's box
+# (mo/mo#44) as far behind them as in Days; the barricade (gate 18's part, #30) as far from the gate's middle as in
+# Days, beside its right post.
+place 15.058 0.64 -26.389 12.32 -0.189 -17.62
+place 17.166 0.64 -28.098 14.06 0.082 -19.03
+place 13.528 0.64 -28.487 11.05 0.2 -19.35
+place 15.375 0.64 -30.087 12.58 0.455 -20.67
+place 15.247 0.127 -22.454 12.47 -0.731 -14.37
+place 17.975 0.48 -35.085 14.24 0.277 -21.6
+# Exit 17's thorns and light wall (the world's entry 1, key 17) with the wall named its gate, 0.25 before it and in the
+# middle of tt13's path.
+place -33.019287 0 15.621338 -28.25 -0.017 13
+# The trees moved out of mission 113's box (mo/mo#44, Days 10.465 -0.817 19.607), as the map's settings move their
+# drawing (wd_tt#28 tt_13): what stops attacks is each tree's own and goes with it; what stops bodies and the camera is
+# one wall along them and the tree west of them, which stays, so a new one follows the trunks and the bush as drawn.
+move_part 5.35 -2 16.45 9.15 33 18.85 0.833 0 1.5
+move_part 9.3 -2 16.6 12.45 33 19.6 0.5 0 0.333
+move_part 6.7 -2 20.3 9.3 33 23 0 0 1.167
+drop 2.1 16.2 12.35 21.85 -1 11 bodies
+fence -0.5 10 3 21 3.45 20.3 4.15 19.2 5.05 18.25 5.6 18.15 6.25 17.95 8.1 17.95 9.4 18.2 9.65 18.5 10 18.2 10.45 17.5 10.95 17.45 11.85 18.2 12.4 19.2 12.3 19.75 11.8 21.1

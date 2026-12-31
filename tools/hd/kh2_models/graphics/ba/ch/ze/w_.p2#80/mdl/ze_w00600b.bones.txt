@@ -1,0 +1,18 @@
+# Zexion's pages (ba/ch/ze/w_.p2 entry 80's ze_w00600b) drawn as his KH2 model's own: B_EX370's two single leaves
+# (mesh 6: 102-103 and 112-113, joined at the spine), the rest of him and the rest of his book hidden. KH2's size.
+# Days's ze_w00600b is two pages, each a two-sided quad hinged along its node's x (top at +x, the page out along -z):
+# ze_w00_p01 the right page (front: the spread's right half), ze_w00_p02 the left (back: its left half). At rest they lie
+# together; the magic sends them out (b_ze_D001we_b, D002we_b: several at once, p02 turning off p01 up to 125 degrees,
+# scaled 2 times, then 0.02 to hide), while the book itself (ze_w00600a) opens in his hand. So only the leaves are drawn,
+# posed shut as his walk holds them (B_EX370.mset slot 1): the right leaf (101-103) on p01, the left (111-113) on p02.
+# Drawn while Settings, Enhancements, KH2 models is on (hud_settings.h).
+switch kh2_models
+pose B_EX370.mset 1 0
+
+# The pages' frame on the shut book: x up the spine, y from its left half to its right, -z to the fore-edge, at the left
+# cover's hinge halfway up the spine (the same turn as ze_w00600a's on ze_w00: the two Days models' axes agree)
+lay kh2_94 ze_w00_p01 rotate 90 0 180 offset 0 4.47 0
+lay kh2_111 ze_w00_p02 rotate 90 60 -90 offset 0 4.48 -2.65
+
+# Everything but the leaves: the body (0-4, 7) and the book's covers, page blocks and spine (5)
+hide_mesh 0 1 2 3 4 5 7

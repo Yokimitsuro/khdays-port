@@ -146,7 +146,8 @@ sides (`RENDERING.md`).
   casts: from the look-at's target to the wanted eye (`objective`), then from the look-at to the eye the springs reached
   (`setCamera`), locked on from the head (`TargetCamera::updateCollision`). One line, its first hit counted only from
   the face's front (`dk::Ray::intersectPolygon`), the eye that hit plus 5 along the face's normal. KH2 tests one
-  camera mesh (`Octree::s_cameraTree`). Days has three lists, tested together: `Collision_RunRayCast`'s floors and
+  camera mesh (`Octree::s_cameraTree`). In a room made from a KINGDOM HEARTS map the same test is made on its faces
+  (`kh2_camera_cast.cpp`; KH2_MAPS.md, "Camera"), the game's own faces it keeps among them. Days's own rooms have three lists, tested together: `Collision_RunRayCast`'s floors and
   slopes, `Collision_RunSphereCast`'s walls with a radius of 0, which is a line, and `Collision_CastNearest`'s ceilings.
   A ceiling is KH2's attribute kind 5: the line goes again to under the eye at the hit's height, and the normal stays
   the first's. `Ov002_ResolveCameraAgainstCollision` is not used: it would hold the eye 0xc00 off the floor and sweep

@@ -3,6 +3,7 @@
 // replaced in a mod and given back. Every file made here.
 #include "test.h"
 
+#include "core/rooms/kh2_room_move.h"
 #include "core/rooms/room_change.h"
 #include "core/rooms/room_collision.h"
 #include "core/rooms/room_music.h"
@@ -278,7 +279,9 @@ TEST(a_collision_is_made_from_a_model_as_the_game_reads_it) {
     CHECK(built.faces[kGround][0].corners == 4);
     CHECK(built.faces[kGround][0].planes[2] == 0x00 && built.faces[kGround][0].planes[3] == 0x10);  // normal y 4096
     CHECK(check_collision(built, original).empty());
-    CHECK(built.records18 == original.records18 && built.header[0x70] == 2);
+    // (+0x70: the ground kinds its grounds use, here the original's one)
+    CHECK(built.records18 == original.records18);
+    CHECK(built.header[0x70] == (1U << built.faces[kGround][0].slots[3] & 0xffU));
     // the original's ground kind and last word on the new ground
     CHECK(built.faces[kGround][0].slots[3] == original.faces[kGround][0].slots[3]);
     CHECK(built.faces[kGround][0].extra == 0x00137fff);
@@ -336,6 +339,110 @@ TEST(a_collision_is_made_from_a_model_as_the_game_reads_it) {
     CHECK(built.faces[kGround].size() == 1);
 }
 
+TEST(a_big_wall_is_cut_to_fit_the_games_wall_test) {
+    // a wall of 30 by 30 units (tt07's): whole, Tri_SqrDistToPoint's 32-bit det wraps and an enemy's wall test misses
+    // it; cut, every triangle the game takes of its faces (v0 v1 v2, v0 v2 v3) fits within a sixteenth of 2^31
+    const RoomCollision original = room();
+    CollisionRules rules;
+    rules.drop_original = {"gate01"};
+    CollisionSource wall;
+    quad(&wall, {0, 0, -27.6f}, {0, 30, -27.6f}, {0, 30, 2.64f}, {0, 0, 2.64f});
+    quad(&wall, {-15, 0, -15}, {-15, 0, 15}, {15, 0, 15}, {15, 0, -15});  // a ground as big: left whole
+    RoomCollision built;
+    CollisionReport report;
+    std::string why;
+    CHECK(build_collision(wall, original, rules, &built, &report, &why));
+    CHECK(built.faces[kGround].size() == 1);
+    CHECK(built.faces[kWall].size() > 2);
+    const auto det = [](const RoomFace& f, std::size_t b, std::size_t c) {
+        double e0[3], e1[3];
+        for (std::size_t k = 0; k < 3; ++k) {
+            e0[k] = static_cast<double>(f.v[b][k]) - f.v[0][k];
+            e1[k] = static_cast<double>(f.v[c][k]) - f.v[0][k];
+        }
+        const double a00 = (e0[0] * e0[0] + e0[1] * e0[1] + e0[2] * e0[2]) / 4096,
+                     a11 = (e1[0] * e1[0] + e1[1] * e1[1] + e1[2] * e1[2]) / 4096,
+                     a01 = (e0[0] * e1[0] + e0[1] * e1[1] + e0[2] * e1[2]) / 4096;
+        return std::abs(a00 * a11 - a01 * a01) / 4096;
+    };
+    double total = 0;  // the pieces' own area (each fan triangle's, a unit 4096)
+    for (const auto& f : built.faces[kWall]) {
+        for (std::size_t c = 2; c < f.corners; ++c) {
+            CHECK(det(f, c - 1, c) <= 134217728.0);
+            double e0[3], e1[3];
+            for (std::size_t k = 0; k < 3; ++k) {
+                e0[k] = (static_cast<double>(f.v[c - 1][k]) - f.v[0][k]) / kUnit;
+                e1[k] = (static_cast<double>(f.v[c][k]) - f.v[0][k]) / kUnit;
+            }
+            total += std::sqrt(std::pow(e0[1] * e1[2] - e0[2] * e1[1], 2) + std::pow(e0[2] * e1[0] - e0[0] * e1[2], 2) +
+                               std::pow(e0[0] * e1[1] - e0[1] * e1[0], 2)) /
+                     2;
+        }
+    }
+    CHECK(std::abs(total - 30.0 * 30.24) < 0.05);
+    // every piece from the wall's own two triangles (0 and 1), none from the ground's
+    for (const auto& from : report.face_triangles[kWall]) {
+        CHECK(!from.empty());
+        for (const std::size_t t : from)
+            CHECK(t < 2);
+    }
+    CHECK(check_collision(built, original).empty());
+}
+
+TEST(a_faces_first_corners_give_the_game_its_normal) {
+    // the game's normal (RoomPoly_BuildPlanes: v1 - v0 cross v2 - v0, each term (+ 0x800) >> 12) of a quad whose first
+    // three corners lie nearly on a line is none: the floor walked through (the Bizarre Room's, wd_aw#15)
+    const RoomCollision original = room();
+    CollisionRules rules;
+    rules.drop_original = {"gate01"};
+    const auto at = [](int x, int z) { return Point{2.0f + x / 4096.0f, 0.0f, z / 4096.0f}; };
+    const Point a = at(0, 0), b = at(-2000, -3001), c = at(-4001, -6003), d = at(-4001, -3001);
+    // (a b d) and (b c d), joined across b-d into (a b c d): a, b and c 1001 / 4096^2 off a line
+    CollisionSource floor;
+    floor.triangles = {{a, b, d}, {b, c, d}};
+    floor.materials = {"", ""};
+    RoomCollision built;
+    CollisionReport report;
+    std::string why;
+    CHECK(build_collision(floor, original, rules, &built, &report, &why));
+    CHECK(built.faces[kGround].size() == 1 && built.faces[kGround][0].corners == 4);
+    for (const auto& f : built.faces[kGround]) {
+        std::int64_t e0[3], e1[3];
+        for (std::size_t k = 0; k < 3; ++k) {
+            e0[k] = std::int64_t{f.v[1][k]} - f.v[0][k];
+            e1[k] = std::int64_t{f.v[2][k]} - f.v[0][k];
+        }
+        const std::int64_t x = (e0[1] * e1[2] - e0[2] * e1[1] + 0x800) >> 12,
+                           y = (e0[2] * e1[0] - e0[0] * e1[2] + 0x800) >> 12,
+                           z = (e0[0] * e1[1] - e0[1] * e1[0] + 0x800) >> 12;
+        CHECK(y > 0 && x == 0 && z == 0);
+    }
+    CHECK(std::abs(area(built.faces[kGround][0]) - 0.5 * 12012003 / (4096.0 * 4096)) < 1e-6);  // both triangles'
+}
+
+TEST(a_ground_takes_the_colour_of_the_original_ground_under_it) {
+    // the colour a character on it is drawn in: the original ground under the new one's middle, not the one whose own
+    // middle is nearest (a small dark hearth beside a big floor gave the floor before the hearth its shade)
+    RoomCollision original = room();
+    RoomFace hearth = face(5, 5, 6, 6);
+    hearth.extra = 0x00120421;
+    original.faces[kGround].push_back(hearth);
+    build_tree(&original, 0, 0, 32 * kUnit, 2 * kUnit);
+    CollisionRules rules;
+    rules.drop_original = {"gate01"};
+    CollisionSource floor;
+    quad(&floor, {2, 0, 2}, {2, 0, 4}, {4, 0, 4}, {4, 0, 2});  // its middle (3, 3): 3.5 from the hearth's, 4.2 from
+                                                               // the floor's, on the floor
+    quad(&floor, {5.25f, 0, 5.25f}, {5.25f, 0, 5.75f}, {5.75f, 0, 5.75f}, {5.75f, 0, 5.25f});  // on the hearth
+    RoomCollision built;
+    CollisionReport report;
+    std::string why;
+    CHECK(build_collision(floor, original, rules, &built, &report, &why));
+    CHECK(built.faces[kGround].size() == 2);
+    for (const auto& f : built.faces[kGround])
+        CHECK(f.extra == (f.v[0][0] < 5 * kUnit ? 0x00137fffu : 0x00120421u));
+}
+
 TEST(the_original_gates_stay_where_no_new_face_takes_them) {
     const RoomCollision original = room();
     CollisionSource floor;
@@ -377,6 +484,266 @@ TEST(the_original_gates_stay_where_no_new_face_takes_them) {
         CHECK(w.kind != RoomWarning::marker_floating);  // over the new floor
 }
 
+TEST(the_original_faces_asked_for_are_kept_beside_the_new_ones) {
+    RoomCollision original = room();
+    RoomFace fence = face(2, -2, 2, 2, 0, 3);  // an upright wall at x 2 named nohit
+    fence.v = {{{2 * kUnit, 0, -2 * kUnit},
+                {2 * kUnit, 0, 2 * kUnit},
+                {2 * kUnit, 3 * kUnit, 2 * kUnit},
+                {2 * kUnit, 3 * kUnit, -2 * kUnit}}};
+    fence.slots[1] = 0;
+    original.faces[kWall][1] = fence;
+    build_tree(&original, 0, 0, 32 * kUnit, 2 * kUnit);
+    CollisionSource floor;
+    quad(&floor, {-3, 0, -3}, {-3, 0, 3}, {3, 0, 3}, {3, 0, -3});
+    CollisionRules rules;
+    rules.drop_original = {"gate01"};
+    rules.keep_faces = {{kWall, 1}, {kWall, 1}};
+    RoomCollision built;
+    CollisionReport report;
+    std::string why;
+    CHECK(build_collision(floor, original, rules, &built, &report, &why));
+    int kept = 0;
+    for (const RoomFace& f : built.faces[kWall])
+        kept += f.v == original.faces[kWall][1].v && f.slots == original.faces[kWall][1].slots ? 1 : 0;
+    CHECK(kept == 1);  // copied once, as the game has it
+    CHECK(check_collision(built, original).empty());
+    rules.keep_faces = {{kWall, 2}};  // a face the room does not have
+    CHECK(!build_collision(floor, original, rules, &built, &report, &why));
+}
+
+TEST(a_rooms_places_keep_their_plan_and_their_height_over_the_maps_ground) {
+    using khdays::assets::days::GroundTriangles;
+    using khdays::assets::days::RoomMove;
+    RoomMove move;
+    // the room's ground flat at 0; the map's a slope rising 0.5 a unit eastwards, and a roof at 6 over it
+    const GroundTriangles room = {{{{-20, 0, -20}, {20, 0, -20}, {20, 0, 20}}},
+                                  {{{-20, 0, -20}, {20, 0, 20}, {-20, 0, 20}}}};
+    GroundTriangles map = {{{{-20, -10, -20}, {20, 10, -20}, {20, 10, 20}}},
+                           {{{-20, -10, -20}, {20, 10, 20}, {-20, -10, 20}}},
+                           {{{-20, 6, -20}, {20, 6, -20}, {20, 6, 20}}},
+                           {{{-20, 6, -20}, {20, 6, 20}, {-20, 6, 20}}}};
+    CHECK(move.apply({2, 1, 3}) == (std::array<double, 3>{2, 1, 3}));  // no grounds: as it is
+    move.set_grounds(room, map);
+    const auto stands = move.apply({2, 0, 3});  // on the ground: on the map's slope there
+    CHECK(stands[0] == 2 && stands[2] == 3 && std::fabs(stands[1] - 1.0) < 1e-6);
+    CHECK(std::fabs(move.apply({2, 1.5, 3})[1] - 2.5) < 1e-6);  // 1.5 over it: 1.5 over the slope, not snapped
+    // hanging (over 2 up): its own height whatever the slope under it, but 2 over the slope at least
+    CHECK(std::fabs(move.apply({2, 5, 3})[1] - 5.0) < 1e-6);
+    CHECK(std::fabs(move.apply({8, 2.5, 3})[1] - 6.0) < 1e-6);
+    // standing: no higher over it than asked, a point lower kept as it is
+    CHECK(std::fabs(move.apply_standing({2, 0.3, 3}, 0.06)[1] - 1.06) < 1e-6);
+    CHECK(move.apply_standing({2, 0.02, 3}, 0.06) == move.apply({2, 0.02, 3}));
+    // a place put on the map by hand comes back to it from the room's point the editor stores
+    for (const std::array<double, 3> on_map :
+         {std::array<double, 3>{1.0, 0.5 * 1.0, 2.0}, {-4.0, -2.0 + 1.2, 6.0}, {-4.0, 3.9, 6.0}}) {
+        const auto there = move.apply(move.unapply_grounded(on_map));
+        CHECK(std::fabs(there[0] - on_map[0]) < 1e-4 && std::fabs(there[1] - on_map[1]) < 1e-4 &&
+              std::fabs(there[2] - on_map[2]) < 1e-4);
+    }
+    CHECK(move.apply({30, 0, 3}) == (std::array<double, 3>{30, 0, 3}));  // past every ground: as it is
+    // a point put on the map by hand goes exactly there and comes back; a point beside it moves as before
+    const auto beside = move.apply({4.01, 2.0, 5.0});
+    move.set_places({{{4.0, 2.0, 5.0}, {7.0, 1.25, -3.0}}});
+    CHECK(move.apply({4.0, 2.0, 5.0}) == (std::array<double, 3>{7.0, 1.25, -3.0}));
+    CHECK(move.unapply_grounded({7.0, 1.25, -3.0}) == (std::array<double, 3>{4.0, 2.0, 5.0}));
+    CHECK(move.apply({4.01, 2.0, 5.0}) == beside);
+
+    // a plate lying on the map's floor is stood on; a ground under furniture (a table's foot 0.24 up under its top at
+    // 0.64: the miniature's table cylinder and examine point) is not
+    RoomMove table;
+    const auto square = [](double y, double half) {
+        return GroundTriangles{{{{-half, y, -half}, {half, y, -half}, {half, y, half}}},
+                               {{{-half, y, -half}, {half, y, half}, {-half, y, half}}}};
+    };
+    GroundTriangles under = square(0, 20), plate = square(0, 20);
+    for (const auto& t : square(0.239, 0.3))
+        under.push_back(t), plate.push_back(t);
+    for (const auto& t : square(0.64, 0.6))
+        under.push_back(t);
+    table.set_grounds(square(0, 20), under);
+    CHECK(std::fabs(table.apply({0, 0.739, 0})[1] - 0.739) < 1e-6);
+    table.set_grounds(square(0, 20), plate);
+    CHECK(std::fabs(table.apply({0, 0.0, 0})[1] - 0.239) < 1e-6);
+}
+
+TEST(a_moved_group_turns_about_its_from_point_and_lands_on_its_to_point) {
+    using khdays::assets::days::GroupMove;
+    using khdays::assets::days::parse_group_move;
+    GroupMove m;
+    CHECK(parse_group_move(" 1  -0.15 9 -15.9  18 4 21.3  180", &m));
+    CHECK(m.group == 1);
+    // `from` lands on `to`; a point a unit east and in front of it ends a unit west and behind (turned half round)
+    const auto at = m.apply({-0.15, 9.0, -15.9});
+    CHECK(std::fabs(at[0] - 18.0) < 1e-9 && std::fabs(at[1] - 4.0) < 1e-9 && std::fabs(at[2] - 21.3) < 1e-9);
+    const auto east = m.apply({0.85, 10.0, -14.9});
+    CHECK(std::fabs(east[0] - 17.0) < 1e-9 && std::fabs(east[1] - 5.0) < 1e-9 && std::fabs(east[2] - 20.3) < 1e-9);
+    const auto n = m.turned({0.0, 0.0, 1.0});
+    CHECK(std::fabs(n[2] + 1.0) < 1e-9);
+    // a missing number or a group past 63 is no move
+    CHECK(!parse_group_move("1 0 0 0 1 1 1", &m));
+    CHECK(!parse_group_move("64 0 0 0 1 1 1 0", &m));
+}
+
+TEST(a_warp_keeps_to_its_heights_and_a_whole_part_to_its_pictures) {
+    using khdays::assets::days::MapWarp;
+    using khdays::assets::days::StretchWhole;
+    MapWarp w;
+    CHECK(khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 0 3 4 4 y -1 13", &w));
+    CHECK(w.knots.size() == 3 && w.y_lo == -1.0 && w.y_hi == 13.0);
+    // within the slab and under 13 remapped; over it (a vault) or outside the slab left
+    CHECK(std::fabs(w.apply({26.0, 5.0, -1.0})[2] - 0.5) < 1e-9);
+    CHECK(w.apply({26.0, 14.0, -1.0})[2] == -1.0 && w.apply({20.0, 5.0, -1.0})[2] == -1.0);
+    CHECK(!w.cut && khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 4 4 y -1 13 cut", &w) && w.cut);
+    CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 0 3 4 y -1 13", &w));  // a knot's half
+    CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 0 3 y -1", &w));       // a height missing
+    // `tex`: only those pictures' triangles, the collision leaving it; `tex not`: all but those, the collision taking it
+    MapWarp only, but;
+    CHECK(khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 4 4 y -1 13 tex 22 cut", &only) && only.cut);
+    CHECK(only.drawing_only() && only.takes(22) && !only.takes(4) && only.y_hi == 13.0);
+    CHECK(khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 4 4 tex not 4 25", &but) && !but.drawing_only());
+    CHECK(!but.takes(4) && !but.takes(25) && but.takes(22));
+    CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 4 4 tex", &w));      // no picture named
+    CHECK(!khdays::assets::days::parse_map_warp("z x 25 27 0 -2 -2 4 4 tex not", &w));  // nor here
+    // a rise: the heights moved, none at its ends, fading past its slab; a floor across a knot cut there
+    MapWarp r;
+    CHECK(khdays::assets::days::parse_map_rise("z x 0 10 4 2 0 6 -1 10 0 y -5 -3", &r) && r.rise && r.cut);
+    CHECK(std::fabs(r.apply({5.0, -4.0, 4.0})[1] + 4.5) < 1e-9 && r.apply({5.0, -4.0, 4.0})[2] == 4.0);
+    CHECK(std::fabs(r.apply({12.0, -4.0, 6.0})[1] + 4.5) < 1e-9 && r.apply({5.0, -4.0, 11.0})[1] == -4.0);
+    CHECK(r.apply({5.0, 0.0, 6.0})[1] == 0.0);
+    const auto parts = r.pieces({{{0.0F, -4.0F, 0.0F}, {10.0F, -4.0F, 0.0F}, {0.0F, -4.0F, 8.0F}}});
+    double area = 0.0;
+    for (const auto& p : parts) {
+        area += 0.5 * std::fabs((p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (p[1][2] - p[0][2]));
+        for (const double knot : {2.0, 6.0}) {
+            const auto [lo, hi] = std::minmax({p[0][2], p[1][2], p[2][2]});
+            CHECK(hi <= knot + 1e-3 || lo >= knot - 1e-3);
+        }
+    }
+    CHECK(parts.size() > 1 && std::fabs(area - 40.0) < 1e-3);
+    CHECK(r.pieces({{{0.0F, -4.0F, 0.0F}, {10.0F, 0.0F, 0.0F}, {0.0F, -4.0F, 8.0F}}}).size() == 1);  // a wall
+    // a floor (`at_fade`) cut where any warp's weight fades (a corner on a neighbour's edge, a T, kept on it)
+    MapWarp fade;
+    CHECK(khdays::assets::days::parse_map_warp("x z -10 -5 1 -4 -4 4 6", &fade) && !fade.rise);
+    const auto faded = fade.pieces({{{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -8.0F}, {2.0F, 0.0F, -8.0F}}}, true);
+    double faded_area = 0.0;
+    for (const auto& p : faded) {
+        faded_area +=
+            0.5 * std::fabs((p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (p[1][2] - p[0][2]));
+        for (const double bound : {-5.0, -4.0}) {
+            const auto [lo, hi] = std::minmax({p[0][2], p[1][2], p[2][2]});
+            CHECK(hi <= bound + 1e-3 || lo >= bound - 1e-3);
+        }
+    }
+    CHECK(faded.size() > 1 && std::fabs(faded_area - 8.0) < 1e-3);
+    CHECK(fade.pieces({{{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -3.0F}, {2.0F, 0.0F, -3.0F}}}, true).size() ==
+          1);                                                                                          // not reached
+    CHECK(fade.pieces({{{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -8.0F}, {2.0F, 0.0F, -8.0F}}}).size() == 1);  // not a floor
+    // pins: each place put where it says, the plan's sides kept (eased over 2), nothing two past them nor over the heights
+    MapWarp pins;
+    CHECK(khdays::assets::days::parse_map_pins("-10 -10 10 10 2 y -1 13 0 0 1 2 5 0 5 1 0 5 -1 5 -5 -5 -5 -5", &pins));
+    CHECK(pins.pins.size() == 4 && pins.y_hi == 13.0 && !pins.drawing_only());
+    const auto put = pins.apply({5.0, 3.0, 0.0});
+    CHECK(std::fabs(put[0] - 5.0) < 1e-9 && put[1] == 3.0 && std::fabs(put[2] - 1.0) < 1e-9);
+    CHECK(std::fabs(pins.apply({0.0, 0.0, 0.0})[0] - 1.0) < 1e-9 && pins.apply({0.0, 14.0, 0.0})[0] == 0.0);
+    CHECK(pins.apply({10.0, 0.0, 3.0})[0] == 10.0 && pins.apply({3.0, 0.0, -10.0})[2] == -10.0);
+    CHECK(pins.apply({13.0, 0.0, 13.0})[0] == 13.0 && pins.apply({13.0, 0.0, 13.0})[2] == 13.0);
+    CHECK(pins.pieces({{{0.0F, 0.0F, 0.0F}, {5.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 5.0F}}}, true).size() == 1);  // uncut
+    CHECK(!khdays::assets::days::parse_map_pins("-10 -10 10 10 2 0 0 1 2 5 0 5 1", &pins));                // two pins
+    CHECK(!khdays::assets::days::parse_map_pins("-10 -10 10 10 2 0 0 1 2 1 0 2 1 2 0 3 1", &pins));  // on one line
+    CHECK(!khdays::assets::days::parse_map_pins("-10 -10 10 10 2 0 0 1 2 5 0 5 1 0 5 -1", &pins));   // a half pin
+    khdays::assets::days::MapStretch line;
+    CHECK(khdays::assets::days::parse_map_stretch("-16.5 -5.39", &line));
+    for (const double x : {-20.0, -16.5, -10.0})
+        CHECK(std::fabs(line.undo(line.apply(x)) - x) < 1e-9);
+    // `over`: evenly over that much past the line, all of it beyond
+    for (const char* words : {"z 17 6.5 over 8", "z 17 -6.5 over 8"}) {
+        CHECK(khdays::assets::days::parse_map_stretch(words, &line) && line.axis == 2 && line.over == 8.0);
+        const double side = line.by < 0.0 ? -1.0 : 1.0;
+        CHECK(line.apply(17.0 - side) == 17.0 - side);
+        CHECK(std::fabs(line.apply(17.0 + side * 4.0) - 17.0 - side * 7.25) < 1e-9);
+        CHECK(std::fabs(line.apply(17.0 + side * 9.0) - 17.0 - side * 15.5) < 1e-9);
+        for (const double z : {10.0, 14.0, 17.0, 20.0, 26.0})
+            CHECK(std::fabs(line.undo(line.apply(z)) - z) < 1e-9);
+    }
+    // `squeeze`: that stretch of the map shorter by `by`, what lies past it moved back
+    for (const char* words : {"z 17 2 over 8 squeeze drawn", "z 17 -2 over 8 squeeze"}) {
+        CHECK(khdays::assets::days::parse_map_stretch(words, &line) && line.squeeze && line.over == 8.0);
+        const double side = line.by < 0.0 ? -1.0 : 1.0;
+        CHECK(line.apply(17.0 - side) == 17.0 - side);
+        CHECK(std::fabs(line.apply(17.0 + side * 4.0) - 17.0 - side * 3.0) < 1e-9);
+        CHECK(std::fabs(line.apply(17.0 + side * 9.0) - 17.0 - side * 7.0) < 1e-9);
+        for (const double z : {10.0, 14.0, 17.0, 20.0, 26.0})
+            CHECK(std::fabs(line.undo(line.apply(z)) - z) < 1e-9);
+    }
+    CHECK(!khdays::assets::days::parse_map_stretch("z 17 8 over 8 squeeze", &line));
+    CHECK(!khdays::assets::days::parse_map_stretch("z 17 2 squeeze", &line));
+    CHECK(!khdays::assets::days::parse_map_stretch("z 17 6.5 over", &line));
+    CHECK(!khdays::assets::days::parse_map_stretch("z 17 6.5 for 8", &line));
+    StretchWhole s;
+    CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 16 20 at 0.5 2", &s));
+    CHECK(s.textures.size() == 2 && s.takes(20) && !s.takes(1) && s.follows && s.at[1] == 2.0);
+    CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1", &s) && s.takes(1));
+    CHECK(!s.faces && khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 faces", &s) && s.faces);
+    CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 9 9 9 tex 28 30 each about 2 18 5 24", &s) && s.each);
+    CHECK(s.about.size() == 2 && s.textures.size() == 2);
+    CHECK(s.about[1][1] == 24.0);
+    CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 28 each about 2", &s));
+    CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 28 each near 2 3", &s));
+    CHECK(khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex 28 each", &s) && s.about.empty());
+    CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 tex", &s));
+    CHECK(!khdays::assets::days::parse_stretch_whole("0 0 0 1 1 1 near 1 2", &s));
+}
+
+TEST(a_map_frame_puts_the_map_in_the_room_and_reads_back_from_its_line) {
+    using khdays::assets::days::MapFrame;
+    // a frame of its own: each axis scaled, then rolled, pitched and turned, then moved
+    MapFrame f;
+    f.scale = {2.0, 0.5, 1.0};
+    f.turn = {90.0, 0.0, 0.0};
+    f.shift = {1.0, 2.0, 3.0};
+    const auto q = f.apply({1.0, 4.0, 0.0});  // scaled (2, 2, 0), turned a quarter about y: x' = z, z' = -x
+    CHECK(std::fabs(q[0] - 1.0) < 1e-9 && std::fabs(q[1] - 4.0) < 1e-9 && std::fabs(q[2] - 1.0) < 1e-9);
+    MapFrame read;
+    const std::string line = khdays::assets::days::map_frame_line(f);
+    CHECK(line.rfind("map_frame ", 0) == 0);
+    CHECK(khdays::assets::days::parse_map_frame(line.substr(10), &read));
+    CHECK(read.scale == f.scale && read.turn == f.turn && read.shift == f.shift);
+    CHECK(!khdays::assets::days::parse_map_frame("1 0 1 0 0 0 0 0 0", &read));  // a scale of 0
+}
+
+TEST(a_drawn_only_maps_settings_are_found_by_the_rooms_models_and_take_their_frame_after_room_frame) {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "khdays_drawn_only_map_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    const fs::path mdl = root / "HD PACK" / "graphics" / "mi" / "wd" / "wd_tt#47" / "mdl";
+    fs::create_directories(mdl);
+    std::ofstream(mdl / "tt_95_1.kh2map.txt", std::ios::binary)
+        << "# a note\nmap kh2map/tt08.map\ngroups 67\nroom_frame 0.855548 -0.158 0.3582 -0.0450 0.2865\nglow\n";
+    const std::vector<Mod> mods{{"HD PACK", root / "HD PACK"}};
+    Kh2RoomSettings s;
+    std::string why;
+    CHECK(!find_kh2_room_settings(mods, "tt", 49, &s, &why) && why.empty());  // no collision settings
+    CHECK(!find_kh2_drawn_settings(mods, "tt", {46}, &s, &why) && why.empty());
+    CHECK(find_kh2_drawn_settings(mods, "tt", {45, 47}, &s, &why));
+    CHECK(s.drawn_only && s.has_room_frame && s.map == "kh2map/tt08.map" && s.groups == 0x67);
+    CHECK(std::fabs(s.room_frame[0] - 0.855548) < 1e-9 && std::fabs(s.room_frame[4] - 0.2865) < 1e-9);
+    // its frame: the room_frame undone until a map_frame is saved, which goes right after room_frame
+    khdays::assets::days::MapFrame f = kh2_room_frame(s);
+    CHECK(std::fabs(f.scale[0] - 1.0 / 0.855548) < 1e-9);
+    f.scale = {1.1, 1.2, 1.3};
+    CHECK(write_kh2_room_frame(s, f, &why));
+    Kh2RoomSettings again;
+    CHECK(find_kh2_drawn_settings(mods, "tt", {47}, &again, &why) && again.has_frame);
+    CHECK(again.frame.scale == f.scale && kh2_room_frame(again).scale == f.scale);
+    const std::string text = kh2_room_settings_with_frame(again, f);
+    const auto at_room = text.find("room_frame 0.855548"), at_frame = text.find("map_frame ");
+    CHECK(at_room != std::string::npos && at_frame > at_room && at_frame < text.find("glow"));
+    CHECK(text.find("in place of room_frame") != std::string::npos);
+    fs::remove_all(root, ec);
+}
+
 TEST(names_given_to_a_model_land_in_their_slots) {
     const RoomCollision original = room();
     CollisionRules rules;
@@ -414,8 +781,8 @@ TEST(a_material_named_as_the_export_names_it_gives_its_surface_tags) {
     const RoomCollision original = room();
     CollisionSource s;
     quad(&s, {-3, 0, -3}, {-3, 0, 3}, {3, 0, 3}, {3, 0, -3}, "ground nohit slide");  // both tags
-    quad(&s, {3, 0, -3}, {3, 0, 3}, {9, 0, 3}, {9, 0, -3}, "wall gate06 brick");    // neither a tag: none
-    quad(&s, {9, 0, -3}, {9, 0, 3}, {15, 0, 3}, {15, 0, -3}, "nohit");              // no list word: none
+    quad(&s, {3, 0, -3}, {3, 0, 3}, {9, 0, 3}, {9, 0, -3}, "wall gate06 brick");     // neither a tag: none
+    quad(&s, {9, 0, -3}, {9, 0, 3}, {15, 0, 3}, {15, 0, -3}, "nohit");               // no list word: none
     CollisionRules rules;
     rules.drop_original = {"gate01"};  // (else the room's gate ground is copied in)
     RoomCollision built;

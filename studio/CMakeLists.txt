@@ -89,17 +89,22 @@ add_library(khdays-studio-port STATIC
     "${ROOT}/assets/src/fbx.cpp"
     "${ROOT}/assets/src/mesh.cpp"               # the game's models
     "${ROOT}/assets/src/animation.cpp"          # and their animations
+    "${ROOT}/assets/src/material_animation.cpp" # their materials', nodes' and textures' animations
     "${ROOT}/assets/src/message.cpp"            # lz_decompress
     "${ROOT}/assets/src/font.cpp"               # the game's font: which characters it draws
     "${ROOT}/assets/src/graphics2d.cpp"         # 2D: palettes, tile sheets, screens
     "${ROOT}/assets/src/cell.cpp"               # and sprite cells
     "${ROOT}/assets/src/kh2_bar.cpp"            # KH2's BAR archives, which its maps are read from
     "${ROOT}/assets/src/kh2_map.cpp"            # KH2's maps, from the player's 1.5+2.5 copy
+    "${ROOT}/assets/src/kh2_effect.cpp"         # and their effects' places (the Map fit's view)
     "${ROOT}/assets/src/kh2_room.cpp"           # made into a scene for glTF
     "${ROOT}/assets/src/dds.cpp"                # and their HD pictures
     "${ROOT}/assets/src/ddd_map.cpp"            # Dream Drop Distance's rooms, from the player's 2.8 copy
     "${ROOT}/assets/src/kh1_map.cpp"            # KINGDOM HEARTS FINAL MIX's rooms, from the player's 1.5+2.5 copy
     "${ROOT}/assets/src/recom_map.cpp"          # Re:Chain of Memories' rooms, from the same copy
+    "${ROOT}/assets/src/days_collision.cpp"     # a room's collision, as the port reads it
+    "${ROOT}/assets/src/days_collision_build.cpp" # ... and made from a model
+    "${ROOT}/assets/src/days_step_places.cpp"   # the script steps that put something at a room's point
     "${ROOT}/port/sound/replace.c"            # a mod's sound read as the port reads it
     "${ROOT}/port/sound/third_party_decoders.c"
     "${ROOT}/port/host/render/png_io.c"              # PNG in and out, indexed included
@@ -153,6 +158,7 @@ add_library(khdays-studio-core STATIC
     core/files/containers.cpp
     core/files/md5.cpp
     core/files/file_write.cpp
+    core/models/game_looks.cpp
     core/models/game_model.cpp
     core/missions/command_meanings.cpp
     core/missions/command_names.cpp
@@ -176,9 +182,10 @@ add_library(khdays-studio-core STATIC
     core/rooms/collection_source.cpp
     core/rooms/kh2_source.cpp
     core/rooms/room_change.cpp
-    core/rooms/room_collision.cpp
     core/rooms/room_export.cpp
     core/rooms/room_map.cpp
+    core/rooms/room_places.cpp
+    core/rooms/kh2_room_move.cpp
     core/rooms/room_music.cpp
     core/mods/settings.cpp
     core/sheets/sheets.cpp
@@ -227,6 +234,7 @@ add_executable(khdays-studio
     app/views/map_view.cpp
     app/views/mission_view.cpp
     app/views/mission_map.cpp
+    app/views/room_places_view.cpp
     app/views/movie_view.cpp
     app/views/text_view.cpp
     app/views/mod_panel.cpp
@@ -235,6 +243,7 @@ add_executable(khdays-studio
     app/views/room_adder.cpp
     app/views/room_music_view.cpp
     app/views/model_view.cpp
+    app/game_meshes.cpp
     app/model_shot.cpp
     app/preview3d.cpp
     app/save_dialog.cpp
@@ -259,9 +268,11 @@ add_executable(khdays-studio-tests
     tests/test_foundation.cpp
     tests/test_bones.cpp
     tests/test_anim.cpp
+    tests/test_looks.cpp
     tests/test_sheets.cpp
     tests/test_missions.cpp
     tests/test_worlds.cpp
+    tests/test_room_places.cpp
     tests/test_kh2.cpp
     tests/test_collection.cpp
     tests/test_added_rooms.cpp

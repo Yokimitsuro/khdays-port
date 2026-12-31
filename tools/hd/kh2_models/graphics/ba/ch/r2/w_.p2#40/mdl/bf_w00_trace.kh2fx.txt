@@ -1,0 +1,10 @@
+# The two-keyblade Roxas's swing trails (bf_w00_trace: both keyblades' in one model) as KH2's own, each keyblade's
+# its own: shape tra_b (its picture ro_w13600_tra, the bright one) W_EX010_10's element 4 on ro_w13600, his left
+# hand's; shape tra_a (ri_w14600_tra, the dark blue one) W_EX010_20's element 4 on ro_w14600, his right hand's. Each
+# shown while the game shows its shape, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2
+# effects").
+switch kh2_models
+pax kh2fx/W_EX010_10.a.us
+trail 4
+weapon ba/ch/r2/w_.p2#0/mdl/ro_w13600 kh2fx/W_EX010_10.a.us 4 tra_b
+weapon ba/ch/r2/w_.p2#80/mdl/ro_w14600 kh2fx/W_EX010_20.a.us 4 tra_a

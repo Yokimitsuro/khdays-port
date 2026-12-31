@@ -8,6 +8,8 @@
 
 extern "C" {
 #include "../../core/window.h"
+#include "../../rooms/kh2_collision_cast.h"
+#include "../../rooms/kh2_map_room.h"
 #include "khdays_ds_symbols.h"
 int khdays_overlay_loaded(int id); /* core/overlays.c */
 }
@@ -60,6 +62,24 @@ std::uint8_t u8(std::uint32_t at)
 float fx(std::int32_t v)
 {
     return static_cast<float>(v) / 4096.0F;
+}
+
+// p by a column-major turn and shift (m), and back
+Vec3 moved(const float *m, Vec3 p)
+{
+    return {m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
+            m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]};
+}
+Vec3 turned(const float *m, Vec3 n)
+{
+    return {m[0] * n.x + m[4] * n.y + m[8] * n.z, m[1] * n.x + m[5] * n.y + m[9] * n.z,
+            m[2] * n.x + m[6] * n.y + m[10] * n.z};
+}
+Vec3 unmoved(const float *m, Vec3 p)
+{
+    const Vec3 d{p.x - m[12], p.y - m[13], p.z - m[14]};
+    return {m[0] * d.x + m[1] * d.y + m[2] * d.z, m[4] * d.x + m[5] * d.y + m[6] * d.z,
+            m[8] * d.x + m[9] * d.y + m[10] * d.z};
 }
 
 // the blob of model group `g`, or 0
@@ -238,27 +258,49 @@ void DaysEnvironment::refresh()
         }
     }
     boxes_ = std::move(boxes);
+    // a cutscene drawing its room moved and turned (its stage where the scene puts it): the room's collision, which
+    // the game leaves where the room stands, taken where the room is drawn
+    moved_ = khdays_kh2_map_cutscene_room(move_) != 0;
 }
 
 void DaysEnvironment::gather(const Aabb &box, std::vector<Triangle> &out)
 {
-    // the box in world units
+    // the box in world units; in the room's own place when a cutscene draws it moved (the corners taken back)
     Aabb world;
     world.add(box.lo * scale_);
     world.add(box.hi * scale_);
+    if (moved_) {
+        Aabb back;
+        for (int k = 0; k < 8; ++k)
+            back.add(unmoved(move_, {(k & 1) ? world.hi.x : world.lo.x, (k & 2) ? world.hi.y : world.lo.y,
+                                     (k & 4) ? world.hi.z : world.lo.z}));
+        world = back;
+    }
     const float to_sim = 1.0F / scale_;
+    const auto place = [&](Triangle &t) {
+        if (moved_) {
+            t.a = moved(move_, t.a);
+            t.b = moved(move_, t.b);
+            t.c = moved(move_, t.c);
+            t.n = turned(move_, t.n);
+        }
+        t.a = t.a * to_sim;
+        t.b = t.b * to_sim;
+        t.c = t.c * to_sim;
+    };
     for (const Room &r : rooms_) {
         if (current_ >= 0 && static_cast<int>(r.group) != current_)
             continue;
         hits_.clear();
         r.bvh.query(world, hits_);
         for (const int i : hits_) {
-            if (u16(r.face[static_cast<std::size_t>(i)] + 0x10) & kFaceDisabled)
-                continue; // opened since it was read
+            // a KH2 map's: its real floors alone (KH2's kind FLOOR a body stands on); else opened since it was read
+            const std::uint32_t face = r.face[static_cast<std::size_t>(i)];
+            const int stops = khdays_kh2_collision_face_stops(r.blob, face, KHDAYS_KH2_CAST_CLOTH);
+            if (stops == 0 || (stops < 0 && (u16(face + 0x10) & kFaceDisabled)))
+                continue;
             Triangle t = r.bvh.triangles()[static_cast<std::size_t>(i)];
-            t.a = t.a * to_sim;
-            t.b = t.b * to_sim;
-            t.c = t.c * to_sim;
+            place(t);
             out.push_back(t);
         }
     }
@@ -275,10 +317,11 @@ void DaysEnvironment::gather(const Aabb &box, std::vector<Triangle> &out)
         box_triangles({-b.half_w, 0.0F, -b.half_d}, {b.half_w, b.height, b.half_d}, Surface::object, box_tris_);
         const Quat q = axis_angle({0.0F, 1.0F, 0.0F}, b.angle); // its sense about y is not verified
         for (Triangle t : box_tris_) {
-            t.a = (b.pos + rotate(q, t.a)) * to_sim;
-            t.b = (b.pos + rotate(q, t.b)) * to_sim;
-            t.c = (b.pos + rotate(q, t.c)) * to_sim;
+            t.a = b.pos + rotate(q, t.a);
+            t.b = b.pos + rotate(q, t.b);
+            t.c = b.pos + rotate(q, t.c);
             t.n = rotate(q, t.n);
+            place(t);
             out.push_back(t);
         }
     }

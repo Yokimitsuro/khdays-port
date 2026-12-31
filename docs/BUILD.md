@@ -349,6 +349,20 @@ never belong in the repository.
   picture with engine A showing its 3D's layer alone, must be the same
   composed once a DS dot as at each pixel
   (`docs/RENDERING.md`, "The 2D once a DS dot").
+- The game run without a window checks the 3D against itself (set in the
+  environment; the results on stderr): `KHDAYS_COMPARE_3D=N` draws every Nth
+  frame's 3D two ways and compares the colour and attribute targets
+  (`gpu_present.c compare_3d`; pictures with `KHDAYS_SHOTS_HD`, every frame with
+  `KHDAYS_COMPARE_3D_ALL`): as before clip volumes and receivers were drawn
+  natively (`KHDAYS_3D_OLD_COUNT=1` draws so always), by `raster3d.hlsl` alone
+  (`_RASTER`), or a KH2 map's batches finished on the CPU (`_BATCHES`; must be
+  identical). `KHDAYS_CHECK_BATCH_FINISH=1` compares every batch slot the card
+  finishes with the CPU's, bit for bit; `KHDAYS_CHECK_BATCHES=1` the map's
+  placing with `khdays_g3d_batch_place`; `KHDAYS_CHECK_SHADOW_FINISH=1` each
+  list's shadows finished in place with the list finished whole, and the bounds
+  that skip receivers and batch triangles. `KHDAYS_NO_BATCHES=1` sends the map as
+  polygons; `KHDAYS_WINDOW_HIDDEN=1` runs with a hidden window (mods and
+  replacements loaded), `KHDAYS_SOUND=0` silent.
 - `save_test.c`: the save written so a crash cannot corrupt it: a child process
   writes two 64 KB images in turn as fast as it can and is stopped at a random
   moment, 100 times; the file must be one of the two, whole.
@@ -405,8 +419,10 @@ In `port/tools` (Python 3.11+ unless said):
   (`dxc -spirv`) and MSL (`spirv-cross --msl`), written as C arrays to
   `port/host/render/generated/<name>_<stage>.h`. The build never runs it (the
   headers are committed); run it after changing a shader, with the Vulkan SDK
-  installed. SDL3's GPU resource layout: vertex shaders' textures and samplers
-  in space0, uniforms in space1; pixel shaders' in space2 and space3 (for
+  installed. Every shader has its resource counts in `METAL_COUNTS` (below,
+  `fix_msl_order.py`): add a new one's. Declare sampled textures before every
+  other resource (`shaders/g3d_atlas.hlsli`). SDL3's GPU resource layout:
+  vertex shaders' textures and samplers in space0, uniforms in space1; pixel shaders' in space2 and space3 (for
   SPIR-V a texture and its sampler one combined image sampler:
   `[[vk::combinedImageSampler]]` and the same `[[vk::binding(n, set)]]`);
   compute shaders' read-only textures then buffers in t registers of space0,

@@ -1,0 +1,9 @@
+# The boss Saix's sparks (Ms/53.p entry 72, 016_electric: Ov259_Construct's part 8, looped on his own place and turn,
+# Ov259_OnMessage's 8, sent by Ov259_TickWindUp) as KH2's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's choice: B_EX160.a.us's record 9 (it repeats: running while
+# Days draws its model, played out when it goes), bound as KH2 binds it (bone 169, flag 1) to the joint carrying
+# Bip01_Head (his kh2_169, saix_h.bones.txt).
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+body 9 Bip01_Head
+016_electric 9

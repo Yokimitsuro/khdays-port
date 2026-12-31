@@ -52,6 +52,7 @@
 #define KOB_LOWER 2u
 #define KOB_HALVES 3u /* each half of the picture its screen's */
 #define KOB_OWN 4u    /* each shape its own screen's */
+#define KOB_SHAPES 5u /* the upper screen's, the lower's shapes the lower's */
 
 #endif /* KHDAYS_GFX_ONESCREEN_H */
 
@@ -323,6 +324,9 @@ KO_FN uint ko_pixel(float px, float py, float texel, uint x3d, uint shape_count,
     }
     if (rule == KOB_OWN) {
         return from < 0 ? result : ko_bright(result, from == 1 ? lower_master : upper_master);
+    }
+    if (rule == KOB_SHAPES) {
+        return ko_bright(result, from == 1 ? lower_master : upper_master);
     }
     /* the default: the upper screen's, the lower's while it is dark ("down") */
     return ko_bright(result, ((lower_master >> 14) & 3u) == 2u ? lower_master : upper_master);

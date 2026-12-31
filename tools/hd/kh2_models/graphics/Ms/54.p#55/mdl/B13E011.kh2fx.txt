@@ -1,0 +1,45 @@
+# The boss Riku's energy sword (Ms/54.p entry 55, B13E011: Ov260_Construct's +0x38c part, playing his pose while in his
+# stance, +0x470 toggled by pose 0x1f, or in pose 0xc, his powering up; Ov260_SetPose) as KH2's own, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). Days's keyblade object hides as it shows
+# (B13_02w_002); KH2's stays (B13_02w.bones.txt `game_visibility off`). The maintainer's choices: KH2's
+# limit/us/riku.bar Id 4 (record 4: block 1, emitter 1; its bind to 0x4005 not used), along the sword's node
+# EF_B13E01 (`node`) where B13_01body.motions.txt's `weapon_model` puts it on the KH2 keyblade's bone 2, at its own
+# size (Days's sword doubles in his stance and attacks; this one does not). Its blade, along its -y (a core from
+# y -57.4 to -322 under its bright blade from y +27), turned along the node's +z (`turn -1.5708 0 0`), at 0.7
+# (`size 0.7`; `place` is in KH2's centimetres, not sized), the bright blade's base at the keyblade's hilt (2 cm out on
+# bone 2's -x, the guard's hand-side edge; the guard 2-18 cm, measured on the mesh; the user's mark): `place 0 0 20.9`,
+# the blade to 246 cm. Its start played (steps 0-9: the blade growing in, a flash), then steps 10-17 looped (`loop 10
+# 17`: its sparkles steady; its texture's scroll runs on), its end (from 17: thinning, faded by 29) not used. Run on
+# through his animations (one effect along the node).
+switch kh2_models
+pax kh2fx/riku.bar
+B13E011_001 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_002 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_003 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_004 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_005 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_006 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_007 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_008 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_009 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_010 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_011 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_012 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_013 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_014 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_015 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_016 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_017 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_018 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_019 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_020 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_021 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_022 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_023 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_024 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_025 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_026 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_027 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_028 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_029 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17
+B13E011_030 4 node EF_B13E01 turn -1.5708 0 0 place 0 0 20.9 size 0.7 loop 10 17

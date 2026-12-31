@@ -1,0 +1,22 @@
+# Halloween Town's room 5 (mi/wd/wd_nm #15, nm_03; collision #14) drawn as KINGDOM HEARTS FINAL MIX's nm00_02 (kh1_third),
+# laid out as Days's (docs/KH2_MAPS.md, "Halloween Town room 5").
+map kh1map/nm00_02.bin
+kh1_area 2
+# KH1's groups as rooms 1 and 7 show them: less its southern yards (8: Days's rooms 2 and 3) and with the hill's curl rolled up (3) as
+# Days's hill is, where KH1's script unrolls it (nm03.ard switches 3 off and 4 on, syscalls 63/62; its mo_guruguru)
+groups 4ef
+map_frame 1 1 1 0 0 0 0 0 0
+# in a cutscene drawn 0.035 lower: people are placed on the floor Days draws, that much under the one it walks them on
+shot_rise y -300 -300 -300 300 300 300 -0.035 -0.035
+include mi/wd/nm00_02_layout.txt
+include mi/wd/nm00_02_strip.txt
+objects nm03 0 mo_dr_3nm1 item1 item1:2 item1:3 mo_dr_4nm3 mo_dr_4nm6 mo_dr_5nm7
+# (the gate's leaves, its three stone steps on Days's treads, the tomb house's door; its lamp table, item0, left out: Days has none and scenes stand there,
+# the doors in the yard's south wall and across the river)
+kh1_place mo_dr_3nm1 3.024 2.884 11.178 0
+kh1_place item1:3 3.02 0.43 7.39 0 scale 1.052 1 1.16
+kh1_place item1:2 3.02 1.44 8.49 0 scale 1.052 1.13 1.16
+kh1_place item1 3.02 2.357 9.62 0 scale 1.052 1.06 1.2
+kh1_place mo_dr_4nm3 -8.708 0.399 -10.653 0
+kh1_place mo_dr_4nm6 -18.543 0.09 8.442 0
+kh1_place mo_dr_5nm7 -65.793 0.583 -16.299 0

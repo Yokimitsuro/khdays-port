@@ -46,6 +46,8 @@ private:
     std::vector<int> hits_;
     std::vector<Triangle> box_tris_;
     float scale_ = 1.0F;
+    float move_[16] = {}; // a cutscene's room's turn and shift where it draws it (khdays_kh2_map_cutscene_room)
+    bool moved_ = false;
     int current_ = -1; // the group of the room the player is in (-1: not known, every group is taken)
     int room_ = -1;    // that room's index in its world
 };
