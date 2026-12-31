@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 struct KhdaysG3dList;
+struct KhdaysSequenceImage;
 
 /* Makes the shaders on `device`. Returns 0 (with the reason in SDL_GetError) when it cannot: then
  * raster3d.hlsl draws everything. */
@@ -32,10 +33,13 @@ typedef struct KhdaysNative3dFrame {
  * gpu_raster3d.h), or lets them go (0, the default). */
 void khdays_native3d_keep_two(int on);
 
-/* How many of `list`'s polygons it draws: those before the first it cannot, a native sequence (raster3d.hlsl draws
- * it and what follows), or none when the list has a sequence and a mod's clip volume (raster3d.hlsl could not leave
+/* How many of `list`'s polygons it draws: those before the first it cannot, a native sequence of the HUD's or one
+ * whose blends the card's cannot give (`programs`: the list's sequences, KSI_3D_PROGRAMS; none is drawn here over a
+ * rear plane not opaque, `disp3dcnt`, `clear_color`; raster3d.hlsl draws it and what follows), or none when the list
+ * has such a sequence and a mod's clip volume (raster3d.hlsl could not leave
  * out what the volume hides after it). Polygons with one of the `hidden` flags are drawn by no one. */
-int khdays_native3d_count(const struct KhdaysG3dList *list, int32_t hidden);
+int khdays_native3d_count(const struct KhdaysG3dList *list, const struct KhdaysSequenceImage *programs, int32_t hidden,
+                          uint32_t disp3dcnt, uint32_t clear_color);
 /* A test's (gpu_present.c compare_3d): with `on`, khdays_native3d_count stops at the first clip volume or
  * receiver too, raster3d.hlsl drawing them and what follows, as before the native renderer drew them. */
 void khdays_native3d_set_old_count(int on);
@@ -59,7 +63,7 @@ void khdays_native3d_upload(SDL_GPUCopyPass *copy, SDL_GPUTransferBuffer *upload
  * vertices, the enhanced shadows' masks), into `color3d` and `attr3d`. */
 void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *frame, SDL_GPUBuffer *polys,
                           SDL_GPUBuffer *verts, SDL_GPUBuffer *vram, SDL_GPUBuffer *hd, SDL_GPUBuffer *previous3d,
-                          SDL_GPUBuffer *shadow_masks, uint32_t nverts, SDL_GPUTexture *color3d,
-                          SDL_GPUTexture *attr3d);
+                          SDL_GPUBuffer *shadow_masks, SDL_GPUBuffer *sequences, uint32_t nverts,
+                          SDL_GPUTexture *color3d, SDL_GPUTexture *attr3d);
 
 #endif

@@ -200,6 +200,7 @@ METAL_COUNTS = {
     "native3d_effect_ps": _gfx("ps", 7, 1, "NATIVE3D_EFFECT_PS_ENTRY", atlas=True),
     "native3d_effect_z_ps": _gfx("ps", 7, 1, "NATIVE3D_EFFECT_Z_PS_ENTRY", atlas=True),
     "native3d_receiver_ps": _gfx("ps", 7, 1, "NATIVE3D_RECEIVER_PS_ENTRY", atlas=True),
+    "native3d_sequence_ps": _gfx("ps", 8, 1, "NATIVE3D_SEQUENCE_PS_ENTRY", atlas=True),
     "native3d_rear_vs": _gfx("vs", 0, 0, "NATIVE3D_REAR_VS_ENTRY"),
     "native3d_rear_ps": _gfx("ps", 4, 1, "NATIVE3D_REAR_PS_ENTRY"),
     "native3d_inside_ps": _gfx("ps", 7, 1, "NATIVE3D_INSIDE_PS_ENTRY"),

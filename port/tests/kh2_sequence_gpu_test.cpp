@@ -7,6 +7,7 @@
 extern "C" {
 #include "../host/render/kh2_sequence_gpu.h"
 #include "../host/render/gpu_hd.h"
+#include "../host/render/gpu_native3d.h"
 #include "../host/render/gpu_raster3d.h"
 #include "../host/app/host.h" // khdays_host_flare_seen
 #include "../runtime/display/frame_package.h"
@@ -231,18 +232,37 @@ void compare_scene(const std::vector<seq::SequenceQuad> &quads, const khdays::as
     if (!occluded || marker)
         render::draw_sequence(quads, atlas, logical_w, logical_h, expected, side, side,
                               {view.x * resolution, view.y * resolution, view.scale * resolution});
-    require(khdays_raster3d_rasterize(p.get(), resolution, 0));
-    const auto got = scene_pixels(resolution);
-    for (const auto pixel : got)
-        if (pixel & (1u << 29))
-            throw std::runtime_error("selection marker was promoted above the 2D layer");
-    for (std::size_t i = 0; i < got.size(); ++i)
-        for (unsigned shift = 0; shift < 24; shift += 8)
-            if (std::abs(int((got[i] >> shift) & 255) - int((expected[i] >> shift) & 255)) > 2)
-                throw std::runtime_error("scene blending mismatch at " + std::to_string(i % std::size_t(side)) + "," +
-                                         std::to_string(i / std::size_t(side)) + " got " +
-                                         std::to_string(got[i] & 0xffffffu) + " expected " +
-                                         std::to_string(expected[i] & 0xffffffu));
+    // the card's rasterizer draws those whose blends it can give (native3d_sequence.hlsl), raster3d.hlsl the others
+    bool added = false, drawable = true;
+    for (const auto &q : quads) {
+        drawable = drawable && (!q.color_write || (q.blend < 2 && !(q.blend == 0 && added)));
+        added = added || (q.color_write && q.blend == 1);
+    }
+    if (khdays_native3d_count(&p->list3d, p->sequence3d_images, 0, p->disp3dcnt, clear) !=
+        (drawable ? 1 : 0))
+        throw std::runtime_error("a sequence given to the wrong rasterizer");
+    if (khdays_native3d_count(&p->list3d, p->sequence3d_images, 0, p->disp3dcnt, clear & 0xffffu) != 0)
+        throw std::runtime_error("a sequence over an empty rear plane given to the card's rasterizer");
+    const int could = khdays_raster3d_native();
+    for (int native : {0, 1}) {
+        khdays_raster3d_set_native(native);
+        if (native && !khdays_raster3d_native())
+            break; // (no native renderer here)
+        require(khdays_raster3d_rasterize(p.get(), resolution, 0));
+        const auto got = scene_pixels(resolution);
+        for (const auto pixel : got)
+            if (pixel & (1u << 29))
+                throw std::runtime_error("selection marker was promoted above the 2D layer");
+        for (std::size_t i = 0; i < got.size(); ++i)
+            for (unsigned shift = 0; shift < 24; shift += 8)
+                if (std::abs(int((got[i] >> shift) & 255) - int((expected[i] >> shift) & 255)) > 2)
+                    throw std::runtime_error(std::string("scene blending mismatch") + (native ? " (native)" : "") + " at " +
+                                             std::to_string(i % std::size_t(side)) + "," +
+                                             std::to_string(i / std::size_t(side)) + " got " +
+                                             std::to_string(got[i] & 0xffffffu) + " expected " +
+                                             std::to_string(expected[i] & 0xffffffu));
+    }
+    khdays_raster3d_set_native(could);
 }
 
 void character_shadows()

@@ -19,6 +19,7 @@
 #include "generated/native3d_effect_z_ps.h"
 #include "generated/native3d_ps.h"
 #include "generated/native3d_receiver_ps.h"
+#include "generated/native3d_sequence_ps.h"
 #include "generated/native3d_rear_ps.h"
 #include "generated/native3d_rear_vs.h"
 #include "generated/native3d_vs.h"
@@ -59,7 +60,16 @@ enum {
 };
 /* A KH2 effect's blend (its GS ALPHA byte, gfx/g3d.h KHDAYS_G3D_EFFECT) as the colour target's, the shader's colour
  * premultiplied: (A - B) * As + D for the byte's five the effects use, and its depth alone. 0: not an effect. */
-enum { EFFECT_NONE, EFFECT_ALPHA, EFFECT_ADD, EFFECT_SUBTRACT, EFFECT_DARKEN, EFFECT_REPLACE, EFFECT_DEPTH_ONLY };
+enum {
+    EFFECT_NONE,
+    EFFECT_ALPHA,
+    EFFECT_ADD,
+    EFFECT_SUBTRACT,
+    EFFECT_DARKEN,
+    EFFECT_REPLACE,
+    EFFECT_DEPTH_ONLY,
+    EFFECT_SEQUENCE /* not an effect: a native sequence's (native3d_sequence.hlsl), blended as a polygon's */
+};
 /* The targets a picture writes besides the colour (0) and the flags (4) (native3d.hlsl says what each
  * holds): the first translucent colour on an empty pixel (1) when the rear plane may be empty, the fog bit
  * (2) with fog on, the opaque polygons' IDs and edges (3) with edge marking on or raster3d.hlsl drawing
@@ -76,6 +86,7 @@ enum { EFFECT_NONE, EFFECT_ALPHA, EFFECT_ADD, EFFECT_SUBTRACT, EFFECT_DARKEN, EF
 #define Z_BIT (1 << 12)
 /* ... and a KH2 effect's blend (EFFECT_*) above */
 #define EFFECT_KEY(key, effect) ((key) | (effect) << 13)
+#define SEQUENCE_KEY(depth, write) EFFECT_KEY(KEY(depth, write, STENCIL_ANY_ID, 1, 0, 0), EFFECT_SEQUENCE)
 #define KEYS (128 * OUTPUTS * 2 * 8)
 /* Draws over the whole target: the shadow masks' bit cleared (a run of masks starts), or the
  * translucent bit (the first selection marker blends over the world's pixels whatever their ID). */
@@ -106,7 +117,7 @@ static SDL_GPUTextureUsageFlags target_usage(void)
 }
 
 static SDL_GPUShader *polygon_vs, *polygon_ps, *polygon_ps_z, *rear_vs, *rear_ps, *inside_ps;
-static SDL_GPUShader *effect_ps, *effect_ps_z, *receiver_ps; /* (native3d.hlsl's small shaders) */
+static SDL_GPUShader *effect_ps, *effect_ps_z, *receiver_ps, *sequence_ps; /* (native3d.hlsl's small shaders) */
 static SDL_GPUComputePipeline *pack, *clip_pass, *clip_surface;
 static SDL_GPUGraphicsPipeline *polygon_pipelines[KEYS], *rears[OUTPUTS], *insides[OUTPUTS], *clear_masks,
     *clear_translucent;
@@ -461,17 +472,22 @@ static SDL_GPUGraphicsPipeline *make_pipeline(int key, int batch)
         }
         /* (an enhanced shadow's receiver: on its receiver's ID, or over a KH2 map's alpha pass, STENCIL_EFFECT's) */
         const int receiving = effect == EFFECT_NONE && (rules == STENCIL_RECEIVER || rules == STENCIL_EFFECT);
-        if (effect != EFFECT_NONE) {
+        if (effect == EFFECT_SEQUENCE) {
+            polygon_targets(t, 1, write, 1, out);
+            /* (KH2's glare mark there kept, as raster3d.hlsl plot_sequence) */
+            t[4].blend_state.color_write_mask &= (SDL_GPUColorComponentFlags)~SDL_GPU_COLORCOMPONENT_B;
+        } else if (effect != EFFECT_NONE) {
             effect_targets(t, effect, write, out);
         } else if (receiving) {
             receiver_targets(t);
         } else {
             polygon_targets(t, rules != STENCIL_MASK && rules != STENCIL_SHADOW_PRE, write, blending, out);
         }
-        SDL_GPUShader *ps = effect != EFFECT_NONE ? (z ? effect_ps_z : effect_ps)
-                            : receiving           ? receiver_ps
-                            : z                   ? polygon_ps_z
-                                                  : polygon_ps;
+        SDL_GPUShader *ps = effect == EFFECT_SEQUENCE ? sequence_ps
+                            : effect != EFFECT_NONE   ? (z ? effect_ps_z : effect_ps)
+                            : receiving               ? receiver_ps
+                            : z                       ? polygon_ps_z
+                                                      : polygon_ps;
         return make_graphics(batch ? batch_vs : polygon_vs, ps, t, depth_ops[compare], write, s, compare_mask,
                              write_mask);
     }
@@ -492,6 +508,8 @@ static int canonical(int key)
 {
     const int effect = key >> 13, rules = (key >> 3) & 7;
     key &= ~((OUTPUTS - 1) << 7);
+    if (effect == EFFECT_SEQUENCE)
+        return key | (OUTPUTS - 1) << 7;
     if (effect != EFFECT_NONE)
         return (key & ~(1 << 6)) | OUT_DEPTH << 7;
     if (rules == STENCIL_RECEIVER || rules == STENCIL_EFFECT) /* (a receiver: STENCIL_EFFECT's over an alpha pass) */
@@ -529,6 +547,9 @@ static int fixed_keys(int *keys)
                 for (int z = 0; z < (test == DEPTH_EQUAL ? 1 : 2); ++z)
                     for (int batch = 0; batch < (test == DEPTH_EQUAL ? 1 : 2); ++batch)
                         keys[n++] = EFFECT_KEY(KEY(test, write, STENCIL_EFFECT, 0, 0, z), effect) * 2 + batch;
+    keys[n++] = SEQUENCE_KEY(DEPTH_LESS, 0) * 2;
+    keys[n++] = SEQUENCE_KEY(DEPTH_LESS, 1) * 2;
+    keys[n++] = SEQUENCE_KEY(DEPTH_ALWAYS, 0) * 2;
     keys[n++] = KEY(DEPTH_EQUAL, 0, STENCIL_RECEIVER, 0, 0, 0) * 2;
     keys[n++] = KEY(DEPTH_LEQUAL, 0, STENCIL_EFFECT, 0, 0, 0) * 2;
     for (int i = 0; i < n; ++i)
@@ -836,6 +857,8 @@ void khdays_native3d_close(void)
         SDL_ReleaseGPUShader(device, effect_ps_z);
     if (receiver_ps != NULL)
         SDL_ReleaseGPUShader(device, receiver_ps);
+    if (sequence_ps != NULL)
+        SDL_ReleaseGPUShader(device, sequence_ps);
     if (rear_vs != NULL)
         SDL_ReleaseGPUShader(device, rear_vs);
     if (rear_ps != NULL)
@@ -845,7 +868,7 @@ void khdays_native3d_close(void)
     clear_masks = clear_translucent = NULL;
     pack = clip_pass = clip_surface = NULL;
     polygon_vs = polygon_ps = polygon_ps_z = rear_vs = rear_ps = inside_ps = NULL;
-    effect_ps = effect_ps_z = receiver_ps = NULL;
+    effect_ps = effect_ps_z = receiver_ps = sequence_ps = NULL;
     clip_buffer = NULL;
     clip_buffer_size = 0;
     corner_buffer = NULL;
@@ -883,6 +906,9 @@ int khdays_native3d_open(SDL_GPUDevice *d)
     receiver_ps = make_shader(native3d_receiver_ps_dxil, native3d_receiver_ps_dxil_size, native3d_receiver_ps_spirv,
                               native3d_receiver_ps_spirv_size, native3d_receiver_ps_msl, native3d_receiver_ps_msl_size,
                               NATIVE3D_RECEIVER_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, KHDAYS_ATLAS_BINDINGS, 7, 1);
+    sequence_ps = make_shader(native3d_sequence_ps_dxil, native3d_sequence_ps_dxil_size, native3d_sequence_ps_spirv,
+                              native3d_sequence_ps_spirv_size, native3d_sequence_ps_msl, native3d_sequence_ps_msl_size,
+                              NATIVE3D_SEQUENCE_PS_ENTRY, SDL_GPU_SHADERSTAGE_FRAGMENT, KHDAYS_ATLAS_BINDINGS, 8, 1);
     rear_vs = make_shader(native3d_rear_vs_dxil, native3d_rear_vs_dxil_size, native3d_rear_vs_spirv,
                           native3d_rear_vs_spirv_size, native3d_rear_vs_msl, native3d_rear_vs_msl_size,
                           NATIVE3D_REAR_VS_ENTRY, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
@@ -925,9 +951,9 @@ int khdays_native3d_open(SDL_GPUDevice *d)
     clip_buffer_size = 16u;
     clip_buffer = make_clip_buffer(clip_buffer_size);
     if (polygon_vs == NULL || polygon_ps == NULL || polygon_ps_z == NULL || effect_ps == NULL || effect_ps_z == NULL ||
-        receiver_ps == NULL || rear_vs == NULL || rear_ps == NULL || inside_ps == NULL || pack == NULL ||
-        clip_pass == NULL || clip_surface == NULL || batch_vs == NULL || finish == NULL || clear_masks == NULL ||
-        clear_translucent == NULL || corner_buffer == NULL || clip_buffer == NULL) {
+        receiver_ps == NULL || sequence_ps == NULL || rear_vs == NULL || rear_ps == NULL || inside_ps == NULL ||
+        pack == NULL || clip_pass == NULL || clip_surface == NULL || batch_vs == NULL || finish == NULL ||
+        clear_masks == NULL || clear_translucent == NULL || corner_buffer == NULL || clip_buffer == NULL) {
         char why[256];
         SDL_strlcpy(why, SDL_GetError(), sizeof(why));
         khdays_native3d_close();
@@ -953,8 +979,36 @@ static int drawn_sequence(const KhdaysG3dPolygon *p, int32_t hidden)
            p->ymin < (float)KHDAYS_FRAME_H;
 }
 
-int khdays_native3d_count(const KhdaysG3dList *list, int32_t hidden)
+/* Whether native3d_sequence.hlsl draws `p`, a native sequence's polygon, as raster3d.hlsl does: its program one of the
+ * list's, no quad taken from the scene, none over one added before it (the scene's colour, held to 255 between the two,
+ * is the card's to know). The HUD's are left to raster3d.hlsl, in a pass of their own (gpu_raster3d.c glow_splits). */
+static int sequence_drawable(const KhdaysG3dPolygon *p, const KhdaysSequenceImage *programs)
 {
+    const uint32_t program = p->pltt / 4u;
+    int added = 0;
+    if ((p->flags & KHDAYS_G3D_HUD) || programs == NULL || program >= KSI_3D_PROGRAMS || p->count < 3 ||
+        programs[program].words[KSI_OUTPUT] != p->pltt || programs[program].words[KSI_COUNT] > KSI_MAX_QUADS) {
+        return 0;
+    }
+    for (uint32_t q = 0; q < programs[program].words[KSI_COUNT]; ++q) {
+        const unsigned *quad = programs[program].words + KSI_HEADER + q * KSI_QUAD_WORDS;
+        if (!(quad[KSI_FLAGS] & 4u)) {
+            continue; /* its colour not drawn: a mask */
+        }
+        if (quad[KSI_BLEND] > 1u || (quad[KSI_BLEND] == 0u && added)) {
+            return 0;
+        }
+        added |= quad[KSI_BLEND] == 1u;
+    }
+    return 1;
+}
+
+int khdays_native3d_count(const KhdaysG3dList *list, const KhdaysSequenceImage *programs, int32_t hidden,
+                          uint32_t disp3dcnt, uint32_t clear_color)
+{
+    /* over an empty pixel the sequences' alphas add up, and each one's colour takes its share of that: the targets
+     * keep the largest alpha and the first colour alone (native3d.hlsl), so only over an opaque rear plane */
+    const int rear_opaque = (disp3dcnt & 0x4000u) == 0u && ((clear_color >> 16) & 31u) == 31u;
     int first_sequence = -1, clips = 0;
     if (old_count) {
         const int32_t stop = KHDAYS_G3D_SEQUENCE | KHDAYS_G3D_CLIP | (KHDAYS_G3D_SHADOW_RECEIVER & ~hidden);
@@ -967,7 +1021,8 @@ int khdays_native3d_count(const KhdaysG3dList *list, int32_t hidden)
     }
     for (int i = 0; i < list->npolys; ++i) {
         clips |= (list->polys[i].flags & KHDAYS_G3D_CLIP) != 0;
-        if (first_sequence < 0 && drawn_sequence(&list->polys[i], hidden)) {
+        if (first_sequence < 0 && drawn_sequence(&list->polys[i], hidden) &&
+            !(rear_opaque && sequence_drawable(&list->polys[i], programs))) {
             first_sequence = i;
         }
     }
@@ -1199,6 +1254,7 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         const uint32_t format = (p->tex >> 26) & 7u;
         const int textured = format != 0u && (disp3dcnt & 1u) != 0u;
         const int marker = (p->flags & KHDAYS_G3D_MARKER) != 0;
+        const int sequence = (p->flags & KHDAYS_G3D_SEQUENCE) != 0;
         /* a sky at its distance (KHDAYS_G3D_SKY_DISTANCE): less or equal, its depth the shader's, as "equal" */
         const int far_sky = KHDAYS_G3D_SKY_AT_DISTANCE(p->flags);
         const int kh2_map = KHDAYS_G3D_IS_KH2_MAP(p->flags);
@@ -1320,7 +1376,7 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
             }
             continue;
         }
-        if (mode != 3u && alpha == 31u &&
+        if (!sequence && mode != 3u && alpha == 31u &&
             ((p->flags & KHDAYS_G3D_MOD) || (textured && (format == 1u || format == 6u || p->replacement >= 0)))) {
             if (!add_to_run(list, i, 0, 0, 0, far, near_z, opaque_key & ~Z_BIT, opaque_reference,
                             translucent_key & ~Z_BIT, (uint8_t)(0x40u | id))) {
@@ -1331,7 +1387,7 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
         if (run_count > 0 && !flush_run(list)) {
             return 0;
         }
-        if (mode == 3u && id == 0u) {
+        if (!sequence && mode == 3u && id == 0u) {
             if (!masks && new_draw(CLEAR_MASKS, 0, 1) == NULL) {
                 return 0;
             }
@@ -1348,7 +1404,11 @@ static int build(const KhdaysG3dList *list, int count, int32_t hidden, uint32_t 
             }
             markers = 1;
         }
-        if (mode == 3u) {
+        if (sequence) {
+            ok = add_polygon(p, i, PIXELS_ALL,
+                             SEQUENCE_KEY(marker ? DEPTH_ALWAYS : DEPTH_LESS, !marker && (attr & 0x800u) != 0),
+                             (uint8_t)(0x40u | id), 0);
+        } else if (mode == 3u) {
             ok = add_polygon(p, i, PIXELS_ALL, KEY(DEPTH_ALWAYS, 0, STENCIL_SHADOW_PRE, blending, out, z),
                              (uint8_t)(0x80u | id), 1) &&
                  add_polygon(p, i, PIXELS_ALL, KEY(depth_test, write_translucent, STENCIL_SHADOW, blending, out, z),
@@ -1743,7 +1803,8 @@ static void check_finish(void)
 
 void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *frame, SDL_GPUBuffer *polys,
                           SDL_GPUBuffer *verts, SDL_GPUBuffer *vram, SDL_GPUBuffer *hd, SDL_GPUBuffer *previous3d,
-                          SDL_GPUBuffer *shadow_masks, uint32_t nverts, SDL_GPUTexture *color3d, SDL_GPUTexture *attr3d)
+                          SDL_GPUBuffer *shadow_masks, SDL_GPUBuffer *sequences, uint32_t nverts,
+                          SDL_GPUTexture *color3d, SDL_GPUTexture *attr3d)
 {
     Params pr;
     static int check = -1;
@@ -1854,16 +1915,17 @@ void khdays_native3d_draw(SDL_GPUCommandBuffer *cmd, const KhdaysNative3dFrame *
     SDL_PushGPUFragmentUniformData(cmd, 0, &pr, sizeof(pr));
     pass = SDL_BeginGPURenderPass(cmd, colours, TARGETS, &ds);
     if (pass != NULL) {
-        /* the polygons' pixel shaders read three more: the 3D drawn the list before (KH2's screen distortions), the
-         * enhanced shadows' masks (their receivers) and the clip volumes (clip3d.hlsl) */
-        SDL_GPUBuffer *buffers[7] = {polys, verts, vram, hd, previous3d, shadow_masks, clip_buffer};
+        /* the polygons' pixel shaders read four more: the 3D drawn the list before (KH2's screen distortions), the
+         * enhanced shadows' masks (their receivers), the clip volumes (clip3d.hlsl) and the native sequences
+         * (native3d_sequence.hlsl) */
+        SDL_GPUBuffer *buffers[8] = {polys, verts, vram, hd, previous3d, shadow_masks, clip_buffer, sequences};
         SDL_GPUBufferBinding binding;
         SDL_GPUGraphicsPipeline *bound = NULL;
         int reference = -1; /* the stencil reference set, -1 none: set again only when it or the pipeline changes */
         binding.buffer = corner_buffer;
         binding.offset = 0;
         SDL_BindGPUVertexStorageBuffers(pass, 0, buffers, 4);
-        SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 7);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 8);
         khdays_gpu_atlas_bind_fragment(pass); /* KH2's pictures on the card (native3d.hlsl's first) */
         if (frame->disp3dcnt & 0x4000u) {
             bound = rears[outputs];
