@@ -33,6 +33,9 @@ void khdays_kh2_camera_held(int camera);
 /* Ov022_EnterActorState: the local player's actor enters `state`. */
 void khdays_kh2_camera_player_state(int state);
 int khdays_kh2_camera_strafing(int actor);
+/* This game's player's model's scene node (its actor's + ACTOR_NODE), 0 when there is none; that node while the
+ * first person fades it (its fade in `fade`), 0 when not faded */
+unsigned khdays_kh2_camera_player_node(void);
 unsigned khdays_kh2_camera_faded_node(float *fade);
 
 /* Ov002_TickCameraTransition, before the shake: this frame's eye and look-at in the camera's fields, when it is this
@@ -44,5 +47,8 @@ void khdays_kh2_camera_frame(int camera, int player, int behind_yaw, int origin,
 int khdays_kh2_camera_view(float eye[3], float at[3]);
 /* Half the vertical field of view (radians) of that last commit; whether one was */
 int khdays_kh2_camera_fov(float *half);
+
+/* An F12 mark: what the camera's last casts asked and met, in the session log */
+void khdays_kh2_camera_mark(void);
 
 #endif

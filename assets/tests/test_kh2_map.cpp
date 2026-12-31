@@ -233,8 +233,8 @@ Bytes map_model() {
     w.set_u32(chains + 4, 1);
     w.set_u32(chains + 16, static_cast<std::uint32_t>(second - h));
     w.set_u32(chains + 20, 0);
-    w.b[chains + 16 + 10] = 1;                // transparent
-    w.b[chains + 16 + 12] = 0x02 | (1 << 2);  // scroll, UVSC 1
+    w.b[chains + 16 + 10] = 1;             // transparent
+    w.b[chains + 16 + 12] = (1 + 1) << 1;  // scroll: UVSC 1, its index + 1 in bits 1-5
     return w.b;
 }
 
@@ -684,6 +684,16 @@ void test_map() {
     expect(near(v1[2].uv[0], -0.5F) && near(v1[2].position[1], 50.0F) && v1[2].color[2] == 0x30, "fourth vertex");
     const auto& c1 = background.groups[1];
     expect(c1.texture == 0 && c1.transparent && c1.scroll_index() == 1 && c1.triangles.size() == 1, "chain 1");
+    {
+        // bits 1-5 the UVSC index + 1, whatever bit 1 alone says (eh02's 0x51: 7; its sky's 0x1a: 12; 0x41: none)
+        kh2::Group g;
+        g.uv_option = 0x51;
+        expect(g.scroll_index() == 7, "scroll option 0x51");
+        g.uv_option = 0x1a;
+        expect(g.scroll_index() == 12, "scroll option 0x1a");
+        g.uv_option = 0x41;
+        expect(!g.scroll_index(), "scroll option 0x41: none");
+    }
     expect(near(c1.triangles[0].corners[0].position[0], 4.0F) && near(c1.triangles[0].corners[1].position[0], 1.0F),
            "turned triangle (0x30)");
 
@@ -874,7 +884,7 @@ void test_object() {
 
     kh2::ObjectOptions options;
     options.turn = 180.0F;
-    options.pose = kh2::Motion{};
+    options.pose = kh2::PieceMotion{};
     options.pose->pose.push_back({1, 6, 7.0F});  // bone 1's x where its rest has 10
     const auto made = kh2::object_model(mdlx.data(), mdlx.size(), folder, "F_EX040_TEST", sink, options);
     const auto& scene = made.scene;
@@ -926,6 +936,75 @@ void test_object() {
     expect(refused, "a map's model is not an object");
 }
 
+// The draw octree (DOCT) and its entries' packets from the background's group table; the map's colours
+void test_draw_octree_and_color() {
+    Bytes file(0x400, 0);
+    const auto put32 = [&](std::size_t o, std::uint32_t v) { std::memcpy(file.data() + o, &v, 4); };
+    const auto put16 = [&](std::size_t o, std::uint16_t v) { std::memcpy(file.data() + o, &v, 2); };
+    const auto putf = [&](std::size_t o, float v) { std::memcpy(file.data() + o, &v, 4); };
+    // the octree at 0: two nodes (the root holding entry 0, its child 1 entries 1..2), three entries
+    std::memcpy(file.data(), "DOCT", 4);
+    put32(4, 2);
+    put32(0x14, 0x40), put32(0x18, 2 * 48);
+    put32(0x1c, 0x40 + 2 * 48), put32(0x20, 3 * 28);
+    for (std::size_t c = 0; c < 8; ++c) {
+        put16(0x40 + c * 2, c == 0 ? 1 : 0xffff);
+        put16(0x40 + 48 + c * 2, 0xffff);
+    }
+    for (std::size_t k = 0; k < 6; ++k)
+        putf(0x40 + 0x10 + k * 4, k < 3 ? -10.0F : 10.0F);
+    put16(0x40 + 0x28, 0), put16(0x40 + 0x2a, 1);
+    put16(0x40 + 48 + 0x28, 1), put16(0x40 + 48 + 0x2a, 3);
+    const std::size_t entries = 0x40 + 2 * 48;
+    file[entries + 1] = 0, file[entries + 28 + 1] = 5, file[entries + 56 + 1] = 62;
+    file[entries + 28 + 2] = 3;
+    putf(entries + 28 + 4, 1.5F);
+    // the background model at 0x200: its header at +0x90, 4 packets, 3 groups, the table at +0x40 of the header
+    const std::size_t h = 0x200 + 0x90;
+    put16(h + 0x10, 4), put16(h + 0x16, 3), put32(h + 0x18, 0x40);
+    put32(h + 0x40, 0x50), put32(h + 0x44, 0x54), put32(h + 0x48, 0x5a);
+    put16(h + 0x50, 2), put16(h + 0x52, 0xffff);
+    put16(h + 0x54, 0), put16(h + 0x56, 3), put16(h + 0x58, 0xffff);
+    put16(h + 0x5a, 0xffff);
+    const auto tree = kh2::read_draw_octree(file.data(), file.size(), 0, 0x200);
+    expect(tree.nodes.size() == 2 && tree.entries.size() == 3, "octree: its nodes and entries");
+    expect(tree.nodes[0].children[0] == 1 && tree.nodes[0].children[1] == -1 && near(tree.nodes[0].box[0], -10.0F) &&
+               near(tree.nodes[0].box[5], 10.0F) && tree.nodes[0].first_entry == 0 && tree.nodes[0].end_entry == 1,
+           "octree: the root");
+    expect(tree.nodes[1].first_entry == 1 && tree.nodes[1].end_entry == 3, "octree: a child's entries");
+    expect(tree.entries[1].group == 5 && tree.entries[1].floor == 3 && near(tree.entries[1].box[0], 1.5F) &&
+               tree.entries[2].group == 62,
+           "octree: an entry's group, floor and box");
+    expect(tree.entries[0].packets == std::vector<int>{2} && tree.entries[1].packets == std::vector<int>{0, 3} &&
+               tree.entries[2].packets.empty(),
+           "octree: each entry's packets");
+    put16(0x200 + 0x90 + 0x54, 9); // a packet past the model's: refused
+    bool refused = false;
+    try {
+        kh2::read_draw_octree(file.data(), file.size(), 0, 0x200);
+    } catch (const std::runtime_error&) {
+        refused = true;
+    }
+    expect(refused, "octree: a packet past the model's refused");
+
+    // the map's colours (88 bytes): the background, sixteen light colours, the fog
+    Bytes color(88, 0x80);
+    color[0] = 0, color[1] = 0, color[2] = 0;
+    color[4] = 0x90, color[7] = 0x3f;
+    color[0x44] = 0xac, color[0x45] = 0x92, color[0x46] = 0x6a;
+    const float fog[4] = {0.0F, 30000.0F, 190.0F, 255.0F};
+    std::memcpy(color.data() + 0x48, fog, sizeof fog);
+    auto c = kh2::read_map_color(color.data(), color.size(), 0);
+    expect(c.background[0] == 0 && c.background[3] == 0x80 && c.on_colors[0][0] == 0x90 && c.on_colors[0][3] == 0x3f &&
+               c.on_colors[15][0] == 0x80,
+           "map colour: background and light colours");
+    expect(c.fog_color[0] == 0xac && near(c.fog_far, 30000.0F) && near(c.fog_min, 190.0F) && c.fog_on(),
+           "map colour: the fog");
+    c.fog_min = 0.0F;
+    c.fog_color = {0x80, 0x80, 0x80, 0x80};
+    expect(!c.fog_on(), "map colour: no fog at min 0, max 255, grey");
+}
+
 void test_refusals() {
     auto refused = [](const Bytes& file, const char* name) {
         try {
@@ -951,6 +1030,7 @@ int main() {
         test_map();
         test_room(map_file());
         test_object();
+        test_draw_octree_and_color();
         test_refusals();
         std::cout << "KH2 map test passed\n";
         return 0;

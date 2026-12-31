@@ -1,0 +1,3 @@
+# Room 15's third model (mi/wd/wd_tt#50 tt_95_3: the town around and below the Sandlot, far off): left out, KH2's tt08
+# drawn in tt_95_1's place (wd_tt#47/mdl/tt_95_1.kh2map.txt) has its own.
+hide

@@ -1,0 +1,51 @@
+# Riku's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# P_EH000.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.101). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_ri_A000
+move b_ri_A001
+
+# KH2 motions (P_EH000.mset)
+0 45 9 102 8
+4 15 1 49 0
+8 12 3 30 2
+14 2 4 2 5
+22 10 7 47 7
+24 18 12
+42 4 13 10 12 40 12
+46 4 13 32 12 47 13
+50 9 12 46 12
+54 6 12 28 13 47 12
+70 3 13 36 12 44 13
+78 27 13 33 12
+
+# Days's animations
+b_ri_A000 7 9 16 8
+b_ri_A001 0 2 10 3
+b_ri_A003 0 4 0 5
+b_ri_A004 6 7
+b_ri_A008 17 13 19 12
+b_ri_A005 3 12 26 12
+b_ri_A007 5 12 15 13 23 12
+b_ri_A006 20 12 25 13
+b_ri_Ca002 14 12 14 13
+b_ri_Ca004 18 12 27 13 29 12
+b_ri_A012 5 13 12 12 14 13 21 12 22 13
+b_ri_B000 14 12 22 13
+b_ri_B001 11 13 21 12
+b_ri_B002 12 13 22 12
+b_ri_B003 8 12 20 12
+b_ri_B006 20 13 28 12 39 12 39 13
+b_ri_L001 1 13
+b_ri_L002 13 13 14 12
+b_ri_D001 24 13 26 12
+b_ri_D003 2 12

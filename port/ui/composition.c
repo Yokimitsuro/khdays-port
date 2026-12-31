@@ -36,7 +36,7 @@ enum {
 static const char *const corner_names[] = {"centre",       "top-left", "top",         "top-right", "right",
                                            "bottom-right", "bottom",   "bottom-left", "left",      "keep"};
 static const char *const screens_names[] = {"upper", "lower", "stacked", "side-by-side"};
-static const char *const brightness_names[] = {"default", "upper", "lower", "halves", "own"};
+static const char *const brightness_names[] = {"default", "upper", "lower", "halves", "own", "shapes"};
 /* the HUD's screen-space 3D: the polygons the HUD's own drawing sends (gfx/g3d.h KHDAYS_G3D_HUD) */
 static const char *const group_names[] = {"hud", "all"}; /* KHDAYS_SHAPE3D_* */
 static unsigned hud_options;
@@ -54,6 +54,21 @@ void khdays_composition_set_mission_panel(int field_anchor, int pause_anchor, in
     panel_anchor[0] = field_anchor >= 1 && field_anchor <= 9 ? field_anchor : 1;
     panel_anchor[1] = pause_anchor >= 1 && pause_anchor <= 9 ? pause_anchor : 7;
     panel_pause_only = pause_only != 0;
+}
+
+static int radar_kh2;
+static float radar_scale, radar_offset[2], radar_opacity = 1.0f, memories_presence = 1.0f;
+void khdays_composition_set_radar(int kh2, float scale, float offset_x, float offset_y, float opacity)
+{
+    radar_kh2 = kh2 != 0 && scale > 0.0f;
+    radar_scale = scale;
+    radar_offset[0] = offset_x;
+    radar_offset[1] = offset_y;
+    radar_opacity = opacity >= 0.0f && opacity <= 1.0f ? opacity : 1.0f;
+}
+void khdays_composition_set_memories_presence(float presence)
+{
+    memories_presence = presence < 0.0f ? 0.0f : presence > 1.0f ? 1.0f : presence;
 }
 
 /* `push <state>[|<state>...] <dx> <dy> <frames>`: a shape moved by dx, dy (the port's units) while one of the
@@ -101,7 +116,19 @@ typedef struct Shape3dDef {
     int fixed; /* `scale fixed(N)`: its scale and margins do not follow the HUD's */
 } Shape3dDef;
 
-enum { D_SCREENS, D_BRIGHTNESS, D_SHAPE, D_SHAPE3D, D_BACKDROP, D_PRELOAD, D_HIDE3D_ALL, D_MENU, D_HALVES, D_STOP };
+enum {
+    D_SCREENS,
+    D_BRIGHTNESS,
+    D_SHAPE,
+    D_SHAPE3D,
+    D_BACKDROP,
+    D_PRELOAD,
+    D_HIDE3D_ALL,
+    D_MENU,
+    D_HALVES,
+    D_MEMORIES_MAP,
+    D_STOP
+};
 typedef struct Directive {
     int kind;
     int value; /* D_SCREENS, D_BRIGHTNESS: the choice; D_SHAPE, D_SHAPE3D: its index; D_BACKDROP,
@@ -823,7 +850,7 @@ static void read_text(const char *file, char *text)
         } else if (strcmp(line_words[0], "brightness") == 0) {
             const int v = n == 2 ? named(brightness_names, COUNT(brightness_names), line_words[1]) : -1;
             if (v < 0 || !add_directive(D_BRIGHTNESS, v)) {
-                why = "brightness default, upper, lower, halves or own";
+                why = "brightness default, upper, lower, halves, own or shapes";
             }
         } else if (strcmp(line_words[0], "shape") == 0) {
             ShapeDef s;
@@ -859,6 +886,10 @@ static void read_text(const char *file, char *text)
         } else if (strcmp(line_words[0], "halves") == 0) {
             if (n != 1 || !add_directive(D_HALVES, 0)) {
                 why = "halves takes nothing";
+            }
+        } else if (strcmp(line_words[0], "memories-map") == 0) {
+            if (n != 1 || !add_directive(D_MEMORIES_MAP, 0)) {
+                why = "memories-map takes nothing";
             }
         } else if (strcmp(line_words[0], "stop") == 0) {
             if (n != 1 || !add_directive(D_STOP, 0)) {
@@ -1733,29 +1764,15 @@ static void build_shape3d(const Shape3dDef *d, int columns, KhdaysShape3d *out, 
     out->world = 0;
 }
 
-/* `halves`: the two screens as one, joined in the middle -- the upper's left half and the lower's right
- * half, each where the DS has it -- the DS's 256 columns enlarged to the picture's width (its top and
- * bottom cut), at most as much as at 16:9 (a wider window keeps it in the middle). The upper's world's 3D
- * is enlarged as its screen (the HUD's left to its shapes); the lower's half comes after the section's
- * shapes, which show over it. */
+/* `halves`: the two screens as one, joined in the middle -- the upper as it is shown alone (its 3D as wide and as
+ * large: the camera does not change, and KH2's effects, which the card places, stay on it) and the lower's right
+ * half over the picture's right half, the DS's 128 columns enlarged to it (its top and bottom cut), at most as
+ * much as at 16:9. It comes after the section's shapes, which show over it. */
 #define HALVES_MOST (342.0f / 256.0f)
 
-static void add_halves(int columns, int key_count, int *shape_count, int *shape3d_count)
+static void add_halves(int columns, int key_count, int *shape_count)
 {
     const float c = (float)columns, k = c / 256.0f < HALVES_MOST ? c / 256.0f : HALVES_MOST;
-    const float top = (192.0f - 192.0f * k) / 2.0f;
-    if (grow((void **)&shapes3d, &shape3d_room, *shape3d_count, sizeof(KhdaysShape3d))) {
-        /* the 3D's x is the DS's (0 its left edge), the place's the picture's */
-        KhdaysShape3d *s = &shapes3d[(*shape3d_count)++];
-        memset(s, 0, sizeof(*s));
-        s->group = KHDAYS_SHAPE3D_ALL;
-        s->src_w = 256.0f;
-        s->src_h = 192.0f;
-        s->scale = k;
-        s->x = (c - 256.0f * k) / 2.0f;
-        s->y = top;
-        s->whole = s->world = 1;
-    }
     if (grow((void **)&shapes, &shape_room, *shape_count, sizeof(KhdaysShape))) {
         ShapeDef lower;
         memset(&lower, 0, sizeof(lower));
@@ -1766,10 +1783,51 @@ static void add_halves(int columns, int key_count, int *shape_count, int *shape3
         lower.corner = CORNER_CENTRE;
         lower.margin_fixed[0] = 64.0f * k; /* its left edge in the picture's middle */
         lower.sx_fixed = lower.sy_fixed = k;
-        lower.flags = KOF_FORCE;
-        lower.opacity = 1.0f;
+        lower.flags = KOF_FORCE | KOF_WEIGHT; /* faded in and out (memories_presence) */
+        lower.opacity = memories_presence;
         build_shape(&lower, columns, &shapes[(*shape_count)++], key_count, 0.0f, 0.0f);
     }
+}
+
+/* `memories-map`: the lower screen where the map shows in the field, its edges fading out (Sora's memories in a
+ * battle, the setting's Minimap). As KH2's radar when the minimap is KH2's: its middle 192 x 192 in the radar's
+ * square (96 dots at its scale, at the player's gauge's 0.766667, from the map's top right corner moved by its
+ * offsets: onescreen_images.c), at its opacity, its 8 dots in 96 at each edge fading (radar.tm2's, kh2_sequence.hlsl
+ * radar_alpha); else whole, as large as fits in Days's map's box (104 x 64 at 0.6, 5 from the corner). Faded in and out
+ * by memories_presence. It comes after the section's shapes, which show over it (the enemy's health). */
+static void add_memories_map(int columns, int key_count, int *shape_count)
+{
+    if (!grow((void **)&shapes, &shape_room, *shape_count, sizeof(KhdaysShape)))
+        return;
+    const float gauge = 0.766667f;
+    ShapeDef lower;
+    memset(&lower, 0, sizeof(lower));
+    lower.lower = 1;
+    lower.corner = CORNER_TOP_RIGHT;
+    lower.flags = KOF_FORCE | KOF_WEIGHT;
+    lower.h = 192.0f;
+    if (radar_kh2) {
+        const float side = 96.0f * radar_scale * gauge;
+        lower.x = 32.0f;
+        lower.w = 192.0f;
+        lower.margin[1] = 5.0f + radar_offset[1] * gauge;
+        lower.margin[2] = 5.0f - radar_offset[0] * gauge;
+        lower.sx = lower.sy = side / 192.0f;
+        for (int i = 0; i < 4; ++i)
+            lower.fade[i] = side / 12.0f;
+        lower.opacity = radar_opacity * memories_presence;
+    } else {
+        const float w = 104.0f * 0.6f, h = 64.0f * 0.6f;
+        const float scale = w / h < 256.0f / 192.0f ? w / 256.0f : h / 192.0f;
+        lower.w = 256.0f;
+        lower.margin[1] = 5.0f + (h - 192.0f * scale) / 2.0f;
+        lower.margin[2] = 5.0f + (w - 256.0f * scale) / 2.0f;
+        lower.sx = lower.sy = scale;
+        for (int i = 0; i < 4; ++i)
+            lower.fade[i] = 4.0f;
+        lower.opacity = memories_presence;
+    }
+    build_shape(&lower, columns, &shapes[(*shape_count)++], key_count, 0.0f, 0.0f);
 }
 
 static int field_scene(const KhdaysSituation *situation)
@@ -1959,7 +2017,8 @@ void khdays_composition_for(const KhdaysSituation *situation, int columns, Khday
         presentation.states &= ~(1u << KHDAYS_ST_INFO_UPPER);
         situation = &presentation;
     }
-    int shape_count = 0, key_count = 0, shape3d_count = 0, stopped = 0, matched = 0, shown = -1, menu = 0, halves = 0;
+    int shape_count = 0, key_count = 0, shape3d_count = 0, stopped = 0, matched = 0, shown = -1, menu = 0, halves = 0,
+        memories_map = 0;
     out->screens = -1;
     out->brightness = -1;
     out->backdrop = NULL;
@@ -2096,6 +2155,7 @@ void khdays_composition_for(const KhdaysSituation *situation, int columns, Khday
             case D_HIDE3D_ALL: out->hide3d_all = 1; break;
             case D_MENU: menu = 1; break;
             case D_HALVES: halves = 1; break;
+            case D_MEMORIES_MAP: memories_map = 1; break;
             default: stopped = 1; break;
             }
         }
@@ -2123,7 +2183,10 @@ void khdays_composition_for(const KhdaysSituation *situation, int columns, Khday
     }
     if (halves) {
         out->screens = KHDAYS_SCREENS_UPPER;
-        add_halves(columns, key_count, &shape_count, &shape3d_count);
+        add_halves(columns, key_count, &shape_count);
+    }
+    if (memories_map) {
+        add_memories_map(columns, key_count, &shape_count);
     }
     out->screens = out->screens < 0 ? KHDAYS_SCREENS_UPPER : out->screens;
     out->brightness = out->brightness < 0 ? (int)KOB_DEFAULT : out->brightness;

@@ -1,0 +1,14 @@
+# Agrabah's clay pot (mo/mo#41 al_crash, a thing that breaks: Ov016_BreakableCreate, placed by missions 04xx, their
+# `1:41`, in al 0 to 9 and 12) drawn as KINGDOM HEARTS FINAL MIX's (al01.ard's mo_al_pot, an
+# actor of its own breakable type, 9) in every
+# room, Days's own too (`room *`; docs/KH2_MAPS.md, "Agrabah's pots"). The model's units are the room's: KH1's pot,
+# 0.444 in radius and 1.151 tall, is sized to Days's, 0.583 and 1.294 (its lid's knob), its foot on Days's.
+# It is drawn in place of the pot itself (tubo01; tubo02 is its knob) and fades with it as it breaks:
+# Ov016_BreakableBreakStep plays the model's second track, whose dust and shards are
+# KH1's break instead (al_crash.kh2fx.txt).
+map kh1map/al00_01.bin
+room *
+objects al01 0
+prop_object mo_al_pot
+prop_shape tubo01
+kh1_place mo_al_pot 0 0 0 0 scale 1.313 1.124 1.313

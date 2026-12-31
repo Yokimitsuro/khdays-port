@@ -1,0 +1,8 @@
+# One of Demyx's Limit's effects (ef_de_Limit02_02, its one 15-frame animation of that name; which code opens
+# ba/ch/de/li_e3.p.z is not traced) as KH2's own, from the system PAX (00effect.bar), while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choice: pax ID 12, record 8 (number 12:
+# block 0's emitter 7, unbound), as ef_de_Limit02 (li_e2), at KH2's size (about 4.6 units out, Days's 3.7), facing
+# the camera, centred on the model's place as Days's shapes are.
+switch kh2_models
+pax kh2fx/00effect.bar
+ef_de_Limit02_02 8

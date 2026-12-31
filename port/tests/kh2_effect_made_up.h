@@ -45,6 +45,8 @@ inline std::vector<std::uint8_t> made_up(int life, int loop_end, bool repeat)
     x.u32(B + 32, 0);     // no vertex list
     const std::size_t E = B + 0x80, base = E + 0x110;
     constexpr std::int32_t F = 0x1000, never = 0x70000000;
+    for (std::size_t j = 0; j < 3; ++j)
+        x.f32(E + 0xa0 + 4 * j, 1.0F); // its header's size (KH2's: 1; place and turn none)
     x.s32(base, 30 * F);         // the emitter's length
     x.u32(base + 4, repeat ? 1u : 0u);
     x.u32(base + 0xc, 0x10);     // the layers' list
@@ -149,12 +151,14 @@ struct MadeLayer {
     std::vector<MadeCommand> commands;
 };
 struct MadePrimitive {
-    std::uint8_t kind = 0; // 0, 2 triangles; 4, 6 quads
+    std::uint8_t kind = 0;  // 0, 1, 2 triangles; 4, 6 quads
     std::uint16_t vertex[4] = {0, 0, 0, 0};
     std::uint16_t uv[4][2] = {};
+    std::uint16_t normal[3] = {0, 0, 0};  // kind 1: its corners' normals
 };
 struct MadeModel {
     std::vector<std::array<std::int16_t, 3>> vertices;
+    std::vector<std::array<std::int16_t, 3>> normals;  // 4.12 fixed, after the vertices (header +0xc)
     std::vector<MadePrimitive> primitives;
     std::uint8_t flags = 7, alpha = 0x44;
 };
@@ -213,6 +217,8 @@ inline std::vector<std::uint8_t> made_block(const std::vector<MadeLayer> &layers
     const std::size_t E = grow(0x110 + 0x20 + 4 * layers.size());
     u32(emitter_list + 4, std::uint32_t(E - B));
     const std::size_t base = E + 0x110;
+    for (std::size_t j = 0; j < 3; ++j)
+        u32(E + 0xa0 + 4 * j, 0x3f800000u); // its header's size 1.0 (place and turn none)
     u32(base, std::uint32_t(length * 0x1000));
     u32(base + 4, repeat ? 1u : 0u);
     u32(base + 0xc, 0x10);
@@ -248,14 +254,19 @@ inline std::vector<std::uint8_t> made_block(const std::vector<MadeLayer> &layers
     for (std::size_t m = 0; m < models.size(); ++m) {
         const auto &M = models[m];
         std::size_t prims = 0;
+        const auto size = [](int kind) -> std::size_t {
+            return kind == 0 ? 0x14 : kind == 1 ? 0x1c : kind == 2 ? 0x20 : kind == 4 ? 0x18 : 0x28;
+        };
         for (const auto &p : M.primitives)
-            prims += 0x10 + (p.kind == 0 ? 0x14 : p.kind == 2 ? 0x20 : p.kind == 4 ? 0x18 : 0x28);
-        const std::size_t mo = grow(0x30 + prims + 0x10 + 6 * M.vertices.size());
+            prims += 0x10 + size(p.kind);
+        const std::size_t mo = grow(0x30 + prims + 0x10 + 6 * M.vertices.size() + 6 * M.normals.size());
         u32(model_list + 4 + 4 * m, std::uint32_t(mo - B));
         const std::size_t h = mo + 0x10;
         out[h] = M.flags;
         u32(h + 4, 0x20);
         u32(h + 8, std::uint32_t(0x20 + prims + 0x10));
+        if (!M.normals.empty())
+            u32(h + 0xc, std::uint32_t(0x20 + prims + 0x10 + 6 * M.vertices.size()));
         const std::int16_t nv = std::int16_t(M.vertices.size());
         std::memcpy(&out.at(h + 0x12), &nv, 2);
         out[h + 0x16] = M.alpha;
@@ -272,16 +283,20 @@ inline std::vector<std::uint8_t> made_block(const std::vector<MadeLayer> &layers
                 for (int k = 0; k < 4; ++k)
                     out[it + 4 * std::size_t(c) + std::size_t(k)] = 0x80;
                 std::memcpy(&out.at(it + vat + 2 * std::size_t(c)), &P.vertex[c], 2);
+                if (P.kind == 1)
+                    std::memcpy(&out.at(it + 0x14 + 2 * std::size_t(c)), &P.normal[c], 2);
                 if (P.kind == 2 || P.kind == 6) {
                     std::memcpy(&out.at(it + uvat + 4 * std::size_t(c)), &P.uv[c][0], 2);
                     std::memcpy(&out.at(it + uvat + 2 + 4 * std::size_t(c)), &P.uv[c][1], 2);
                 }
             }
-            p = it + (P.kind == 0 ? 0x14 : P.kind == 2 ? 0x20 : P.kind == 4 ? 0x18 : 0x28);
+            p = it + size(P.kind);
         }
         out[p + 1] = 0xff;
         for (std::size_t v = 0; v < M.vertices.size(); ++v)
             std::memcpy(&out.at(h + 0x20 + prims + 0x10 + 6 * v), M.vertices[v].data(), 6);
+        for (std::size_t n = 0; n < M.normals.size(); ++n)
+            std::memcpy(&out.at(h + 0x20 + prims + 0x10 + 6 * (M.vertices.size() + n)), M.normals[n].data(), 6);
     }
     for (std::size_t l = 0; l < lists.size(); ++l) {
         const auto &V = lists[l];

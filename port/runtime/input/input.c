@@ -21,6 +21,8 @@
 #include "../plugins/plugins.h"
 #include "../scripts/scripts.h"
 #include "../core/runtime.h"
+#include "../core/threads.h"
+#include "../core/frame_trace.h"
 #include "../core/events.h"
 #include "sequencers.h"
 #include "../core/window.h"
@@ -524,6 +526,9 @@ int khdays_press_pace_wait(unsigned (*count)(void), unsigned target)
         if (count() != start) {
             return 1; /* the VBlank came */
         }
+        if (khdays_thread_waits_turn()) {
+            return 0; /* the game's own wait, a sleep: its file loader runs in no other (docs/RUNTIME_MAP.md) */
+        }
         if (pace_new_press()) {
             const int skipped = (int)(target - count());
             pace_owed += skipped;
@@ -592,6 +597,7 @@ void khdays_input_pad_sample(void)
     latched = (u16)khdays_plugins_buttons(latched);  /* the native plugins read them, and may hide some */
     latched_unread = 1;
     ++pad_samples;
+    khdays_frame_trace_frame(pad_samples);
     khdays_host_latency_sampled(last_frame);
     /* Pad_Sample reads X and Y from here right after: the same moment as the
      * other buttons. */

@@ -1,0 +1,33 @@
+# Wonderland's room 2 (mi/wd/wd_aw collision #7), the Queen's Castle court, on KINGDOM HEARTS FINAL MIX's aw00_03 (its
+# model settings: wd_aw#8/mdl/aw_03.kh2map.txt, "The Queen's Castle court" in docs/KH2_MAPS.md). aw.wdt's area 3 (its
+# event faces: sub_140191040).
+map kh1map/aw00_03.bin
+kh1_area 3
+# aw00_03 a quarter turned (the Queen's seat at Days's throne, the west wall), 0.99278 its size alike every way (its x
+# walls on Days's north and south walls, -8.53 and 9.34), its seat's wall on Days's west wall (-14.48); then drawn
+# out evenly, as its drawing is: 1.45 up to its south doorway's middle (on gate 11's, x 0.855) and 1.25 past it (its
+# south wall on Days's east wall, 15.99).
+map_frame 0.99278 0.99278 0.99278 90 0 0 -8.52332 0 4.8725
+stretch z -6 1.4465 over 14 drawn
+stretch z 9.4465 1.2451 over 14 drawn
+# The trial's script groups Days's court has none of (aw04.ard's program 0 switches them): the stand and lectern (220,
+# 253, 211), the jury's boxes (250, 251), the seat raised and its column (252, 219) and as the map lowers it (214: its
+# pieces item4 and item10 placed below in its place), the birdcage on the floor (223: Days's hangs on the stand), and the
+# hedges shutting both doorways (221, the drawing's group 3).
+script_off 211 214 219 220 221 223 250 251 252 253
+# The doorways: KH1's exit faces (triggers 106 and 107) named Days's gates, the south one's gate 10 (Days's east door),
+# the west one's gate 11 (Days's south door).
+name gate10 3.4 22.9 5.6 23.1
+name gate11 -5.6 6.9 -5.4 9.1
+# aw04.ard's pieces' own collision, placed as the drawing places them (its `tile` the drawing's alone): the hedge and its
+# top, the conifers on it, the Queen's desk and backboard.
+objects aw04 0 item0 item1 item2 item3 item4 item10
+kh1_place item0 4.5 0 15 0 knots z 10 9.2157 14 12.6404 16 15.4105 22 22.6226 knots x -4.5 -4.5 -1.5 -1.1458 10.5 10.176 13.5 13.5 knots y 0 0 4.13 3.4751 6.66 6.0134
+kh1_place item1 4.5 0 15 0 knots z 10 9.2157 14 12.6404 16 15.4105 22 22.6226 knots x -4.5 -4.5 -1.5 -1.1458 10.5 10.176 13.5 13.5 knots y 0 0 4.13 3.4751 6.66 6.0134
+kh1_place item2 3.793 -0.8614 14.3398 0 scale 1.05
+kh1_place item3 5.3059 -0.9853 14.2154 0 scale 1.08
+kh1_place item4 4.6511 -2.6 -4.2668 0
+kh1_place item10 4.7138 -2.6528 -5.8714 0 scale 0.8516
+# The Queen's chair can't be walked into: Days's own invisible wall across the throne's recess, in front of the seat
+# (wd_aw #7's: room x -13.04, z -2.12 to 1.91, 8.4 high, then aslant to the wall beside it).
+fence 0 8.47 7.0434 -6.1209 7.0434 -4.6854 2.9840 -4.6854 1.5235 -6.1209

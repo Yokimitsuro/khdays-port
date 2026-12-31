@@ -1,0 +1,12 @@
+# A pumpkin bomb's timer (mo/mo#70 count) in Halloween Town: Ov015_ChestUpdate plays its one animation, count, over
+# the bomb's place (mo/mo#68, #69) from the hit that lights it to the blast, 152 frames (5 s): the seconds left
+# (no_1), a stem burning down (heta) and its spark (hibana). The seconds stay Days's; the stem and the spark are
+# KINGDOM HEARTS FINAL MIX's lit fuse, element 3 of its bomb's own .dpx (nm04.ard's object kind 11, part 3), which
+# sub_1402C5B90 starts on the bomb as it is lit and sub_1402C5C00 removes as it explodes, 300 60ths of a second later:
+# a glow and sparks at the top of the bomb, repeating. Sized x 0.55, the mean KH1's bomb is sized by, and set on its
+# top (6 lower than so sized).
+switch kh2_maps
+pax kh1fx/nm04_bomb.dpx
+world
+keep_shapes no_1
+count 3 kill place 0 6 0 size 0.55

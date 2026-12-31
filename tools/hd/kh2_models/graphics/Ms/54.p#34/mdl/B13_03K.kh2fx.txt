@@ -1,0 +1,15 @@
+# The boss Riku's swing trails (Ms/54.p entry 34, B13_03K: Ov260_Construct's +0x388 part, which Ov260_SetPose shows in
+# his combat poses; both trails in one model, each its own shape) as KH2's own, each on his KH2 keyblade (B13_02w,
+# Mission Mode's A_B13_02w), while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Riku"):
+# shape 1_1 (picture EFF001, dark blue: his keyblade's) W_EX010_20.a.us's trail, element 4, as the playable Riku's
+# ri_w14600; shape 1_2 (EFF002, bright: with his energy sword) W_EX010.a.us's element 4, coloured 7eedff and its
+# points at -0.76 and -10.57 of bone 2 (16 to 223 cm), the maintainer's choices from Days's: 1_2's ribbon at its
+# newest bone spans z -0.283 to 2.641 of the rest frame his keyblade (z -0.82 handle end to 0.96 tip, KH2's +22 to
+# -104 cm) shares; its picture's alpha-weighted colour 0.40 0.85 1.0 against ro_tra_L's 0.47 0.92 1.0 (94ffff).
+switch kh2_models
+pax kh2fx/W_EX010_20.a.us
+trail 4
+weapon Ms/54.p#32/mdl/B13_02w kh2fx/W_EX010_20.a.us 4 1_1
+weapon Ms/54.p#33/mdl/A_B13_02w kh2fx/W_EX010_20.a.us 4 1_1
+weapon Ms/54.p#32/mdl/B13_02w kh2fx/W_EX010.a.us 4 1_2 colour 7eedff points -0.76 -10.57
+weapon Ms/54.p#33/mdl/A_B13_02w kh2fx/W_EX010.a.us 4 1_2 colour 7eedff points -0.76 -10.57

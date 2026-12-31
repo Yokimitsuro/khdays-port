@@ -306,8 +306,11 @@ bool kh2_radar(const Settings& settings, const std::string& map, khdays::assets:
 
 bool make_kh2_room(const fs::path& folder, const std::string& map, const fs::path& out, Kh2Made* made,
                    std::string* why) {
-    const fs::path file = original_map(folder, map);
-    const fs::path hd = remastered_map(folder, map);
+    return make_kh2_room_from(original_map(folder, map), remastered_map(folder, map), map, out, made, why);
+}
+
+bool make_kh2_room_from(const fs::path& file, const fs::path& hd, const std::string& map, const fs::path& out,
+                        Kh2Made* made, std::string* why) {
     const std::vector<std::uint8_t> data = read_all(file);
     if (data.empty()) {
         *why = "no " + u8(file) + " (the map is taken out of the collection first)";

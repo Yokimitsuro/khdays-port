@@ -1,0 +1,41 @@
+# Mickey's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# P_EX200.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.094). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_mi_A000
+move b_mi_A001
+
+# KH2 motions (P_EX200.mset)
+0 92 8 96 9 214 8 215 9
+4 18 1 40 0
+8 2 3 19 2
+12 2 4 2 5
+20 2 6 2 7 42 7
+40 16 13 22 12 56 13 58 12
+44 16 13 57 13 60 12
+
+# Days's animations
+b_mi_A000 25 8 36 9
+b_mi_A001 3 3 11 2
+b_mi_A003 0 4 0 5
+b_mi_A004 3 7 5 6
+b_mi_A008 11 13 15 12
+b_mi_A005 18 12
+b_mi_A007 13 12 27 12 27 13
+b_mi_A006 8 13 10 12
+b_mi_Ca003 32 12
+b_mi_Ca004 23 13 24 12
+b_mi_A012 3 12 9 13
+b_mi_A013 7 13 14 12
+b_mi_B001 29 13
+b_mi_B006 44 13
+b_mi_B007 7 13 33 13

@@ -1,0 +1,7 @@
+# Riku's Way to the Dawn's swing trail (ri_w01600_trace) as KH2's own: obj/W_EH000.a.us's element 3 (KH2's id 10)
+# on the KH2 keyblade drawn for ri_w01600, shown while the game's trail shows,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EH000.a.us
+trail 3
+weapon ba/ch/ri/w_.p2#1/mdl/ri_w01600

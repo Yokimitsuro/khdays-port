@@ -1,0 +1,16 @@
+# An enemy's appearing and vanishing (Ms/SharedEffect.p2f entry 0, S_ST-DE; the enemy framework's attach slots,
+# data_ov107_020cb9a4: slot 0 plays S_ST-DE_A_001 or _A_002 when the enemy's action becomes 1, Ov107_ProcessObjectTick,
+# slot 4 S_ST-DE_B_001 or _B_002 on message 8/4 as it is taken away, Ov107_AiState_OnMessage; the enemy's own
+# constructor picks the variant and the size, Ov107_Actor_SetAttachSlot) as KH2's own, while Settings, Enhancements,
+# KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The maintainer's choices: KH2's M_EX010.a.us record 0 (Id 0:
+# block 0, emitter 0) for the A animations and record 1 (Id 1: emitter 1) for the B ones, each bound as its record
+# says (0x4000, flag 7: on KH2's world axes), sized by the dark orb (the ST_003b picture, in comments
+# its largest in Days's units; it stands centred on the enemy's point) against KH2's main part (the disc on page 2cc0
+# and the quad beside it: record 0 at most 180 cm, record 1 206, both centred on the effect's point), at 100 cm a unit.
+# Started at its first visible step (`skip`: the first at a fifth of its brightest, alpha x colour, effect dump).
+switch kh2_models
+pax kh2fx/M_EX010.a.us
+S_ST-DE_A_001 0 size 0.67 place 0 0 0 skip 3   # orb 1.20
+S_ST-DE_A_002 0 size 3.35 place 0 0 0 skip 3   # orb 6.03
+S_ST-DE_B_001 1 size 0.86 place 0 0 0 skip 3   # orb 1.78
+S_ST-DE_B_002 1 size 2.49 place 0 0 0 skip 3   # orb 5.13

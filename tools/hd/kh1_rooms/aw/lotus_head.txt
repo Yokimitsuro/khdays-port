@@ -1,0 +1,12 @@
+# Wonderland's Lotus Forest (aw_04) drawn as KINGDOM HEARTS FINAL MIX's aw00_04 (area 4 of aw.wdt), laid out as Days's
+# (docs/KH2_MAPS.md, "The Lotus Forest"; both files by tools/hd/kh1_rooms/aw/lotus_fit.py, which holds the measures).
+# The frame (the collision's map_frame) puts KH1's drawn walls on Days's; then each piece goes to Days's place, height
+# and size: the ledges, the trunk with its doorway, the lily pads, the mushrooms, the crowns, the rock, the lake.
+# KH1's lily pads, mushrooms and doorway Days has none of are left out (`gone`); so are the buds (no `objects`) and
+# their stalks: Days places its own flowers, drawn as KH1's (graphics/mo/mo#22, #23, #24).
+# groups efb5: those KH1 shows as Days has the room (group 2, a lily pad, in; groups 1, 3, 6 and 12 out).
+=====
+# The Lotus Forest's collision (Days's #9) from KH1's aw00_04, its faces moved as the drawing's (docs/KH2_MAPS.md, "The
+# Lotus Forest"; as the drawing's settings by tools/hd/kh1_rooms/aw/lotus_fit.py). KH1's outer walls, its invisible
+# walls (`unseen`) and its rock are left out: Days's own lines stand in their place (`fence`), its gates' faces and its
+# rock kept (`keep`). What Days shuts off stays shut: behind the reeds (the corner by the lake too) and in the crowns.

@@ -24,6 +24,28 @@ KhdaysRef khdays_kh2_camera_faded_node(float *fade)
     *fade = 1.0f;
     return 0;
 }
+KhdaysRef khdays_kh2_camera_player_node(void)
+{
+    return 0;
+}
+int khdays_kh2_enemies_shadow_size(unsigned node)
+{
+    (void)node;
+    return -1;
+}
+int khdays_kh2_enemies_entry_type(unsigned node)
+{
+    (void)node;
+    return -1;
+}
+void khdays_shadow_set_size_of(int (*size_of)(uintptr_t owner))
+{
+    (void)size_of;
+}
+void khdays_shadow_set_limits_of(void (*limits_of)(uintptr_t owner, float limits[2]))
+{
+    (void)limits_of;
+}
 void khdays_g3d_set_fade(float fade)
 {
     (void)fade;

@@ -1,0 +1,93 @@
+# Beast's Castle's room 0 (mi/wd/wd_bb: its room model #3 bb_06; collision #2) drawn as KINGDOM HEARTS II's own bb06, the
+# courtyard (docs/KH2_MAPS.md), in bb_06's place, placed by the collision settings' map_frame (1.1 times bb06 in plan,
+# 1.1346 in height). Map units: KH2's times 0.01.
+map kh2map/bb06.map
+# bb06.ard's most common program without its four corner statues (30, 34, 40, 44): Days's puzzle's, which the game places
+# (mo/mo#66). The centre ones stay (32, 36, 42, 46). 1 is the gate's doors shut, their bars broken (3:
+# barred; neither: no doors).
+groups 4411000000b3
+# No glow: bb06's arif record (03system.bin, world 5 area 6) has flags 0x0, not bit 4 (YS::AREAINFO::IsGlow).
+# Days's courtyard is bb06's drawn out: 14.1 wider on either side (one figure for both, so it is symmetrical; its walls
+# 48.5 from the middle to Days's 49.1 and 47.9) and 11.75 longer to the south.
+stretch x -26 -14.1
+stretch x 26 14.1
+stretch z 15.7 11.75
+# The oval path, whole and 1.54 times its size about its middle, so that its kerb passes Days's four floor plates as
+# KINGDOM HEARTS II's passes its own (0.87 to 0.93 from their middles; bb06's 0.825, 0.907 at the rings' size).
+move_part -14.5 -0.005 -8.6 14.5 0.013 17.0 0 0 4 0 0.006 9.43 0 scale 1.54 1 1.54 tex 26 37 39 44 55 56 57 58 59
+# The eight rings the statues stand in: bb06's, each cut off at the kerb, and the corners' grass tufts taken out, and
+# whole ones drawn (an east one's outer half, twice) where Days's plates are (its hazards', 18.343 -1.522, 18.515
+# 22.283, -18.22 -1.567 and -18.407 22.284) and, at the sides, where the kerb's curve passes as near.
+hide_faces -16 0.005 -5.3 16 0.013 13.2 tex 30
+hide_faces 9 0.013 -5 12 0.02 -2 tex 30
+hide_faces -12 0.013 -5 -9 0.02 -2 tex 30
+hide_faces 9 0.013 10 12 0.02 13 tex 30
+hide_faces -12 0.013 10 -9 0.02 13 tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 16.6755 0.008 -1.3836 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 16.6755 0.008 -1.3836 180 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 16.8318 0.008 20.2573 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 16.8318 0.008 20.2573 180 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -16.5636 0.008 -1.4245 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -16.5636 0.008 -1.4245 180 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -16.7336 0.008 20.2582 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -16.7336 0.008 20.2582 180 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 21.6000 0.008 4.4300 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 21.6000 0.008 4.4300 180 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 21.6000 0.008 14.4300 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 21.6000 0.008 14.4300 180 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -21.6000 0.008 4.4300 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -21.6000 0.008 4.4300 180 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -21.6000 0.008 14.4300 0 scale 1.1 1 1.1 cut tex 30
+copy kh2map/bb06.map 14.275 0.005 -0.8 15.9 0.013 2.3 14.275 0.01 0.757 -21.6000 0.008 14.4300 180 scale 1.1 1 1.1 cut tex 30
+# The centre statues and their tufts of grass onto those rings (the same in the collision's).
+move_part 12.9 0.013 -0.843 15.9 0.02 2.357 14.275 0 0.757 21.6 0.006 4.43 0 scale 1.1 1 1.1 tex 30
+move_part 12.9 0.013 5.695 15.9 0.02 8.895 14.275 0 7.295 21.6 0.006 14.43 0 scale 1.1 1 1.1 tex 30
+move_part -15.9 0.013 -0.843 -12.9 0.02 2.357 -14.275 0 0.757 -21.6 0.006 4.43 0 scale 1.1 1 1.1 tex 30
+move_part -15.9 0.013 5.695 -12.9 0.02 8.895 -14.275 0 7.295 -21.6 0.006 14.43 0 scale 1.1 1 1.1 tex 30
+move_group 32 -14.275 0 0.757 -21.6 0.006 4.43 0
+move_group 36 14.275 0 0.757 21.6 0.006 4.43 0
+move_group 42 -14.275 0 7.295 -21.6 0.006 14.43 0
+move_group 46 14.275 0 7.295 21.6 0.006 14.43 0
+# The castle and its towers stand where they are (Days's does too); the north-west tower 0.1 back, its corner otherwise
+# through the wall drawn out in front of it.
+stretch_whole -62 -12 -90 62 220 -11.4 tex 8 15 23 24 26 28 34 35 36 37 42 43 48 49 50 52 53 at 0 0
+move_part -51.1 -0.1 -38.7 -25 60 -13.5 -38 0 -26 -38 0 -26.1 0 tex 8 15 23 24 26 28 34 35 36 37 42 43 48 49 50 52 53
+# The castle behind is a front: from the courtyard's far sides, drawn out, one sees past it. Its east block (x 22.6 to 35.6)
+# has no east side: its west one mirrored, carried down as the front is by the bricks' two repeats (9.09976) at a time; the
+# central block behind the entrance ends at y 36.94: carried down by one repeat (5.82423) at a time.
+copy kh2map/bb06.map 22.5 21.9 -71.4 22.7 75.6 -29.3 29.101 0 0 29.101 0 0 0 scale -1 1 1 tex 34 53
+copy kh2map/bb06.map 22.5 22 -67.5 22.7 31.09976 -31.4 29.101 0 0 29.101 -9.09976 0 0 scale -1 1 1 cut tex 34
+copy kh2map/bb06.map 22.5 22 -67.5 22.7 31.09976 -31.4 29.101 0 0 29.101 -18.19952 0 0 scale -1 1 1 cut tex 34
+copy kh2map/bb06.map 22.5 22 -67.5 22.7 31.09976 -31.4 29.101 0 0 29.101 -27.29928 0 0 scale -1 1 1 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -5.82423 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -11.64846 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -17.47269 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -23.29692 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -29.12115 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -34.94538 0 0 cut tex 34
+copy kh2map/bb06.map -11.3 36.938 -56.4 17.3 42.76223 -40 0 0 0 0 -40.76961 0 0 cut tex 34
+# The forest round it: each card moved with its own middle, none drawn out; the four trees in the corners with their shadows
+# and the wall's stains, whole.
+stretch_whole -200 -80 -100 200 80 170 tex 10 each
+stretch_whole 20 -0.1 -17 36 14 -8 tex 17 18 30 32 33 at 28.5 -13
+stretch_whole 4 -0.1 10 20 14 23 tex 17 18 30 32 33 at 10 20
+stretch_whole -36 -0.1 -17 -20 14 -8 tex 17 18 30 32 33 at -28.5 -13
+stretch_whole -20 -0.1 10 -4 14 23 tex 17 18 30 32 33 at -10 20
+stretch_whole 24 0 21 27 4 22.5 tex 31 at 0 18
+stretch_whole -27 0 21 -24 4 22.5 tex 31 at 0 18
+# The secret passage (exit 18): bb06's wall opened to Days's own opening (room x -20.44 to -18.75, 1.94 high), its sides
+# back into where Days's passage starts (z -16.25); Days's walls and ceiling behind it, with bb06's own picture
+# (tools/hd/kh2_models.py, TEXTURES), and, in place of its ramp (3.75 long, 1.81 high), eight of bb06's own steps from before
+# the castle's door, their treads shorter, fading to black at its end as the walls do. The door in it is
+# mi/wd/wd_bb#6's settings'.
+hole z -18.5818 0.002 -14.85 -17.0455 1.7099 -13.2
+copy kh2map/bb06.map 1.0 0.2005 -13.7137 2.554 1.8005 -8.5525 1.777 0.2 -8.553 -17.8125 0 -14.7727 0 scale 1 0.9985 0.6606 cut fade -17.8 0 -12.5 -17.8 0 -18.1818 tex 26
+keep bb_06_4 box -20.5 -0.1 -20.1 -18.7 4.1 -16.2
+# The marks Days's missions examine on the ground: its footprints, its three marks, the broken tiles (bb_06_43, a
+# square of Days's paving: its dark cracks alone, 0.03 over bb06's).
+keep asiato01
+keep asiato2
+keep ti01
+keep ti02
+keep toriesa
+keep bb_06_43 shift 0 0.03 0 dark 0.18 0.265

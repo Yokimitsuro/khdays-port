@@ -1,0 +1,20 @@
+# The World That Never Was's room 7 rain (mi/wd/wd_eh entry 46, eh_02rain: a flat plane of splashes on the street,
+# y 0.08 and 0.15, x -42.19 to 21.45 and z -80.97 to 72.02, drawn with the room) as KH2's own, while Settings,
+# Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The rain in The World That Never Was"). The maintainer's
+# choice: event/effect/eh_event_102.pax's record 18 (effect 12: block 0 emitter 1, drops falling 25 m with their
+# splashes on its floor, repeating), its floor laid on Days's plane and tiled over it, on KH2's world axes (`world`).
+# Records 0 and 18 are the same rain (380 drops, 60 splashes when full) but for how fast it fills in: 18 by about step
+# 130, 0 by about 200; each tile starts full (`skip 150`). KH2's field is 7000 cm square in its own space (its record
+# 0.531 0.438 0.55: 37 x 38.5 m), so 2 x 4 tiles of 31.82 x 38.25 m (`size 0.4546 0.438 0.5464`), each at its tile's
+# centre (`place`: KH2's x is Days's -x, its y down; -1098 the record's, its floor 3 cm up).
+switch kh2_models
+pax kh2fx/eh_event_102.pax
+world
+* 18 place 2628 -1098 -6185 size 0.4546 0.438 0.5464 skip 150
+* 18 after 0 place 2628 -1098 -2360 size 0.4546 0.438 0.5464 skip 150
+* 18 after 0 place 2628 -1098 1465 size 0.4546 0.438 0.5464 skip 150
+* 18 after 0 place 2628 -1098 5289 size 0.4546 0.438 0.5464 skip 150
+* 18 after 0 place -554 -1098 -6185 size 0.4546 0.438 0.5464 skip 150
+* 18 after 0 place -554 -1098 -2360 size 0.4546 0.438 0.5464 skip 150
+* 18 after 0 place -554 -1098 1465 size 0.4546 0.438 0.5464 skip 150
+* 18 after 0 place -554 -1098 5289 size 0.4546 0.438 0.5464 skip 150

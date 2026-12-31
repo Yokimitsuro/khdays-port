@@ -1,0 +1,17 @@
+# Halloween Town's ice pumpkin bomb exploding (mo/mo#69 pumpbom_ice) as KINGDOM HEARTS FINAL MIX's, where the bomb is
+# drawn as KH1's (pumpbom_ice.kh2map.txt beside this: `prop`). Ov015_ChestUpdate holds the model's one animation,
+# pumpbom_ice, at frame 0 while the bomb stands and while its timer runs, and plays it from frame 2 to 52 as it
+# explodes: Days's flash, the bomb's three pieces, ice shards and white mist. KH1's mo_pumpbom carries its own .dpx
+# (nm04.ard's object kind 11, part 3). Its blast (sub_1402C58F0) starts element 4 at the bomb's middle (point 0x8003,
+# 50 above its foot), neither turned nor sized, and removes the bomb at once: `keep before`. Its flash, sparks and
+# pieces are sized x 1.75 (seen 4.75 out, Days's flash 5.0) at 0.75 of their speed; its two cloud layers (0, 1) x 2.75
+# at 0.65, Days's widest cloud's size (the maintainer's): Days hurts out to 5.0, growing from frame 5 to 35
+# (Ov015_ChestUpdate, Ov015_ChestPushNearbyPlayers), and its cloud is seen 4.5 out at frame 30; this one's, measured
+# alike over four seeds, 4.5 to 5.0. It ends with Days's smoke (frame 45). `depth` is each line's size, so the ground
+# hides no more of it than of KH1's. Blue, as Days's (the maintainer's).
+switch kh2_maps
+prop
+pax kh1fx/nm04_bomb.dpx
+world
+pumpbom_ice 4 at 2 keep before place 0 -25 0 size 2.75 depth 2.75 rate 0.65 hide 2 hide 3 hide 4 hide 5 hide 6 hide 7 hide 8 hide 9 colour 3070c0
+pumpbom_ice 4 at 2 keep before place 0 -25 0 size 1.75 depth 1.75 rate 0.75 hide 0 hide 1 colour 3070c0

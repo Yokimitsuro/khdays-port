@@ -314,22 +314,39 @@ void ik_joint(const Vec4& self, const Vec4& target, float len0, float len1, bool
 
 // --- The skeleton ---
 
+MotionSkeleton read_model_skeleton(const std::uint8_t* data, const std::size_t size, const std::size_t at) {
+    const Reader b(data, size);
+    MotionSkeleton s;
+    const std::size_t h = at + 0x90;
+    const std::uint16_t bones = b.u16(h + 0x10);
+    const std::size_t table = h + b.u32(h + 0x14);
+    for (std::uint16_t i = 0; i < bones; ++i) {
+        const std::size_t o = table + i * 0x40U;
+        MotionSkeleton::Joint j;
+        j.parent = b.i32(o + 4);
+        j.scale = b.vec(o + 0x10);
+        j.rotation = b.vec(o + 0x20);
+        j.translation = b.vec(o + 0x30);
+        s.joints.push_back(j);
+    }
+    return s;
+}
+
 MotionSkeleton read_motion_skeleton(const std::uint8_t* data, const std::size_t size) {
     const Reader b(data, size);
     MotionSkeleton s;
     for (const BarEntry& e : bar_entries(data, size)) {
         if (e.type == 0x04 && e.size != 0 && s.joints.empty()) {
+            s.joints = read_model_skeleton(data, size, e.offset).joints;
+            // the part table (kn::ModelSKL::partName2matrixNo): read where it fits and names bones the model has
             const std::size_t h = e.offset + 0x90;
-            const std::uint16_t bones = b.u16(h + 0x10);
-            const std::size_t table = h + b.u32(h + 0x14);
-            for (std::uint16_t i = 0; i < bones; ++i) {
-                const std::size_t o = table + i * 0x40U;
-                MotionSkeleton::Joint j;
-                j.parent = b.i32(o + 4);
-                j.scale = b.vec(o + 0x10);
-                j.rotation = b.vec(o + 0x20);
-                j.translation = b.vec(o + 0x30);
-                s.joints.push_back(j);
+            const std::uint32_t block = h + 0x1C <= size ? b.u32(h + 0x18) : 0;
+            const std::size_t table = h + block + 0x30;
+            if (block != 0 && table + 4 * kPartNames <= std::min<std::size_t>(size, e.offset + e.size)) {
+                for (std::size_t p = 0; p < kPartNames; ++p) {
+                    const auto bone = static_cast<std::int32_t>(b.u32(table + 4 * p));
+                    s.parts[p] = bone >= 0 && static_cast<std::size_t>(bone) < s.joints.size() ? bone : -1;
+                }
             }
         } else if (e.type == 0x17 && e.size >= 4) {  // YS::COLLISION_ELEM, 20 bytes each after a count
             const std::size_t count = std::min<std::size_t>(b.u32(e.offset), (e.size - 4) / 20);

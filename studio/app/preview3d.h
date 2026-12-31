@@ -109,7 +109,9 @@ private:
     bool failed_ = false;
 };
 
-// A camera turning around `target`: yaw and pitch in degrees, `distance`.
+// A camera turning around `target`: yaw and pitch in degrees, `distance`; its view alone (what a DS
+// model's billboards face) and with the projection.
+Mat orbit_view(std::array<float, 3> target, float yaw, float pitch, float distance);
 Mat orbit_view_projection(std::array<float, 3> target, float yaw, float pitch, float distance, float aspect);
 std::array<float, 3> orbit_eye_direction(float yaw, float pitch);
 

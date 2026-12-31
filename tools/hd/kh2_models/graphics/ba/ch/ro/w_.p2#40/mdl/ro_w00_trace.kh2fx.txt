@@ -1,0 +1,8 @@
+# The Kingdom Key's swing trail (ro_w00_trace) as KH2's own: obj/W_EX010.a.us's element 4 (KH2's id 10, which
+# YS::WEAPON::locus starts), a trail on the KH2 keyblade's bone 2 (the element's own record). Shown while the
+# game's trail shows, on the KH2 keyblade drawn for ro_w00600, while Settings, Enhancements, KH2 models is on;
+# with another keyblade the game's trail is drawn (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EX010.a.us
+trail 4
+weapon ba/ch/ro/w_.p2#0/mdl/ro_w00600

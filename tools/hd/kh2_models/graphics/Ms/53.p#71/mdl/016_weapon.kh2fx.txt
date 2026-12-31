@@ -1,0 +1,12 @@
+# The boss Saix's claymore glow (Ms/53.p entry 71, 016_weapon: Ov259_Construct's part 7, on the claymore's tag00_1,
+# Ov259_OnMessage's 7: sent by Ov259_HelperReleaseEntry as the claymore lets go and by Ov259_RecoilTick) as KH2's own,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "The boss Saix"). The maintainer's choice:
+# B_EX160.a.us's record 7, bound as KH2 binds it (bone 379, flag 1: -32 cm along it, turned 90 degrees about z) on
+# his KH2 claymore.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+016_weapon 7
+weapon Ms/53.p#60/mdl/W00
+weapon Ms/53.p#61/mdl/A_W00
+weapon Ms/53.p#62/mdl/W01
+weapon Ms/53.p#63/mdl/A_W01

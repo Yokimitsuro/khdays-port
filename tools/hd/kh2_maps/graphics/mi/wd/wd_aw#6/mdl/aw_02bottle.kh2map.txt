@@ -1,0 +1,10 @@
+# Wonderland's rooms 1 and 10's bottles (mi/wd/wd_aw model #6 aw_02bottle, on the table; the link to room 5) drawn as
+# KINGDOM HEARTS FINAL MIX's (aw02.ard's mo_bottle1_aw02 and mo_bottle2_aw02) in the model's place while the room is
+# drawn as aw00_02 (docs/KH2_MAPS.md, "Wonderland's Bizarre Room"). The model's units are the room's: each on Days's
+# bottle (bottle00, bottle01) on the table's top (3.04), 1.368 times KH1's size, as tall as Days's (0.96: the room's
+# bottle collision, col_btl, at 4.01).
+map kh1map/aw00_02.bin
+objects aw02 0
+prop_object mo_bottle1_aw02 mo_bottle2_aw02
+kh1_place mo_bottle1_aw02 -0.88 3.04 -1.91 0 scale 1.368
+kh1_place mo_bottle2_aw02 -0.05 3.04 -1.67 0 scale 1.368

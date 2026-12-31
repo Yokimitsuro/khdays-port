@@ -1,0 +1,8 @@
+# The boss Riku's orb meeting a wall or the floor (Ms/54.p entry 38's part's item 1, B13E002_04:
+# Ov260_PartMessageHandler's mode 1, on the orb's place, sent by Ov260_HomingShotTick when the ray of its step hits the
+# room) as KH2's own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The
+# maintainer's choices: KH2's P_EH000.a.us record 4 (block 0, emitter 4: unbound), on the model's own frame (`frame`:
+# placed and turned as Days draws it).
+switch kh2_models
+pax kh2fx/P_EH000.a.us
+B13E002_04 4 frame

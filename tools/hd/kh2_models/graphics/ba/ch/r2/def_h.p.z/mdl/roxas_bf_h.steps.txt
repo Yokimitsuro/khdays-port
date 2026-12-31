@@ -1,0 +1,48 @@
+# Dual-wield Roxas's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in its
+# own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured, as roxas_b_h.steps.txt's (its header has the method): B_EX390.mset (slots 0-210, the boss's own motions)
+# on this model's own skeleton (it stands 0.5-1.5 cm higher than P_EX110: planted at 15.5 cm), the game's animations
+# on the Days model's Bip01 feet. B_EX390 has no trigger 0x13 either. Pairs as Sora's same kind of motion uses them:
+# the walk (1) walk, the landing (5) both feet at once (A005's), damage and its landings (10-13, 17, 19) battle
+# (Sora's A200-A214), the idle's step back (0) idle; Days's run, its take-off and landing as Roxas's, the rest of its
+# ground animations battle: maintainer's choices. Days's A009-A011 get none (as Roxas's). Stopping and starting as
+# Roxas's (`stand`, `move`). The idle's other foot (and the game's idle's) at Sora's idle trigger 0x13s' place
+# in the loop (P_EX100 slot 0: 9 at 56 of 300 ticks), the idle ripples.
+stand b_bf_A000
+move b_bf_A001
+
+# KH2 motions (B_EX390.mset; P_EX110.mset from 1000 plays only the death)
+0 40 9 48 8
+1 11 1 50 0
+5 4 6 4 7
+10 15 13 24 12 56 13
+11 32 12 46 13
+12 49 12 55 13
+13 26 12 50 13 56 12
+17 4 13 12 12
+19 6 13 12 12
+
+# Days's animations (played where no KH2 motion plays them)
+b_bf_A000 11 9 39 8
+b_bf_A001 8 2 17 3
+b_bf_A003 0 4 0 5
+b_bf_A004 1 6 3 7
+b_bf_A005 9 13 14 12
+b_bf_A006 1 13 17 12 26 13
+b_bf_A007 24 12 26 13
+b_bf_A008 5 12 27 13
+b_bf_A012 6 12 9 13
+b_bf_Ca002 13 12
+b_bf_Ca003 32 12
+b_bf_Ca004 23 13
+b_bf_B000 2 12 4 13 31 13
+b_bf_B001 8 12 8 13 36 12 41 13
+b_bf_B002 9 13 10 12 36 12 39 13
+b_bf_D000 20 12 21 13
+b_bf_D001 21 12 32 13
+b_bf_D002 19 12
+b_bf_L001 13 12 13 13 17 12 21 12
+b_bf_L002 29 12

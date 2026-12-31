@@ -1,0 +1,54 @@
+# Lexaeus's steps on a KH2 map: where a foot comes down, its ground's effect (docs/KH2_MODELS.md, "Steps").
+# `<slot or Days animation> <frame> <action> ...`; a slot's frames in KH2 ticks (60 a second), an animation's in
+# its own frames. Actions are YS::OBJ::footprint's: walk 0 left / 1 right, run 2/3, jump 4/5, land 6/7, idle 8/9,
+# battle 12/13 (even the left foot).
+#
+# Measured as roxas_b_h.steps.txt (its header has the method): each step the first frame a foot is planted, on
+# N_CM020_BTL.mset (no trigger 0x13) for the slots and the Days model's Bip01 feet for the animations, each foot
+# planted at its own lowest in the motion (the character's where that is a lift away), loops read across their
+# seam; Days's thresholds scaled to this model's ankle (0.141). Pairs by kind, as Roxas's: walk, run, both
+# feet at a take-off's start and each at a landing, battle for damage, readying, attacks, abilities and limits;
+# ledges none. Idles: their own measured steps (idle), and a foot with none at Sora's idle trigger 0x13s'
+# places in the loop (P_EX100 slot 0: 9 at 56 and 8 at 127 of 300 ticks). These are maintainer's choices.
+# `stand`/`move`: stopping plays both feet's 8/9, starting 10/11 (YS::ACTION_IDLE::control 0x4cfa60).
+stand b_le_A000
+move b_le_A001
+
+# KH2 motions (N_CM020_BTL.mset)
+0 38 8 52 9 56 8 187 8
+5 4 7
+10 16 13 18 12 48 12
+11 7 13 24 12
+12 4 12 54 13
+13 10 12 49 13
+17 6 13 63 13
+19 4 13 71 13
+
+# Days's animations
+b_le_A000 8 9 17 8
+b_le_A001 8 3 17 2
+b_le_A003 0 4 0 5
+b_le_A004 5 7
+b_le_A008 9 12 14 13 27 13
+b_le_A005 9 13 11 12 23 12
+b_le_A007 3 12 25 13
+b_le_A006 14 12
+b_le_Ca002 17 13 18 12
+b_le_Ca004 11 12
+b_le_A012 4 13 21 13
+b_le_A013 17 12
+b_le_B000 11 12 20 13
+b_le_B001 6 13 8 12 25 12 25 13
+b_le_B002 18 12 36 13
+b_le_B003 3 12 4 13 23 12
+b_le_B005 8 13 35 12
+b_le_B006 9 13 18 12
+b_le_B007 18 12 18 13
+b_le_B008 33 13
+b_le_B009 6 13 31 12 40 13
+b_le_B010 29 12
+b_le_B011 33 12 39 13
+b_le_D000 21 12 21 13
+b_le_L001 17 13 28 12
+b_le_L002 46 12
+b_le_D001 32 12 32 13

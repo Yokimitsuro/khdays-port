@@ -1,0 +1,6 @@
+# Riku's Way to the Dawn's hits as KH2's own: obj/W_EH000.a.us's elements 1 and 2,
+# while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects").
+switch kh2_models
+pax kh2fx/W_EH000.a.us
+ri_w01600_hit00 1
+ri_w01600_hit01 2

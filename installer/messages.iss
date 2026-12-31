@@ -128,6 +128,12 @@ de.HdKh2=Modelle, Preise, Korridore der Finsternis und Gegner aus KH2, Walk (1.5
 it.HdMenus=Menu e HUD HD con il Menu Overhaul (entrambe le raccolte)
 it.HdKh2=Modelli, premi, Corridoi Oscuri e nemici di KH2, e Walk (1.5+2.5)
 
+en.HdMaps=KH1 and KH2 maps (2.3 GB; turn them on in Settings, Enhancements)
+es.HdMaps=Mapas de KH1 y KH2 (2,3 GB; actívalos en Ajustes, Mejoras)
+fr.HdMaps=Cartes de KH1 et KH2 (2,3 Go ; à activer dans Réglages, Améliorations)
+de.HdMaps=Karten aus KH1 und KH2 (2,3 GB; an unter Einstellungen, Verbesserungen)
+it.HdMaps=Mappe di KH1 e KH2 (2,3 GB; attivale in Impostazioni, Miglioramenti)
+
 en.HdVideos=HD videos: movies and scenes with subtitles and music (needs 1.5+2.5, 6.5 GB)
 es.HdVideos=Vídeos HD: películas y escenas con subtítulos y música (necesita 1.5+2.5, 6,5 GB)
 fr.HdVideos=Vidéos HD : films et scènes, sous-titres et musique (1.5+2.5 nécessaire, 6,5 Go)

@@ -1,0 +1,12 @@
+# Saix's Limit shockwaves (ba/ch/sa/li_e0.p.z, ef_sa_Limit01: six slots, Ov033_initSubObjectSlots;
+# Ov033_LaunchProjectile plays animation _01, _02 or _03 by kind at its point, turned to his heading, tilted at random
+# in the air) as KH2's own, while Settings, Enhancements, KH2 models is on (docs/KH2_MODELS.md, "KH2 effects"). The
+# maintainer's choice: B_EX160.a.us's record 4 (flat rings) for _01 and _02, record 21 (effect 17, a 3D shockwave) for
+# _03, on the model's own frame (`frame`: as Days lays it), KH2's widest circle sized to Days's: Days's ring (s_00,
+# Flare00) reaches 2.40 units in _01 and 2.98 in _02, its burst (s_08, Flare05) 4.79 in _03; KH2's widest ring is 708 cm
+# (record 4), its shell 596 cm across (record 21, step 16), so `size` 0.34, 0.42 and 0.80.
+switch kh2_models
+pax kh2fx/B_EX160.a.us
+ef_sa_Limit01_01 4 frame size 0.34
+ef_sa_Limit01_02 4 frame size 0.42
+ef_sa_Limit01_03 21 frame size 0.8

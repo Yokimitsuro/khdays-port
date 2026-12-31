@@ -1,0 +1,36 @@
+# The wind of an air slide (ef_air00; each character's one-frame pose from ba/ef/as.p2, chosen by the actor's
+# container index, Ov022_SetUpWindEffect) as KH2's own, while Settings, Enhancements, KH2 models is on
+# (docs/KH2_MODELS.md, "KH2 effects"). The game draws it at a point on the actor (Ov022_GetEffectAnchor) turned as the
+# actor faces (Ov022_StepSpinEffect: RotY by -sin, -cos of its angle less a half turn, the actor's own turn), fading
+# over about 15 frames (Ov022_TearDownNode): its x the wind's width, its y its height, its z its length. The
+# maintainer's choices: KH2's P_LK100.a.us record 2 (its Id 2, No 2: block 1, emitter 1; bound to the object, 0x4000,
+# flag 0xa41: on the model's frame, so turned as the character), turned a half turn about its y (`turn 0 3.14159 0`:
+# unturned it ran the wrong way), on the character's root (`root`: its `_R` node), 100 cm up (`place 0
+# -100 0`), in Days's purple (its texture's hue: each texel weighted by alpha x saturation, 143 102 255, its top
+# channel at 0x80; the plain alpha-weighted 161 123 255 drew pale). Started again by
+# each air slide (`alpha_restart`: one chained while the last still fades raises the wind's alpha,
+# Ov022_RotateAboutAxis). Each pose sized alike on every axis: 1.5 times the smaller of its width and height (in
+# comments, x y z) over the tube's at its widest (205 cm across, 212 tall, steps 4-8), at 100 cm a unit.
+switch kh2_models
+pax kh2fx/P_LK100.a.us
+colour 483380
+alpha_restart
+ef_ro_air00 2 size 1.27 turn 0 3.14159 0 root place 0 -100 0             # 1.73 x 1.87 x 1.35 units
+ef_ax_air00 2 size 1.30 turn 0 3.14159 0 root place 0 -100 0             # 1.78 x 2.02 x 1.95 units
+ef_sa_air00 2 size 1.36 turn 0 3.14159 0 root place 0 -100 0             # 1.87 x 2.31 x 1.63 units
+ef_xi_air00 2 size 1.06 turn 0 3.14159 0 root place 0 -100 0             # 1.46 x 1.97 x 1.85 units
+ef_xa_air00 2 size 1.56 turn 0 3.14159 0 root place 0 -100 0             # 2.13 x 2.47 x 1.73 units
+ef_so_air00 2 size 0.84 turn 0 3.14159 0 root place 0 -100 0             # 1.15 x 1.72 x 1.90 units
+ef_de_air00 2 size 1.44 turn 0 3.14159 0 root place 0 -100 0             # 2.09 x 2.04 x 1.75 units
+ef_la_air00 2 size 1.11 turn 0 3.14159 0 root place 0 -100 0             # 1.51 x 1.98 x 1.52 units
+ef_le_air00 2 size 1.47 turn 0 3.14159 0 root place 0 -100 0             # 2.01 x 3.20 x 1.86 units
+ef_lu_air00 2 size 1.50 turn 0 3.14159 0 root place 0 -100 0             # 2.04 x 2.23 x 1.86 units
+ef_ma_air00 2 size 0.93 turn 0 3.14159 0 root place 0 -100 0             # 1.26 x 2.36 x 1.97 units
+ef_ri_air00 2 size 0.84 turn 0 3.14159 0 root place 0 -100 0             # 1.15 x 2.10 x 1.92 units
+ef_ve_air00 2 size 1.17 turn 0 3.14159 0 root place 0 -100 0             # 1.59 x 2.54 x 2.30 units
+ef_xe_air00 2 size 1.36 turn 0 3.14159 0 root place 0 -100 0             # 1.87 x 2.23 x 1.75 units
+ef_xo_air00 2 size 0.87 turn 0 3.14159 0 root place 0 -100 0             # 1.19 x 1.68 x 1.53 units
+ef_ze_air00 2 size 0.84 turn 0 3.14159 0 root place 0 -100 0             # 1.15 x 1.97 x 2.08 units
+ef_mi_air00 2 size 0.60 turn 0 3.14159 0 root place 0 -100 0             # 0.83 x 1.10 x 1.47 units
+ef_do_air00 2 size 0.55 turn 0 3.14159 0 root place 0 -100 0             # 0.77 x 1.43 x 1.65 units
+ef_go_air00 2 size 0.84 turn 0 3.14159 0 root place 0 -100 0             # 1.15 x 2.46 x 1.79 units

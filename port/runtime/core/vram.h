@@ -21,4 +21,8 @@ const u8 *khdays_vram_bank(int bank);
 /* The same, for the display capture, which writes into the bank. */
 u8 *khdays_vram_bank_written(int bank);
 
+/* Copies every bank into `copy` (KHDAYS_VRAM_TOTAL bytes, in LCDC order) with page tables and banks A-D
+ * pointing into it: what the display capture reads, held still while it is taken on its own thread. */
+void khdays_vram_snapshot(u8 *copy, KhdaysVramPages *copy_pages, const u8 *banks[4]);
+
 #endif

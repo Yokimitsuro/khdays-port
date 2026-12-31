@@ -1,0 +1,4 @@
+# The puzzle's floor plates (the courtyard's hazards): the game's own (pictures c1 and c2: a statue on it or not),
+# over the ring of stones bb06 has there (mi/wd/wd_bb#3's settings), 0.03 up.
+hide
+keep switch shift 0 0.03 0

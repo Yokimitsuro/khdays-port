@@ -110,13 +110,27 @@ var
   HelperReady: Boolean;
   DataOk: Boolean;
   HdPage: TInputQueryWizardPage;
-  HdMenus, HdKh2, HdVideos: TNewCheckBox;
+  HdMenus, HdKh2, HdMaps, HdVideos: TNewCheckBox;
+  HdKept: array[0..3] of String;  { each one's choice as kept by the last install (HdChoice) }
   HdStatus: TNewStaticText;
   SteamPage: TWizardPage;
   SteamAdd: TNewCheckBox;
   SteamStatus: TNewStaticText;
   SteamFound, SteamPresent: Boolean;
   SteamExe: String;      { steam.exe, to close and reopen Steam }
+
+{ Run by the game itself to update this copy (host/app/update_install_win.c: /SILENT /AUTOUPDATE
+  /DIR=...): Steam's entry is left as it is (changing it would close Steam, which may be running the
+  game's shortcut), and the game is opened again at the end. }
+function AutoUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/AUTOUPDATE') = 0 then
+      Result := True;
+end;
 
 { ---- The helper's results: JSON written in ASCII (other characters as \u escapes) ---- }
 
@@ -286,7 +300,8 @@ begin
     RomStatus.Caption := CustomMessage('RomCheckFailed');
 end;
 
-{ ---- The HD collections: the HD menus and HUD (both), KH2's models and mods, the HD videos (1.5+2.5) ---- }
+{ ---- The HD collections: the HD menus and HUD (both), KH2's models and mods, KH1's and KH2's maps, the HD
+  videos (1.5+2.5) ---- }
 
 procedure HdChanged(Sender: TObject);
 begin
@@ -296,6 +311,9 @@ begin
   HdVideos.Enabled := Trim(HdPage.Values[0]) <> '';
   if not HdMenus.Enabled then HdMenus.Checked := False;
   if not HdKh2.Enabled then HdKh2.Checked := False;
+  { the maps' effects come with KH2's models }
+  HdMaps.Enabled := HdKh2.Checked;
+  if not HdMaps.Enabled then HdMaps.Checked := False;
   if not HdVideos.Enabled then HdVideos.Checked := False;
 end;
 
@@ -329,6 +347,52 @@ function HoldsCollection(Folder: String): Boolean;
 begin
   Folder := RemoveBackslashUnlessRoot(Trim(Folder));
   Result := (Folder <> '') and (DirExists(Folder + '\Image') or DirExists(Folder + '\Content\Image'));
+end;
+
+{ Where the last install kept its choice of an HD piece (its place in HdKept): '1' ticked, '0' left out, nothing
+  when its collection was not there to choose it }
+function HdChoice(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'HdMenus';
+    1: Result := 'HdKh2';
+    2: Result := 'HdMaps';
+  else
+    Result := 'HdVideos';
+  end;
+end;
+
+{ The HD pieces ticked as the page opens, as /HD= names them: the player's choices of last time. With none kept
+  (0.1.5 and before kept none), what this install has when the game updates itself or the collections were given last
+  time: an update never brings gigabytes the player had left out. A first install: all but the maps, 2.3 GB }
+function HdLastTime: String;
+var
+  Json, Made, Piece: String;
+  I: Integer;
+  Update, Wanted: Boolean;
+begin
+  Result := '';
+  Update := AutoUpdate or (GetPreviousData('Hd1525', '') <> '');
+  Made := '';
+  if Update and (RunHelper('hd-made "' + WizardDirValue + '"', Json) = 0) then
+    Made := JsonValue(Json, 'made');
+  for I := 0 to 3 do begin
+    case I of
+      0: Piece := 'menus';
+      1: Piece := 'kh2';
+      2: Piece := 'maps';
+    else
+      Piece := 'videos';
+    end;
+    if HdKept[I] <> '' then
+      Wanted := HdKept[I] = '1'
+    else if Update then
+      Wanted := Pos(Piece, Made) > 0
+    else
+      Wanted := Piece <> 'maps';
+    if Wanted then
+      Result := Result + Piece + ',';
+  end;
 end;
 
 procedure CreateHdPage;
@@ -367,13 +431,21 @@ begin
   HdKh2.Width := HdPage.SurfaceWidth;
   HdKh2.Height := ScaleY(20);
   HdKh2.Caption := CustomMessage('HdKh2');
+  HdMaps := TNewCheckBox.Create(HdPage);
+  HdMaps.Parent := HdPage.Surface;
+  HdMaps.Top := HdKh2.Top + HdKh2.Height + ScaleY(6);
+  HdMaps.Left := ScaleX(18);
+  HdMaps.Width := HdPage.SurfaceWidth - HdMaps.Left;
+  HdMaps.Height := ScaleY(20);
+  HdMaps.Caption := CustomMessage('HdMaps');
   HdVideos := TNewCheckBox.Create(HdPage);
   HdVideos.Parent := HdPage.Surface;
-  HdVideos.Top := HdKh2.Top + HdKh2.Height + ScaleY(6);
+  HdVideos.Top := HdMaps.Top + HdMaps.Height + ScaleY(6);
   HdVideos.Width := HdPage.SurfaceWidth;
   HdVideos.Height := ScaleY(20);
   HdVideos.Caption := CustomMessage('HdVideos');
   HdMenus.OnClick := @HdChanged;
+  HdKh2.OnClick := @HdChanged;
   HdStatus := TNewStaticText.Create(HdPage);
   HdStatus.Parent := HdPage.Surface;
   HdStatus.Top := HdVideos.Top + HdVideos.Height + ScaleY(10);
@@ -403,9 +475,14 @@ begin
   HdPage.Edits[0].OnChange := @HdChanged;
   HdPage.Edits[1].OnChange := @HdChanged;
   HdChanged(nil);
-  Wanted := ExpandConstant('{param:HD|menus,kh2,videos}');
+  for I := 0 to 3 do
+    HdKept[I] := GetPreviousData(HdChoice(I), '');
+  Wanted := ExpandConstant('{param:HD|?}');
+  if Wanted = '?' then
+    Wanted := HdLastTime;
   HdMenus.Checked := HdMenus.Enabled and (Pos('menus', Wanted) > 0);
   HdKh2.Checked := HdKh2.Enabled and (Pos('kh2', Wanted) > 0);
+  HdMaps.Checked := HdKh2.Checked and (Pos('maps', Wanted) > 0);
   HdVideos.Checked := HdVideos.Enabled and (Pos('videos', Wanted) > 0);
   HdChanged(nil);
 end;
@@ -429,19 +506,6 @@ begin
   end;
 end;
 
-{ Run by the game itself to update this copy (host/app/update_install_win.c: /SILENT /AUTOUPDATE
-  /DIR=...): Steam's entry is left as it is (changing it would close Steam, which may be running the
-  game's shortcut), and the game is opened again at the end. }
-function AutoUpdate: Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  for I := 1 to ParamCount do
-    if CompareText(ParamStr(I), '/AUTOUPDATE') = 0 then
-      Result := True;
-end;
-
 function CheckHd: Boolean;
 var
   Pieces: String;
@@ -458,6 +522,10 @@ begin
     for the theater's archive and the movies; KH2's models what the menus ask of it, as build-hd does }
   Pieces := '';
   if HdMenus.Checked or HdKh2.Checked then Pieces := 'menus';
+  if HdMaps.Checked then begin
+    if Pieces <> '' then Pieces := Pieces + ',';
+    Pieces := Pieces + 'maps';
+  end;
   if HdVideos.Checked then begin
     if Pieces <> '' then Pieces := Pieces + ',';
     Pieces := Pieces + 'videos';
@@ -606,11 +674,26 @@ begin
   CreateSteamPage;
 end;
 
+{ An HD piece's choice kept for the next install; one that could not be chosen this time (its collection not found)
+  stays as it was }
+procedure KeepHdChoice(PreviousDataKey, Index: Integer; Box: TNewCheckBox);
+begin
+  if Box.Checked then
+    HdKept[Index] := '1'
+  else if Box.Enabled then
+    HdKept[Index] := '0';
+  SetPreviousData(PreviousDataKey, HdChoice(Index), HdKept[Index]);
+end;
+
 procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
   SetPreviousData(PreviousDataKey, 'RomPath', RomChecked);
   SetPreviousData(PreviousDataKey, 'Hd1525', HdFolder(0));
   SetPreviousData(PreviousDataKey, 'Hd28', HdFolder(1));
+  KeepHdChoice(PreviousDataKey, 0, HdMenus);
+  KeepHdChoice(PreviousDataKey, 1, HdKh2);
+  KeepHdChoice(PreviousDataKey, 2, HdMaps);
+  KeepHdChoice(PreviousDataKey, 3, HdVideos);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -715,6 +798,7 @@ begin
       Args := 'build-hd "' + ExpandConstant('{app}') + '"';
       if HdMenus.Checked then Args := Args + ' --menus';
       if HdKh2.Checked then Args := Args + ' --models';
+      if HdMaps.Checked then Args := Args + ' --maps';
       if HdVideos.Checked then Args := Args + ' --videos';
       if HdFolder(0) <> '' then Args := Args + ' --1525 "' + HdFolder(0) + '"';
       if HdMenus.Checked and (HdFolder(1) <> '') then Args := Args + ' --28 "' + HdFolder(1) + '"';
