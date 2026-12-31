@@ -287,7 +287,8 @@ or 2 (with CONTINUE); step 1 the difficulty (row: the one selected), 2 the
 subtitles (row: 0 yes, 1 no), 3 the settings to confirm (row: difficulty x 4 +
 subtitles x 2 + the button, 0 yes). Each opens as DDD opens its dialogs (the
 window's control 1) and holds, the selected button's border pulsing (control 4,
-60 frames), over the theater's menu as the story level showed it. They are DDD's
+60 frames), over the theater's menu as the story level showed it, the gamepad's
+button on its settings key too. They are DDD's
 new game dialogs (`menu/en/title/title_menu/bin/title_menu_n.l2d`, its HD texture
 `US_title_menu.dds` at twice the CTRT's 512 texels): layout 1 the shade over
 the title, 2 the heading's tab, 3 the window with three buttons, 5 with two, 7

@@ -518,6 +518,9 @@ def main() -> int:
                 )
             )
         atlas = tt.Atlas()
+        icons = tt.icon_pixels(args.mare / tt.LANGUAGES[lang][0] / "font")  # for the settings key behind the dialogs
+        for icon, px in icons.items():
+            atlas.add(("icon", icon), px)
         for _, _, clips in made:
             for _, _, pieces in clips:
                 for entry in pieces:
@@ -537,7 +540,7 @@ def main() -> int:
         Image.fromarray(pixels, "RGBA").save(out_dir / ATLAS)
         print(out_dir / ATLAS, pixels.shape[1], "x", pixels.shape[0])
         for name, group, clips in made:
-            tt.write_clips(out_dir / f"{name}.txt", group, clips, atlas, atlas_name=ATLAS)
+            tt.write_clips(out_dir / f"{name}.txt", group, clips, atlas, icons, atlas_name=ATLAS)
             if args.preview:
                 where = args.preview / lang
                 where.mkdir(parents=True, exist_ok=True)
